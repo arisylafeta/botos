@@ -4066,12 +4066,7 @@ const app = createApp(
             store: chatStore,
             streamBus: chatStreamBus,
             onTurnComplete: (event) => {
-              // Only evaluate goals for direct-chat approval resumes (never background tasks or group resumes).
-              if (
-                event.ctx.kind !== "approval_resume" ||
-                event.ctx.groupId ||
-                event.ctx.initiator.kind !== "person"
-              ) {
+              if (event.ctx.groupId) {
                 return;
               }
               return goalContinuation.handleTurnComplete(event);

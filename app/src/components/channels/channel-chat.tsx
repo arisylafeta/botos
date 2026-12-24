@@ -535,18 +535,6 @@ export function ChannelChat({
             ) : null}
 
             <div className="relative w-full">
-              <PromptDock
-                botAvatarDesign={botProfile?.avatarDesign}
-                botId={runtimeAgentId}
-                botSeed={botSeed}
-                busy={chat.isStreaming}
-                error={goalCommandError ?? dock.dockError}
-                goal={dock.goal}
-                onGoalControl={dock.controlGoal}
-                readOnly={!channel.active}
-                subagents={dock.subagents}
-                todos={dock.todos}
-              />
               <BotWorkingStripSlot
                 avatarDesign={botProfile?.avatarDesign}
                 avatarSeed={botSeed}
@@ -567,6 +555,20 @@ export function ChannelChat({
                 className="relative w-full"
                 compact
                 disabled={!channel.active}
+                dock={
+                  <PromptDock
+                    botAvatarDesign={botProfile?.avatarDesign}
+                    botId={runtimeAgentId}
+                    botSeed={botSeed}
+                    busy={chat.isStreaming}
+                    error={goalCommandError ?? dock.dockError}
+                    goal={dock.goal}
+                    onGoalControl={dock.controlGoal}
+                    readOnly={!channel.active}
+                    subagents={dock.subagents}
+                    todos={dock.todos}
+                  />
+                }
                 modelPicker={
                   <ModelPicker
                     catalogue={picksModel ? models.data : undefined}

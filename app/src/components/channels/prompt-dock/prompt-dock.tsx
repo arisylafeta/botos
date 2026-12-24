@@ -46,7 +46,10 @@ export function PromptDock({
   if (!showGoal && !hasTodos && !hasSubagents && !hasError) return null;
 
   return (
-    <div className="w-full" data-prompt-dock>
+    <div
+      className="-mx-3.5 -mt-1.5 mb-1.5 border-b border-border/50 px-2 pb-1.5"
+      data-prompt-dock
+    >
       {hasError ? (
         <p
           className="px-4 pt-1.5 pb-1 text-[11px] text-destructive"

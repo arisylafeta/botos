@@ -302,7 +302,10 @@ export function useBotDock(botId: string | undefined) {
         title: parsed.title,
         maxTurns: BOT_DOCK_LIMITS.defaultGoalTurns,
       });
-      return { handled: true, sendText: `Goal started: ${parsed.title}` };
+      return {
+        handled: true,
+        sendText: `Standing goal active: ${parsed.title}\n\nStart working on this goal immediately (use todo_list to track steps and delegate_subagent for parallel work if helpful; do not call create_goal for recurring routines).`,
+      };
     },
     [controlGoal, createGoal],
   );

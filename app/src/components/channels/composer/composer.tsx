@@ -1,9 +1,4 @@
 import {
-  type Attachment,
-  type AttachmentsConfig,
-  useAttachments,
-} from "@/lib/chat/attachment-types";
-import {
   IconArrowUp,
   IconFileUpload,
   IconPhoto,
@@ -47,6 +42,11 @@ import {
   mediaTypeOf,
   shouldClaimPaste,
 } from "@/lib/channels/attachments";
+import {
+  type Attachment,
+  type AttachmentsConfig,
+  useAttachments,
+} from "@/lib/chat/attachment-types";
 import type { ComposerAttachmentLimits } from "@/lib/deployment/queries";
 import { newId } from "@/lib/new-id";
 import { cn } from "@/lib/utils";
@@ -192,6 +192,8 @@ export type ComposerProps = {
    * conversation; the composer only gives it a place. Absent draws nothing.
    */
   modelPicker?: ReactNode;
+  /** Optional dock (Goal, Todos, Subagents) rendered inside the top of the composer surface. */
+  dock?: ReactNode;
   /** Agents that `@` can address. Empty means the mention menu reports an empty channel. */
   agents?: readonly AgentOption[];
   /** What `/` offers: the skills of the Bot this box sends to. Empty offers nothing. */
@@ -419,6 +421,7 @@ export function Composer({
   compact = false,
   voiceCall,
   modelPicker,
+  dock,
   agents = [],
   commands = NO_COMMANDS,
   onSubmit,
@@ -1812,6 +1815,7 @@ export function Composer({
             )}
             onSubmit={handleFormSubmit}
           >
+            {dock}
             <DictationSurface dictation={dictation} canSend={canSendRecording}>
               {filePicker}
               <AttachmentStrip
