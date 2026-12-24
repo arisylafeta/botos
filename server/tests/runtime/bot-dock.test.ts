@@ -20,8 +20,9 @@ import {
   TodoValidationError,
 } from "../../src/bot-dock";
 import { createAgUiEventNormalizer } from "../../src/chat/remote-agent";
+import { createChatRoutes } from "../../src/chat/routes";
 import { runChannelTurn } from "../../src/chat/runner";
-import type { ChatStore } from "../../src/chat/store";
+import { type ChatStore, RunAlreadyActiveError } from "../../src/chat/store";
 import { InMemoryRunHub } from "../../src/chat/stream-bus";
 import { createDelegateSubagentTool } from "../../src/runtime/subagent-tool";
 import { createTodoListTool } from "../../src/runtime/todo-tool";
@@ -832,7 +833,18 @@ describe("goal continuation service & BYO dock event gating (B2, B3, M1-M4)", ()
       true,
     );
 
-    const preempted = await service.preemptAutonomousContinuation("thread-1");
+    // Cross-user preemption must be rejected (Fix 2).
+    const crossUserPreempt = await service.preemptAutonomousContinuation(
+      "thread-1",
+      "user-other",
+    );
+    expect(crossUserPreempt).toBe(false);
+    expect(service.isAutonomousContinuation("thread-1", "run-1")).toBe(true);
+
+    const preempted = await service.preemptAutonomousContinuation(
+      "thread-1",
+      "user-1",
+    );
     expect(preempted).toBe(true);
     expect(service.isAutonomousContinuation("thread-1")).toBe(false);
     expect(
@@ -847,6 +859,286 @@ describe("goal continuation service & BYO dock event gating (B2, B3, M1-M4)", ()
     expect(
       finishedRuns.some((r) => r.id === "run-2" && r.status === "failed"),
     ).toBe(true);
+  });
+
+  test("Fixes 3-5: ignores background/group turns, never leaks channelId across threads, and closes DB-setup preemption window", async () => {
+    const goalsStore = createInMemoryBotGoalsStore();
+    await goalsStore.createForOwner({
+      userId: "user-1",
+      orgId: "default",
+      botId: "bot-1",
+      goal: { title: "Audit safely", max_turns: 5 },
+    });
+
+    const streamBus = new InMemoryRunHub();
+    const activities: Array<{ channelId: string; busy: boolean }> = [];
+    const launchedRuns: string[] = [];
+    const finishedRuns: Array<{ id: string; status: string }> = [];
+    let judgeCalls = 0;
+    let runSeq = 0;
+    let pauseAppend: (() => void) | null = null;
+    let appendEntered: (() => void) | null = null;
+    const appendEnteredPromise = new Promise<void>((resolve) => {
+      appendEntered = resolve;
+    });
+
+    const fakeStore = {
+      resolveThreadAccess: async (_actorId: string, threadId: string) => {
+        if (threadId === "thread-2") {
+          return {
+            channelId: "chan-2",
+            threadId: "thread-2",
+            agentIds: ["bot-1"],
+          };
+        }
+        if (threadId === "thread-group") {
+          return {
+            channelId: "chan-group",
+            threadId: "thread-group",
+            agentIds: ["bot-1", "bot-2"],
+          };
+        }
+        return {
+          channelId: "chan-1",
+          threadId: "thread-1",
+          agentIds: ["bot-1"],
+        };
+      },
+      startRun: async ({ threadId, agentId, actorUserId, workerId }) => {
+        runSeq += 1;
+        return {
+          id: `run-${runSeq}`,
+          threadId,
+          agentId,
+          actorUserId: actorUserId ?? null,
+          workerId,
+          heartbeatAt: new Date(),
+          status: "running" as const,
+          error: null,
+          startedAt: new Date(),
+          finishedAt: null,
+        };
+      },
+      getActiveRun: async () => null,
+      appendMessage: async () => {
+        appendEntered?.();
+        await new Promise<void>((resolve) => {
+          pauseAppend = resolve;
+        });
+        return {
+          id: "msg-1",
+          threadId: "thread-2",
+          runId: "run-1",
+          seq: 1,
+          role: "user" as const,
+          parts: [],
+          createdAt: new Date(),
+        };
+      },
+      listMessages: async () => [],
+      finishRunCas: async (id: string, status: string) => {
+        finishedRuns.push({ id, status });
+        return null;
+      },
+    } as unknown as ChatStore;
+
+    const controller = createBotGoalController({
+      goalsStore,
+      judge: async () => {
+        judgeCalls += 1;
+        return { verdict: "continue", reason: "Continue" };
+      },
+    });
+
+    const service = createGoalContinuationService({
+      chatStore: fakeStore,
+      streamBus,
+      workerId: "w-1",
+      goalController: controller,
+      getChatRunnerDeps: () => ({
+        store: fakeStore,
+        streamBus,
+        resolveExecution: async () => ({
+          kind: "chunks" as const,
+          stream: (async function* () {})(),
+        }),
+      }),
+      notifyChannelActivity: ({ channelId, busy }) => {
+        activities.push({ channelId, busy });
+      },
+      runTurnFn: async (_ctx, input) => {
+        launchedRuns.push(input.runId);
+        return {
+          runId: input.runId,
+          status: "completed",
+          assistantMessageId: null,
+          parts: [],
+          error: null,
+        };
+      },
+    });
+
+    // Fix 3: Background routine tasks & group approval resumes must NOT evaluate goals.
+    await service.handleTurnComplete({
+      ctx: {
+        kind: "routine",
+        routineId: "task-1",
+        threadId: "thread-1",
+        agentId: "bot-1",
+        actorUserId: "user-1",
+        initiator: { kind: "routine", id: "task-1" },
+      },
+      runId: "r-task",
+      status: "completed",
+      assistantMessageId: null,
+      parts: [],
+      assistantText: "Background task done",
+      error: null,
+    });
+    await service.handleTurnComplete({
+      ctx: {
+        kind: "approval_resume",
+        approvalId: "apr-1",
+        resumedToolCallId: "tc-1",
+        threadId: "thread-group",
+        groupId: "grp-1",
+        agentId: "bot-1",
+        actorUserId: "user-1",
+        initiator: { kind: "person" },
+      },
+      runId: "r-group",
+      status: "completed",
+      assistantMessageId: null,
+      parts: [],
+      assistantText: "Group resume done",
+      error: null,
+    });
+    expect(judgeCalls).toBe(0);
+
+    // Fix 4 + Fix 5: Remember thread-1/chan-1, then complete on thread-2 (no explicit channelId).
+    // Preempt while appendMessage is still in flight — must resolve chan-2 (not chan-1)
+    // and abort before launching runTurnFn.
+    service.rememberThread("user-1", "bot-1", "thread-1", "chan-1");
+    const completionPromise = service.handleTurnComplete({
+      ctx: {
+        kind: "chat",
+        threadId: "thread-2",
+        agentId: "bot-1",
+        actorUserId: "user-1",
+        initiator: { kind: "person" },
+      },
+      runId: "r-chat-2",
+      status: "completed",
+      assistantMessageId: null,
+      parts: [],
+      assistantText: "Step on thread 2",
+      error: null,
+    });
+
+    await appendEnteredPromise;
+    // Active continuation is already registered BEFORE appendMessage finishes!
+    expect(service.isAutonomousContinuation("thread-2", "run-1")).toBe(true);
+    const preempted = await service.preemptAutonomousContinuation(
+      "thread-2",
+      "user-1",
+    );
+    expect(preempted).toBe(true);
+    pauseAppend?.();
+    await completionPromise;
+
+    expect(launchedRuns).toEqual([]);
+    expect(
+      finishedRuns.some((r) => r.id === "run-1" && r.status === "stopped"),
+    ).toBe(true);
+    expect(activities.every((a) => a.channelId !== "chan-1")).toBe(true);
+  });
+
+  test("Fix 6: POST /api/chat/:threadId toolOutput preempts active continuation on RunAlreadyActiveError", async () => {
+    const streamBus = new InMemoryRunHub();
+    let submitAttempts = 0;
+    const preemptCalls: Array<{ threadId: string; actorUserId: string }> = [];
+
+    const fakeStore = {
+      resolveThreadAccess: async () => ({
+        channelId: "chan-1",
+        threadId: "thread-1",
+        agentIds: ["bot-1"],
+      }),
+      listMessages: async () => [],
+      submitToolOutputCas: async () => {
+        submitAttempts += 1;
+        if (submitAttempts === 1) {
+          throw new RunAlreadyActiveError("thread-1");
+        }
+        return {
+          run: {
+            id: "resumed-run-1",
+            threadId: "thread-1",
+            agentId: "bot-1",
+            actorUserId: "user-1",
+            workerId: "w-1",
+            heartbeatAt: new Date(),
+            status: "running" as const,
+            error: null,
+            startedAt: new Date(),
+            finishedAt: null,
+          },
+          messageId: "m-1",
+        };
+      },
+    } as unknown as ChatStore;
+
+    const app = new Hono<{ Variables: AppVariables }>();
+    app.route(
+      "/api/chat",
+      createChatRoutes({
+        requireUser: async (c, next) => {
+          c.set("actor", {
+            id: "user-1",
+            email: "u@example.com",
+            name: "User",
+            roles: ["member"],
+          });
+          await next();
+        },
+        store: fakeStore,
+        streamBus,
+        workerId: "w-1",
+        runner: {
+          store: fakeStore,
+          streamBus,
+          resolveExecution: async () => ({
+            kind: "chunks" as const,
+            stream: (async function* () {})(),
+          }),
+        },
+        launchTurn: (_ctx, input) => {
+          streamBus.finish("thread-1", input.runId, "completed");
+        },
+        preemptActiveRun: async (threadId, actorUserId) => {
+          preemptCalls.push({ threadId, actorUserId });
+          return true;
+        },
+      }),
+    );
+
+    const res = await app.request("/api/chat/thread-1", {
+      method: "POST",
+      headers: CSRF_HEADERS,
+      body: JSON.stringify({
+        toolOutput: {
+          runId: "waiting-run-1",
+          toolCallId: "tc-ask-1",
+          output: { approved: true },
+        },
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(submitAttempts).toBe(2);
+    expect(preemptCalls).toEqual([
+      { threadId: "thread-1", actorUserId: "user-1" },
+    ]);
   });
 
   test("M1: runChannelTurn blocks dock custom events unless allowBuiltInDockEvents is true", async () => {

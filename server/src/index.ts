@@ -2714,19 +2714,25 @@ const actorAgentResolver = createActorAgentResolver({
         !Array.isArray(waiting.continuation)
           ? (waiting.continuation as { toolCallId?: unknown })
           : undefined;
-      const toolCallId =
-        meta?.toolCallId ??
-        (typeof waiting.toolCallId === "string"
-          ? waiting.toolCallId
-          : typeof continuation?.toolCallId === "string"
-            ? continuation.toolCallId
-            : undefined);
-      if (!toolCallId) return;
+      const candidateToolCallIds = new Set<string>();
+      if (
+        typeof continuation?.toolCallId === "string" &&
+        continuation.toolCallId
+      ) {
+        candidateToolCallIds.add(continuation.toolCallId);
+      }
+      if (typeof waiting.toolCallId === "string" && waiting.toolCallId) {
+        candidateToolCallIds.add(waiting.toolCallId);
+      }
+      if (meta?.toolCallId) {
+        candidateToolCallIds.add(meta.toolCallId);
+      }
+      if (candidateToolCallIds.size === 0) return;
       await approvalService.store.policy
         ?.withdrawPending(
           actorId,
           "Sub-agent handed this action back to the parent Bot.",
-          (action) => action.toolCallId === toolCallId,
+          (action) => candidateToolCallIds.has(action.toolCallId),
           { resume: false },
         )
         .catch(() => {});
@@ -2954,7 +2960,17 @@ const approvalContinuationRunner = createChatTurnRunner({
   buildAgentFor,
   toolsForTurn: async ({ ownerUserId, agentId, initiator }) =>
     approvalComputerTools(ownerUserId, agentId, initiator),
-  onTurnComplete: goalContinuation.handleTurnComplete,
+  onTurnComplete: (event) => {
+    // Only evaluate goals for direct-chat approval resumes (never background tasks or group resumes).
+    if (
+      event.ctx.kind !== "approval_resume" ||
+      event.ctx.groupId ||
+      event.ctx.initiator.kind !== "person"
+    ) {
+      return;
+    }
+    return goalContinuation.handleTurnComplete(event);
+  },
 });
 /**
  * Conversations with several Bots. Each Bot turn is an ordinary headless AG-UI turn into that Bot's
@@ -4043,13 +4059,23 @@ const app = createApp(
           }),
         markAttachmentsSent: ({ actorId, threadId, ids }) =>
           markAttachmentsSent(database, { actorId, threadId }, ids),
-        preemptActiveRun: (threadId: string) =>
-          goalContinuation.preemptAutonomousContinuation(threadId),
+        preemptActiveRun: (threadId: string, actorUserId: string) =>
+          goalContinuation.preemptAutonomousContinuation(threadId, actorUserId),
         runner: (() => {
           const chatRunnerDeps: ChatRunnerDeps = {
             store: chatStore,
             streamBus: chatStreamBus,
-            onTurnComplete: goalContinuation.handleTurnComplete,
+            onTurnComplete: (event) => {
+              // Only evaluate goals for direct-chat approval resumes (never background tasks or group resumes).
+              if (
+                event.ctx.kind !== "approval_resume" ||
+                event.ctx.groupId ||
+                event.ctx.initiator.kind !== "person"
+              ) {
+                return;
+              }
+              return goalContinuation.handleTurnComplete(event);
+            },
             resolveExecution: async ({ ctx, runId, messages, signal }) => {
               if (!ctx.actorUserId) {
                 throw new Error("A chat run requires an actorUserId.");

@@ -50,13 +50,20 @@ function buildResumeContinuationMessage(goal: GoalSnapshot): string {
   return `[Continuing toward your standing goal] "${goal.title}" (turn ${nextTurn} of ${goal.max_turns}). Review your progress against the goal contract and continue working toward completion.`;
 }
 
+function isDirectChatGoalEligible(ctx: RunContext): boolean {
+  if (ctx.groupId) return false;
+  if (ctx.kind === "chat") return true;
+  return ctx.kind === "approval_resume" && ctx.initiator.kind === "person";
+}
+
 /**
  * Coordinates autonomous standing-goal continuations outside `server/src/index.ts`:
- * - Tracks last `(threadId, channelId)` per `(userId, botId)` for SSE dock updates & resume kickoffs
+ * - Tracks last `(threadId, channelId)` per `(userId, botId)` without ever inheriting `channelId` across threads
+ * - Resolves `channelId` from Postgres via `chatStore.resolveThreadAccess` so restarts and missing metadata stay accurate
  * - Publishes `{ botId, goal }` on `data-goal.updated` for live in-flight SSE subscribers
- * - Launches autonomous continuations fail-closed on DB errors (never running with empty history)
- * - Registers runs on `StreamBus` and publishes `CHANNEL_ACTIVITY_TOPIC` so browsers stream & can Stop
- * - Tracks active autonomous continuation runs so a real user message preempts cleanly instead of 409
+ * - Registers `AbortController` + active tracker immediately after `startRun` to close the preemption window
+ * - Fails closed on DB errors (never running with empty history)
+ * - Scopes preemption strictly to `actorUserId` so one user can never cancel another user's run
  */
 export function createGoalContinuationService(
   deps: GoalContinuationServiceDeps,
@@ -74,10 +81,33 @@ export function createGoalContinuationService(
   ) => {
     const key = continuationKey(userId, botId);
     const prev = lastThreadForBot.get(key);
+    // Never inherit channelId across different threads.
+    const sameThreadChannelId =
+      prev?.threadId === threadId ? prev.channelId : undefined;
     lastThreadForBot.set(key, {
       threadId,
-      channelId: channelId ?? prev?.channelId,
+      channelId: channelId ?? sameThreadChannelId,
     });
+  };
+
+  const resolveThreadChannel = async (
+    userId: string,
+    threadId: string,
+    explicitChannelId?: string,
+  ): Promise<{ channelId?: string; isMultiBotGroup: boolean }> => {
+    const access = await deps.chatStore
+      .resolveThreadAccess?.(userId, threadId)
+      .catch(() => null);
+    if (access) {
+      return {
+        channelId: access.channelId,
+        isMultiBotGroup: access.agentIds.length > 1,
+      };
+    }
+    return {
+      channelId: explicitChannelId,
+      isMultiBotGroup: false,
+    };
   };
 
   const publishGoalUpdated = (
@@ -97,15 +127,26 @@ export function createGoalContinuationService(
         });
       }
     }
-    if (target.channelId) {
+    const notifyForChannel = (channelId: string | undefined) => {
+      if (!channelId) return;
       void Promise.resolve(
         deps.notifyChannelActivity({
-          channelId: target.channelId,
+          channelId,
           userId,
           botId,
           busy: false,
         }),
       ).catch(() => {});
+    };
+    if (target.channelId) {
+      notifyForChannel(target.channelId);
+    } else {
+      void resolveThreadChannel(userId, target.threadId).then((resolved) => {
+        if (resolved.channelId) {
+          rememberThread(userId, botId, target.threadId, resolved.channelId);
+          notifyForChannel(resolved.channelId);
+        }
+      });
     }
   };
 
@@ -120,9 +161,10 @@ export function createGoalContinuationService(
 
   const preemptAutonomousContinuation = async (
     threadId: string,
+    actorUserId: string,
   ): Promise<boolean> => {
     const active = activeContinuations.get(threadId);
-    if (!active) return false;
+    if (!active || active.userId !== actorUserId) return false;
     activeContinuations.delete(threadId);
     const reason = "Preempted by user message.";
     deps.streamBus.cancel(threadId, active.runId, reason);
@@ -141,9 +183,14 @@ export function createGoalContinuationService(
   }): Promise<string | null> => {
     const { ctx, userId, botId, continuationMessage } = input;
     const threadId = ctx.threadId;
-    const channelId =
-      ctx.channelId ??
-      lastThreadForBot.get(continuationKey(userId, botId))?.channelId;
+    const { channelId } = await resolveThreadChannel(
+      userId,
+      threadId,
+      ctx.channelId,
+    );
+    if (channelId) {
+      rememberThread(userId, botId, threadId, channelId);
+    }
 
     let nextRun: Awaited<ReturnType<ChatStore["startRun"]>>;
     try {
@@ -160,6 +207,18 @@ export function createGoalContinuationService(
       }
       return null;
     }
+
+    // Register AbortController and active continuation tracker immediately after `startRun`
+    // so any user message/answer arriving during DB setup preempts cleanly with zero race window.
+    const controller = new AbortController();
+    if (isInMemoryRunHub(deps.streamBus)) {
+      deps.streamBus.registerRun(threadId, nextRun.id, controller);
+    }
+    activeContinuations.set(threadId, {
+      runId: nextRun.id,
+      userId,
+      botId,
+    });
 
     // Fail closed on DB errors: never run a continuation with missing/empty history.
     let nextMessages: Awaited<ReturnType<ChatStore["listMessages"]>>;
@@ -179,6 +238,9 @@ export function createGoalContinuationService(
       });
       nextMessages = await deps.chatStore.listMessages(threadId);
     } catch (error) {
+      if (activeContinuations.get(threadId)?.runId === nextRun.id) {
+        activeContinuations.delete(threadId);
+      }
       const reason = sanitizeRunError(
         error instanceof Error
           ? error.message
@@ -187,19 +249,21 @@ export function createGoalContinuationService(
       await deps.chatStore
         .finishRunCas(nextRun.id, "failed", reason)
         .catch(() => {});
+      deps.streamBus.finish(threadId, nextRun.id, "failed");
       return null;
     }
 
-    const controller = new AbortController();
-    if (isInMemoryRunHub(deps.streamBus)) {
-      deps.streamBus.registerRun(threadId, nextRun.id, controller);
+    // If preempted during the DB setup calls above, clean up and do not launch the turn.
+    if (controller.signal.aborted) {
+      if (activeContinuations.get(threadId)?.runId === nextRun.id) {
+        activeContinuations.delete(threadId);
+      }
+      await deps.chatStore
+        .finishRunCas(nextRun.id, "stopped", "Preempted by user message.")
+        .catch(() => {});
+      deps.streamBus.finish(threadId, nextRun.id, "stopped");
+      return null;
     }
-
-    activeContinuations.set(threadId, {
-      runId: nextRun.id,
-      userId,
-      botId,
-    });
 
     if (channelId) {
       void Promise.resolve(
@@ -218,7 +282,8 @@ export function createGoalContinuationService(
       ...(channelId ? { channelId } : {}),
       agentId: botId,
       actorUserId: userId,
-      initiator: { kind: "person" },
+      initiator:
+        ctx.initiator.kind === "person" ? ctx.initiator : { kind: "person" },
       ...(ctx.modelOverride ? { modelOverride: ctx.modelOverride } : {}),
       ...(ctx.effort ? { effort: ctx.effort } : {}),
     };
@@ -250,9 +315,18 @@ export function createGoalContinuationService(
       void Promise.resolve(deps.onTurnComplete(event)).catch(() => {});
     }
     if (!event.ctx.actorUserId) return;
+    if (!isDirectChatGoalEligible(event.ctx)) return;
+
     const userId = event.ctx.actorUserId;
     const botId = event.ctx.agentId;
-    rememberThread(userId, botId, event.ctx.threadId, event.ctx.channelId);
+    const { channelId, isMultiBotGroup } = await resolveThreadChannel(
+      userId,
+      event.ctx.threadId,
+      event.ctx.channelId,
+    );
+    if (isMultiBotGroup) return;
+
+    rememberThread(userId, botId, event.ctx.threadId, channelId);
 
     if (event.status !== "completed" && event.status !== "waiting_input") {
       return;
@@ -261,16 +335,12 @@ export function createGoalContinuationService(
     const activeRun = await deps.chatStore
       .getActiveRun(event.ctx.threadId)
       .catch(() => null);
-    const channelId =
-      event.ctx.channelId ??
-      lastThreadForBot.get(continuationKey(userId, botId))?.channelId ??
-      null;
 
     const result = await deps.goalController
       .evaluateTurn({
         userId,
         botId,
-        channelId,
+        channelId: channelId ?? null,
         assistantText: event.assistantText,
         hasPendingApprovals:
           event.status === "waiting_input" || event.interrupted === true,
@@ -285,7 +355,7 @@ export function createGoalContinuationService(
     }
 
     await launchContinuation({
-      ctx: event.ctx,
+      ctx: channelId ? { ...event.ctx, channelId } : event.ctx,
       userId,
       botId,
       continuationMessage: result.continuationMessage,
@@ -303,6 +373,13 @@ export function createGoalContinuationService(
     const target = lastThreadForBot.get(continuationKey(userId, botId));
     if (!target) return null;
 
+    const { channelId, isMultiBotGroup } = await resolveThreadChannel(
+      userId,
+      target.threadId,
+      target.channelId,
+    );
+    if (isMultiBotGroup) return null;
+
     const activeRun = await deps.chatStore
       .getActiveRun(target.threadId)
       .catch(() => null);
@@ -314,7 +391,7 @@ export function createGoalContinuationService(
       ctx: {
         kind: "chat",
         threadId: target.threadId,
-        ...(target.channelId ? { channelId: target.channelId } : {}),
+        ...(channelId ? { channelId } : {}),
         agentId: botId,
         actorUserId: userId,
         initiator: { kind: "person" },

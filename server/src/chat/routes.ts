@@ -94,10 +94,14 @@ export type ChatRouteDeps = {
     input: Parameters<typeof runChannelTurn>[1],
   ) => void;
   /**
-   * Optional preemption hook invoked when `startRun` hits `RunAlreadyActiveError` for a real
-   * user message (e.g. cancels an autonomous goal continuation so the user message proceeds).
+   * Optional preemption hook invoked when `startRun` or `submitToolOutputCas` hits
+   * `RunAlreadyActiveError` for a real user action (e.g. cancels an autonomous goal
+   * continuation owned by `actorUserId` so the user's message or answer proceeds).
    */
-  preemptActiveRun?: (threadId: string) => Promise<boolean>;
+  preemptActiveRun?: (
+    threadId: string,
+    actorUserId: string,
+  ) => Promise<boolean>;
 };
 
 type PostChatBody = {
@@ -488,17 +492,33 @@ export function createChatRoutes(deps: ChatRouteDeps) {
         });
       }
 
-      try {
-        const resumed = await deps.store.submitToolOutputCas({
+      const submitToolOutput = () =>
+        deps.store.submitToolOutputCas({
           threadId,
-          runId: body.toolOutput.runId,
-          toolCallId: body.toolOutput.toolCallId,
+          runId: body.toolOutput?.runId ?? "",
+          toolCallId: body.toolOutput?.toolCallId ?? "",
           output: sanitizedOutput,
           actorUserId: context.var.actor.id,
           workerId: deps.workerId,
-          expectedRequestId: body.toolOutput.requestId,
+          expectedRequestId: body.toolOutput?.requestId,
           expiresAt,
         });
+
+      try {
+        let resumed: Awaited<ReturnType<ChatStore["submitToolOutputCas"]>>;
+        try {
+          resumed = await submitToolOutput();
+        } catch (error) {
+          if (error instanceof RunAlreadyActiveError && deps.preemptActiveRun) {
+            const preempted = await deps
+              .preemptActiveRun(threadId, context.var.actor.id)
+              .catch(() => false);
+            if (!preempted) throw error;
+            resumed = await submitToolOutput();
+          } else {
+            throw error;
+          }
+        }
         runId = resumed.run.id;
       } catch (error) {
         if (error instanceof ToolOutputInvalidError) {
@@ -565,7 +585,7 @@ export function createChatRoutes(deps: ChatRouteDeps) {
       } catch (error) {
         if (error instanceof RunAlreadyActiveError && deps.preemptActiveRun) {
           const preempted = await deps
-            .preemptActiveRun(threadId)
+            .preemptActiveRun(threadId, context.var.actor.id)
             .catch(() => false);
           if (preempted) {
             try {
