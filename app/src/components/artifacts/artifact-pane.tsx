@@ -46,6 +46,7 @@ import {
 } from "@/lib/artifacts";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { useNoBotComputers } from "@/lib/deployment/queries";
+import { ArtifactLinkProvider } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
 import { ArtifactIcon } from "./artifact-icon";
 import { ArtifactWidgetFrame } from "./artifact-widget-frame";
@@ -518,7 +519,7 @@ export function ArtifactPaneHeader({
     >
       <div
         aria-label="Artifact pane tabs"
-        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 max-md:py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         data-slot="detail-pane-title"
         role="tablist"
       >
@@ -1366,8 +1367,10 @@ export function ArtifactPane({
         const fallback = remaining[0];
         if (fallback) {
           onSelectArtifact(fallback.id);
-        } else if (hasComputer) {
+        } else if (hasComputer && !effectiveHiddenComputerTabs.has("browser")) {
           handleSelectBrowser();
+        } else if (onSelectLauncher) {
+          onSelectLauncher();
         } else {
           onClose();
         }
@@ -1460,8 +1463,10 @@ export function ArtifactPane({
         const fallback = remaining[0];
         if (fallback) {
           onSelectArtifact(fallback.id);
-        } else if (hasComputer) {
+        } else if (hasComputer && !effectiveHiddenComputerTabs.has("browser")) {
           handleSelectBrowser();
+        } else if (onSelectLauncher) {
+          onSelectLauncher();
         } else {
           onClose();
         }
@@ -1470,11 +1475,13 @@ export function ArtifactPane({
     [
       activeArtifactId,
       channelId,
+      effectiveHiddenComputerTabs,
       evictArtifact,
       handleSelectBrowser,
       hasComputer,
       onClose,
       onSelectArtifact,
+      onSelectLauncher,
       pinnedArtifacts,
       queryClient,
     ],
@@ -1809,20 +1816,22 @@ export function ArtifactPane({
         </div>
       ) : null}
 
-      {syncedPool.entries.map((entry) => (
-        <ArtifactTabInstance
-          artifactId={entry.id}
-          channelId={channelId}
-          isActive={activeArtifactId === entry.id}
-          key={entry.id}
-          onDeleted={handleDeleted}
-          onMetadataUpdated={handleMetadataUpdated}
-          onVersionBump={handleVersionBump}
-          pinnedVersion={effectivePerChannel.versionPicks[entry.id]}
-          reloadKey={effectivePerChannel.reloadCounts[entry.id] ?? 0}
-          sendToChannel={sendToChannel}
-        />
-      ))}
+      <ArtifactLinkProvider onOpenArtifact={onSelectArtifact}>
+        {syncedPool.entries.map((entry) => (
+          <ArtifactTabInstance
+            artifactId={entry.id}
+            channelId={channelId}
+            isActive={activeArtifactId === entry.id}
+            key={entry.id}
+            onDeleted={handleDeleted}
+            onMetadataUpdated={handleMetadataUpdated}
+            onVersionBump={handleVersionBump}
+            pinnedVersion={effectivePerChannel.versionPicks[entry.id]}
+            reloadKey={effectivePerChannel.reloadCounts[entry.id] ?? 0}
+            sendToChannel={sendToChannel}
+          />
+        ))}
+      </ArtifactLinkProvider>
     </div>
   );
 }

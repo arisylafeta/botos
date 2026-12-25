@@ -251,7 +251,7 @@ export function ArtifactCreateCard({
         ) : null}
         {!running && !failed && artifactId && onOpenArtifact ? (
           <button
-            className="relative ml-0.5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-foreground/[0.08] px-2.5 py-0.5 font-medium text-[11px] text-foreground transition-colors hover:bg-foreground/[0.14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-2 max-md:after:content-['']"
+            className="relative ml-0.5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-foreground/[0.08] px-2.5 py-0.5 font-medium text-[11px] text-foreground transition-colors hover:bg-foreground/[0.14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-3 max-md:after:content-['']"
             onClick={() => onOpenArtifact(artifactId)}
             type="button"
           >
@@ -347,7 +347,7 @@ export function ArtifactEditCard({
         ) : null}
         {!running && !failed && artifactId && onOpenArtifact ? (
           <button
-            className="ml-0.5 inline-flex cursor-pointer items-center gap-1 rounded-full bg-foreground/[0.08] px-2 py-0.5 font-medium text-[11px] text-foreground transition-colors hover:bg-foreground/[0.14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)"
+            className="relative ml-0.5 inline-flex cursor-pointer items-center gap-1 rounded-full bg-foreground/[0.08] px-2 py-0.5 font-medium text-[11px] text-foreground transition-colors hover:bg-foreground/[0.14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-3 max-md:after:content-['']"
             onClick={() => onOpenArtifact(artifactId)}
             type="button"
           >

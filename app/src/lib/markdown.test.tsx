@@ -85,16 +85,15 @@ describe("BotMarkdown artifact link reconciliation", () => {
     expect(opened).toEqual(["art_456"]);
   });
 
-  test("falls back to a styled link pill when onOpenArtifact is not provided", () => {
+  test("renders plain text without a broken 404 link when onOpenArtifact is not provided", () => {
     const view = render(
       <BotMarkdown components={markdownComponents}>
         {"See [Standalone Doc](/artifacts/art_789)."}
       </BotMarkdown>,
     );
 
-    const link = view.getByRole("link", { name: /Standalone Doc/i });
-    expect(link.getAttribute("data-slot")).toBe("artifact-link-pill");
-    expect(link.getAttribute("data-artifact-id")).toBe("art_789");
-    expect(link.getAttribute("href")).toBe("/artifacts/art_789");
+    expect(view.queryByRole("link")).toBeNull();
+    expect(view.queryByRole("button")).toBeNull();
+    expect(view.container.textContent).toContain("See Standalone Doc.");
   });
 });

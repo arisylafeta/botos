@@ -394,6 +394,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
             onClose={() => void closePane()}
             onSelectArtifact={(id) => void openArtifact(id)}
             onSelectBrowser={() => void showComputer(true, "browser")}
+            onSelectLauncher={() => void openLauncher()}
             onSelectTerminal={() => void showComputer(true, "terminal")}
             pinnedArtifacts={pinnedArtifacts}
             sendToChannel={sendToCurrentChannel}

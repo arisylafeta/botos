@@ -192,48 +192,31 @@ const ARTIFACT_LINK_PILL_CLASS =
 
 function ArtifactLink({
   artifactId,
-  path,
   children,
-  target: _target,
-  rel: _rel,
-  ...rest
-}: ComponentProps<"a"> & { artifactId: string; path: string }) {
+}: {
+  artifactId: string;
+  children?: ReactNode;
+}) {
   const onOpenArtifact = useContext(ArtifactLinkContext);
-  const content = (
-    <>
+  if (!onOpenArtifact) {
+    return <>{children}</>;
+  }
+
+  return (
+    <button
+      className={ARTIFACT_LINK_PILL_CLASS}
+      data-artifact-id={artifactId}
+      data-slot="artifact-link-pill"
+      onClick={() => onOpenArtifact(artifactId)}
+      type="button"
+    >
       <IconFileText
         aria-hidden="true"
         className="size-3.5 shrink-0 text-muted-foreground"
         stroke={1.75}
       />
       <span className="truncate font-medium text-foreground">{children}</span>
-    </>
-  );
-
-  if (onOpenArtifact) {
-    return (
-      <button
-        className={ARTIFACT_LINK_PILL_CLASS}
-        data-artifact-id={artifactId}
-        data-slot="artifact-link-pill"
-        onClick={() => onOpenArtifact(artifactId)}
-        type="button"
-      >
-        {content}
-      </button>
-    );
-  }
-
-  return (
-    <AppLink
-      {...rest}
-      className={ARTIFACT_LINK_PILL_CLASS}
-      data-artifact-id={artifactId}
-      data-slot="artifact-link-pill"
-      path={path}
-    >
-      {content}
-    </AppLink>
+    </button>
   );
 }
 
@@ -273,11 +256,7 @@ export const markdownComponents = {
       );
     const artifactId = path === null ? null : artifactIdFromPath(path);
     if (path !== null && artifactId !== null)
-      return (
-        <ArtifactLink {...rest} artifactId={artifactId} path={path}>
-          {children}
-        </ArtifactLink>
-      );
+      return <ArtifactLink artifactId={artifactId}>{children}</ArtifactLink>;
     // Any other address under /api is the server's, not a page: the router has nothing to open.
     if (path !== null && !path.startsWith("/api/"))
       return (
