@@ -584,6 +584,9 @@ function ArtifactPaneLauncher({
   hasComputer,
   artifacts,
   loadingArtifacts,
+  artifactsError = false,
+  retryingArtifacts = false,
+  onRetryArtifacts,
   onSelectBrowser,
   onSelectTerminal,
   onSelectArtifact,
@@ -591,6 +594,9 @@ function ArtifactPaneLauncher({
   hasComputer: boolean;
   artifacts: readonly ArtifactSummary[];
   loadingArtifacts: boolean;
+  artifactsError?: boolean;
+  retryingArtifacts?: boolean;
+  onRetryArtifacts?: () => void;
   onSelectBrowser: () => void;
   onSelectTerminal: () => void;
   onSelectArtifact: (artifactId: string) => void;
@@ -669,12 +675,33 @@ function ArtifactPaneLauncher({
             Saved Artifacts
           </h2>
           <div className="liquid-surface flex flex-col gap-0.5 rounded-[14px] p-1.5">
+            {artifactsError ? (
+              <div
+                className="liquid-inset flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 text-xs"
+                role="alert"
+              >
+                <span className="text-muted-foreground">
+                  Couldn't load saved artifacts.
+                </span>
+                {onRetryArtifacts ? (
+                  <button
+                    className="inline-flex min-h-8 shrink-0 cursor-pointer items-center rounded-full bg-foreground/[0.08] px-3 font-medium text-foreground text-xs outline-none transition-colors hover:bg-foreground/[0.12] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50"
+                    disabled={retryingArtifacts}
+                    onClick={onRetryArtifacts}
+                    type="button"
+                  >
+                    {retryingArtifacts ? "Retrying…" : "Retry"}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
             {loadingArtifacts && artifacts.length === 0 ? (
               <div className="flex flex-col gap-2 p-2">
                 <ShimmerBar h={32} round w="100%" />
                 <ShimmerBar h={32} round w="85%" />
               </div>
-            ) : artifacts.length === 0 ? (
+            ) : artifacts.length === 0 && !artifactsError ? (
               <div className="liquid-inset rounded-[10px] px-3.5 py-4 text-center text-muted-foreground text-xs">
                 No saved artifacts yet
               </div>
@@ -1515,11 +1542,14 @@ export function ArtifactPane({
       {activeTab.kind === "launcher" ? (
         <ArtifactPaneLauncher
           artifacts={availableLauncherArtifacts}
+          artifactsError={workspaceArtifactsQuery.isError}
           hasComputer={hasComputer}
           loadingArtifacts={workspaceArtifactsQuery.isPending}
+          onRetryArtifacts={() => void workspaceArtifactsQuery.refetch()}
           onSelectArtifact={onSelectArtifact}
           onSelectBrowser={onSelectBrowser}
           onSelectTerminal={onSelectTerminal}
+          retryingArtifacts={workspaceArtifactsQuery.isFetching}
         />
       ) : activeTab.kind === "browser" || activeTab.kind === "terminal" ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

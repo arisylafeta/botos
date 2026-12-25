@@ -166,7 +166,7 @@ function RouteComponent() {
   const autoWatch = useAutoWatchScreen({
     botId: agentId,
     watching: isWatching,
-    busy: isSettingsOpen || isArtifactOpen,
+    busy: isSettingsOpen || isArtifactOpen || isLauncherOpen,
     open: () =>
       navigate({
         search: (previous) => ({

@@ -185,9 +185,20 @@ export function DetailPanel({
     [effectiveMaxWidth, minWidth, storageKey],
   );
 
-  const sheetSide = phone ? mobileSide : "right";
-  const isPhoneBottom = phone && mobileSide === "bottom";
-  const isPhoneRight = phone && mobileSide === "right";
+  // Latch sheet geometry and header visibility while open so closing never snaps to bottom or flashes chrome mid-exit.
+  const latchedSheetRef = useRef({ mobileSide, hideHeader });
+  if (open) {
+    latchedSheetRef.current = { mobileSide, hideHeader };
+  }
+  const effectiveMobileSide = open
+    ? mobileSide
+    : latchedSheetRef.current.mobileSide;
+  const effectiveHideHeader = open
+    ? hideHeader
+    : latchedSheetRef.current.hideHeader;
+  const sheetSide = phone ? effectiveMobileSide : "right";
+  const isPhoneBottom = phone && effectiveMobileSide === "bottom";
+  const isPhoneRight = phone && effectiveMobileSide === "right";
 
   return (
     <div ref={container} className="flex h-full min-h-0">
@@ -208,7 +219,7 @@ export function DetailPanel({
                 : isPhoneRight
                   ? "w-[calc(100vw-0.75rem)]! max-w-none! rounded-l-[24px] pt-[env(safe-area-inset-top,0px)] [&>[data-slot=sheet-close]]:top-[max(0.5rem,env(safe-area-inset-top))] [&>[data-slot=sheet-close]]:right-2"
                   : "max-sm:w-[calc(100vw-1rem)]! [&>[data-slot=sheet-close]]:top-2 [&>[data-slot=sheet-close]]:right-2",
-              hideHeader && "[&>[data-slot=sheet-close]]:hidden",
+              effectiveHideHeader && "[&>[data-slot=sheet-close]]:hidden",
             )}
             side={sheetSide}
             style={
@@ -229,7 +240,7 @@ export function DetailPanel({
                 data-slot="sheet-grabber"
               />
             ) : null}
-            {hideHeader ? (
+            {effectiveHideHeader ? (
               <SheetTitle className="sr-only">{accessibleTitle}</SheetTitle>
             ) : (
               <SheetTitle className="flex h-12 shrink-0 items-center pr-12 pl-4 font-semibold text-sm">

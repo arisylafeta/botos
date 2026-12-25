@@ -779,4 +779,52 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     });
     emptyView.unmount();
   });
+
+  test("surfaces an error alert with Retry in Empty Launcher when /api/artifacts fails", async () => {
+    const savedA = makeSummary({
+      id: "art_retry_1",
+      title: "Recovered Report",
+    });
+    let failNext = true;
+    installMockApi({ artifacts: [savedA] });
+    const baseFetch = globalThis.fetch;
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const rawUrl =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
+      const url = new URL(rawUrl, "http://localhost");
+      if (url.pathname === "/api/artifacts" && failNext) {
+        failNext = false;
+        return new Response(JSON.stringify({ error: "Server error" }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return baseFetch(input, init);
+    }) as unknown as typeof globalThis.fetch;
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        initialActiveTab={{ kind: "launcher" }}
+        initialPinned={[]}
+      />,
+    );
+
+    const alert = await waitFor(() => view.getByRole("alert"));
+    expect(alert.textContent).toContain("Couldn't load saved artifacts.");
+    expect(view.container.textContent).not.toContain("No saved artifacts yet");
+
+    fireEvent.click(view.getByRole("button", { name: "Retry" }));
+    await waitFor(() => {
+      expect(view.container.textContent).toContain("Recovered Report");
+    });
+    expect(view.queryByRole("alert")).toBeNull();
+  });
 });
