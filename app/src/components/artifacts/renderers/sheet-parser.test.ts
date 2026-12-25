@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { ArtifactSnapshot } from "@/lib/artifacts";
-import { parseSpreadsheet, sheetToCsv } from "./sheet-parser";
+import {
+  isFormattedNumericCell,
+  parseSpreadsheet,
+  sheetToCsv,
+} from "./sheet-parser";
 
 function makeSnapshot(
   overrides: Partial<ArtifactSnapshot> = {},
@@ -442,6 +446,59 @@ describe("parseSpreadsheet", () => {
     );
     expect(wb1904.sheets[0].rows).toEqual([["2023-01-01"]]);
   });
+
+  test("formats XLSX time, datetime, and duration numFmts without collapsing them into dates (#3)", async () => {
+    const zip = buildStoredZip({
+      "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8"?>
+        <workbook><sheets><sheet name="Times" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8"?>
+        <Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>`,
+      "xl/styles.xml": `<?xml version="1.0" encoding="UTF-8"?>
+        <styleSheet>
+          <numFmts count="2">
+            <numFmt numFmtId="165" formatCode="h:mm"/>
+            <numFmt numFmtId="166" formatCode="[h]:mm:ss"/>
+          </numFmts>
+          <cellXfs count="6">
+            <xf numFmtId="0"/>
+            <xf numFmtId="20"/>
+            <xf numFmtId="21"/>
+            <xf numFmtId="22"/>
+            <xf numFmtId="46"/>
+            <xf numFmtId="165"/>
+          </cellXfs>
+        </styleSheet>`,
+      "xl/worksheets/sheet1.xml": `<?xml version="1.0" encoding="UTF-8"?>
+        <worksheet><sheetData>
+          <row r="1">
+            <c r="A1" t="inlineStr"><is><t>TimeHM</t></is></c>
+            <c r="B1" t="inlineStr"><is><t>TimeHMS</t></is></c>
+            <c r="C1" t="inlineStr"><is><t>DateTime</t></is></c>
+            <c r="D1" t="inlineStr"><is><t>Duration</t></is></c>
+            <c r="E1" t="inlineStr"><is><t>CustomHM</t></is></c>
+          </row>
+          <row r="2">
+            <c r="A2" s="1"><v>0.375</v></c>
+            <c r="B2" s="2"><v>0.5420138888888889</v></c>
+            <c r="C2" s="3"><v>44927.625</v></c>
+            <c r="D2" s="4"><v>1.5</v></c>
+            <c r="E2" s="5"><v>0.75</v></c>
+          </row>
+        </sheetData></worksheet>`,
+    });
+
+    const wb = await parseSpreadsheet(
+      makeSnapshot({
+        title: "Times.xlsx",
+        state: {
+          dataUrl: `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${Buffer.from(zip).toString("base64")}`,
+        },
+      }),
+    );
+    expect(wb.sheets[0].rows).toEqual([
+      ["09:00", "13:00:30", "2023-01-01 15:00", "36:00:00", "18:00"],
+    ]);
+  });
 });
 
 describe("sheetToCsv", () => {
@@ -465,20 +522,29 @@ describe("sheetToCsv", () => {
     expect(reparsed.sheets[0]).toEqual(sheet);
   });
 
-  test("neutralizes CSV formula injection while preserving signed numeric values (M1)", () => {
+  test("neutralizes CSV formula injection while preserving signed and formatted numeric values (M1, #5)", () => {
+    expect(isFormattedNumericCell("-1,234.50")).toBe(true);
+    expect(isFormattedNumericCell("-12%")).toBe(true);
+    expect(isFormattedNumericCell("-$5.00")).toBe(true);
+    expect(isFormattedNumericCell("+$1,200.00")).toBe(true);
+    expect(isFormattedNumericCell("-2+3")).toBe(false);
+    expect(isFormattedNumericCell("=SUM(A1:A2)")).toBe(false);
+
     const csv = sheetToCsv({
       name: "Formulas",
-      headers: ["Formula", "Number", "LeadingSpace"],
+      headers: ["Formula", "Number", "Formatted", "LeadingSpace"],
       rows: [
-        ["=SUM(A1:A2)", "-42.5", " +cmd|' /C calc'!A0"],
-        ["@SUM(1,2)", "+100", "\t-2+3"],
+        ["=SUM(A1:A2)", "-42.5", "-1,234.50", " +cmd|' /C calc'!A0"],
+        ["@SUM(1,2)", "+100", "-$5.00", "\t-2+3"],
+        ["Plain", "-12%", "+€99.95", "-1+1"],
       ],
     });
     expect(csv).toBe(
       [
-        "Formula,Number,LeadingSpace",
-        "'=SUM(A1:A2),-42.5,' +cmd|' /C calc'!A0",
-        "\"'@SUM(1,2)\",+100,'\t-2+3",
+        "Formula,Number,Formatted,LeadingSpace",
+        `'=SUM(A1:A2),-42.5,"-1,234.50",' +cmd|' /C calc'!A0`,
+        `"'@SUM(1,2)",+100,-$5.00,'\t-2+3`,
+        "Plain,-12%,+€99.95,'-1+1",
       ].join("\n"),
     );
   });

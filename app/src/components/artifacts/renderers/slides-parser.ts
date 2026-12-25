@@ -586,11 +586,9 @@ function getNotesBytesForSlide(
         rel.type.toLowerCase().includes("notesslide") ||
         /notesSlide\d*\.xml$/i.test(rel.target),
     );
-    if (notesRel) {
-      const notesPath = resolveOoxmlTarget(dir, notesRel.target);
-      const bytes = getZipEntry(entries, notesPath);
-      if (bytes) return bytes;
-    }
+    if (!notesRel) return undefined;
+    const notesPath = resolveOoxmlTarget(dir, notesRel.target);
+    return getZipEntry(entries, notesPath);
   }
 
   return getZipEntry(entries, `ppt/notesSlides/notesSlide${fallbackNum}.xml`);

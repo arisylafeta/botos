@@ -254,6 +254,28 @@ describe("parseSlides", () => {
     ]);
     expect(slides[0].notes).toBe("Mapped via slide3 rels.");
   });
+
+  test("does not attach notesSlide{N}.xml when slide .rels exists without a notesSlide relationship", async () => {
+    const zipBytes = buildStoredZip({
+      "ppt/slides/slide1.xml":
+        '<p:sld><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>No Notes Slide</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>',
+      "ppt/slides/_rels/slide1.xml.rels":
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>',
+      "ppt/notesSlides/notesSlide1.xml":
+        "<p:notes><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Unrelated notes for another slide.</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>",
+    });
+
+    const base64 = Buffer.from(zipBytes).toString("base64");
+    const dataUrl = `data:application/vnd.openxmlformats-officedocument.presentationml.presentation;base64,${base64}`;
+
+    const slides = await parseSlides(
+      makeSnapshot({ title: "no-notes-rel.pptx", sourceText: dataUrl }),
+    );
+
+    expect(slides).toHaveLength(1);
+    expect(slides[0].title).toBe("No Notes Slide");
+    expect(slides[0].notes).toBeUndefined();
+  });
 });
 
 describe("SlidesRenderer", () => {

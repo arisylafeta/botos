@@ -41,6 +41,7 @@ interface IndexedColumn {
 }
 
 export const SHEET_PAGE_SIZE = 200;
+export const SHEET_MAX_VISIBLE_COLS = 200;
 
 const NUMERIC_PATTERN =
   /^[+-]?[$€£¥]?[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?$/;
@@ -163,16 +164,19 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
     return workbook.sheets[activeSheetIndex] ?? workbook.sheets[0] ?? null;
   }, [workbook, activeSheetIndex]);
 
-  const columns: IndexedColumn[] = useMemo(() => {
-    if (!activeSheet) return [];
+  const { columns, totalColCount } = useMemo(() => {
+    if (!activeSheet) {
+      return { columns: [] as IndexedColumn[], totalColCount: 0 };
+    }
     let maxCols = activeSheet.headers.length;
     for (const row of activeSheet.rows) {
       if (row.length > maxCols) {
         maxCols = row.length;
       }
     }
+    const visibleColCount = Math.min(maxCols, SHEET_MAX_VISIBLE_COLS);
     const result: IndexedColumn[] = [];
-    for (let i = 0; i < maxCols; i++) {
+    for (let i = 0; i < visibleColCount; i++) {
       const label = activeSheet.headers[i] ?? `Column ${i + 1}`;
       let nonEmptyCount = 0;
       let numericCount = 0;
@@ -194,7 +198,7 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
         isNumeric,
       });
     }
-    return result;
+    return { columns: result, totalColCount: maxCols };
   }, [activeSheet]);
 
   const indexedRows: IndexedRow[] = useMemo(() => {
@@ -384,9 +388,10 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
   const summaryLabel = formatSummaryLabel(
     displayedRows.length,
     totalRows,
-    columns.length,
+    totalColCount,
     isFiltered,
   );
+  const isColumnsCapped = totalColCount > SHEET_MAX_VISIBLE_COLS;
   const hasMultipleSheets = sheetTabs.length > 1;
   const totalPages = Math.max(
     1,
@@ -436,6 +441,15 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {isColumnsCapped ? (
+            <span
+              className="inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-1 font-medium text-muted-foreground text-xs tabular-nums"
+              data-slot="sheet-col-cap-pill"
+            >
+              Showing {SHEET_MAX_VISIBLE_COLS} of {totalColCount} columns
+            </span>
+          ) : null}
+
           <output
             aria-live="polite"
             className="inline-flex items-center gap-1.5 rounded-full border border-border bg-secondary px-2.5 py-1 font-medium text-muted-foreground text-xs tabular-nums"

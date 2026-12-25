@@ -322,20 +322,28 @@ export function detectArtifactFormat(
     return "slides";
   }
 
-  // (b) Title file extension
-  const fromTitle = formatFromFilenameOrUrl(snapshot.title ?? "");
-  if (fromTitle) {
+  // (b) Title file extension (rich document/media formats first)
+  const trimmedTitle = (snapshot.title ?? "").trim();
+  const fromTitle = formatFromFilenameOrUrl(trimmedTitle);
+  if (fromTitle && fromTitle !== "source") {
     if (fromTitle === "markdown" && hasMarpFrontmatter(snapshot.sourceText)) {
       return "slides";
     }
     return fromTitle;
   }
 
-  // (c) Artifact kind + (d) sourceText content sniffing
+  // (c) Sheet kind takes precedence over code-file extensions (e.g. sheet titled "sales.json")
   if (snapshot.kind === "sheet") {
     return "sheet";
   }
 
+  // Only match code extensions on filename-like titles (no whitespace) so prose
+  // titles like "Intro to Node.js" or "Migrating to Next.js" remain Markdown.
+  if (fromTitle === "source" && !/\s/.test(trimmedTitle)) {
+    return "source";
+  }
+
+  // (d) sourceText content sniffing
   const sniffed = sniffSourceContent(snapshot.sourceText ?? "", stateFormat);
   if (sniffed) {
     return sniffed;

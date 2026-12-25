@@ -67,6 +67,18 @@ const MIME_TO_SAFE_EXT: Record<string, string> = {
   "application/json": ".json",
 };
 
+const DANGEROUS_DOWNLOAD_EXTS = new Set([
+  ".sh",
+  ".exe",
+  ".bat",
+  ".cmd",
+  ".svg",
+  ".msi",
+  ".ps1",
+  ".dmg",
+  ".app",
+]);
+
 const FORMAT_DOWNLOAD_META: Record<
   ArtifactFormat,
   { ext: string; mime: string; allowedExts: readonly string[] }
@@ -104,7 +116,28 @@ const FORMAT_DOWNLOAD_META: Record<
   source: {
     ext: ".txt",
     mime: "text/plain;charset=utf-8",
-    allowedExts: [".txt", ".json", ".md", ".csv", ".tsv"],
+    allowedExts: [
+      ".txt",
+      ".json",
+      ".md",
+      ".csv",
+      ".tsv",
+      ".py",
+      ".ts",
+      ".tsx",
+      ".js",
+      ".jsx",
+      ".yaml",
+      ".yml",
+      ".css",
+      ".sql",
+      ".rs",
+      ".go",
+      ".java",
+      ".rb",
+      ".toml",
+      ".xml",
+    ],
   },
 };
 
@@ -190,36 +223,110 @@ export function buildDownloadFilename(
     if (meta.allowedExts.includes(existingExt) || existingExt === mimeExt) {
       return base;
     }
-    const stem = base.slice(0, -extMatch[0].length).replace(/\.+$/, "");
-    return `${stem || "artifact"}${defaultExt}`;
+    if (DANGEROUS_DOWNLOAD_EXTS.has(existingExt)) {
+      const stem = base.slice(0, -extMatch[0].length).replace(/\.+$/, "");
+      return `${stem || "artifact"}${defaultExt}`;
+    }
   }
   return `${base}${defaultExt}`;
 }
 
-function buildDownloadPayload(
+export type ResolvedDownloadAction =
+  | { kind: "blob"; blob: Blob; filename: string; mime: string }
+  | { kind: "url"; url: string }
+  | { kind: "none" };
+
+function inferBinaryOoxmlMime(
   snapshot: ArtifactSnapshot,
   format: ArtifactFormat,
-): { blob: Blob; mime: string } {
+): string | null {
+  const stateMime =
+    typeof snapshot.state?.mimeType === "string"
+      ? snapshot.state.mimeType.trim().toLowerCase()
+      : "";
+  if (
+    stateMime ===
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+    stateMime ===
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+  ) {
+    return stateMime;
+  }
+  const lowerTitle = snapshot.title.trim().toLowerCase();
+  if (format === "sheet" && lowerTitle.endsWith(".xlsx")) {
+    return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  }
+  if (format === "slides" && lowerTitle.endsWith(".pptx")) {
+    return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+  }
+  return null;
+}
+
+function bytesToBlob(bytes: Uint8Array, mime: string): Blob {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return new Blob([copy], { type: mime });
+}
+
+export function resolveDownloadAction(
+  snapshot: ArtifactSnapshot,
+  format: ArtifactFormat,
+): ResolvedDownloadAction {
   const stateDataUrl =
     typeof snapshot.state?.dataUrl === "string"
       ? snapshot.state.dataUrl.trim()
       : "";
-  const candidate = stateDataUrl || snapshot.sourceText.trim();
+  const rawSource = snapshot.sourceText.trim();
+  const candidate = stateDataUrl || rawSource;
+  const safeUrl = resolveSafePdfDownloadUrl(snapshot.state?.url);
+
+  // 1. Safe binary base64 data URL (e.g. PDF, DOCX, XLSX, PPTX, images).
   const headerMatch = BASE64_DATA_URL_HEADER_RE.exec(candidate);
   if (headerMatch) {
     const mime = (headerMatch[1] ?? "").toLowerCase();
     if (SAFE_DOWNLOAD_BINARY_MIMES.has(mime)) {
       const bytes = extractBase64Bytes(candidate);
       if (bytes) {
-        const copy = new Uint8Array(bytes.byteLength);
-        copy.set(bytes);
-        return { blob: new Blob([copy], { type: mime }), mime };
+        return {
+          kind: "blob",
+          blob: bytesToBlob(bytes, mime),
+          filename: buildDownloadFilename(snapshot.title, format, mime),
+          mime,
+        };
       }
     }
   }
+
+  // 2. Binary document/OOXML formats: decode raw base64 (without data: prefix) or open safe URL;
+  //    never fall back to a corrupt plain-text blob.
+  const binaryOoxmlMime = inferBinaryOoxmlMime(snapshot, format);
+  const isStrictBinary =
+    format === "pdf" || format === "docx" || binaryOoxmlMime !== null;
+  if (isStrictBinary) {
+    const binaryMime = binaryOoxmlMime ?? FORMAT_DOWNLOAD_META[format].mime;
+    if (candidate && !/^data:/i.test(candidate)) {
+      const bytes = extractBase64Bytes(candidate);
+      if (bytes && bytes.byteLength > 0) {
+        return {
+          kind: "blob",
+          blob: bytesToBlob(bytes, binaryMime),
+          filename: buildDownloadFilename(snapshot.title, format, binaryMime),
+          mime: binaryMime,
+        };
+      }
+    }
+    if (safeUrl) {
+      return { kind: "url", url: safeUrl };
+    }
+    return { kind: "none" };
+  }
+
+  // 3. Text-based formats (Markdown, HTML, CSV/TSV/JSON sheet, Markdown slides, Source).
   const fallbackMime = FORMAT_DOWNLOAD_META[format].mime;
   return {
+    kind: "blob",
     blob: new Blob([snapshot.sourceText], { type: fallbackMime }),
+    filename: buildDownloadFilename(snapshot.title, format, fallbackMime),
     mime: fallbackMime,
   };
 }
@@ -391,21 +498,13 @@ export function ArtifactRendererHost({
   }, [effectiveSnapshot.sourceText]);
 
   const handleDownload = useCallback(() => {
-    if (
-      format === "pdf" &&
-      !effectiveSnapshot.sourceText.trim() &&
-      !(
-        typeof effectiveSnapshot.state?.dataUrl === "string" &&
-        effectiveSnapshot.state.dataUrl.trim()
-      )
-    ) {
-      const safePdfUrl = resolveSafePdfDownloadUrl(
-        effectiveSnapshot.state?.url,
-      );
-      if (safePdfUrl) {
-        window.open(safePdfUrl, "_blank", "noopener,noreferrer");
-        return;
-      }
+    const action = resolveDownloadAction(effectiveSnapshot, format);
+    if (action.kind === "url") {
+      window.open(action.url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (action.kind !== "blob") {
+      return;
     }
     if (
       typeof URL === "undefined" ||
@@ -413,15 +512,10 @@ export function ArtifactRendererHost({
     ) {
       return;
     }
-    const { blob, mime } = buildDownloadPayload(effectiveSnapshot, format);
-    const objectUrl = URL.createObjectURL(blob);
+    const objectUrl = URL.createObjectURL(action.blob);
     const anchor = document.createElement("a");
     anchor.href = objectUrl;
-    anchor.download = buildDownloadFilename(
-      effectiveSnapshot.title,
-      format,
-      mime,
-    );
+    anchor.download = action.filename;
     anchor.rel = "noopener";
     document.body.appendChild(anchor);
     anchor.click();

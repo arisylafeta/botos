@@ -135,6 +135,39 @@ describe("detectArtifactFormat", () => {
         makeSnapshot({ kind: "sheet", title: "Q4 Pipeline", sourceText: "" }),
       ),
     ).toBe("sheet");
+
+    // Sheet kind takes precedence over code-file extensions like .json.
+    expect(
+      detectArtifactFormat(
+        makeSnapshot({
+          kind: "sheet",
+          title: "sales.json",
+          sourceText: '[{"region":"US","revenue":100}]',
+        }),
+      ),
+    ).toBe("sheet");
+  });
+
+  test("does not treat prose titles with whitespace ending in code extensions as source", () => {
+    expect(
+      detectArtifactFormat(
+        makeSnapshot({
+          kind: "doc",
+          title: "Intro to Node.js",
+          sourceText: "# Intro to Node.js\n\nWelcome!",
+        }),
+      ),
+    ).toBe("markdown");
+
+    expect(
+      detectArtifactFormat(
+        makeSnapshot({
+          kind: "doc",
+          title: "Migrating to Next.js",
+          sourceText: "# Migration Guide",
+        }),
+      ),
+    ).toBe("markdown");
   });
 
   test("sniffs HTML from sourceText", () => {

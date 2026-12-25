@@ -10,7 +10,11 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ArtifactSnapshot } from "@/lib/artifacts";
-import { SHEET_PAGE_SIZE, SheetRenderer } from "./sheet-renderer";
+import {
+  SHEET_MAX_VISIBLE_COLS,
+  SHEET_PAGE_SIZE,
+  SheetRenderer,
+} from "./sheet-renderer";
 
 function makeSheetSnapshot(
   overrides: Partial<ArtifactSnapshot> = {},
@@ -376,5 +380,34 @@ describe("SheetRenderer", () => {
     fireEvent.click(prevBtn);
     expect(getByText("Row 1")).toBeTruthy();
     expect(getByText("Page 1 of 2")).toBeTruthy();
+  });
+
+  test("caps rendered columns at SHEET_MAX_VISIBLE_COLS and displays notice pill", async () => {
+    const totalCols = SHEET_MAX_VISIBLE_COLS + 10;
+    const headers = Array.from({ length: totalCols }, (_, i) => `C${i + 1}`);
+    const row = Array.from({ length: totalCols }, (_, i) => `V${i + 1}`);
+    const csv = [headers.join(","), row.join(",")].join("\n");
+
+    const snapshot = makeSheetSnapshot({ sourceText: csv });
+    const { getByText, queryByText, container } = render(
+      <SheetRenderer snapshot={snapshot} />,
+    );
+
+    await waitFor(() => {
+      expect(getByText("V1")).toBeTruthy();
+    });
+
+    // Header row has 1 gutter th + SHEET_MAX_VISIBLE_COLS column ths
+    expect(container.querySelectorAll("thead th").length).toBe(
+      SHEET_MAX_VISIBLE_COLS + 1,
+    );
+    expect(container.querySelectorAll("tbody td").length).toBe(
+      SHEET_MAX_VISIBLE_COLS,
+    );
+    expect(queryByText(`C${SHEET_MAX_VISIBLE_COLS + 1}`)).toBeNull();
+    expect(
+      getByText(`Showing ${SHEET_MAX_VISIBLE_COLS} of ${totalCols} columns`),
+    ).toBeTruthy();
+    expect(getByText(`1 row · ${totalCols} cols`)).toBeTruthy();
   });
 });

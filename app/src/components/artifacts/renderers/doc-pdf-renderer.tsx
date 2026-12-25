@@ -234,17 +234,6 @@ function localTag(tag: string): string {
   return idx >= 0 ? tag.slice(idx + 1) : tag;
 }
 
-function childElements(node: XmlNode, name?: string): XmlNode[] {
-  const result: XmlNode[] = [];
-  for (const child of node.children) {
-    if (typeof child === "string") continue;
-    if (!name || localTag(child.tag) === name) {
-      result.push(child);
-    }
-  }
-  return result;
-}
-
 function firstChild(node: XmlNode, name: string): XmlNode | undefined {
   for (const child of node.children) {
     if (typeof child !== "string" && localTag(child.tag) === name) {
@@ -282,8 +271,21 @@ function collectText(node: XmlNode): string {
   return out;
 }
 
+function escapeMarkdownPlainSegment(segment: string): string {
+  return segment
+    .replace(/\\/g, "\\\\")
+    .replace(/([<>`*_~&])/g, "\\$1")
+    .replace(/\[/g, "&#91;")
+    .replace(/\]/g, "&#93;");
+}
+
 function escapeMarkdownText(text: string): string {
-  return text.replace(/\\/g, "\\\\").replace(/([<>`*_[\]~&])/g, "\\$1");
+  const parts = text.split(/(https?:\/\/\S+)/g);
+  return parts
+    .map((part, idx) =>
+      idx % 2 === 1 ? part : escapeMarkdownPlainSegment(part),
+    )
+    .join("");
 }
 
 function formatRunMarkdown(run: XmlNode, inTableCell: boolean): string {
@@ -392,6 +394,22 @@ function renderParagraph(p: XmlNode): RenderedBlock | null {
   return { kind: "block", markdown: text };
 }
 
+function collectTableElements(
+  node: XmlNode,
+  target: "tr" | "tc",
+  out: XmlNode[],
+): void {
+  for (const child of node.children) {
+    if (typeof child === "string") continue;
+    const name = localTag(child.tag);
+    if (name === target) {
+      out.push(child);
+    } else if (name === "sdt" || name === "sdtContent") {
+      collectTableElements(child, target, out);
+    }
+  }
+}
+
 function collectCellParagraphs(node: XmlNode, parts: string[]): void {
   for (const child of node.children) {
     if (typeof child === "string") continue;
@@ -407,9 +425,15 @@ function collectCellParagraphs(node: XmlNode, parts: string[]): void {
 
 function renderTable(tbl: XmlNode): RenderedBlock | null {
   const rows: string[][] = [];
-  for (const tr of childElements(tbl, "tr")) {
+  const trNodes: XmlNode[] = [];
+  collectTableElements(tbl, "tr", trNodes);
+
+  for (const tr of trNodes) {
     const cells: string[] = [];
-    for (const tc of childElements(tr, "tc")) {
+    const tcNodes: XmlNode[] = [];
+    collectTableElements(tr, "tc", tcNodes);
+
+    for (const tc of tcNodes) {
       const parts: string[] = [];
       collectCellParagraphs(tc, parts);
       const joined = parts

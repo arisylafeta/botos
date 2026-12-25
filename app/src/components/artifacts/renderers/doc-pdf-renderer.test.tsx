@@ -240,6 +240,41 @@ describe("docxXmlToMarkdown", () => {
     expect(md).toContain("# Master Services Agreement");
     expect(md).toContain("Prepared for \\<Company Name\\> \\& Partners.");
   });
+
+  test("escapes [Company Name] with HTML entities, preserves bare URLs, and flattens w:sdt rows/cells in tables", () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+      <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:body>
+          <w:p>
+            <w:r><w:t>Client [Company Name] docs at https://example.com/api_v2?a=1&amp;b=2</w:t></w:r>
+          </w:p>
+          <w:tbl>
+            <w:sdt>
+              <w:sdtContent>
+                <w:tr>
+                  <w:sdt><w:sdtContent><w:tc><w:p><w:r><w:t>Field</w:t></w:r></w:p></w:tc></w:sdtContent></w:sdt>
+                  <w:tc><w:p><w:r><w:t>Status</w:t></w:r></w:p></w:tc>
+                </w:tr>
+              </w:sdtContent>
+            </w:sdt>
+            <w:tr>
+              <w:tc><w:p><w:r><w:t>Audit</w:t></w:r></w:p></w:tc>
+              <w:sdt><w:sdtContent><w:tc><w:p><w:r><w:t>Passed</w:t></w:r></w:p></w:tc></w:sdtContent></w:sdt>
+            </w:tr>
+          </w:tbl>
+        </w:body>
+      </w:document>`;
+
+    const md = docxXmlToMarkdown(xml);
+    expect(md).toContain(
+      "Client &#91;Company Name&#93; docs at https://example.com/api_v2?a=1&b=2",
+    );
+    expect(md).not.toContain("\\[");
+    expect(md).not.toContain("\\]");
+    expect(md).toContain(
+      "| Field | Status |\n| --- | --- |\n| Audit | Passed |",
+    );
+  });
 });
 
 describe("<DocPdfRenderer>", () => {
@@ -374,6 +409,40 @@ describe("<DocPdfRenderer>", () => {
     });
 
     expect(view.getByText("Download .docx")).toBeTruthy();
+  });
+
+  test("renders [Company Name] without triggering math and preserves bare URLs in BotMarkdown", async () => {
+    const docXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:body>
+          <w:p>
+            <w:r><w:t>Prepared for [Company Name] — see https://example.com/spec_v2?a=1&amp;b=2</w:t></w:r>
+          </w:p>
+        </w:body>
+      </w:document>`;
+
+    const zipBytes = buildStoredZip([
+      { name: "word/document.xml", content: docXml },
+    ]);
+    const dataUrl = `data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,${bytesToBase64(zipBytes)}`;
+
+    const snapshot = makeSnapshot({
+      title: "Brackets.docx",
+      sourceText: dataUrl,
+    });
+
+    const view = render(<DocPdfRenderer snapshot={snapshot} />);
+
+    await waitFor(() => {
+      expect(view.container.textContent).toContain(
+        "Prepared for [Company Name]",
+      );
+      expect(view.container.textContent).not.toContain("$$");
+      const link = view.container.querySelector(
+        'a[href="https://example.com/spec_v2?a=1&b=2"]',
+      );
+      expect(link).not.toBeNull();
+    });
   });
 
   test("shows a clean error state for invalid DOCX archives", async () => {

@@ -30,6 +30,7 @@ import {
 import {
   buildDownloadFilename,
   decodeTextDataUrl,
+  resolveDownloadAction,
   resolveSafePdfDownloadUrl,
 } from "./renderers/artifact-renderer-host";
 
@@ -950,6 +951,11 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     expect(buildDownloadFilename("malware.exe", "markdown")).toBe("malware.md");
     expect(buildDownloadFilename("vector.svg", "html")).toBe("vector.html");
     expect(buildDownloadFilename("report.pdf", "pdf")).toBe("report.pdf");
+    expect(buildDownloadFilename("app.tsx", "source")).toBe("app.tsx");
+    expect(buildDownloadFilename("schema.sql", "source")).toBe("schema.sql");
+    expect(buildDownloadFilename("Release Notes v2.0", "markdown")).toBe(
+      "Release-Notes-v2.0.md",
+    );
     expect(
       buildDownloadFilename(
         "budget",
@@ -957,6 +963,47 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       ),
     ).toBe("budget.xlsx");
+
+    // Raw base64 PDF (no data: prefix) decodes to a binary PDF blob.
+    const rawPdfSnap = makeSnapshot(
+      makeSummary({ id: "art_pdf_raw", title: "Spec.pdf", kind: "doc" }),
+      1,
+      btoa("%PDF-1.4\n"),
+    );
+    const rawPdfAction = resolveDownloadAction(rawPdfSnap, "pdf");
+    expect(rawPdfAction.kind).toBe("blob");
+    if (rawPdfAction.kind === "blob") {
+      expect(rawPdfAction.filename).toBe("Spec.pdf");
+      expect(rawPdfAction.mime).toBe("application/pdf");
+    }
+
+    // URL-only DOCX/PDF opens the safe URL rather than downloading a corrupt text blob.
+    const urlDocxSnap: ArtifactSnapshot = {
+      ...makeSnapshot(
+        makeSummary({
+          id: "art_docx_url",
+          title: "Contract.docx",
+          kind: "doc",
+        }),
+        1,
+        "",
+      ),
+      state: { url: "/api/files/contract.docx" },
+    };
+    expect(resolveDownloadAction(urlDocxSnap, "docx")).toEqual({
+      kind: "url",
+      url: "/api/files/contract.docx",
+    });
+
+    // Invalid binary XLSX without valid base64 or URL returns kind: "none" (never text blob).
+    const brokenXlsxSnap = makeSnapshot(
+      makeSummary({ id: "art_xlsx_bad", title: "broken.xlsx", kind: "sheet" }),
+      1,
+      "not-valid-base64!!!",
+    );
+    expect(resolveDownloadAction(brokenXlsxSnap, "sheet")).toEqual({
+      kind: "none",
+    });
 
     const encodedMd = `data:text/markdown;base64,${btoa("# Decoded Title\n\nBody text.")}`;
     expect(decodeTextDataUrl(encodedMd)).toBe("# Decoded Title\n\nBody text.");

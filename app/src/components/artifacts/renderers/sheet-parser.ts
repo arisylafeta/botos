@@ -19,14 +19,39 @@ const XLS_MIME = "application/vnd.ms-excel";
 export const MAX_XLSX_COL_INDEX = 16_383; // Excel max column XFD (16,384 cols)
 export const MAX_TOTAL_CELLS = 250_000;
 
-const BUILTIN_DATE_NUM_FMT_IDS = new Set([
-  14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47,
+type XlsxTemporalKind = "date" | "time" | "datetime" | "duration";
+
+interface XlsxTemporalStyle {
+  kind: XlsxTemporalKind;
+  includeSeconds?: boolean;
+}
+
+const BUILTIN_TEMPORAL_NUM_FMTS = new Map<number, XlsxTemporalStyle>([
+  [14, { kind: "date" }],
+  [15, { kind: "date" }],
+  [16, { kind: "date" }],
+  [17, { kind: "date" }],
+  [18, { kind: "time", includeSeconds: false }],
+  [19, { kind: "time", includeSeconds: true }],
+  [20, { kind: "time", includeSeconds: false }],
+  [21, { kind: "time", includeSeconds: true }],
+  [22, { kind: "datetime" }],
+  [45, { kind: "duration", includeSeconds: true }],
+  [46, { kind: "duration", includeSeconds: true }],
+  [47, { kind: "duration", includeSeconds: true }],
 ]);
 
 const CSV_FORMULA_PREFIX_RE = /^[\t\r ]*[=+\-@]/;
-const NUMERIC_CELL_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const FORMATTED_NUMERIC_CELL_RE =
+  /^(?:[+-]\s*[$€£¥₹]?\s*|[$€£¥₹]\s*[+-]?\s*)?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?\s*%?$/;
 const DELIMITED_DATA_URL_RE =
   /^data:(text\/csv|text\/tab-separated-values)(;[^,]*)?,([\s\S]*)$/i;
+
+export function isFormattedNumericCell(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return false;
+  return FORMATTED_NUMERIC_CELL_RE.test(trimmed);
+}
 
 function getDefaultSheetName(snapshot: ArtifactSnapshot): string {
   const title = snapshot.title.trim();
@@ -196,17 +221,39 @@ function columnLettersToIndex(letters: string): number {
   return zeroBased;
 }
 
-function isDateFormatCode(formatCode: string): boolean {
-  // Strip quoted string literals, escaped chars, and bracketed locale/color tokens
-  const stripped = formatCode
-    .replace(/"[^"]*"/g, "")
-    .replace(/\\./g, "")
-    .replace(/\[[^\]]*\]/g, "");
-  return /[ymd]/i.test(stripped);
+function classifyTemporalFormatCode(
+  formatCode: string,
+): XlsxTemporalStyle | null {
+  // Strip quoted string literals and escaped characters first
+  const noQuotes = formatCode.replace(/"[^"]*"/g, "").replace(/\\./g, "");
+
+  // Bracketed elapsed tokens like [h]:mm:ss or [m]:ss represent durations
+  if (/\[(?:h+|m+|s+)\]/i.test(noQuotes)) {
+    return { kind: "duration", includeSeconds: true };
+  }
+
+  // Strip remaining bracketed locale/color tokens (e.g. [Red], [$-409])
+  const stripped = noQuotes.replace(/\[[^\]]*\]/g, "");
+  const hasYearOrDay = /[yd]/i.test(stripped);
+  const hasHourOrSec = /[hs]/i.test(stripped);
+  const hasMonth = /m/i.test(stripped);
+
+  if (hasYearOrDay && hasHourOrSec) {
+    return { kind: "datetime" };
+  }
+  if (hasHourOrSec) {
+    return { kind: "time", includeSeconds: /s/i.test(stripped) };
+  }
+  if (hasYearOrDay || hasMonth) {
+    return { kind: "date" };
+  }
+  return null;
 }
 
-function parseStylesDateIndices(stylesXml: string): Set<number> {
-  const customDateFmtIds = new Set<number>();
+function parseStylesTemporalMap(
+  stylesXml: string,
+): Map<number, XlsxTemporalStyle> {
+  const customTemporalFmts = new Map<number, XlsxTemporalStyle>();
   const numFmtPattern = /<numFmt\b([^>]*)\/?>/g;
   let fmtMatch = numFmtPattern.exec(stylesXml);
   while (fmtMatch !== null) {
@@ -215,16 +262,19 @@ function parseStylesDateIndices(stylesXml: string): Set<number> {
     const code = getXmlAttr(attrs, "formatCode");
     if (idRaw && code) {
       const id = Number.parseInt(idRaw, 10);
-      if (Number.isFinite(id) && isDateFormatCode(code)) {
-        customDateFmtIds.add(id);
+      if (Number.isFinite(id)) {
+        const classified = classifyTemporalFormatCode(code);
+        if (classified) {
+          customTemporalFmts.set(id, classified);
+        }
       }
     }
     fmtMatch = numFmtPattern.exec(stylesXml);
   }
 
-  const dateStyleIndices = new Set<number>();
+  const styleMap = new Map<number, XlsxTemporalStyle>();
   const cellXfsMatch = stylesXml.match(/<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/);
-  if (!cellXfsMatch) return dateStyleIndices;
+  if (!cellXfsMatch) return styleMap;
 
   const xfPattern = /<xf\b([^>]*?)(?:\/>|>[\s\S]*?<\/xf>)/g;
   let xfIndex = 0;
@@ -233,18 +283,19 @@ function parseStylesDateIndices(stylesXml: string): Set<number> {
     const numFmtIdRaw = getXmlAttr(xfMatch[1], "numFmtId");
     if (numFmtIdRaw) {
       const numFmtId = Number.parseInt(numFmtIdRaw, 10);
-      if (
-        Number.isFinite(numFmtId) &&
-        (BUILTIN_DATE_NUM_FMT_IDS.has(numFmtId) ||
-          customDateFmtIds.has(numFmtId))
-      ) {
-        dateStyleIndices.add(xfIndex);
+      if (Number.isFinite(numFmtId)) {
+        const temporal =
+          customTemporalFmts.get(numFmtId) ??
+          BUILTIN_TEMPORAL_NUM_FMTS.get(numFmtId);
+        if (temporal) {
+          styleMap.set(xfIndex, temporal);
+        }
       }
     }
     xfIndex += 1;
     xfMatch = xfPattern.exec(cellXfsMatch[1]);
   }
-  return dateStyleIndices;
+  return styleMap;
 }
 
 function parseWorkbookDate1904(workbookXml: string): boolean {
@@ -252,6 +303,10 @@ function parseWorkbookDate1904(workbookXml: string): boolean {
   if (!prMatch) return false;
   const val = getXmlAttr(prMatch[1], "date1904")?.toLowerCase();
   return val === "1" || val === "true";
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
 }
 
 function formatXlsxDateSerial(serial: number, date1904: boolean): string {
@@ -265,9 +320,44 @@ function formatXlsxDateSerial(serial: number, date1904: boolean): string {
   const date = new Date(utcDays * 86_400_000);
   if (Number.isNaN(date.getTime())) return String(serial);
   const year = date.getUTCFullYear();
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(date.getUTCDate()).padStart(2, "0");
+  const month = pad2(date.getUTCMonth() + 1);
+  const day = pad2(date.getUTCDate());
   return `${String(year).padStart(4, "0")}-${month}-${day}`;
+}
+
+function formatXlsxTemporalSerial(
+  serial: number,
+  style: XlsxTemporalStyle,
+  date1904: boolean,
+): string {
+  if (style.kind === "date") {
+    return formatXlsxDateSerial(serial, date1904);
+  }
+  if (style.kind === "time") {
+    const frac = ((serial % 1) + 1) % 1;
+    const totalSeconds = Math.round(frac * 86_400) % 86_400;
+    const hh = Math.floor(totalSeconds / 3600);
+    const mm = Math.floor((totalSeconds % 3600) / 60);
+    const ss = totalSeconds % 60;
+    return style.includeSeconds || ss > 0
+      ? `${pad2(hh)}:${pad2(mm)}:${pad2(ss)}`
+      : `${pad2(hh)}:${pad2(mm)}`;
+  }
+  if (style.kind === "datetime") {
+    const totalMinutes = Math.round(serial * 1440);
+    const wholeDays = Math.floor(totalMinutes / 1440);
+    const remMinutes = totalMinutes - wholeDays * 1440;
+    const hh = Math.floor(remMinutes / 60);
+    const mm = remMinutes % 60;
+    return `${formatXlsxDateSerial(wholeDays, date1904)} ${pad2(hh)}:${pad2(mm)}`;
+  }
+  // duration ([h]:mm:ss)
+  const sign = serial < 0 ? "-" : "";
+  const totalSeconds = Math.round(Math.abs(serial) * 86_400);
+  const hh = Math.floor(totalSeconds / 3600);
+  const mm = Math.floor((totalSeconds % 3600) / 60);
+  const ss = totalSeconds % 60;
+  return `${sign}${pad2(hh)}:${pad2(mm)}:${pad2(ss)}`;
 }
 
 function parseSharedStringsXml(xml: string): string[] {
@@ -349,7 +439,7 @@ function extractCellValue(
   cellType: string | undefined,
   cellBody: string,
   sharedStrings: string[],
-  isDateStyle: boolean,
+  temporalStyle: XlsxTemporalStyle | undefined,
   date1904: boolean,
 ): string {
   if (cellType === "inlineStr") {
@@ -366,10 +456,19 @@ function extractCellValue(
   if (cellType === "b") {
     return raw === "1" ? "TRUE" : raw === "0" ? "FALSE" : raw;
   }
-  if (isDateStyle && (!cellType || cellType === "n") && raw.trim().length > 0) {
+  if (
+    temporalStyle &&
+    (!cellType || cellType === "n") &&
+    raw.trim().length > 0
+  ) {
     const serial = Number(raw);
-    if (Number.isFinite(serial) && serial >= 0 && serial < 2_958_466) {
-      return formatXlsxDateSerial(serial, date1904);
+    if (
+      Number.isFinite(serial) &&
+      (temporalStyle.kind === "duration"
+        ? Math.abs(serial) < 2_958_466
+        : serial >= 0 && serial < 2_958_466)
+    ) {
+      return formatXlsxTemporalSerial(serial, temporalStyle, date1904);
     }
   }
   return raw;
@@ -411,7 +510,7 @@ function parseWorksheetXml(
   xml: string,
   name: string,
   sharedStrings: string[],
-  dateStyleIndices: Set<number>,
+  temporalStyles: Map<number, XlsxTemporalStyle>,
   date1904: boolean,
   budget: { remaining: number },
 ): ParsedSheet {
@@ -464,14 +563,15 @@ function parseWorksheetXml(
       const cellType = getXmlAttr(attrs, "t");
       const styleRaw = getXmlAttr(attrs, "s");
       const styleIdx = styleRaw ? Number.parseInt(styleRaw, 10) : -1;
-      const isDateStyle =
-        Number.isFinite(styleIdx) && dateStyleIndices.has(styleIdx);
+      const temporalStyle = Number.isFinite(styleIdx)
+        ? temporalStyles.get(styleIdx)
+        : undefined;
 
       rowCells[colIdx] = extractCellValue(
         cellType,
         body,
         sharedStrings,
-        isDateStyle,
+        temporalStyle,
         date1904,
       );
       nextCol = colIdx + 1;
@@ -502,9 +602,9 @@ async function parseXlsxBytes(bytes: Uint8Array): Promise<ParsedWorkbook> {
     : [];
 
   const stylesBytes = entries.get("xl/styles.xml");
-  const dateStyleIndices = stylesBytes
-    ? parseStylesDateIndices(decodeXmlText(stylesBytes))
-    : new Set<number>();
+  const temporalStyles = stylesBytes
+    ? parseStylesTemporalMap(decodeXmlText(stylesBytes))
+    : new Map<number, XlsxTemporalStyle>();
 
   const relsBytes = entries.get("xl/_rels/workbook.xml.rels");
   const rels = relsBytes
@@ -553,7 +653,7 @@ async function parseXlsxBytes(bytes: Uint8Array): Promise<ParsedWorkbook> {
       decodeXmlText(sheetBytes),
       spec.name,
       sharedStrings,
-      dateStyleIndices,
+      temporalStyles,
       date1904,
       budget,
     );
@@ -956,7 +1056,7 @@ export async function parseSpreadsheet(
 function escapeCsvField(value: string): string {
   // Neutralize CSV formula injection (DDE / spreadsheet formulas) on non-numeric cells
   const safeValue =
-    CSV_FORMULA_PREFIX_RE.test(value) && !NUMERIC_CELL_RE.test(value.trim())
+    CSV_FORMULA_PREFIX_RE.test(value) && !isFormattedNumericCell(value)
       ? `'${value}`
       : value;
 
