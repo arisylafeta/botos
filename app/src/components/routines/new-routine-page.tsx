@@ -1028,27 +1028,70 @@ export function NewRoutineForm({
       description="Pick a Bot, say what it should do, and choose when it starts."
       descriptionAsTooltip
       title="New routine"
+      width="wide"
     >
-      <form {...formProps}>
-        {sections}
-        {createFromPlan.error ? (
-          <Notice className="mt-6">{createFromPlan.error.message}</Notice>
-        ) : null}
-        {/*
-         * The page's buttons, in a bar of their own under the last card: what Create will make, said
-         * back in a line, and the two ways out. A bar rather than two buttons loose under the form.
-         * Nothing sticks. Cancel and Create are the pair every New form ends with (Add server, Add
-         * credential): an outlined Cancel and the primary, both 40px.
-         */}
-        <div className="mt-4 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-[14px] border border-border bg-card/[0.97] bg-none p-2 pl-4 shadow-xs backdrop-blur-none">
+      <form
+        {...formProps}
+        className="mt-4 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]"
+      >
+        <div className="min-w-0 flex flex-col">{sections}</div>
+
+        <aside className="flex flex-col gap-3 rounded-[14px] border border-border bg-card/[0.97] p-4 shadow-xs lg:sticky lg:top-6">
+          <h2 className="font-semibold text-[13px] text-foreground/85 tracking-[-0.006em]">
+            Summary
+          </h2>
           <form.Subscribe selector={(state) => state.values}>
-            {(values) => (
-              <p className="min-w-0 flex-1 basis-48 truncate py-1.5 text-muted-foreground text-sm">
-                {summaryOf(values)}
-              </p>
-            )}
+            {(values) => {
+              const selectedBot = (agents.data ?? []).find(
+                (agent) => agent.id === values.agentId,
+              );
+              return (
+                <dl className="flex flex-col gap-2.5 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-muted-foreground text-xs">Bot</dt>
+                    <dd className="flex min-w-0 items-center gap-1.5 truncate font-medium text-foreground text-xs">
+                      {selectedBot ? (
+                        <>
+                          <span aria-hidden="true" className="contents">
+                            <AbstractAvatar
+                              avatarDesign={selectedBot.avatarDesign}
+                              botId={selectedBot.id}
+                              name={selectedBot.name}
+                              seed={selectedBot.avatarSeed}
+                              size={16}
+                            />
+                          </span>
+                          <span className="truncate">{selectedBot.name}</span>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          Not chosen yet
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-muted-foreground text-xs">Mode</dt>
+                    <dd className="truncate font-medium text-foreground text-xs">
+                      {DOES_LABEL[values.does]}
+                    </dd>
+                  </div>
+                  <div className="flex flex-col gap-0.5 border-hairline border-t pt-2.5">
+                    <dt className="text-muted-foreground text-xs">Schedule</dt>
+                    <dd className="text-foreground text-xs leading-relaxed">
+                      {summaryOf(values)}
+                    </dd>
+                  </div>
+                </dl>
+              );
+            }}
           </form.Subscribe>
-          <div className="flex shrink-0 items-center gap-2">
+
+          {createFromPlan.error ? (
+            <Notice>{createFromPlan.error.message}</Notice>
+          ) : null}
+
+          <div className="flex flex-col gap-2 border-hairline border-t pt-3">
             {/* Cancel says nothing was kept. After a partial or uncertain save the work is kept, and Go to
                   Routines goes to the same list. */}
             {saved ? (
@@ -1064,32 +1107,19 @@ export function NewRoutineForm({
                     {...after(savedFor)}
                   />
                 )}
-                className="h-10 px-4"
+                className="h-10 w-full px-4"
                 variant="secondary"
               >
                 Go to Routines
               </Button>
             ) : (
               <>
-                {createFromPlan.isPending ? (
-                  // Not a link while the writes are on their way: leaving now would hide what they answer.
-                  <Button className="h-10 px-4" disabled variant="outline">
-                    Cancel
-                  </Button>
-                ) : (
-                  <Button
-                    className="h-10 px-4"
-                    render={(props) => <Link {...props} {...back} />}
-                    variant="outline"
-                  >
-                    Cancel
-                  </Button>
-                )}
                 {/* Enabled while a message shows: pressing it takes the person to the first one. A
                   disabled button says nothing about why, and a keyboard can't reach it. */}
                 <form.Subscribe selector={(state) => state.isSubmitting}>
                   {(isSubmitting) => (
                     <PrimaryButton
+                      className="w-full justify-center"
                       disabled={isSubmitting || createFromPlan.isPending}
                       size="md"
                       type="submit"
@@ -1100,10 +1130,28 @@ export function NewRoutineForm({
                     </PrimaryButton>
                   )}
                 </form.Subscribe>
+                {createFromPlan.isPending ? (
+                  // Not a link while the writes are on their way: leaving now would hide what they answer.
+                  <Button
+                    className="h-10 w-full px-4"
+                    disabled
+                    variant="outline"
+                  >
+                    Cancel
+                  </Button>
+                ) : (
+                  <Button
+                    className="h-10 w-full px-4"
+                    render={(props) => <Link {...props} {...back} />}
+                    variant="outline"
+                  >
+                    Cancel
+                  </Button>
+                )}
               </>
             )}
           </div>
-        </div>
+        </aside>
       </form>
     </PageShell>
   );

@@ -1,94 +1,53 @@
 /**
- * Frontend domain types for SupaBots Background Agents.
+ * Frontend domain types for Supabots Background Agents.
  *
- * Mirrors §3, §4, §5, and §7 of `background-agents-plan.md` and Slice 1's API DTOs while staying
- * strictly self-contained inside `app/` so UI builds independently of backend rollout timing.
+ * Re-exports canonical enums, manifest schemas, and built-in manifests directly from
+ * `@openbot/shared/background-agents` so frontend and backend stay strictly aligned.
  */
 
-export const BACKGROUND_AGENT_DRIVERS = [
-  "acp_stdio",
-  "desktop_acp",
-  "acp_remote",
-  "a2a_http",
-  "http_async",
-  "cli_jsonl",
-  "hermes_gateway",
-  "openclaw_gateway",
-  "codex_app_server",
-  "claude_native",
-  "pi_rpc",
-] as const;
+export {
+  type AcpDistribution,
+  AUTH_MODES,
+  type AuthMode,
+  BACKGROUND_AGENT_DRIVERS,
+  BACKGROUND_AGENT_STATUSES,
+  type BackgroundAgentCommandConfig,
+  type BackgroundAgentDriverId,
+  type BackgroundAgentLimitsConfig,
+  type BackgroundAgentManifest,
+  type BackgroundAgentRemoteConfig,
+  type BackgroundAgentStatus,
+  BUILTIN_BACKGROUND_AGENT_BY_ID,
+  BUILTIN_BACKGROUND_AGENT_MANIFESTS,
+  type CallbackMode,
+  type DriverCapabilities,
+  EXECUTION_LOCALITIES,
+  type ExecutionLocality,
+  getBuiltinBackgroundAgentManifest,
+  listBuiltinBackgroundAgentManifests,
+  type ManifestLocality,
+  type PermissionMode,
+  RUN_STATUSES,
+  type RunStatus,
+  SESSION_STATUSES,
+  type SessionStatus,
+} from "@openbot/shared/background-agents";
 
-export type BackgroundAgentDriverId = (typeof BACKGROUND_AGENT_DRIVERS)[number];
-
-export const EXECUTION_LOCALITIES = [
-  "local_host",
-  "desktop_bridge",
-  "sandbox",
-  "remote_http",
-] as const;
-
-export type ExecutionLocality = (typeof EXECUTION_LOCALITIES)[number];
-
-export type ManifestLocality = ExecutionLocality | "hybrid";
-
-export const AUTH_MODES = [
-  "consumer_oauth",
-  "api_key",
-  "enterprise_cloud",
-  "service_token",
-  "none",
-] as const;
-
-export type AuthMode = (typeof AUTH_MODES)[number];
-
-export const BACKGROUND_AGENT_STATUSES = [
-  "online",
-  "busy",
-  "needs_auth",
-  "pending_pairing",
-  "offline",
-  "paused",
-  "error",
-] as const;
-
-export type BackgroundAgentStatus = (typeof BACKGROUND_AGENT_STATUSES)[number];
-
-export const SESSION_STATUSES = [
-  "active",
-  "running",
-  "waiting_permission",
-  "waiting_bot",
-  "waiting_human",
-  "completed",
-  "failed",
-  "cancelled",
-] as const;
-
-export type SessionStatus = (typeof SESSION_STATUSES)[number];
-
-export const RUN_STATUSES = [
-  "queued",
-  "dispatching",
-  "running",
-  "waiting_input",
-  "waiting_permission",
-  "completed",
-  "failed",
-  "cancelled",
-  "timed_out",
-  "budget_exceeded",
-] as const;
-
-export type RunStatus = (typeof RUN_STATUSES)[number];
-
-export type PermissionMode =
-  | "worktree_auto"
-  | "ask_always"
-  | "read_only"
-  | "full_auto_sandbox";
-
-export type CallbackMode = "wake_bot" | "notify_only" | "action_card_only";
+import type {
+  AuthMode,
+  BackgroundAgentCommandConfig,
+  BackgroundAgentDriverId,
+  BackgroundAgentLimitsConfig,
+  BackgroundAgentManifest,
+  BackgroundAgentRemoteConfig,
+  BackgroundAgentStatus,
+  CallbackMode,
+  DriverCapabilities,
+  ExecutionLocality,
+  PermissionMode,
+  RunStatus,
+  SessionStatus,
+} from "@openbot/shared/background-agents";
 
 export type BotGrantPolicy = "auto" | "ask";
 
@@ -96,23 +55,6 @@ export interface DriverModelOption {
   id: string;
   label: string;
   efforts?: string[];
-}
-
-export interface DriverCapabilities {
-  streaming: boolean;
-  nativeMidTurnSteer: boolean;
-  sessionResume: boolean;
-  sessionFork: boolean;
-  gitWorktree: boolean;
-  interactivePermissions: boolean;
-  structuredDiffs: boolean;
-  mcpInjection: boolean;
-  httpPushHooks: boolean;
-  pushWebhooks: boolean;
-  costTelemetry: "exact" | "tokens_only" | "none";
-  resumableWatchCursor: boolean;
-  modes?: string[];
-  models?: DriverModelOption[];
 }
 
 export interface DriverProbeResult {
@@ -127,45 +69,6 @@ export interface DriverProbeResult {
   mcpCallbackVerified?: boolean;
   message?: string;
   error?: string;
-}
-
-export interface BackgroundAgentCommandConfig {
-  command?: string;
-  args?: string[];
-  allowedWorkspaces?: string[];
-  defaultWorkspace?: string;
-  worktreeEnabled?: boolean;
-  envAllowlist?: string[];
-}
-
-export interface BackgroundAgentRemoteConfig {
-  profile?: string;
-  agentId?: string;
-  sessionKeyPrefix?: string;
-  transportMode?:
-    | "ws"
-    | "http_responses"
-    | "hooks_agent"
-    | "sse"
-    | "streamable_http"
-    | "a2a";
-  modelOverride?: string;
-  permissionMode?: PermissionMode;
-  a2aVersion?: "1.0" | "0.3" | "auto";
-  allowTokenOnlyPush?: boolean;
-  httpFallbackOnly?: boolean;
-  customHeaders?: Record<string, string>;
-  endpoints?: Record<string, unknown>;
-}
-
-export interface BackgroundAgentLimitsConfig {
-  maxConcurrentRuns: number;
-  defaultTimeoutSec: number;
-  maxRunCostUsd: number;
-  maxDailyCostUsd: number;
-  maxWakeupsPerSession: number;
-  maxCallbacksPerMinute: number;
-  maxDepth: number;
 }
 
 export interface BackgroundAgent {
@@ -217,107 +120,6 @@ export interface BackgroundAgentBotGrant {
   grantedAs: "admin" | "owner" | null;
   grantedAt: string;
   policy?: BotGrantPolicy;
-}
-
-export interface AcpDistribution {
-  npx?: {
-    package: string;
-    args?: string[];
-    env?: Record<string, string>;
-  };
-  uvx?: {
-    package: string;
-    args?: string[];
-    env?: Record<string, string>;
-  };
-  binary?: Record<
-    string,
-    {
-      archive: string;
-      cmd: string;
-      args?: string[];
-      sha256?: string;
-      env?: Record<string, string>;
-    }
-  >;
-}
-
-export interface BackgroundAgentManifest {
-  $schema?: string;
-  schemaVersion: 1;
-  id: string;
-  name: string;
-  version: string;
-  description: string;
-  maintainer: "first-party" | "partnership" | "community";
-  category: "coding" | "research" | "ops" | "browser" | "general";
-  locality: ManifestLocality;
-  driver: BackgroundAgentDriverId;
-  nativeUpgradeDriver?: BackgroundAgentDriverId;
-  mark: string | null;
-  website?: string;
-  repository?: string;
-  license?: string;
-  supportedAuthModes: AuthMode[];
-  tosPolicy: {
-    allowConsumerOAuthInTeam: boolean;
-    notice?: string;
-  };
-  distribution?: AcpDistribution;
-  local?: {
-    detect: {
-      binaries: string[];
-      fallbackPaths?: string[];
-      versionArgs: string[];
-      versionRegex?: string;
-      authCheck?: {
-        commandArgs?: string[];
-        okExitCodes?: number[];
-        okStdoutRegex?: string;
-        envVarsAny?: string[];
-        configFilesAny?: string[];
-        loginHint: string;
-      };
-      installHints?: {
-        brew?: string;
-        npm?: string;
-        uvx?: string;
-        curl?: string;
-        docsUrl?: string;
-      };
-    };
-    spawn: {
-      command: string;
-      args: string[];
-      cancelSignal?: "acp_cancel" | "SIGINT" | "SIGTERM";
-      envAllowlist: string[];
-    };
-    worktree?: {
-      supported: boolean;
-      defaultEnabled?: boolean;
-    };
-  };
-  remote?: {
-    defaultBaseUrl: string | null;
-    auth: {
-      type:
-        | "none"
-        | "bearer"
-        | "api_key_header"
-        | "ed25519_pairing"
-        | "oauth2"
-        | "standard_webhook";
-      headerName?: string;
-      prefix?: string;
-      docsUrl?: string;
-    };
-    callbackSnippetTemplate?: {
-      language: "yaml" | "json" | "bash";
-      title: string;
-      template: string;
-    };
-  };
-  capabilities?: Partial<DriverCapabilities>;
 }
 
 export interface DetectedLocalAgent {

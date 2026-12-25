@@ -3,25 +3,20 @@ import type {
   SkillMarketplacePack,
 } from "@openbot/shared/skill-marketplace";
 import { scanSkillContent } from "@openbot/shared/skill-scanner";
-import { IconCheck } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
-import { AppIcon } from "@/components/connections/app-icon";
-import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
 import { LoadingRows } from "@/components/layout/loading-rows";
-import { InfoTip, InlineNotice, SearchField } from "@/components/liquid";
+import { InfoTip, InlineNotice } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import type { MarketplaceResponse } from "@/lib/skills/marketplace";
 import { cn } from "@/lib/utils";
+import {
+  FilterChip,
+  MarketplaceSkillCard,
+  SKILL_CARD_SURFACE,
+  SKILL_GRID,
+  SkillPackCard,
+} from "./skill-cards";
 import { combinedPackScan, type PreviewTarget } from "./skill-preview-dialog";
-
-const GRID = "grid grid-cols-1 gap-2.5 @min-[34rem]:grid-cols-2";
-
-const CARD = cn(
-  CRISP_CARD_SURFACE,
-  "flex min-h-[58px] min-w-0 items-center gap-3 px-3.5 py-2 transition-[border-color,background-color] duration-fast ease-out hover:border-border/80",
-);
-
-const CARD_BUTTON = "h-7 shrink-0 rounded-full px-3 text-[12px] max-sm:h-8";
 
 export function MarketplaceTab({
   data,
@@ -31,6 +26,8 @@ export function MarketplaceTab({
   onRetry,
   installedSet,
   onOpenPreview,
+  query,
+  onClearQuery,
 }: {
   data: MarketplaceResponse | undefined;
   isPending: boolean;
@@ -39,8 +36,9 @@ export function MarketplaceTab({
   onRetry: () => void;
   installedSet: ReadonlySet<string>;
   onOpenPreview: (target: PreviewTarget) => void;
+  query: string;
+  onClearQuery?: () => void;
 }) {
-  const [query, setQuery] = useState("");
   const [selectedFilter, setSelectedFilter] = useState<string>("all");
 
   const filteredSkills = useMemo(() => {
@@ -145,42 +143,22 @@ export function MarketplaceTab({
 
   return (
     <div className="flex flex-col gap-5" data-slot="skill-marketplace">
-      {/* Compact single-row toolbar: search + vendor chips */}
-      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
-        <SearchField
-          aria-label="Search marketplace skills"
-          className="lg:flex-1"
-          onValueChange={setQuery}
-          placeholder="Search skills or packs…"
-          value={query}
-        />
-        <fieldset
-          aria-label="Filter by category"
-          className="m-0 flex flex-wrap items-center gap-1.5 border-0 p-0"
-        >
-          {filterChips.map((chip) => {
-            const active = selectedFilter === chip.value;
-            return (
-              <button
-                aria-pressed={active}
-                className={cn(
-                  "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100",
-                  active
-                    ? "border-transparent bg-foreground text-background shadow-xs"
-                    : "liquid-pill text-muted-foreground hover:border-(--tempered-rim-hover) hover:text-foreground",
-                )}
-                key={chip.value}
-                onClick={() => setSelectedFilter(chip.value)}
-                type="button"
-              >
-                {chip.label}
-              </button>
-            );
-          })}
-        </fieldset>
-      </div>
+      <fieldset
+        aria-label="Filter by category"
+        className="m-0 flex flex-wrap items-center gap-1.5 border-0 p-0"
+      >
+        {filterChips.map((chip) => (
+          <FilterChip
+            active={selectedFilter === chip.value}
+            key={chip.value}
+            onClick={() => setSelectedFilter(chip.value)}
+          >
+            {chip.label}
+          </FilterChip>
+        ))}
+      </fieldset>
 
-      {/* Compact 2x2 Skill packs */}
+      {/* Skill packs */}
       {showPacks ? (
         <section className="flex flex-col gap-2.5">
           <div className="flex items-center gap-1 px-0.5">
@@ -191,57 +169,25 @@ export function MarketplaceTab({
               Install a vendor skill bundle in one step.
             </InfoTip>
           </div>
-          <div className={GRID}>
+          <div className={SKILL_GRID}>
             {filteredPacks.map((pack) => {
               const installedCount = pack.skillSlugs.filter((slug) =>
                 installedSet.has(slug),
               ).length;
-              const allInstalled =
-                pack.skillSlugs.length > 0 &&
-                installedCount === pack.skillSlugs.length;
               return (
-                <div className={CARD} data-pack-card={pack.id} key={pack.id}>
-                  <AppIcon
-                    appKey={pack.vendor}
-                    name={pack.category}
-                    size="md"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <h3 className="truncate font-semibold text-[13px] text-foreground leading-[18px] tracking-[-0.01em]">
-                      {pack.title}
-                    </h3>
-                    <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11.5px] text-muted-foreground leading-[15px] tabular-nums">
-                      {allInstalled ? (
-                        <span
-                          aria-hidden="true"
-                          className="size-1.5 shrink-0 rounded-full bg-success"
-                        />
-                      ) : null}
-                      <span>
-                        {pack.skillSlugs.length} skills
-                        {installedCount > 0
-                          ? `, ${installedCount} installed`
-                          : ""}
-                      </span>
-                    </p>
-                  </div>
-                  <Button
-                    className={CARD_BUTTON}
-                    onClick={() => openPackPreview(pack)}
-                    size="sm"
-                    type="button"
-                    variant={allInstalled ? "outline" : "secondary"}
-                  >
-                    {allInstalled ? "Manage" : "Install"}
-                  </Button>
-                </div>
+                <SkillPackCard
+                  installedCount={installedCount}
+                  key={pack.id}
+                  onSelect={openPackPreview}
+                  pack={pack}
+                />
               );
             })}
           </div>
         </section>
       ) : null}
 
-      {/* Compact 2-column Official skills grid matching /connections */}
+      {/* Official skills 3-column grid */}
       {showSkills ? (
         <section className="flex flex-col gap-2.5">
           <div className="flex items-center gap-1.5 px-0.5">
@@ -258,14 +204,14 @@ export function MarketplaceTab({
           {filteredSkills.length === 0 ? (
             <div
               className={cn(
-                CRISP_CARD_SURFACE,
+                SKILL_CARD_SURFACE,
                 "flex flex-col items-center gap-2.5 px-4 py-8 text-center text-muted-foreground text-sm",
               )}
             >
               <p>No skills match that filter.</p>
               <Button
                 onClick={() => {
-                  setQuery("");
+                  onClearQuery?.();
                   setSelectedFilter("all");
                 }}
                 size="sm"
@@ -276,55 +222,15 @@ export function MarketplaceTab({
               </Button>
             </div>
           ) : (
-            <div className={GRID}>
-              {filteredSkills.map((skill) => {
-                const installed = installedSet.has(skill.slug);
-                return (
-                  <div
-                    className={CARD}
-                    data-skill-row={skill.slug}
-                    key={skill.slug}
-                  >
-                    <AppIcon
-                      appKey={skill.vendor}
-                      name={skill.author}
-                      size="sm"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate font-medium text-[13px] text-foreground leading-[18px] tracking-[-0.005em]">
-                          {skill.title}
-                        </span>
-                        {installed ? (
-                          <span
-                            className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-success/15 text-success"
-                            title="Installed"
-                          >
-                            <IconCheck
-                              aria-hidden="true"
-                              className="size-2.5"
-                              stroke={2.5}
-                            />
-                            <span className="sr-only">Installed</span>
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="truncate text-[11.5px] text-muted-foreground leading-[15px]">
-                        {skill.summary}
-                      </p>
-                    </div>
-                    <Button
-                      className={CARD_BUTTON}
-                      onClick={() => openSkillPreview(skill)}
-                      size="sm"
-                      type="button"
-                      variant={installed ? "outline" : "secondary"}
-                    >
-                      {installed ? "Reinstall" : "Install"}
-                    </Button>
-                  </div>
-                );
-              })}
+            <div className={SKILL_GRID}>
+              {filteredSkills.map((skill) => (
+                <MarketplaceSkillCard
+                  installed={installedSet.has(skill.slug)}
+                  key={skill.slug}
+                  onSelect={openSkillPreview}
+                  skill={skill}
+                />
+              ))}
             </div>
           )}
         </section>

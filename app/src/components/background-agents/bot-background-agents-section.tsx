@@ -7,8 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Fragment, useMemo, useState } from "react";
 import { LIQUID_FOCUS } from "@/components/bots/liquid";
-import { SurfaceCard } from "@/components/layout/page-parts";
 import { GlassSwitch, InfoTip } from "@/components/liquid";
+import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "@/components/ui/toast";
 import {
@@ -128,7 +128,7 @@ export function BotBackgroundAgentsView({
       </div>
 
       {visibleAgents.length > 0 ? (
-        <SurfaceCard className="overflow-hidden border border-border bg-card/[0.97] bg-none p-0 shadow-xs backdrop-blur-none">
+        <div className="flex flex-col">
           {visibleAgents.map((agent, idx) => {
             const granted = grantedAgentIds.has(agent.id);
             const policy = policiesByAgentId[agent.id] ?? "ask";
@@ -144,8 +144,8 @@ export function BotBackgroundAgentsView({
 
             return (
               <Fragment key={agent.id}>
-                {idx > 0 ? <Separator className="mx-3 w-auto" /> : null}
-                <div className="flex items-center gap-2.5 px-3 py-2.5">
+                {idx > 0 ? <Separator className="my-0.5" /> : null}
+                <div className="flex items-center gap-2.5 py-2">
                   <AgentMarkPlate
                     mark={inferMarkForAgent(agent)}
                     name={agent.name}
@@ -165,10 +165,10 @@ export function BotBackgroundAgentsView({
                       {granted ? (
                         <button
                           className={cn(
-                            "inline-flex h-[22px] cursor-pointer items-center rounded-full border px-2 font-medium text-[10.5px] outline-none transition-colors duration-fast focus-visible:ring-[2px] focus-visible:ring-(--focus-ring)",
+                            "inline-flex h-5 cursor-pointer items-center rounded-full border px-2 font-medium text-[11px] outline-none transition-colors duration-fast focus-visible:ring-[2px] focus-visible:ring-(--focus-ring)",
                             policy === "auto"
-                              ? "border-ring/30 bg-[color-mix(in_oklab,var(--ring)_14%,transparent)] text-[color-mix(in_oklab,var(--ring)_76%,var(--foreground))] dark:text-[color-mix(in_oklab,var(--ring)_78%,white)]"
-                              : "border-hairline bg-inset text-muted-foreground hover:border-foreground/15 hover:text-foreground",
+                              ? "border-ring/30 bg-[color-mix(in_oklab,var(--ring)_14%,var(--card))] text-[color-mix(in_oklab,var(--ring)_76%,var(--foreground))] dark:text-[color-mix(in_oklab,var(--ring)_78%,white)]"
+                              : "border-hairline bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] text-muted-foreground hover:border-foreground/15 hover:text-foreground",
                           )}
                           onClick={() =>
                             onTogglePolicy(
@@ -202,13 +202,13 @@ export function BotBackgroundAgentsView({
               </Fragment>
             );
           })}
-        </SurfaceCard>
+        </div>
       ) : null}
 
       {/* Loop budget indicator + expandable <background_agents> XML roster preview */}
       {grantedAgents.length > 0 || activeSessions.length > 0 ? (
         <div
-          className="liquid-inset rounded-[12px] px-3 py-2.5"
+          className="rounded-[10px] border border-hairline bg-[color-mix(in_oklab,var(--card)_96%,var(--foreground))] px-3 py-2.5"
           data-slot="bot-loop-budget"
         >
           <div className="flex items-center justify-between gap-2 text-[11.5px]">
@@ -230,7 +230,7 @@ export function BotBackgroundAgentsView({
           </div>
           <button
             aria-expanded={rosterOpen}
-            className="mt-2 flex h-6 w-full cursor-pointer items-center justify-between rounded-full px-1.5 font-medium text-[11px] text-muted-foreground outline-none transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:ring-[2px] focus-visible:ring-(--focus-ring)"
+            className="mt-2 flex h-6 w-full cursor-pointer items-center justify-between rounded-md px-1.5 font-medium text-[11px] text-muted-foreground outline-none transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:ring-[2px] focus-visible:ring-(--focus-ring)"
             onClick={() => setRosterOpen((was) => !was)}
             type="button"
           >
@@ -241,12 +241,12 @@ export function BotBackgroundAgentsView({
                 "size-3.5 transition-transform duration-fast",
                 rosterOpen && "rotate-180",
               )}
-              stroke={2}
+              stroke={1.75}
             />
           </button>
           {rosterOpen ? (
             <pre
-              className="mt-2 max-h-[170px] overflow-y-auto whitespace-pre-wrap break-words rounded-[10px] border border-hairline bg-background p-2.5 font-mono text-[10.5px] leading-[1.48] text-muted-foreground"
+              className="mt-2 max-h-[170px] overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-hairline bg-background p-2.5 font-mono text-[11px] leading-[1.48] text-muted-foreground"
               data-slot="bot-roster-xml-preview"
             >
               {xmlPreview}
@@ -255,17 +255,15 @@ export function BotBackgroundAgentsView({
         </div>
       ) : null}
 
-      <Link
-        className={cn(
-          LIQUID_FOCUS,
-          "inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-full border border-foreground/15 border-dashed text-[12px] font-medium text-muted-foreground transition-colors hover:border-foreground/25 hover:bg-surface-hover hover:text-foreground",
-        )}
-        search={{ add: true }}
-        to="/background-agents"
+      <Button
+        className="w-full justify-start text-muted-foreground hover:text-foreground"
+        render={<Link search={{ add: true }} to="/background-agents" />}
+        size="sm"
+        variant="ghost"
       >
-        <IconPlus aria-hidden className="size-3.5" stroke={2} />
+        <IconPlus aria-hidden className="size-3.5" stroke={1.75} />
         <span>Connect background agent</span>
-      </Link>
+      </Button>
     </section>
   );
 }

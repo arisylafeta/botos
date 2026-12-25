@@ -1,7 +1,6 @@
 import { IconBrandGithub } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
 import { InfoTip, InlineNotice, PrimaryButton } from "@/components/liquid";
 import { SkillFields } from "@/components/skills/skill-fields";
 import { Input } from "@/components/ui/input";
@@ -9,6 +8,7 @@ import { emptySkillForm } from "@/lib/skills/form";
 import { fetchGitHubSkillMutationOptions } from "@/lib/skills/marketplace";
 import { saveSkillMutationOptions } from "@/lib/skills/mutations";
 import { cn } from "@/lib/utils";
+import { SKILL_CARD_SURFACE } from "./skill-cards";
 import type { PreviewTarget } from "./skill-preview-dialog";
 
 export function CreateImportTab({
@@ -31,30 +31,28 @@ export function CreateImportTab({
 
   return (
     <div
-      className="flex max-w-2xl flex-col gap-5"
+      className="grid grid-cols-1 items-start gap-5 @min-[54rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]"
       data-slot="create-import-skills-tab"
     >
-      {/* Import from GitHub */}
-      <section className={cn(CRISP_CARD_SURFACE, "flex flex-col gap-3 p-4")}>
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <IconBrandGithub
-              aria-hidden="true"
-              className="size-4 shrink-0 text-foreground"
-              stroke={1.75}
-            />
-            <h2 className="font-semibold text-[13px] text-foreground tracking-[-0.006em]">
-              Import from GitHub
-            </h2>
-          </div>
-          <p className="text-pretty text-[12px] text-muted-foreground leading-[17px]">
+      {/* Left: Import from GitHub */}
+      <section className={cn(SKILL_CARD_SURFACE, "flex flex-col gap-3.5 p-4")}>
+        <div className="flex items-center gap-1.5">
+          <IconBrandGithub
+            aria-hidden="true"
+            className="size-4 shrink-0 text-foreground"
+            stroke={1.75}
+          />
+          <h2 className="font-semibold text-[13px] text-foreground tracking-[-0.006em]">
+            Import from GitHub
+          </h2>
+          <InfoTip label="About GitHub import">
             External GitHub skills are not maintained by Supabots — scanned
             before install.
-          </p>
+          </InfoTip>
         </div>
 
         <form
-          className="flex flex-col gap-2 sm:flex-row sm:items-center"
+          className="flex flex-col gap-2.5"
           id="github-skill-import-form"
           onSubmit={(event) => {
             event.preventDefault();
@@ -86,14 +84,14 @@ export function CreateImportTab({
         >
           <Input
             aria-label="GitHub SKILL.md URL"
-            className="h-9 sm:flex-1"
+            className="h-9 w-full"
             onChange={(event) => setGithubUrl(event.target.value)}
             placeholder="https://github.com/owner/repo/blob/main/SKILL.md"
             type="url"
             value={githubUrl}
           />
           <PrimaryButton
-            className="shrink-0 max-sm:w-full"
+            className="self-start max-sm:w-full"
             disabled={!githubUrl.trim() || fetchGitHub.isPending}
             size="sm"
             type="submit"
@@ -105,8 +103,8 @@ export function CreateImportTab({
         {githubError ? <InlineNotice>{githubError}</InlineNotice> : null}
       </section>
 
-      {/* Write a skill */}
-      <section className={cn(CRISP_CARD_SURFACE, "flex flex-col gap-4 p-4")}>
+      {/* Right: Custom Skill */}
+      <section className={cn(SKILL_CARD_SURFACE, "flex flex-col gap-4 p-4")}>
         <div className="flex items-center gap-1">
           <h2 className="font-semibold text-[13px] text-foreground tracking-[-0.006em]">
             Write a skill

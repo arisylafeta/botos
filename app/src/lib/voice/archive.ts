@@ -352,3 +352,34 @@ export function voiceSessionInput(
     call;
   return { id, channelId, startedAt, endedAt, anchorMessageId, transcript };
 }
+
+/**
+ * Re-submits an already saved voice session through the idempotent save endpoint so the server
+ * retries generating its summary, then refreshes the archive and conversation caches.
+ */
+export async function retryVoiceSessionSummary(
+  call: VoiceSessionRecord,
+): Promise<VoiceSessionRecord> {
+  const { channelId, ...payload } = voiceSessionInput(call);
+  const saved = await saveVoiceSessionAtApi(
+    organizationId(),
+    channelId,
+    payload,
+    { "Idempotency-Key": idempotencyKey() },
+    {
+      fallback: "Couldn't retry the summary.",
+      signal: AbortSignal.timeout(30_000),
+    },
+  );
+  if (!saved?.session) throw new Error("Couldn't retry the summary.");
+  const session = recordOf(saved.session);
+  queryClient.setQueryData<VoiceSessionRecord[]>(
+    keys.saved(channelId),
+    (entries) => upsert(entries, session),
+  );
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: keys.archive() }),
+    queryClient.invalidateQueries({ queryKey: channelKeys.all }),
+  ]);
+  return session;
+}

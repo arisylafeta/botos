@@ -7,7 +7,6 @@ import {
 } from "@tabler/icons-react";
 import { useState } from "react";
 import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
-import { PrimaryButton, SecondaryGlassButton } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -210,14 +209,16 @@ export function BackgroundRunCard({
 
       {/* Smooth expandable body */}
       <div
+        aria-hidden={!expanded}
         className="grid transition-[grid-template-rows] duration-base ease-out motion-reduce:transition-none"
+        inert={!expanded || undefined}
         style={{ gridTemplateRows: expanded ? "1fr" : "0fr" }}
       >
         <div className="min-h-0 overflow-hidden">
           <div className="flex flex-col gap-2.5 px-3 pb-3">
             {/* Live progress steps */}
             {steps.length > 0 || localSteerNotes.length > 0 ? (
-              <div className="liquid-inset flex flex-col gap-1.5 rounded-[10px] border border-hairline px-3 py-2.5 text-[12px]">
+              <div className="flex flex-col gap-1.5 rounded-[10px] border border-hairline bg-[color-mix(in_oklab,var(--card)_96%,var(--foreground))] px-3 py-2.5 text-[12px]">
                 {steps.map((step) => (
                   <div className="flex items-start gap-2" key={step.id}>
                     {step.status === "failed" ? (
@@ -302,24 +303,24 @@ export function BackgroundRunCard({
               {!isTerminal ? (
                 <div className="flex items-center gap-1.5">
                   {onSteer ? (
-                    <SecondaryGlassButton
-                      className="h-7 px-2.5 text-[12px]"
+                    <Button
                       disabled={effectiveBusy}
                       onClick={() => {
                         setActionError(null);
                         setSteerOpen((was) => !was);
                       }}
                       size="sm"
+                      type="button"
+                      variant="secondary"
                     >
                       Steer
-                    </SecondaryGlassButton>
+                    </Button>
                   ) : null}
                   {onCancel ? (
                     <Button
-                      className="h-7 px-2.5 text-[12px]"
                       disabled={effectiveBusy}
                       onClick={() => void handleCancelClick()}
-                      size="xs"
+                      size="sm"
                       type="button"
                       variant="destructive"
                     >
@@ -350,15 +351,15 @@ export function BackgroundRunCard({
                   placeholder={`Send mid-run instruction to ${agentName}…`}
                   value={steerText}
                 />
-                <PrimaryButton
-                  className="h-8 px-3 text-[12px]"
+                <Button
                   disabled={effectiveBusy || !steerText.trim()}
-                  icon={<IconSend className="size-3.5" />}
                   size="sm"
                   type="submit"
+                  variant="default"
                 >
+                  <IconSend className="size-3.5" stroke={1.75} />
                   {steerPending ? "Sending…" : "Send"}
-                </PrimaryButton>
+                </Button>
               </form>
             ) : null}
           </div>

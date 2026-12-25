@@ -7,6 +7,7 @@ import {
 } from "@tabler/icons-react";
 import type * as React from "react";
 import { HarnessMark } from "@/components/agents/harness-mark";
+import { Pill, type PillTone } from "@/components/liquid/pill";
 import type {
   BackgroundAgent,
   BackgroundAgentDriverId,
@@ -14,24 +15,7 @@ import type {
 import { markFor } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 
-export type BgTone = "neutral" | "accent" | "success" | "warning" | "danger";
-
-/**
- * Semantic status pill styling strictly using `oklab` / sRGB tokens (ZERO `oklch` transparent
- * color-mix casts that cause pink tint in Blink).
- */
-const PILL_TONES: Record<BgTone, string> = {
-  neutral:
-    "bg-[color-mix(in_oklab,var(--foreground)_7%,transparent)] text-muted-foreground",
-  accent:
-    "bg-[color-mix(in_oklab,var(--ring)_14%,transparent)] text-[color-mix(in_oklab,var(--ring)_76%,var(--foreground))] dark:bg-[color-mix(in_oklab,var(--ring)_18%,transparent)] dark:text-[color-mix(in_oklab,var(--ring)_78%,white)]",
-  success:
-    "bg-[color-mix(in_oklab,var(--success)_13%,transparent)] text-[color-mix(in_oklab,var(--success)_74%,var(--foreground))] dark:text-success",
-  warning:
-    "bg-[color-mix(in_oklab,var(--warning)_14%,transparent)] text-[color-mix(in_oklab,var(--warning)_66%,var(--foreground))] dark:text-warning",
-  danger:
-    "bg-[color-mix(in_oklab,var(--destructive)_12%,transparent)] text-destructive",
-};
+export type BgTone = Exclude<PillTone, "solid">;
 
 const DOT_TONES: Record<BgTone, string> = {
   neutral: "bg-muted-foreground/65",
@@ -63,6 +47,9 @@ export function BgStatusDot({
   );
 }
 
+/**
+ * Semantic status pill consolidated onto canonical `Pill` (Surface B oklab tokens).
+ */
 export function BgStatusPill({
   tone = "neutral",
   dot = false,
@@ -76,22 +63,22 @@ export function BgStatusPill({
   pulse?: boolean;
 }) {
   return (
-    <span
-      className={cn(
-        "inline-flex h-[22px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 font-medium text-[11px] tabular-nums leading-none",
-        PILL_TONES[tone],
-        className,
-      )}
+    <Pill
+      className={cn("whitespace-nowrap px-2 text-[11px]", className)}
       data-slot="bg-status-pill"
-      data-tone={tone}
+      dot={dot}
+      pulse={pulse}
+      tone={tone}
       {...rest}
     >
-      {dot ? <BgStatusDot pulse={pulse} tone={tone} /> : null}
       {children}
-    </span>
+    </Pill>
   );
 }
 
+/**
+ * Transport / branch micro-chip consolidated onto canonical `Pill`.
+ */
 export function TransportChip({
   children,
   mono = false,
@@ -102,20 +89,21 @@ export function TransportChip({
   className?: string;
 }) {
   return (
-    <span
+    <Pill
       className={cn(
-        "inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full border border-hairline bg-inset px-2 font-medium text-[11px] text-muted-foreground",
-        mono && "font-mono text-[10.5px]",
+        "whitespace-nowrap border-hairline bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] px-2 text-[11px] text-muted-foreground",
+        mono && "font-mono",
         className,
       )}
+      tone="neutral"
     >
       {children}
-    </span>
+    </Pill>
   );
 }
 
 const PLATE_SIZES = {
-  xs: { box: "size-[22px] rounded-[6px]", icon: "size-3", mark: "size-3.5" },
+  xs: { box: "size-6 rounded-[6px]", icon: "size-3", mark: "size-3.5" },
   sm: { box: "size-7 rounded-[8px]", icon: "size-3.5", mark: "size-4" },
   md: { box: "size-9 rounded-[10px]", icon: "size-4", mark: "size-5" },
 } as const;
@@ -123,17 +111,17 @@ const PLATE_SIZES = {
 function fallbackMarkIcon(mark: string | null | undefined, className: string) {
   switch (mark) {
     case "server":
-      return <IconServer aria-hidden className={className} stroke={1.8} />;
+      return <IconServer aria-hidden className={className} stroke={1.75} />;
     case "cpu":
-      return <IconCpu aria-hidden className={className} stroke={1.8} />;
+      return <IconCpu aria-hidden className={className} stroke={1.75} />;
     case "code":
-      return <IconCode aria-hidden className={className} stroke={1.8} />;
+      return <IconCode aria-hidden className={className} stroke={1.75} />;
     case "plug":
       return (
-        <IconPlugConnected aria-hidden className={className} stroke={1.8} />
+        <IconPlugConnected aria-hidden className={className} stroke={1.75} />
       );
     default:
-      return <IconTerminal2 aria-hidden className={className} stroke={1.8} />;
+      return <IconTerminal2 aria-hidden className={className} stroke={1.75} />;
   }
 }
 
@@ -163,7 +151,7 @@ export function inferMarkForAgent(agent: {
 }
 
 /**
- * Brand/transport mark inside a crisp neutral squircle plate (no oklch casts).
+ * Brand/transport mark inside an opaque Surface B `in_oklab` squircle well (no hardcoded bg-white).
  */
 export function AgentMarkPlate({
   mark,
@@ -184,7 +172,7 @@ export function AgentMarkPlate({
       <span
         aria-hidden="true"
         className={cn(
-          "grid shrink-0 place-items-center border border-black/[0.08] bg-white text-primary shadow-[0_1px_2px_rgb(0_0_0/0.06)] dark:text-primary-foreground",
+          "grid shrink-0 place-items-center border border-hairline bg-[color-mix(in_oklab,var(--card)_94%,var(--foreground))] text-foreground",
           spec.box,
           className,
         )}
@@ -202,7 +190,7 @@ export function AgentMarkPlate({
     <span
       aria-hidden="true"
       className={cn(
-        "grid shrink-0 place-items-center border border-hairline bg-secondary text-foreground",
+        "grid shrink-0 place-items-center border border-hairline bg-[color-mix(in_oklab,var(--card)_94%,var(--foreground))] text-muted-foreground",
         spec.box,
         className,
       )}
@@ -285,4 +273,17 @@ export function agentDetailLine(agent: BackgroundAgent): string {
   const workspace = agent.commandConfig?.defaultWorkspace;
   const worktree = agent.commandConfig?.worktreeEnabled ? "worktree" : null;
   return [fullCmd, workspace, worktree].filter(Boolean).join(" · ");
+}
+
+/**
+ * Builds the real Supabots MCP callback URL for a connected Background Agent.
+ */
+export function buildAgentMcpCallbackUrl(agentId: string): string {
+  const origin =
+    typeof window !== "undefined" &&
+    window.location?.origin &&
+    window.location.origin !== "null"
+      ? window.location.origin
+      : "https://supabots.example.com";
+  return `${origin}/api/background-agents/mcp/connections/${encodeURIComponent(agentId)}`;
 }

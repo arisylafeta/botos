@@ -763,7 +763,7 @@ function RouteComponent() {
         <PageSection
           action={
             <Link
-              className="liquid-focus inline-flex h-7 items-center gap-1 rounded-full bg-foreground px-3 font-medium text-[12px] text-background shadow-xs transition-[opacity,transform] duration-fast ease-out hover:opacity-90 active:scale-[0.97] motion-reduce:active:scale-100"
+              className="liquid-focus inline-flex h-7 items-center gap-1 rounded-full border border-transparent bg-primary px-3 font-medium text-[12px] text-primary-foreground shadow-xs transition-[opacity,transform] duration-fast ease-out hover:opacity-90 active:scale-[0.97] motion-reduce:active:scale-100"
               {...directoryLink}
             >
               {query && directoryHits.length > shownHits.length
@@ -793,7 +793,7 @@ function RouteComponent() {
                     className={cn(
                       "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100",
                       active
-                        ? "border-transparent bg-foreground text-background shadow-xs"
+                        ? "border-transparent bg-primary text-primary-foreground shadow-xs"
                         : "border-border/50 bg-foreground/[0.04] text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground",
                     )}
                     key={cat}

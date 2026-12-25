@@ -1,19 +1,13 @@
 import { IconDots, IconPlugConnected, IconPlus } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useId, useState } from "react";
-import {
-  FieldError,
-  InlineNotice,
-  type PillTone,
-  StatusPill,
-} from "@/components/connections/liquid-parts";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import {
   PageEmpty,
   PageRows,
   PageSection,
 } from "@/components/layout/page-shell";
-import { useConfirm } from "@/components/liquid";
+import { Notice, Pill, type PillTone, useConfirm } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -34,6 +28,7 @@ import {
 import {
   Field,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
@@ -132,23 +127,21 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
         </Button>
       }
       description="Apps you connected that this Bot can read show up here, and you can add more. Sources refresh every 15 minutes. Only this Bot sees what they hold."
+      descriptionAsTooltip
       title="App sources"
     >
       {sources.isPending ? (
-        <LoadingRows label="Loading this Bot's sources" rows={2} />
+        <LoadingRows label="Loading sources" rows={2} />
       ) : sources.error ? (
-        <InlineNotice
+        <Notice
           className="mt-3"
           onRetry={() => void sources.refetch()}
           retrying={sources.isFetching}
         >
           {sources.error.message}
-        </InlineNotice>
+        </Notice>
       ) : shown.length === 0 ? (
-        // No button here: Add source is on the section's own line, just above.
-        <PageEmpty icon={IconPlugConnected} title="No sources yet">
-          Apps this Bot can read from show up here.
-        </PageEmpty>
+        <PageEmpty icon={IconPlugConnected} title="No sources yet" />
       ) : (
         <PageRows className="liquid-fade-in">
           {shown.map((source, index) => (
@@ -176,9 +169,7 @@ export function MemorySources({ agentId: fixedBot }: { agentId?: string }) {
           ))}
         </PageRows>
       )}
-      {action.error && (
-        <InlineNotice className="mt-3">{action.error.message}</InlineNotice>
-      )}
+      {action.error && <Notice className="mt-3">{action.error.message}</Notice>}
       {dialog}
       <Dialog onOpenChange={setAdding} open={adding}>
         <DialogContent>
@@ -465,9 +456,9 @@ function SourceRow({
             Read this
           </span>
         </div>
-        <StatusPill className="sm:order-1" dot tone={state.tone}>
+        <Pill className="sm:order-1" dot tone={state.tone}>
           {state.label}
-        </StatusPill>
+        </Pill>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={

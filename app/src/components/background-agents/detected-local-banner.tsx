@@ -2,11 +2,7 @@ import { IconCheck, IconCopy, IconRefresh } from "@tabler/icons-react";
 import { useState } from "react";
 import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
 import { SurfaceCard } from "@/components/layout/page-parts";
-import {
-  InfoTip,
-  PrimaryButton,
-  SecondaryGlassButton,
-} from "@/components/liquid";
+import { InfoTip } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import type { DetectedLocalAgent } from "@/lib/background-agents";
@@ -79,41 +75,41 @@ export function DetectedLocalBanner({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <SecondaryGlassButton
-            className="h-7 px-3 text-[12px]"
+          <Button
             disabled={rescanning}
-            icon={
-              <IconRefresh
-                className={cn(
-                  "size-3.5",
-                  rescanning && "animate-spin motion-reduce:animate-none",
-                )}
-                stroke={1.85}
-              />
-            }
             onClick={onRescan}
             size="sm"
+            type="button"
+            variant="secondary"
           >
+            <IconRefresh
+              className={cn(
+                "size-3.5",
+                rescanning && "animate-spin motion-reduce:animate-none",
+              )}
+              stroke={1.75}
+            />
             {rescanning ? "Scanning…" : "Re-scan"}
-          </SecondaryGlassButton>
+          </Button>
 
           {readyUnenabled.length > 0 ? (
-            <PrimaryButton
-              className="h-7 px-3 text-[12px]"
+            <Button
               disabled={enablingAll}
               onClick={() => onEnableAllReady(readyUnenabled)}
               size="sm"
+              type="button"
+              variant="default"
             >
               {enablingAll
                 ? "Enabling…"
                 : `Enable all ready (${readyUnenabled.length})`}
-            </PrimaryButton>
+            </Button>
           ) : null}
 
           <Button
-            className="h-7 px-2.5 text-[12px] text-muted-foreground hover:text-foreground"
+            className="text-muted-foreground hover:text-foreground"
             onClick={() => setExpanded((was) => !was)}
-            size="xs"
+            size="sm"
             type="button"
             variant="ghost"
           >
@@ -171,33 +167,36 @@ export function DetectedLocalBanner({
 
                 {binary.authStatus === "ready" ? (
                   binary.alreadyEnabled ? (
-                    <SecondaryGlassButton
-                      className="h-7 px-2.5 text-[12px]"
+                    <Button
                       disabled
-                      icon={<IconCheck className="size-3.5" stroke={2.2} />}
                       size="sm"
+                      type="button"
+                      variant="secondary"
                     >
+                      <IconCheck className="size-3.5" stroke={2} />
                       Enabled
-                    </SecondaryGlassButton>
+                    </Button>
                   ) : (
-                    <PrimaryButton
-                      className="h-7 px-3 text-[12px]"
+                    <Button
                       disabled={busy || enablingAll}
                       onClick={() => onEnableOne(binary)}
                       size="sm"
+                      type="button"
+                      variant="default"
                     >
                       {busy ? "Enabling…" : "Enable"}
-                    </PrimaryButton>
+                    </Button>
                   )
                 ) : (
-                  <SecondaryGlassButton
-                    className="h-7 px-2.5 text-[12px]"
-                    icon={<IconCopy className="size-3" stroke={1.9} />}
+                  <Button
                     onClick={() => copyLoginCommand(binary)}
                     size="sm"
+                    type="button"
+                    variant="secondary"
                   >
+                    <IconCopy className="size-3" stroke={1.75} />
                     Sign in
-                  </SecondaryGlassButton>
+                  </Button>
                 )}
               </div>
             );

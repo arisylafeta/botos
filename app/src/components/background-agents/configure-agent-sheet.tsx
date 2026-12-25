@@ -1,13 +1,7 @@
 import { IconCopy, IconKey, IconShieldCheck } from "@tabler/icons-react";
 import { Fragment, useEffect, useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
-import { SurfaceCard } from "@/components/layout/page-parts";
-import {
-  GlassSwitch,
-  InfoTip,
-  PrimaryButton,
-  SecondaryGlassButton,
-} from "@/components/liquid";
+import { GlassSwitch, InfoTip } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
@@ -27,6 +21,7 @@ import {
   agentDetailLine,
   agentStatusPresentation,
   BgStatusPill,
+  buildAgentMcpCallbackUrl,
   inferMarkForAgent,
 } from "./bg-parts";
 import type { GrantableBot } from "./bot-grants-popover";
@@ -48,9 +43,23 @@ export interface ConfigureAgentSheetProps {
   onToggleBotGrant: (agentId: string, botId: string, granted: boolean) => void;
 }
 
+function copyText(text: string, label: string) {
+  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+    void navigator.clipboard
+      .writeText(text)
+      .then(() => toast.add({ title: `Copied ${label}`, type: "info" }))
+      .catch(() =>
+        toast.add({
+          title: `Copy the ${label} manually from the box`,
+          type: "info",
+        }),
+      );
+  }
+}
+
 /**
  * Inset Sheet (`rounded-[22px]`) to configure a connected Background Agent, toggle per-Bot grants,
- * rotate its callback token, or disconnect it cleanly.
+ * inspect its MCP callback URL, rotate its callback token, or disconnect it cleanly.
  */
 export function ConfigureAgentSheet({
   agent,
@@ -73,13 +82,16 @@ export function ConfigureAgentSheet({
   const [enabled, setEnabled] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const agentId = agent?.id;
+  // Key form reset on [agentId, open] so live SSE refetches do not wipe unsaved edits.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: intentional reset only when switching agent or reopening sheet
   useEffect(() => {
-    if (!agent) return;
+    if (!agent || !open) return;
     setName(agent.name);
     setAllowProactiveNotify(agent.allowProactiveNotify);
     setEnabled(agent.enabled);
     setError(null);
-  }, [agent]);
+  }, [agentId, open]);
 
   if (!agent) {
     return (
@@ -95,6 +107,7 @@ export function ConfigureAgentSheet({
 
   const status = agentStatusPresentation(agent);
   const grantedSet = new Set(agent.grantedBotIds ?? []);
+  const mcpCallbackUrl = buildAgentMcpCallbackUrl(agent.id);
 
   const handleSave = async () => {
     setError(null);
@@ -124,7 +137,7 @@ export function ConfigureAgentSheet({
         variant="inset"
       >
         <SheetHeader className="shrink-0 border-hairline border-b px-5 py-4 pr-12">
-          <SheetTitle className="font-semibold text-[18px] tracking-[-0.02em]">
+          <SheetTitle className="font-semibold text-[16px] tracking-[-0.015em]">
             Configure agent
           </SheetTitle>
         </SheetHeader>
@@ -145,7 +158,7 @@ export function ConfigureAgentSheet({
                   {status.label}
                 </BgStatusPill>
               </div>
-              <p className="mt-0.5 truncate font-mono text-[11.5px] text-muted-foreground">
+              <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
                 {agentDetailLine(agent)}
               </p>
             </div>
@@ -153,23 +166,23 @@ export function ConfigureAgentSheet({
 
           <div className="flex flex-col gap-1.5">
             <label
-              className="font-medium text-[12.5px] text-foreground"
+              className="font-medium text-[12px] text-foreground"
               htmlFor="bg-config-name"
             >
               Display name
             </label>
             <Input
-              className="h-9 text-[13px]"
+              className="h-8 text-[12px]"
               id="bg-config-name"
               onChange={(e) => setName(e.target.value)}
               value={name}
             />
           </div>
 
-          <SurfaceCard className="overflow-hidden border border-border bg-card/[0.97] bg-none p-0 shadow-xs backdrop-blur-none">
+          <div className="overflow-hidden rounded-[10px] border border-hairline bg-[color-mix(in_oklab,var(--card)_96%,var(--foreground))]">
             <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
               <div className="flex items-center gap-1.5">
-                <span className="font-medium text-[13px] text-foreground">
+                <span className="font-medium text-[12px] text-foreground">
                   Enabled for delegation
                 </span>
                 <InfoTip label="About delegation">
@@ -186,7 +199,7 @@ export function ConfigureAgentSheet({
             <Separator className="mx-3.5 w-auto" />
             <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
               <div className="flex items-center gap-1.5">
-                <span className="font-medium text-[13px] text-foreground">
+                <span className="font-medium text-[12px] text-foreground">
                   Allow proactive <code className="font-mono">notify_bot</code>
                 </span>
                 <InfoTip label="About proactive notifications">
@@ -201,15 +214,15 @@ export function ConfigureAgentSheet({
                 size="sm"
               />
             </div>
-          </SurfaceCard>
+          </div>
 
           <div className="flex flex-col gap-1.5">
-            <span className="font-medium text-[12.5px] text-foreground">
+            <span className="font-medium text-[12px] text-foreground">
               Granted Bots
             </span>
-            <SurfaceCard className="overflow-hidden border border-border bg-card/[0.97] bg-none p-0 shadow-xs backdrop-blur-none">
+            <div className="overflow-hidden rounded-[10px] border border-hairline bg-[color-mix(in_oklab,var(--card)_96%,var(--foreground))]">
               {bots.length === 0 ? (
-                <p className="px-3.5 py-3 text-[12.5px] text-muted-foreground">
+                <p className="px-3.5 py-3 text-[12px] text-muted-foreground">
                   No Bots available yet.
                 </p>
               ) : (
@@ -219,7 +232,7 @@ export function ConfigureAgentSheet({
                   return (
                     <Fragment key={bot.id}>
                       {idx > 0 ? <Separator className="mx-3.5 w-auto" /> : null}
-                      <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px]">
+                      <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[12px]">
                         <span className="flex min-w-0 items-center gap-2.5">
                           <AbstractAvatar
                             avatarDesign={bot.avatarDesign}
@@ -246,15 +259,15 @@ export function ConfigureAgentSheet({
                   );
                 })
               )}
-            </SurfaceCard>
+            </div>
           </div>
 
-          <div className="liquid-inset flex flex-col gap-2 rounded-[12px] p-3 text-[12px] leading-[1.5] text-muted-foreground">
+          <div className="flex flex-col gap-2.5 rounded-[10px] border border-hairline bg-[color-mix(in_oklab,var(--card)_96%,var(--foreground))] p-3 text-[12px] leading-[1.5] text-muted-foreground">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <IconShieldCheck
                   className="size-4 shrink-0 text-foreground"
-                  stroke={1.8}
+                  stroke={1.75}
                 />
                 <strong className="text-foreground">Callback security</strong>
                 <InfoTip label="About callback security">
@@ -262,57 +275,63 @@ export function ConfigureAgentSheet({
                   framed as untrusted worker output before waking the Bot.
                 </InfoTip>
               </div>
-              <SecondaryGlassButton
-                className="h-7 px-3 text-[11.5px]"
+              <Button
                 disabled={rotatingToken}
-                icon={<IconKey className="size-3.5" />}
                 onClick={() => onRotateToken(agent)}
                 size="sm"
+                type="button"
+                variant="secondary"
               >
+                <IconKey className="size-3.5" stroke={1.75} />
                 {rotatingToken ? "Rotating…" : "Rotate callback token"}
-              </SecondaryGlassButton>
+              </Button>
             </div>
+
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-[11px] text-muted-foreground">
+                  MCP callback URL
+                </span>
+                <Button
+                  onClick={() => copyText(mcpCallbackUrl, "MCP callback URL")}
+                  size="xs"
+                  type="button"
+                  variant="secondary"
+                >
+                  <IconCopy className="size-3" stroke={1.75} />
+                  Copy URL
+                </Button>
+              </div>
+              <code
+                className="block break-all rounded-md border border-hairline bg-background px-2 py-1.5 font-mono text-[11px] text-foreground select-all"
+                data-slot="mcp-callback-url"
+              >
+                {mcpCallbackUrl}
+              </code>
+            </div>
+
             {rotatedToken ? (
               <div
-                className="flex flex-col gap-1.5 rounded-[10px] border border-success/30 bg-[color-mix(in_oklab,var(--success)_10%,transparent)] p-2.5"
+                className="flex flex-col gap-1.5 rounded-md border border-success/30 bg-[color-mix(in_oklab,var(--success)_10%,var(--card))] p-2.5"
                 data-slot="rotated-token-box"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-[11.5px] text-foreground">
+                  <span className="font-medium text-[11px] text-foreground">
                     New one-time callback token
                   </span>
                   <div className="flex items-center gap-1">
-                    <SecondaryGlassButton
-                      className="h-6 px-2 text-[11px]"
-                      icon={<IconCopy className="size-3" />}
-                      onClick={() => {
-                        if (
-                          typeof navigator !== "undefined" &&
-                          navigator.clipboard?.writeText
-                        ) {
-                          void navigator.clipboard
-                            .writeText(rotatedToken)
-                            .then(() =>
-                              toast.add({
-                                title: "Copied callback token",
-                                type: "info",
-                              }),
-                            )
-                            .catch(() =>
-                              toast.add({
-                                title: "Copy the token manually from the box",
-                                type: "info",
-                              }),
-                            );
-                        }
-                      }}
-                      size="sm"
+                    <Button
+                      onClick={() => copyText(rotatedToken, "callback token")}
+                      size="xs"
+                      type="button"
+                      variant="secondary"
                     >
+                      <IconCopy className="size-3" stroke={1.75} />
                       Copy
-                    </SecondaryGlassButton>
+                    </Button>
                     {onDismissRotatedToken ? (
                       <Button
-                        className="h-6 px-2 text-[11px] text-muted-foreground"
+                        className="text-muted-foreground"
                         onClick={onDismissRotatedToken}
                         size="xs"
                         type="button"
@@ -323,7 +342,7 @@ export function ConfigureAgentSheet({
                     ) : null}
                   </div>
                 </div>
-                <code className="block break-all rounded-[7px] border border-hairline bg-background px-2 py-1.5 font-mono text-[11px] text-foreground select-all">
+                <code className="block break-all rounded-md border border-hairline bg-background px-2 py-1.5 font-mono text-[11px] text-foreground select-all">
                   {rotatedToken}
                 </code>
               </div>
@@ -347,13 +366,15 @@ export function ConfigureAgentSheet({
           >
             {deleting ? "Disconnecting…" : "Disconnect"}
           </Button>
-          <PrimaryButton
+          <Button
             disabled={saving || deleting}
             onClick={() => void handleSave()}
             size="sm"
+            type="button"
+            variant="default"
           >
             {saving ? "Saving…" : "Save changes"}
-          </PrimaryButton>
+          </Button>
         </div>
       </SheetContent>
     </Sheet>

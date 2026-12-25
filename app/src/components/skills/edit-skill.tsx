@@ -1,10 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  DelayedShimmer,
-  InlineNotice,
-} from "@/components/connections/liquid-parts";
-import { InfoTip, ShimmerBar } from "@/components/liquid";
+import { DelayedShimmer } from "@/components/connections/liquid-parts";
+import { InfoTip, InlineNotice, ShimmerBar } from "@/components/liquid";
 import { SkillAgents } from "@/components/skills/skill-agents";
 import { SkillFields } from "@/components/skills/skill-fields";
 import { saveSkillMutationOptions } from "@/lib/skills/mutations";

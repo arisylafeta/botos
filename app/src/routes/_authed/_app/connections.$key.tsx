@@ -420,6 +420,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
           linkProps: { to: "/connections" as const },
         }}
         title="Account"
+        width="wide"
       >
         <AccountLoading />
       </PageShell>
@@ -449,7 +450,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
    */
   if (connections.error) {
     return (
-      <PageShell backButton={back} title={server?.title ?? key}>
+      <PageShell backButton={back} title={server?.title ?? key} width="wide">
         <InlineNotice
           onRetry={() => void connections.refetch()}
           retrying={connections.isFetching}
@@ -468,7 +469,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
    */
   if (!plugins.data || !catalogue.data || !setup.data) {
     return (
-      <PageShell backButton={back} title={key}>
+      <PageShell backButton={back} title={key} width="wide">
         <InlineNotice
           onRetry={() => {
             void plugins.refetch();
@@ -501,7 +502,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
     !setup.data.directoryAvailable
   ) {
     return (
-      <PageShell backButton={back} title={server.title}>
+      <PageShell backButton={back} title={server.title} width="wide">
         <PageEmpty icon={IconPlugOff} title="Not set up yet">
           An admin has to turn on {server.title} before anyone can connect it.
         </PageEmpty>
@@ -520,7 +521,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
    */
   if (server?.accountMode === "shared") {
     return (
-      <PageShell backButton={back} title={server.title}>
+      <PageShell backButton={back} title={server.title} width="wide">
         {/*
          * THE LANDING NOTICE BELONGS HERE TOO, because a Shared app's account is the deployment's
          * and the verifier lands BOTH holders on this page. Without it the one flow whose Authorize
@@ -587,7 +588,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
    */
   if (brokered && server?.sharedOnly) {
     return (
-      <PageShell backButton={back} title={server.title}>
+      <PageShell backButton={back} title={server.title} width="wide">
         <PageEmpty icon={IconUsers} title="Shared account only">
           An admin connects {server.title} as a shared account.
         </PageEmpty>
@@ -606,6 +607,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
         backButton={back}
         info="Bots use this as you, and see only what you can see."
         title={server.title}
+        width="wide"
       >
         {notice ? (
           <InlineNotice className="break-words">{notice}</InlineNotice>
@@ -679,7 +681,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
 
   if (app && server?.source === "address" && app.auth !== "user-oauth") {
     return (
-      <PageShell backButton={back} title={app.title}>
+      <PageShell backButton={back} title={app.title} width="wide">
         {/* One fact and nothing to press: the app's own row, not a poster-sized empty state. */}
         <PageSection>
           <PageRows className="mt-0">
@@ -705,7 +707,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
 
   if (app?.auth !== "user-oauth") {
     return (
-      <PageShell backButton={back} title={app?.title ?? key}>
+      <PageShell backButton={back} title={app?.title ?? key} width="wide">
         <PageEmpty
           icon={app ? IconUsers : IconAppsOff}
           title={app ? "Shared account" : "App not found"}
@@ -731,6 +733,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
       backButton={back}
       info={app.summary || undefined}
       title={app.title}
+      width="wide"
     >
       {notice ? (
         <InlineNotice className="break-words">{notice}</InlineNotice>

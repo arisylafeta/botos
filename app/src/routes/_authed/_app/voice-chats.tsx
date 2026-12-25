@@ -1,24 +1,21 @@
-import {
-  IconArrowUpRight,
-  IconCheck,
-  IconChevronRight,
-  IconCopy,
-} from "@tabler/icons-react";
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { IconChevronRight, IconPlus } from "@tabler/icons-react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   Fragment,
   useCallback,
   useDeferredValue,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { z } from "zod";
 import { BotOSAvatar } from "@/components/agents/bot-avatar";
-import { CAPABILITIES_SHELL_CLASS } from "@/components/connections/liquid-parts";
+import {
+  CAPABILITIES_SHELL_CLASS,
+  CRISP_CARD_SURFACE,
+} from "@/components/connections/liquid-parts";
 import { IconWaveform } from "@/components/icons/waveform";
 import {
   PageEmpty,
@@ -26,47 +23,89 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { SearchField } from "@/components/liquid";
-import { copyText } from "@/components/settings/linked-accounts";
-import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  InfoTip,
+  Pill,
+  PrimaryButton,
+  SearchField,
+  type SegmentedTabOption,
+  SegmentedTabs,
+} from "@/components/liquid";
+import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
-import { toast } from "@/components/ui/toast";
+import {
+  CallAvatar,
+  Highlight,
+  longWhen,
+  nameOf,
+  type VoiceCall,
+  VoiceCallDetail,
+} from "@/components/voice/voice-call-detail";
+import { agentListQueryOptions } from "@/lib/agents/queries";
 import { cn } from "@/lib/utils";
 import {
   formatVoiceDuration,
-  type VoiceSessionArchiveEntry,
   voiceSessionsArchiveQueryOptions,
 } from "@/lib/voice/archive";
 
 /**
- * Voice chats: every call the person has had with their Bots, newest first, on the same 640px
- * Settings column as every other capability page. Calls are grouped by day (Today, Yesterday, This
- * week, Earlier) into grouped rows; a row opens in place to its summary and transcript.
+ * Voice chats: every call the person has had with their Bots, newest first, in a wide
+ * master-detail split on desktop and a bottom/side Sheet on smaller viewports.
  *
- * The open call lives in the URL as `?session=<id>`, so a call's card in a conversation links
- * straight to it (opened, and scrolled to), and an open call survives a reload.
+ * The selected call lives in the URL as `?session=<id>`, so a call's card in a conversation
+ * deep-links straight to it, and the selection survives a reload.
  */
 export const Route = createFileRoute("/_authed/_app/voice-chats")({
   validateSearch: z.object({ session: z.string().optional() }),
   component: VoiceChatsPage,
 });
 
-type Call = VoiceSessionArchiveEntry;
+const DESKTOP_SPLIT_QUERY = "(min-width: 1024px)";
+
+function readIsDesktopSplit(): boolean {
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
+    return true;
+  }
+  return window.matchMedia(DESKTOP_SPLIT_QUERY).matches;
+}
+
+function useIsDesktopSplit(): boolean {
+  const [isDesktop, setIsDesktop] = useState<boolean>(readIsDesktopSplit);
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function"
+    ) {
+      return;
+    }
+    const mql = window.matchMedia(DESKTOP_SPLIT_QUERY);
+    const onChange = (event: MediaQueryListEvent) =>
+      setIsDesktop(event.matches);
+    setIsDesktop(mql.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return isDesktop;
+}
 
 /* ───────────────────────── helpers ───────────────────────── */
-
-function nameOf(call: Call): string {
-  return call.botName ?? call.channelTitle ?? "Voice chat";
-}
-
-function speakerOf(call: Call, role: string): string {
-  return role === "user" ? "You" : (call.botName ?? "Bot");
-}
-
-function turnsLabel(count: number): string {
-  return `${count} ${count === 1 ? "turn" : "turns"}`;
-}
 
 function startOfDay(at: Date): number {
   return new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
@@ -103,26 +142,7 @@ function shortWhen(iso: string, bucket: Bucket): string {
   });
 }
 
-function longWhen(iso: string): string {
-  const at = new Date(iso);
-  const sameYear = at.getFullYear() === new Date().getFullYear();
-  return at.toLocaleString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    ...(sameYear ? {} : { year: "numeric" }),
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-function transcriptText(call: Call): string {
-  return call.transcript
-    .map((turn) => `${speakerOf(call, turn.role)}: ${turn.text}`)
-    .join("\n\n");
-}
-
-function matches(call: Call, needle: string): boolean {
+function matches(call: VoiceCall, needle: string): boolean {
   if (!needle) return true;
   return [
     call.botName,
@@ -136,7 +156,7 @@ function matches(call: Call, needle: string): boolean {
  * The row's second line. While searching, a call that matched only on something said shows the
  * words around the match, so the list explains why each call is in it.
  */
-function snippetOf(call: Call, needle: string): string | null {
+function snippetOf(call: VoiceCall, needle: string): string | null {
   if (needle && !call.summary?.toLocaleLowerCase().includes(needle)) {
     for (const turn of call.transcript) {
       const at = turn.text.toLocaleLowerCase().indexOf(needle);
@@ -148,81 +168,12 @@ function snippetOf(call: Call, needle: string): string | null {
   return call.summary ?? null;
 }
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** Wraps every case-insensitive occurrence of `query` in a quiet accent `<mark>`. */
-function Highlight({ text, query }: { text: string; query: string }) {
-  if (!query) return <>{text}</>;
-  const parts = text.split(new RegExp(`(${escapeRegExp(query)})`, "gi"));
-  return (
-    <>
-      {parts.map((part, index) =>
-        index % 2 === 1 ? (
-          <mark
-            className="rounded-[3px] bg-[color-mix(in_oklch,var(--ring)_24%,transparent)] text-inherit"
-            // biome-ignore lint/suspicious/noArrayIndexKey: split parts are positional and stable.
-            key={index}
-          >
-            {part}
-          </mark>
-        ) : (
-          part
-        ),
-      )}
-    </>
-  );
-}
-
-/** Copies, toasts, and remembers which thing was just copied for a moment so its icon can tick. */
-function useCopy() {
-  const [copied, setCopied] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = useCallback(async (key: string, text: string, what: string) => {
-    const ok = await copyText(text, navigator.clipboard);
-    toast.add(
-      ok
-        ? { title: `${what} copied`, type: "success" }
-        : {
-            title: `Couldn't copy the ${what.toLowerCase()}`,
-            description:
-              "Your browser didn't allow it. Select the text instead.",
-            type: "error",
-          },
-    );
-    if (!ok) return;
-    clearTimeout(timer.current);
-    setCopied(key);
-    timer.current = setTimeout(() => setCopied(null), 1600);
-  }, []);
-  return { copied, copy };
-}
-
-function CallAvatar({ call }: { call: Call }) {
-  if (call.botAvatarSeed)
-    return (
-      <BotOSAvatar
-        botId={call.botId ?? undefined}
-        className="shrink-0"
-        name={nameOf(call)}
-        seed={call.botAvatarSeed}
-        size={32}
-      />
-    );
-  return (
-    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-muted-foreground">
-      <IconWaveform className="size-4" />
-    </span>
-  );
-}
-
 /* ───────────────────────── page ───────────────────────── */
 
 function VoiceChatsPage() {
   const { session: target } = Route.useSearch();
   const navigate = Route.useNavigate();
+  const isDesktop = useIsDesktopSplit();
 
   const [search, setSearch] = useState("");
   const query = useDeferredValue(search.trim());
@@ -237,7 +188,7 @@ function VoiceChatsPage() {
 
   // The Bots in the loaded calls, in the order they were last called, for the quick filter.
   const bots = useMemo(() => {
-    const seen = new Map<string, Call>();
+    const seen = new Map<string, VoiceCall>();
     for (const call of calls)
       if (call.botId && !seen.has(call.botId)) seen.set(call.botId, call);
     return [...seen.values()];
@@ -258,7 +209,7 @@ function VoiceChatsPage() {
 
   const groups = useMemo(() => {
     const today = startOfDay(new Date());
-    const byBucket = new Map<Bucket, Call[]>();
+    const byBucket = new Map<Bucket, VoiceCall[]>();
     for (const call of shown) {
       const bucket = bucketOf(call.startedAt, today);
       byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), call]);
@@ -277,21 +228,32 @@ function VoiceChatsPage() {
       void fetchNextPage();
   }, [targetLoaded, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-  /*
-   * A call opened here is already on screen, so only a call opened from elsewhere (a conversation's
-   * link, a reload) is scrolled to — to the top of the column, so its transcript has the room.
-   */
+  // Resolve the selected call: explicit `?session` if present, otherwise auto-select newest on desktop.
+  const selectedCall = useMemo(() => {
+    if (target) {
+      const exact = calls.find((call) => call.id === target);
+      if (exact) return exact;
+    }
+    if (isDesktop) return shown[0] ?? null;
+    return null;
+  }, [calls, isDesktop, shown, target]);
+
   const openedHere = useRef(false);
-  const toggle = useCallback(
+  const selectCall = useCallback(
     (id: string) => {
       openedHere.current = true;
       void navigate({
-        search: target === id ? {} : { session: id },
+        search: { session: id },
         replace: true,
       });
     },
-    [navigate, target],
+    [navigate],
   );
+
+  const closeMobileSheet = useCallback(() => {
+    void navigate({ search: {}, replace: true });
+  }, [navigate]);
+
   const scrolledTo = useRef<string | null>(null);
   useEffect(() => {
     if (!target || !targetLoaded || scrolledTo.current === target) return;
@@ -302,26 +264,35 @@ function VoiceChatsPage() {
     }
     document
       .querySelector<HTMLElement>(`[data-session="${CSS.escape(target)}"]`)
-      ?.scrollIntoView({ block: "start" });
+      ?.scrollIntoView({ block: "nearest" });
   }, [target, targetLoaded]);
 
   const ready = !archive.isPending && !archive.isError && calls.length > 0;
 
   return (
     <PageShell
+      action={<NewVoiceChatButton />}
       className={CAPABILITIES_SHELL_CLASS}
-      description="Every call with your Bots, newest first. Open one to read its summary and transcript."
+      description="Every call with your Bots, newest first. Select one to read its summary, turn cadence, and transcript."
       descriptionAsTooltip
       title="Voice chats"
+      width="wide"
     >
       {ready ? (
-        <div className="flex flex-col gap-2.5">
-          <SearchField
-            aria-label="Search calls and transcripts"
-            onValueChange={setSearch}
-            placeholder="Search calls and transcripts"
-            value={search}
-          />
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center gap-2">
+            <SearchField
+              aria-label="Search calls and transcripts"
+              className="flex-1"
+              onValueChange={setSearch}
+              placeholder="Search calls and transcripts"
+              value={search}
+            />
+            <InfoTip align="end" label="Search scope">
+              Search filters the calls loaded so far.
+              {hasNextPage ? " Older calls aren't searched until loaded." : ""}
+            </InfoTip>
+          </div>
           <BotFilter active={activeBot} bots={bots} onChange={setBotFilter} />
         </div>
       ) : null}
@@ -353,63 +324,198 @@ function VoiceChatsPage() {
           </PageEmpty>
         </PageSection>
       ) : (
-        <>
-          {groups.map(({ bucket, rows }) => (
-            <PageSection key={bucket} title={bucket}>
-              {/* Hairlines start at the row's text, past the avatar, as Settings' rows with media do. */}
-              <PageRows className="[&_[data-session]+[data-slot=separator][data-orientation=horizontal]]:ml-14">
-                {rows.map((call, index) => (
-                  <Fragment key={call.id}>
-                    {index > 0 ? <Separator /> : null}
-                    <CallRow
-                      bucket={bucket}
-                      call={call}
-                      needle={needle}
-                      onToggle={toggle}
-                      open={call.id === target}
-                      query={query}
-                    />
-                  </Fragment>
-                ))}
-              </PageRows>
-            </PageSection>
-          ))}
-          {shown.length === 0 ? (
-            <PageSection>
-              <PageRows>
-                <PageEmpty inline>
-                  {query ? <>No calls match “{query}”.</> : "No calls here."}
-                  {hasNextPage
-                    ? " Older calls aren't searched until loaded."
-                    : ""}
-                </PageEmpty>
-              </PageRows>
-            </PageSection>
-          ) : null}
-          {target && !targetLoaded && !hasNextPage ? (
-            <p className="mt-4 px-0.5 text-[12.5px] text-muted-foreground">
-              That call isn't in your archive anymore.
-            </p>
-          ) : null}
-          {hasNextPage ? (
-            <div className="mt-4 flex justify-center">
-              <Button
-                disabled={isFetchingNextPage}
-                onClick={() => void fetchNextPage()}
-                size="sm"
-                variant="secondary"
+        <div className="mt-6 grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)]">
+          {/* Left column: call list */}
+          <div className="flex min-w-0 flex-col">
+            {groups.map(({ bucket, rows }, groupIndex) => (
+              <PageSection
+                className={groupIndex === 0 ? "mt-0" : "mt-6"}
+                key={bucket}
+                title={bucket}
               >
-                {isFetchingNextPage ? "Loading…" : "Load older calls"}
-              </Button>
-            </div>
+                <PageRows className="[&_[data-session]+[data-slot=separator][data-orientation=horizontal]]:ml-14">
+                  {rows.map((call, index) => (
+                    <Fragment key={call.id}>
+                      {index > 0 ? <Separator /> : null}
+                      <CallRow
+                        bucket={bucket}
+                        call={call}
+                        needle={needle}
+                        onSelect={selectCall}
+                        selected={selectedCall?.id === call.id}
+                      />
+                    </Fragment>
+                  ))}
+                </PageRows>
+              </PageSection>
+            ))}
+
+            {shown.length === 0 ? (
+              <PageSection className="mt-0">
+                <PageRows>
+                  <PageEmpty inline>
+                    {query ? <>No calls match “{query}”.</> : "No calls here."}
+                  </PageEmpty>
+                </PageRows>
+              </PageSection>
+            ) : null}
+
+            {target && !targetLoaded && !hasNextPage ? (
+              <p className="mt-4 px-0.5 text-[12.5px] text-muted-foreground">
+                That call isn't in your archive anymore.
+              </p>
+            ) : null}
+
+            {hasNextPage ? (
+              <div className="mt-4 flex justify-center">
+                <Button
+                  disabled={isFetchingNextPage}
+                  onClick={() => void fetchNextPage()}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {isFetchingNextPage ? "Loading…" : "Load older calls"}
+                </Button>
+              </div>
+            ) : null}
+          </div>
+
+          {/* Right column: persistent detail pane on desktop */}
+          <div className="sticky top-6 hidden min-w-0 lg:block">
+            {selectedCall ? (
+              <VoiceCallDetail call={selectedCall} query={query} />
+            ) : (
+              <div className={cn(CRISP_CARD_SURFACE, "p-8")}>
+                <PageEmpty icon={IconWaveform} inline title="Select a call">
+                  Choose a voice chat on the left to inspect its summary and
+                  transcript.
+                </PageEmpty>
+              </div>
+            )}
+          </div>
+
+          {/* Mobile detail Sheet (<lg) */}
+          {!isDesktop ? (
+            <Sheet
+              onOpenChange={(open) => {
+                if (!open) closeMobileSheet();
+              }}
+              open={Boolean(selectedCall)}
+            >
+              <SheetContent
+                className="w-full max-w-full gap-0 overflow-hidden p-0 sm:max-w-lg"
+                side="right"
+              >
+                <SheetTitle className="sr-only">
+                  {selectedCall ? nameOf(selectedCall) : "Voice chat details"}
+                </SheetTitle>
+                <SheetDescription className="sr-only">
+                  Voice call summary, turn cadence, and transcript.
+                </SheetDescription>
+                {selectedCall ? (
+                  <VoiceCallDetail call={selectedCall} inSheet query={query} />
+                ) : null}
+              </SheetContent>
+            </Sheet>
           ) : null}
-        </>
+        </div>
       )}
     </PageShell>
   );
 }
 
+/* ───────────────────────── new voice chat CTA ───────────────────────── */
+
+function NewVoiceChatButton() {
+  const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  const { data: agents = [], isPending } = useQuery({
+    ...agentListQueryOptions(),
+    enabled: open,
+  });
+
+  const handlePickBot = useCallback(
+    (agentId: string) => {
+      setOpen(false);
+      void navigate({ to: "/bot", search: { agent: agentId } });
+    },
+    [navigate],
+  );
+
+  return (
+    <Popover onOpenChange={setOpen} open={open}>
+      <PopoverTrigger
+        render={
+          <PrimaryButton size="sm" type="button">
+            <IconPlus className="size-3.5" />
+            New voice chat
+          </PrimaryButton>
+        }
+      />
+      <PopoverContent align="end" className="w-64 gap-2 p-2.5" side="bottom">
+        <PopoverHeader className="px-1.5 pt-0.5">
+          <PopoverTitle className="text-[12.5px] text-muted-foreground">
+            Choose a Bot to call
+          </PopoverTitle>
+        </PopoverHeader>
+        {isPending ? (
+          <div className="flex flex-col gap-1.5 px-1 py-1">
+            {[0, 1, 2].map((key) => (
+              <div className="flex items-center gap-2.5 py-1" key={key}>
+                <Skeleton className="size-6 rounded-full" />
+                <Skeleton className="h-3.5 w-28" />
+              </div>
+            ))}
+          </div>
+        ) : agents.length === 0 ? (
+          <p className="px-1.5 py-2 text-[12.5px] text-muted-foreground">
+            No Bots available yet.
+          </p>
+        ) : (
+          <ul
+            aria-label="Available Bots"
+            className="flex max-h-64 flex-col gap-0.5 overflow-y-auto"
+          >
+            {agents.map((bot) => (
+              <li key={bot.id}>
+                <button
+                  className="flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2 py-1.5 text-left text-[13px] outline-none transition-colors duration-150 hover:bg-foreground/[0.05] focus-visible:ring-2 focus-visible:ring-(--focus-ring)"
+                  onClick={() => handlePickBot(bot.id)}
+                  type="button"
+                >
+                  {bot.avatarSeed ? (
+                    <BotOSAvatar
+                      botId={bot.id}
+                      className="shrink-0"
+                      name={bot.name}
+                      seed={bot.avatarSeed}
+                      size={24}
+                    />
+                  ) : (
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06] text-muted-foreground">
+                      <IconWaveform className="size-3.5" />
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1 truncate font-medium">
+                    {bot.name}
+                  </span>
+                  <IconChevronRight
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-muted-foreground/60"
+                  />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /* ───────────────────────── bot filter ───────────────────────── */
+
+const ALL_BOTS = "__all__";
 
 function BotFilter({
   bots,
@@ -417,59 +523,117 @@ function BotFilter({
   onChange,
   className,
 }: {
-  bots: Call[];
+  bots: VoiceCall[];
   active: string | null;
   onChange: (botId: string | null) => void;
   className?: string;
 }) {
   if (bots.length < 2) return null;
-  const pill =
-    "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 font-medium text-[12px] outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)";
-  const tone = (on: boolean) =>
-    on
-      ? "bg-sidebar-accent text-foreground dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]"
-      : "text-muted-foreground hover:bg-surface-hover hover:text-foreground";
+
+  // Use SegmentedTabs for compact rosters (up to 4 bots + All = 5 tabs).
+  if (bots.length <= 4) {
+    const options: SegmentedTabOption<string>[] = [
+      { value: ALL_BOTS, label: "All" },
+      ...bots.flatMap((call) => {
+        if (!call.botId) return [];
+        const name = call.botName ?? "Bot";
+        return [
+          {
+            value: call.botId,
+            label: name,
+            icon: call.botAvatarSeed ? (
+              <BotOSAvatar
+                botId={call.botId}
+                name={name}
+                seed={call.botAvatarSeed}
+                size={16}
+              />
+            ) : (
+              <IconWaveform className="size-3.5" />
+            ),
+          },
+        ];
+      }),
+    ];
+
+    return (
+      <div
+        className={cn("flex min-w-0 items-center overflow-x-auto", className)}
+      >
+        <SegmentedTabs
+          aria-label="Filter by Bot"
+          onValueChange={(value) => onChange(value === ALL_BOTS ? null : value)}
+          options={options}
+          size="sm"
+          value={active ?? ALL_BOTS}
+        />
+      </div>
+    );
+  }
+
+  // Larger rosters: scrollable Pill chips with theme-primary active state.
   return (
     <fieldset
       aria-label="Filter by Bot"
       className={cn(
-        "-mx-1 flex min-w-0 items-center gap-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        "-mx-1 flex min-w-0 items-center gap-1.5 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
         className,
       )}
     >
       <button
         aria-pressed={active === null}
-        className={cn(pill, tone(active === null))}
+        className="shrink-0 cursor-pointer rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
         onClick={() => onChange(null)}
         type="button"
       >
-        All
+        <Pill
+          className={cn(
+            "h-7 px-2.5 text-[12px]",
+            active === null
+              ? "bg-primary text-primary-foreground"
+              : "hover:text-foreground",
+          )}
+          tone={active === null ? "solid" : "neutral"}
+        >
+          All
+        </Pill>
       </button>
       {bots.map((call) => {
+        if (!call.botId) return null;
         const on = active === call.botId;
         const name = call.botName ?? "Bot";
         return (
           <button
             aria-pressed={on}
-            className={cn(pill, "pl-1", tone(on))}
+            className="shrink-0 cursor-pointer rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
             key={call.botId}
             onClick={() => onChange(on ? null : call.botId)}
             title={name}
             type="button"
           >
-            {call.botAvatarSeed ? (
-              <BotOSAvatar
-                botId={call.botId ?? undefined}
-                name={name}
-                seed={call.botAvatarSeed}
-                size={20}
-              />
-            ) : (
-              <span className="flex size-5 items-center justify-center rounded-full bg-foreground/[0.06]">
-                <IconWaveform className="size-3" />
-              </span>
-            )}
-            <span className="max-w-[9rem] truncate">{name}</span>
+            <Pill
+              className={cn(
+                "h-7 pr-2.5 pl-1 text-[12px]",
+                on
+                  ? "bg-primary text-primary-foreground"
+                  : "hover:text-foreground",
+              )}
+              tone={on ? "solid" : "neutral"}
+            >
+              {call.botAvatarSeed ? (
+                <BotOSAvatar
+                  botId={call.botId}
+                  name={name}
+                  seed={call.botAvatarSeed}
+                  size={20}
+                />
+              ) : (
+                <span className="flex size-5 items-center justify-center rounded-full bg-foreground/[0.08]">
+                  <IconWaveform className="size-3" />
+                </span>
+              )}
+              <span className="max-w-[9rem] truncate">{name}</span>
+            </Pill>
           </button>
         );
       })}
@@ -479,44 +643,38 @@ function BotFilter({
 
 /* ───────────────────────── call row ───────────────────────── */
 
-/**
- * One call as a grouped row: the Bot's avatar, its name and when, one line of summary (or, while
- * searching, the words around the match), and the duration. Pressed, it opens in place to the
- * summary, the actions and the transcript, indented to the row's text.
- */
 function CallRow({
   call,
   bucket,
   needle,
-  query,
-  open,
-  onToggle,
+  selected,
+  onSelect,
 }: {
-  call: Call;
+  call: VoiceCall;
   bucket: Bucket;
   needle: string;
-  query: string;
-  open: boolean;
-  onToggle: (id: string) => void;
+  selected: boolean;
+  onSelect: (id: string) => void;
 }) {
-  const panel = useId();
   const name = nameOf(call);
   const snippet = snippetOf(call, needle);
   return (
     <div
       className="scroll-mt-16 md:scroll-mt-20"
-      data-open={open ? "" : undefined}
+      data-selected={selected ? "" : undefined}
       data-session={call.id}
     >
       <button
-        aria-controls={panel}
-        aria-expanded={open}
+        aria-current={selected ? "true" : undefined}
         className={cn(
-          "flex min-h-[54px] w-full items-center gap-3 px-3 py-2 text-left outline-none",
+          "flex min-h-[54px] w-full cursor-pointer items-center gap-3 px-3 py-2 text-left outline-none",
           "transition-colors duration-150 ease-out motion-reduce:transition-none",
-          "hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.04] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset active:bg-foreground/[0.05]",
+          "focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset",
+          selected
+            ? "bg-[color-mix(in_oklab,var(--primary)_10%,transparent)]"
+            : "hover:bg-foreground/[0.03] active:bg-foreground/[0.05]",
         )}
-        onClick={() => onToggle(call.id)}
+        onClick={() => onSelect(call.id)}
         type="button"
       >
         <CallAvatar call={call} />
@@ -544,157 +702,23 @@ function CallRow({
           >
             {snippet ? (
               <Highlight query={needle} text={snippet} />
+            ) : call.summaryStatus === "failed" ? (
+              "Summary failed"
             ) : (
               "No summary"
             )}
           </span>
         </span>
-        <span className="shrink-0 rounded-full bg-foreground/[0.06] px-2 py-0.5 font-medium text-[11px] text-muted-foreground tabular-nums leading-4">
+        <Pill className="tabular-nums" tone="neutral">
           <span className="sr-only">Duration </span>
           {formatVoiceDuration(call.durationSeconds)}
-        </span>
+        </Pill>
         <IconChevronRight
           aria-hidden="true"
-          className={cn(
-            "size-4 shrink-0 text-muted-foreground/70 transition-transform duration-150 ease-out motion-reduce:transition-none",
-            open && "rotate-90",
-          )}
+          className="size-4 shrink-0 text-muted-foreground/70 lg:hidden"
         />
       </button>
-      {open ? <CallDetail call={call} id={panel} query={query} /> : null}
     </div>
-  );
-}
-
-/** The opened call: summary, its three actions, then the transcript turn by turn. */
-function CallDetail({
-  call,
-  id,
-  query,
-}: {
-  call: Call;
-  id: string;
-  query: string;
-}) {
-  const { copied, copy } = useCopy();
-  const name = nameOf(call);
-  const channelNote =
-    call.channelTitle && call.channelTitle !== name ? call.channelTitle : null;
-  const pill = "rounded-full text-muted-foreground hover:text-foreground";
-  return (
-    <section
-      aria-label={`${name}, ${longWhen(call.startedAt)}`}
-      className="liquid-fade-in px-3 pb-3 sm:pl-14"
-      id={id}
-    >
-      <p className="text-[11.5px] text-muted-foreground/80 tabular-nums leading-4">
-        {longWhen(call.startedAt)} · {turnsLabel(call.transcript.length)}
-        {channelNote ? ` · ${channelNote}` : ""}
-      </p>
-      {call.summary ? (
-        <p className="mt-2 max-w-[60ch] text-pretty text-[13px] leading-[20px]">
-          <Highlight query={query} text={call.summary} />
-        </p>
-      ) : (
-        <p className="mt-2 text-[13px] text-muted-foreground leading-[20px]">
-          No summary.
-        </p>
-      )}
-
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <Button
-          className={pill}
-          onClick={() =>
-            void copy("transcript", transcriptText(call), "Transcript")
-          }
-          size="xs"
-          variant="outline"
-        >
-          {copied === "transcript" ? (
-            <IconCheck data-icon="inline-start" />
-          ) : (
-            <IconCopy data-icon="inline-start" />
-          )}
-          {copied === "transcript" ? "Copied" : "Copy transcript"}
-        </Button>
-        {call.summary ? (
-          <Button
-            className={pill}
-            onClick={() => void copy("summary", call.summary ?? "", "Summary")}
-            size="xs"
-            variant="outline"
-          >
-            {copied === "summary" ? (
-              <IconCheck data-icon="inline-start" />
-            ) : (
-              <IconCopy data-icon="inline-start" />
-            )}
-            {copied === "summary" ? "Copied" : "Copy summary"}
-          </Button>
-        ) : null}
-        <Link
-          className={cn(
-            buttonVariants({ variant: "outline", size: "xs" }),
-            pill,
-          )}
-          params={{ channelId: call.channelId }}
-          to="/channel/$channelId"
-        >
-          Open chat
-          <IconArrowUpRight data-icon="inline-end" />
-        </Link>
-      </div>
-
-      {call.transcript.length === 0 ? (
-        <p className="mt-3 text-[13px] text-muted-foreground">No transcript.</p>
-      ) : (
-        <ol aria-label="Transcript" className="mt-3 flex flex-col">
-          {call.transcript.map((turn, index) => {
-            const user = turn.role === "user";
-            const speaker = speakerOf(call, turn.role);
-            const key = `turn:${turn.id}`;
-            return (
-              <li
-                className="group/turn -mx-2 rounded-[10px] px-2 py-1.5 transition-colors duration-150 hover:bg-foreground/[0.025] motion-reduce:transition-none"
-                key={turn.id}
-              >
-                <div className="flex h-5 items-center gap-2">
-                  <span
-                    aria-hidden
-                    className={cn(
-                      "size-1.5 shrink-0 rounded-full",
-                      user ? "bg-muted-foreground/45" : "bg-(--ring)",
-                    )}
-                  />
-                  <span
-                    className={cn(
-                      "min-w-0 truncate font-medium text-[12px] leading-4",
-                      user ? "text-muted-foreground" : "text-foreground",
-                    )}
-                  >
-                    {speaker}
-                  </span>
-                  <Button
-                    aria-label={`Copy turn ${index + 1}`}
-                    className="ml-auto text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/turn:opacity-100 [@media(hover:none)]:opacity-100"
-                    onClick={() =>
-                      void copy(key, `${speaker}: ${turn.text}`, "Turn")
-                    }
-                    size="icon-xs"
-                    variant="ghost"
-                  >
-                    {copied === key ? <IconCheck /> : <IconCopy />}
-                  </Button>
-                </div>
-                <p className="mt-0.5 whitespace-pre-wrap text-pretty break-words pl-3.5 text-[13px] leading-[20px]">
-                  <Highlight query={query} text={turn.text} />
-                </p>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </section>
   );
 }
 
@@ -702,10 +726,15 @@ function CallDetail({
 
 function CallsSkeleton() {
   return (
-    <PageSection>
-      <div aria-busy aria-label="Loading voice chats" role="status">
+    <div
+      aria-busy
+      aria-label="Loading voice chats"
+      className="mt-6 grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(320px,380px)_minmax(0,1fr)]"
+      role="status"
+    >
+      <div className="flex flex-col gap-3">
         <Skeleton className="h-9 w-full rounded-full" />
-        <Skeleton className="mt-9 ml-0.5 h-3 w-14" />
+        <Skeleton className="mt-3 ml-0.5 h-3 w-14" />
         <PageRows>
           {[0, 1, 2, 3].map((key, index) => (
             <Fragment key={key}>
@@ -722,6 +751,20 @@ function CallsSkeleton() {
           ))}
         </PageRows>
       </div>
-    </PageSection>
+      <div
+        className={cn(CRISP_CARD_SURFACE, "hidden flex-col gap-4 p-5 lg:flex")}
+      >
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-10 rounded-full" />
+          <div className="flex flex-1 flex-col gap-1.5">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-3 w-52" />
+          </div>
+        </div>
+        <Skeleton className="h-11 w-full rounded-[10px]" />
+        <Skeleton className="h-16 w-full rounded-[10px]" />
+        <Skeleton className="h-40 w-full rounded-[10px]" />
+      </div>
+    </div>
   );
 }

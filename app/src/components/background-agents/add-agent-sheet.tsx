@@ -1,30 +1,21 @@
 import {
   IconAlertTriangle,
+  IconCheck,
   IconCopy,
   IconRefresh,
-  IconShieldCheck,
 } from "@tabler/icons-react";
 import { useEffect, useMemo, useState } from "react";
-import { AbstractAvatar } from "@/components/agents/abstract-avatar";
-import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
-import {
-  GlassSwitch,
-  InfoTip,
-  PrimaryButton,
-  SecondaryGlassButton,
-  SegmentedTabs,
-} from "@/components/liquid";
+import { SegmentedTabs } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import {
+  type BackgroundAgent,
   type BackgroundAgentCommandConfig,
   type BackgroundAgentDriverId,
   type BackgroundAgentManifest,
@@ -34,38 +25,37 @@ import {
   type DetectedLocalAgent,
   type DriverCapabilities,
   type DriverProbeResult,
-  driverTransportLabel,
-  FALLBACK_REGISTRY_MANIFESTS,
-  OFFICIAL_ACP_REGISTRY_PREFIX,
   type ProbeDraftInput,
   slugifyAgentName,
   validateBackgroundAgentManifest,
   validateHermesProfile,
 } from "@/lib/background-agents";
 import { cn } from "@/lib/utils";
-import { AgentMarkPlate, BgStatusPill, TransportChip } from "./bg-parts";
+import { AddLocalCliPanel } from "./add-local-cli-panel";
+import {
+  AddManifestPanel,
+  DEFAULT_STARTER_MANIFEST_JSON,
+} from "./add-manifest-panel";
+import {
+  AddRemoteGatewayPanel,
+  type RemotePreset,
+} from "./add-remote-gateway-panel";
+import { buildAgentMcpCallbackUrl } from "./bg-parts";
 import type { GrantableBot } from "./bot-grants-popover";
 
 export type AddSheetTab = "local" | "remote" | "manifest";
-type RemotePreset = "hermes" | "openclaw" | "a2a";
 
-const DEFAULT_MANIFEST_JSON = JSON.stringify(
-  FALLBACK_REGISTRY_MANIFESTS[0],
-  null,
-  2,
-);
-
-const DEFAULT_WORKSPACES = [
-  "~/workspace",
-  "~/workspace/supabots",
-  "~/workspace/docs",
-] as const;
+export interface CreatedAgentResult {
+  agent: BackgroundAgent;
+  callbackToken?: string | null;
+}
 
 export interface AddAgentSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialTab?: AddSheetTab;
   initialManifestJson?: string | null;
+  initialTemplate?: BackgroundAgentManifest | null;
   edition?: "personal" | "team";
   detected: readonly DetectedLocalAgent[];
   bots: readonly GrantableBot[];
@@ -75,29 +65,73 @@ export interface AddAgentSheetProps {
   rescanning?: boolean;
   onRescanLocal: () => void;
   onProbeDraft: (input: ProbeDraftInput) => Promise<DriverProbeResult>;
-  onCreateAgent: (input: CreateBackgroundAgentInput) => Promise<void>;
+  onCreateAgent: (
+    input: CreateBackgroundAgentInput,
+  ) => Promise<CreatedAgentResult | undefined> | Promise<void>;
 }
 
-function copySnippet(text: string, label: string) {
+function copyText(text: string, label: string) {
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
     void navigator.clipboard.writeText(text).catch(() => {});
   }
   toast.add({ title: `Copied ${label}`, type: "info" });
 }
 
+function buildPostCreateSnippet(
+  agent: BackgroundAgent,
+  callbackToken: string,
+  mcpUrl: string,
+  template: BackgroundAgentManifest | null,
+): { title: string; content: string } {
+  const snippetTemplate = template?.remote?.callbackSnippetTemplate;
+  if (snippetTemplate) {
+    return {
+      title: snippetTemplate.title,
+      content: snippetTemplate.template
+        .replaceAll("{{MCP_CONNECTION_URL}}", mcpUrl)
+        .replaceAll("{{CALLBACK_TOKEN}}", callbackToken),
+    };
+  }
+  if (agent.driver === "hermes_gateway") {
+    return {
+      title: "Hermes config.yaml (MCP Callback Server)",
+      content: `mcp_servers:\n  supabots:\n    url: "${mcpUrl}"\n    headers:\n      Authorization: "Bearer ${callbackToken}"\n    timeout: 120`,
+    };
+  }
+  if (agent.driver === "openclaw_gateway") {
+    return {
+      title: "OpenClaw Streamable HTTP MCP Setup",
+      content: `openclaw mcp set supabots '{\n  "url": "${mcpUrl}",\n  "transport": "streamable-http",\n  "headers": { "Authorization": "Bearer ${callbackToken}" }\n}'`,
+    };
+  }
+  return {
+    title: "Supabots MCP Callback Config",
+    content: JSON.stringify(
+      {
+        mcpServers: {
+          supabots: {
+            url: mcpUrl,
+            headers: { Authorization: `Bearer ${callbackToken}` },
+          },
+        },
+      },
+      null,
+      2,
+    ),
+  };
+}
+
 /**
- * Guided `+ Add Background Agent` Inset Sheet (`SheetContent variant="inset"` `rounded-[22px]`).
- *
- * 3 tabs:
- * - `Local CLI` (auto-detected binaries, workspace selector, isolated worktree switch, Bot grant pills pre-checked in personal edition)
- * - `Remote / Cloud` (Hermes `:8642` + `/p/<profile>` YAML, OpenClaw WS `:18789` pairing / `"transport": "streamable-http"` MCP JSON, A2A discovery + live Test)
- * - `Custom Manifest` (live JSON + client-side SSRF URL & banned secret guard + ACP Registry import)
+ * Guided `+ Add Background Agent` Inset Sheet (`SheetContent variant="inset"`).
+ * Composes Local CLI, Remote / Cloud, and Custom Manifest panels plus a post-create
+ * confirmation state surfacing the minted callback token and real MCP callback URL.
  */
 export function AddAgentSheet({
   open,
   onOpenChange,
   initialTab = "local",
   initialManifestJson = null,
+  initialTemplate = null,
   edition = "personal",
   detected,
   bots,
@@ -110,29 +144,30 @@ export function AddAgentSheet({
   onCreateAgent,
 }: AddAgentSheetProps) {
   const [tab, setTab] = useState<AddSheetTab>(initialTab);
+  const [createdResult, setCreatedResult] = useState<CreatedAgentResult | null>(
+    null,
+  );
 
-  // Local CLI tab state
+  // Local CLI state (empty workspace + neutral placeholder)
   const [selectedLocalId, setSelectedLocalId] = useState<string>(
     detected[0]?.id ?? "",
   );
-  const [workspace, setWorkspace] = useState<string>(DEFAULT_WORKSPACES[0]);
+  const [workspace, setWorkspace] = useState<string>("");
   const [worktreeEnabled, setWorktreeEnabled] = useState<boolean>(true);
   const [selectedBotIds, setSelectedBotIds] = useState<string[]>(() =>
     edition === "personal" ? bots.map((b) => b.id) : [],
   );
 
-  // Remote / Cloud tab state
+  // Remote / Cloud state (empty inputs + neutral RFC 2606 placeholders)
   const [remotePreset, setRemotePreset] = useState<RemotePreset>("hermes");
-  const [hermesUrl, setHermesUrl] = useState("https://ops.internal:8642");
-  const [hermesProfile, setHermesProfile] = useState("ops");
+  const [hermesUrl, setHermesUrl] = useState("");
+  const [hermesProfile, setHermesProfile] = useState("");
   const [hermesKey, setHermesKey] = useState("");
   const [openclawMode, setOpenclawMode] = useState<"ws" | "http">("ws");
-  const [openclawUrl, setOpenclawUrl] = useState(
-    "wss://mac-studio.tailnet:18789",
-  );
+  const [openclawUrl, setOpenclawUrl] = useState("");
   const [openclawAgentId, setOpenclawAgentId] = useState("main");
   const [openclawToken, setOpenclawToken] = useState("");
-  const [a2aUrl, setA2aUrl] = useState("https://agents.internal.dev");
+  const [a2aUrl, setA2aUrl] = useState("");
   const [a2aToken, setA2aToken] = useState("");
   const [a2aDiscovered, setA2aDiscovered] = useState(false);
   const [remoteTestResult, setRemoteTestResult] = useState<{
@@ -140,28 +175,41 @@ export function AddAgentSheet({
     text: string;
   } | null>(null);
 
-  // Custom Manifest tab state
+  // Custom Manifest state
   const [manifestMode, setManifestMode] = useState<"editor" | "browse">(
     "editor",
   );
   const [manifestText, setManifestText] = useState<string>(
-    initialManifestJson ?? DEFAULT_MANIFEST_JSON,
+    initialManifestJson ?? DEFAULT_STARTER_MANIFEST_JSON,
   );
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // Sync external tab / preloaded manifest when sheet opens
   useEffect(() => {
     if (!open) return;
     setTab(initialTab);
     setSubmitError(null);
     setRemoteTestResult(null);
+    setCreatedResult(null);
     if (initialManifestJson) {
       setManifestText(initialManifestJson);
       setManifestMode("editor");
     }
-  }, [open, initialTab, initialManifestJson]);
+    if (initialTemplate) {
+      if (initialTemplate.driver === "hermes_gateway") {
+        setRemotePreset("hermes");
+      } else if (initialTemplate.driver === "openclaw_gateway") {
+        setRemotePreset("openclaw");
+      } else if (initialTemplate.driver === "a2a_http") {
+        setRemotePreset("a2a");
+      }
+      const match = detected.find((d) => d.manifestId === initialTemplate.id);
+      if (match) setSelectedLocalId(match.id);
+      if (initialTemplate.local?.worktree?.defaultEnabled !== undefined) {
+        setWorktreeEnabled(initialTemplate.local.worktree.defaultEnabled);
+      }
+    }
+  }, [open, initialTab, initialManifestJson, initialTemplate, detected]);
 
-  // Pre-check Bots in personal edition when bots load (opt-out in personal, opt-in in team).
   useEffect(() => {
     if (!open) return;
     if (edition === "personal" && bots.length > 0) {
@@ -182,58 +230,13 @@ export function AddAgentSheet({
 
   const pickedBinary =
     detected.find((b) => b.id === selectedLocalId) ?? detected[0] ?? null;
-
-  const catalogItems =
-    registryManifests.length > 0
-      ? registryManifests
-      : FALLBACK_REGISTRY_MANIFESTS;
-
   const manifestValidation = useMemo(
     () => validateBackgroundAgentManifest(manifestText),
     [manifestText],
   );
-
   const hermesProfileError = useMemo(
     () => validateHermesProfile(hermesProfile),
     [hermesProfile],
-  );
-
-  const effectiveHermesPrefix = useMemo(() => {
-    const clean = hermesUrl.trim().replace(/\/$/, "");
-    const p = hermesProfile.trim();
-    return p ? `${clean}/p/${p}` : clean;
-  }, [hermesUrl, hermesProfile]);
-
-  const callbackBaseUrl =
-    typeof window !== "undefined" &&
-    window.location?.origin &&
-    window.location.origin !== "null"
-      ? window.location.origin
-      : "https://supabots.local";
-
-  const hermesYamlSnippet = useMemo(() => {
-    const p = hermesProfile.trim() || "default";
-    const slug = slugifyAgentName(`hermes-${p}`);
-    return `# ~/.hermes/profiles/${p}/config.yaml
-mcp_servers:
-  supabots:
-    url: "${callbackBaseUrl}/api/background-agents/mcp/connections/bga_${slug}"
-    headers:
-      Authorization: "Bearer obot_bga_<generated_on_connect>"
-    identity_header:
-      name: "X-Hermes-Profile"
-      value_from: "profile"`;
-  }, [callbackBaseUrl, hermesProfile]);
-
-  const openclawMcpSnippet = useMemo(
-    () => `openclaw mcp set supabots '{
-  "url": "${callbackBaseUrl}/api/background-agents/mcp/connections/bga_openclaw",
-  "transport": "streamable-http",
-  "headers": { "Authorization": "Bearer obot_bga_<generated_on_connect>" },
-  "connectionTimeoutMs": 5000,
-  "requestTimeoutMs": 20000
-}'`,
-    [callbackBaseUrl],
   );
 
   const toggleBot = (botId: string) => {
@@ -244,10 +247,9 @@ mcp_servers:
     );
   };
 
-  const buildRemoteDraft = (): ProbeDraftInput & {
-    name: string;
-    description: string;
-  } => {
+  const buildRemoteDraft = (
+    allowA2aPlaceholder = false,
+  ): ProbeDraftInput & { name: string; description: string } => {
     if (remotePreset === "hermes") {
       const profile = hermesProfile.trim();
       return {
@@ -258,10 +260,7 @@ mcp_servers:
         endpointUrl: hermesUrl.trim(),
         authMode: "service_token",
         outboundSecret: hermesKey.trim() || undefined,
-        remoteConfig: {
-          ...(profile ? { profile } : {}),
-          transportMode: "sse",
-        },
+        remoteConfig: { ...(profile ? { profile } : {}), transportMode: "sse" },
       };
     }
     if (remotePreset === "openclaw") {
@@ -287,48 +286,41 @@ mcp_servers:
       description: "Remote A2A v1.0 / v0.3 compatible server",
       driver: "a2a_http",
       executionLocality: "remote_http",
-      endpointUrl: a2aUrl.trim(),
+      endpointUrl:
+        a2aUrl.trim() ||
+        (allowA2aPlaceholder ? "https://agent.example.com" : ""),
       authMode: a2aToken.trim() ? "service_token" : "none",
       outboundSecret: a2aToken.trim() || undefined,
-      remoteConfig: {
-        transportMode: "a2a",
-      },
+      remoteConfig: { transportMode: "a2a" },
     };
   };
 
-  const handleTestRemote = async (): Promise<boolean> => {
+  const handleTestRemote = async (allowA2aPlaceholder = false) => {
     setSubmitError(null);
-    if (remotePreset === "a2a") {
-      setA2aDiscovered(false);
-    }
-    const draft = buildRemoteDraft();
+    if (remotePreset === "a2a") setA2aDiscovered(false);
+    const draft = buildRemoteDraft(allowA2aPlaceholder);
     const urlCheck = checkClientEndpointUrl(draft.endpointUrl ?? "", {
       allowWs: remotePreset === "openclaw" && openclawMode === "ws",
     });
     if (!urlCheck.ok) {
       setRemoteTestResult({ tone: "error", text: urlCheck.error });
-      return false;
+      return;
     }
     if (remotePreset === "hermes" && hermesProfileError) {
       setRemoteTestResult({ tone: "error", text: hermesProfileError });
-      return false;
+      return;
     }
-
     try {
       const result = await onProbeDraft(draft);
       if (result.ok) {
-        if (remotePreset === "a2a") {
-          setA2aDiscovered(true);
-        }
+        if (remotePreset === "a2a") setA2aDiscovered(true);
         setRemoteTestResult({
           tone: "success",
           text:
             result.message ??
             `Connected${result.latencyMs ? ` · ${result.latencyMs}ms` : ""}${result.version ? ` · ${result.version}` : ""}`,
         });
-        return true;
-      }
-      if (result.status === "pending_pairing") {
+      } else if (result.status === "pending_pairing") {
         setRemoteTestResult({
           tone: "warning",
           text:
@@ -341,47 +333,80 @@ mcp_servers:
           text: result.error ?? `Probe returned status: ${result.status}`,
         });
       }
-      return false;
     } catch (err) {
       setRemoteTestResult({
         tone: "error",
         text: err instanceof Error ? err.message : "Connection test failed.",
       });
-      return false;
     }
+  };
+
+  const finishCreate = (res: CreatedAgentResult | undefined) => {
+    if (res?.agent && res.callbackToken) {
+      setCreatedResult(res);
+      return;
+    }
+    onOpenChange(false);
   };
 
   const handlePrimarySubmit = async () => {
     setSubmitError(null);
 
     if (tab === "local") {
-      if (!pickedBinary) {
+      const sourceBinary = pickedBinary;
+      const sourceTemplate =
+        !sourceBinary && initialTemplate?.local ? initialTemplate : null;
+      if (!sourceBinary && !sourceTemplate) {
         setSubmitError(
           "No local CLI binary selected. Re-scan or use Custom Manifest.",
         );
         return;
       }
       try {
-        await onCreateAgent({
-          name: pickedBinary.name,
-          slug: slugifyAgentName(pickedBinary.manifestId || pickedBinary.name),
-          manifestId: pickedBinary.manifestId,
-          description: pickedBinary.authHint,
-          driver: pickedBinary.driver,
-          executionLocality: "local_host",
-          authMode: "consumer_oauth",
-          visibility: "private",
-          commandConfig: {
-            command: pickedBinary.command,
-            args: pickedBinary.args,
-            allowedWorkspaces: workspace.trim() ? [workspace.trim()] : [],
-            defaultWorkspace: workspace.trim() || undefined,
-            worktreeEnabled,
-          },
-          grantBotIds: selectedBotIds,
-          issueCallbackToken: true,
-        });
-        onOpenChange(false);
+        const input: CreateBackgroundAgentInput = sourceBinary
+          ? {
+              name: sourceBinary.name,
+              slug: slugifyAgentName(
+                sourceBinary.manifestId || sourceBinary.name,
+              ),
+              manifestId: sourceBinary.manifestId,
+              description: sourceBinary.authHint,
+              driver: sourceBinary.driver,
+              executionLocality: "local_host",
+              authMode: "consumer_oauth",
+              visibility: "private",
+              commandConfig: {
+                command: sourceBinary.command,
+                args: sourceBinary.args,
+                allowedWorkspaces: workspace.trim() ? [workspace.trim()] : [],
+                defaultWorkspace: workspace.trim() || undefined,
+                worktreeEnabled,
+              },
+              grantBotIds: selectedBotIds,
+              issueCallbackToken: true,
+            }
+          : {
+              name: sourceTemplate?.name ?? "Local CLI",
+              slug: slugifyAgentName(sourceTemplate?.id ?? "local-cli"),
+              manifestId: sourceTemplate?.id ?? null,
+              description: sourceTemplate?.description ?? "",
+              driver: sourceTemplate?.driver ?? "acp_stdio",
+              executionLocality: "local_host",
+              authMode: sourceTemplate?.supportedAuthModes[0] ?? "none",
+              visibility: "private",
+              commandConfig: {
+                command: sourceTemplate?.local?.spawn.command,
+                args: sourceTemplate?.local?.spawn.args,
+                envAllowlist: sourceTemplate?.local?.spawn.envAllowlist,
+                allowedWorkspaces: workspace.trim() ? [workspace.trim()] : [],
+                defaultWorkspace: workspace.trim() || undefined,
+                worktreeEnabled,
+              },
+              capabilities: sourceTemplate?.capabilities,
+              grantBotIds: selectedBotIds,
+              issueCallbackToken: true,
+            };
+        finishCreate((await onCreateAgent(input)) ?? undefined);
       } catch (err) {
         setSubmitError(
           err instanceof Error ? err.message : "Could not connect local CLI.",
@@ -391,7 +416,7 @@ mcp_servers:
     }
 
     if (tab === "remote") {
-      const draft = buildRemoteDraft();
+      const draft = buildRemoteDraft(false);
       const urlCheck = checkClientEndpointUrl(draft.endpointUrl ?? "", {
         allowWs: remotePreset === "openclaw" && openclawMode === "ws",
       });
@@ -404,20 +429,21 @@ mcp_servers:
         return;
       }
       try {
-        await onCreateAgent({
-          name: draft.name,
-          slug: slugifyAgentName(draft.name),
-          description: draft.description,
-          driver: draft.driver,
-          executionLocality: "remote_http",
-          authMode: draft.authMode,
-          endpointUrl: draft.endpointUrl,
-          remoteConfig: draft.remoteConfig,
-          outboundSecret: draft.outboundSecret,
-          grantBotIds: selectedBotIds,
-          issueCallbackToken: true,
-        });
-        onOpenChange(false);
+        finishCreate(
+          (await onCreateAgent({
+            name: draft.name,
+            slug: slugifyAgentName(draft.name),
+            description: draft.description,
+            driver: draft.driver,
+            executionLocality: "remote_http",
+            authMode: draft.authMode,
+            endpointUrl: draft.endpointUrl,
+            remoteConfig: draft.remoteConfig,
+            outboundSecret: draft.outboundSecret,
+            grantBotIds: selectedBotIds,
+            issueCallbackToken: true,
+          })) ?? undefined,
+        );
       } catch (err) {
         setSubmitError(
           err instanceof Error
@@ -428,7 +454,6 @@ mcp_servers:
       return;
     }
 
-    // Custom Manifest tab
     if (!manifestValidation.ok) {
       setSubmitError(manifestValidation.error);
       return;
@@ -483,12 +508,15 @@ mcp_servers:
           }
         : undefined;
 
-    const endpointsObj =
-      remoteObj?.endpoints && typeof remoteObj.endpoints === "object"
-        ? (remoteObj.endpoints as Record<string, unknown>)
-        : null;
     const remoteConfig: BackgroundAgentRemoteConfig | undefined =
-      isRemote && endpointsObj ? { endpoints: endpointsObj } : undefined;
+      isRemote &&
+      remoteObj?.endpoints &&
+      typeof remoteObj.endpoints === "object"
+        ? {
+            endpoints:
+              remoteObj.endpoints as BackgroundAgentRemoteConfig["endpoints"],
+          }
+        : undefined;
 
     const capabilities =
       parsed.capabilities && typeof parsed.capabilities === "object"
@@ -496,29 +524,32 @@ mcp_servers:
         : undefined;
 
     try {
-      await onCreateAgent({
-        name: manifestValidation.name,
-        slug: manifestValidation.id,
-        manifestId: manifestValidation.id,
-        description:
-          typeof parsed.description === "string" ? parsed.description : "",
-        driver: manifestValidation.driver as BackgroundAgentDriverId,
-        executionLocality: isRemote ? "remote_http" : "local_host",
-        authMode: isRemote ? "api_key" : "none",
-        endpointUrl: endpointUrl ?? null,
-        ...(commandConfig ? { commandConfig } : {}),
-        ...(remoteConfig ? { remoteConfig } : {}),
-        ...(capabilities ? { capabilities } : {}),
-        grantBotIds: selectedBotIds,
-        issueCallbackToken: true,
-      });
-      onOpenChange(false);
+      finishCreate(
+        (await onCreateAgent({
+          name: manifestValidation.name,
+          slug: manifestValidation.id,
+          manifestId: manifestValidation.id,
+          description:
+            typeof parsed.description === "string" ? parsed.description : "",
+          driver: manifestValidation.driver as BackgroundAgentDriverId,
+          executionLocality: isRemote ? "remote_http" : "local_host",
+          authMode: isRemote ? "api_key" : "none",
+          endpointUrl: endpointUrl ?? null,
+          ...(commandConfig ? { commandConfig } : {}),
+          ...(remoteConfig ? { remoteConfig } : {}),
+          ...(capabilities ? { capabilities } : {}),
+          grantBotIds: selectedBotIds,
+          issueCallbackToken: true,
+        })) ?? undefined,
+      );
     } catch (err) {
       setSubmitError(
         err instanceof Error ? err.message : "Could not import manifest.",
       );
     }
   };
+
+  const canSubmitLocal = Boolean(pickedBinary || initialTemplate?.local);
 
   return (
     <Sheet onOpenChange={onOpenChange} open={open}>
@@ -528,833 +559,291 @@ mcp_servers:
         side="right"
         variant="inset"
       >
-        <SheetHeader className="shrink-0 gap-3.5 border-hairline border-b px-5 pt-4.5 pb-3.5">
-          <SheetTitle className="pr-10 font-semibold text-[18px] tracking-[-0.02em]">
-            Add background agent
+        <SheetHeader className="shrink-0 gap-3 border-hairline border-b px-5 pt-4 pb-3.5">
+          <SheetTitle className="pr-10 font-semibold text-[16px] tracking-[-0.015em]">
+            {createdResult
+              ? "Background agent connected"
+              : "Add background agent"}
           </SheetTitle>
-          <SegmentedTabs
-            aria-label="Connection type"
-            fullWidth
-            onValueChange={(next) => {
-              setTab(next);
-              setSubmitError(null);
-            }}
-            options={[
-              { value: "local", label: "Local CLI" },
-              { value: "remote", label: "Remote / Cloud" },
-              { value: "manifest", label: "Custom Manifest" },
-            ]}
-            size="sm"
-            value={tab}
-          />
+          {!createdResult ? (
+            <SegmentedTabs
+              aria-label="Connection type"
+              fullWidth
+              onValueChange={(next) => {
+                setTab(next);
+                setSubmitError(null);
+              }}
+              options={[
+                { value: "local", label: "Local CLI" },
+                { value: "remote", label: "Remote / Cloud" },
+                { value: "manifest", label: "Custom Manifest" },
+              ]}
+              size="sm"
+              value={tab}
+            />
+          ) : null}
         </SheetHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
-          {tab === "local" ? (
-            <>
-              <div>
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[12.5px] text-foreground">
-                    Detected on this machine
-                  </span>
-                  <span className="text-[11.5px] tabular-nums text-muted-foreground">
-                    {detected.length}{" "}
-                    {detected.length === 1 ? "binary" : "binaries"} found
-                  </span>
-                </div>
-
-                {detected.length === 0 ? (
-                  <div className="liquid-inset rounded-[12px] p-3.5 text-[12.5px] text-muted-foreground">
-                    No supported local CLIs detected yet. Click{" "}
-                    <strong className="text-foreground">Re-scan</strong> or
-                    switch to{" "}
-                    <strong className="text-foreground">Custom Manifest</strong>
-                    .
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-1.5">
-                    {detected.map((bin) => {
-                      const pressed = pickedBinary?.id === bin.id;
-                      const cmdLine = [bin.command, ...bin.args]
-                        .filter(Boolean)
-                        .join(" ");
-                      return (
-                        <button
-                          aria-pressed={pressed}
-                          className={SURFACE_CARD_CLASSES.option}
-                          key={bin.id}
-                          onClick={() => setSelectedLocalId(bin.id)}
-                          type="button"
-                        >
-                          <AgentMarkPlate
-                            mark={bin.mark ?? bin.manifestId}
-                            name={bin.name}
-                            size="sm"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="font-semibold text-[13px] text-foreground">
-                                {bin.name}
-                              </span>
-                              {bin.version ? (
-                                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                                  {bin.version}
-                                </span>
-                              ) : null}
-                            </div>
-                            <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground">
-                              {bin.binaryPath} · {cmdLine}
-                            </p>
-                          </div>
-                          {bin.authStatus === "ready" ? (
-                            <BgStatusPill dot tone="success">
-                              Signed in
-                            </BgStatusPill>
-                          ) : (
-                            <BgStatusPill dot tone="warning">
-                              Needs login
-                            </BgStatusPill>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {pickedBinary ? (
-                pickedBinary.authStatus !== "ready" ? (
-                  <div className="flex items-start justify-between gap-2.5 rounded-[12px] border border-warning/30 bg-[color-mix(in_oklab,var(--warning)_13%,transparent)] px-3 py-2.5 text-[12px] text-[color-mix(in_oklab,var(--warning)_66%,var(--foreground))] dark:text-warning">
-                    <div className="min-w-0 flex-1 leading-[1.45]">
-                      <strong>{pickedBinary.name} needs sign-in first.</strong>{" "}
-                      {pickedBinary.authHint}
-                    </div>
-                    <SecondaryGlassButton
-                      className="h-7 px-2.5 text-[11.5px]"
-                      icon={<IconCopy className="size-3" />}
-                      onClick={() =>
-                        copySnippet(
-                          pickedBinary.loginCommand ??
-                            `${pickedBinary.command} login`,
-                          "login command",
-                        )
-                      }
-                      size="sm"
-                    >
-                      Copy cmd
-                    </SecondaryGlassButton>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 rounded-[12px] border border-success/25 bg-[color-mix(in_oklab,var(--success)_12%,transparent)] px-3 py-2 text-[12px] leading-[1.45] text-[color-mix(in_oklab,var(--success)_74%,var(--foreground))] dark:text-success">
-                    <IconShieldCheck className="size-4 shrink-0" stroke={1.9} />
-                    <span className="min-w-0 flex-1 truncate">
-                      <strong>Auth verified:</strong> {pickedBinary.authHint}
-                    </span>
-                    <InfoTip label="About auth and callbacks">
-                      Ephemeral Supabots callback MCP is injected automatically
-                      on <code className="font-mono">session/new</code>.
-                    </InfoTip>
-                  </div>
-                )
-              ) : null}
-
-              {/* Allowed workspace */}
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-1.5">
-                  <label
-                    className="font-medium text-[12.5px] text-foreground"
-                    htmlFor="bg-local-workspace"
-                  >
-                    Allowed workspace
-                  </label>
-                  <InfoTip label="About allowed workspace">
-                    Spawned CLI processes are confined to this path with a
-                    stripped environment allowlist.
-                  </InfoTip>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {DEFAULT_WORKSPACES.map((ws) => (
-                    <button
-                      aria-pressed={workspace === ws}
-                      className={cn(
-                        "inline-flex h-7 cursor-pointer items-center rounded-full border px-2.5 font-mono text-[11.5px] outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
-                        workspace === ws
-                          ? "border-transparent bg-foreground text-background"
-                          : "border-hairline bg-inset text-muted-foreground hover:bg-surface-hover hover:text-foreground",
-                      )}
-                      key={ws}
-                      onClick={() => setWorkspace(ws)}
-                      type="button"
-                    >
-                      {ws}
-                    </button>
-                  ))}
-                </div>
-                <Input
-                  className="h-9 font-mono text-[12.5px]"
-                  id="bg-local-workspace"
-                  onChange={(e) => setWorkspace(e.target.value)}
-                  placeholder="~/workspace/my-repo"
-                  value={workspace}
+        {createdResult?.callbackToken ? (
+          <CreatedConfirmationBody
+            callbackToken={createdResult.callbackToken}
+            createdAgent={createdResult.agent}
+            onDone={() => onOpenChange(false)}
+            template={initialTemplate}
+          />
+        ) : (
+          <>
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+              {tab === "local" ? (
+                <AddLocalCliPanel
+                  bots={bots}
+                  detected={detected}
+                  onSelectLocalId={setSelectedLocalId}
+                  onToggleBot={toggleBot}
+                  onWorkspaceChange={setWorkspace}
+                  onWorktreeChange={setWorktreeEnabled}
+                  pickedBinary={pickedBinary}
+                  selectedBotIds={selectedBotIds}
+                  templateManifest={initialTemplate}
+                  workspace={workspace}
+                  worktreeEnabled={worktreeEnabled}
                 />
-              </div>
+              ) : null}
 
-              {/* Worktree toggle */}
-              <div className="liquid-inset flex items-center justify-between gap-3 rounded-[12px] px-3.5 py-2.5">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="font-medium text-[12.5px] text-foreground">
-                    Isolated Git worktree per task
-                  </span>
-                  <InfoTip label="About Git worktrees">
-                    Prevents parallel background runs from colliding on
-                    uncommitted edits.
-                  </InfoTip>
-                </div>
-                <GlassSwitch
-                  aria-label="Isolated Git worktree per task"
-                  checked={worktreeEnabled}
-                  onCheckedChange={setWorktreeEnabled}
-                  size="sm"
+              {tab === "remote" ? (
+                <AddRemoteGatewayPanel
+                  a2aDiscovered={a2aDiscovered}
+                  a2aToken={a2aToken}
+                  a2aUrl={a2aUrl}
+                  hermesKey={hermesKey}
+                  hermesProfile={hermesProfile}
+                  hermesProfileError={hermesProfileError}
+                  hermesUrl={hermesUrl}
+                  onA2aTokenChange={setA2aToken}
+                  onA2aUrlChange={(val) => {
+                    setA2aUrl(val);
+                    setA2aDiscovered(false);
+                  }}
+                  onDiscoverA2a={() => void handleTestRemote(true)}
+                  onHermesKeyChange={setHermesKey}
+                  onHermesProfileChange={setHermesProfile}
+                  onHermesUrlChange={setHermesUrl}
+                  onOpenclawAgentIdChange={setOpenclawAgentId}
+                  onOpenclawModeChange={(mode) => {
+                    setOpenclawMode(mode);
+                    setOpenclawUrl("");
+                  }}
+                  onOpenclawTokenChange={setOpenclawToken}
+                  onOpenclawUrlChange={setOpenclawUrl}
+                  onPresetChange={(preset) => {
+                    setRemotePreset(preset);
+                    setRemoteTestResult(null);
+                  }}
+                  openclawAgentId={openclawAgentId}
+                  openclawMode={openclawMode}
+                  openclawToken={openclawToken}
+                  openclawUrl={openclawUrl}
+                  probing={probing}
+                  remotePreset={remotePreset}
+                  remoteTestResult={remoteTestResult}
+                  templateManifest={initialTemplate}
                 />
-              </div>
-
-              {/* Bot grant checkboxes (pre-checked in personal edition!) */}
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-medium text-[12.5px] text-foreground">
-                    Allow these Bots to message{" "}
-                    {pickedBinary?.name ?? "this agent"}
-                  </span>
-                  <InfoTip label="About Bot access">
-                    Consumer OAuth sign-ins stay strictly private to your
-                    account.
-                  </InfoTip>
-                </div>
-                {bots.length === 0 ? (
-                  <p className="text-[12px] text-muted-foreground">
-                    You can assign Bots anytime from Connected workers.
-                  </p>
-                ) : (
-                  <div className="flex flex-wrap gap-1.5">
-                    {bots.map((bot) => {
-                      const checked = selectedBotIds.includes(bot.id);
-                      return (
-                        <button
-                          aria-pressed={checked}
-                          className={cn(
-                            "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border pr-3 pl-1.5 font-medium text-[12px] outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
-                            checked
-                              ? "border-transparent bg-foreground text-background"
-                              : "border-hairline bg-inset text-muted-foreground hover:bg-surface-hover hover:text-foreground",
-                          )}
-                          key={bot.id}
-                          onClick={() => toggleBot(bot.id)}
-                          type="button"
-                        >
-                          <span aria-hidden="true" className="inline-flex">
-                            <AbstractAvatar
-                              avatarDesign={bot.avatarDesign}
-                              botId={bot.id}
-                              name={bot.name}
-                              seed={bot.avatarSeed}
-                              size={18}
-                            />
-                          </span>
-                          <span>{bot.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </>
-          ) : null}
-
-          {tab === "remote" ? (
-            <>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    {
-                      id: "hermes",
-                      name: "Hermes",
-                      sub: "Gateway :8642 + /p/<profile>",
-                      mark: "server",
-                    },
-                    {
-                      id: "openclaw",
-                      name: "OpenClaw",
-                      sub: "WS :18789 or /v1/responses",
-                      mark: "cpu",
-                    },
-                    {
-                      id: "a2a",
-                      name: "A2A Server",
-                      sub: "agent-card.json discovery",
-                      mark: "plug",
-                    },
-                  ] as const
-                ).map((preset) => (
-                  <button
-                    aria-pressed={remotePreset === preset.id}
-                    className={cn(
-                      SURFACE_CARD_CLASSES.option,
-                      "flex-col items-start gap-1.5 p-2.5",
-                    )}
-                    key={preset.id}
-                    onClick={() => {
-                      setRemotePreset(preset.id);
-                      setRemoteTestResult(null);
-                    }}
-                    type="button"
-                  >
-                    <AgentMarkPlate
-                      mark={preset.mark}
-                      name={preset.name}
-                      size="sm"
-                    />
-                    <div className="w-full min-w-0">
-                      <div className="truncate font-semibold text-[12px] text-foreground">
-                        {preset.name}
-                      </div>
-                      <div className="mt-0.5 text-[10.5px] text-muted-foreground leading-[1.35]">
-                        {preset.sub}
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              {remotePreset === "hermes" ? (
-                <div className="flex flex-col gap-3">
-                  <div className="flex flex-col gap-1">
-                    <label
-                      className="font-medium text-[12.5px] text-foreground"
-                      htmlFor="bg-hermes-url"
-                    >
-                      Gateway URL
-                    </label>
-                    <Input
-                      className="h-9 font-mono text-[12.5px]"
-                      id="bg-hermes-url"
-                      onChange={(e) => setHermesUrl(e.target.value)}
-                      placeholder="https://ops.internal:8642"
-                      value={hermesUrl}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_1.3fr]">
-                    <div className="flex flex-col gap-1">
-                      <label
-                        className="flex items-center justify-between font-medium text-[12.5px] text-foreground"
-                        htmlFor="bg-hermes-profile"
-                      >
-                        <span>Profile</span>
-                        <span className="font-normal text-[11px] text-muted-foreground">
-                          Optional
-                        </span>
-                      </label>
-                      <Input
-                        className="h-9 font-mono text-[12.5px]"
-                        id="bg-hermes-profile"
-                        onChange={(e) => setHermesProfile(e.target.value)}
-                        placeholder="ops"
-                        value={hermesProfile}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label
-                        className="font-medium text-[12.5px] text-foreground"
-                        htmlFor="bg-hermes-key"
-                      >
-                        API_SERVER_KEY
-                      </label>
-                      <Input
-                        className="h-9 font-mono text-[12.5px]"
-                        id="bg-hermes-key"
-                        onChange={(e) => setHermesKey(e.target.value)}
-                        placeholder="Profile Bearer secret (≥16 chars)"
-                        type="password"
-                        value={hermesKey}
-                      />
-                    </div>
-                  </div>
-
-                  {hermesProfileError ? (
-                    <p className="text-[12px] text-destructive" role="alert">
-                      {hermesProfileError}
-                    </p>
-                  ) : (
-                    <p className="text-[11.5px] text-muted-foreground">
-                      Route:{" "}
-                      <code className="font-mono text-foreground">
-                        {effectiveHermesPrefix}/v1/runs
-                      </code>
-                    </p>
-                  )}
-
-                  <div className="liquid-inset rounded-[12px] border border-hairline p-3">
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <span className="font-medium text-[11.5px] text-muted-foreground">
-                        Supabots MCP Callback YAML
-                      </span>
-                      <SecondaryGlassButton
-                        className="h-6 px-2 text-[11px]"
-                        icon={<IconCopy className="size-3" />}
-                        onClick={() =>
-                          copySnippet(hermesYamlSnippet, "Hermes YAML")
-                        }
-                        size="sm"
-                      >
-                        Copy YAML
-                      </SecondaryGlassButton>
-                    </div>
-                    <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-[1.5] text-foreground">
-                      {hermesYamlSnippet}
-                    </pre>
-                  </div>
-                </div>
               ) : null}
 
-              {remotePreset === "openclaw" ? (
-                <div className="flex flex-col gap-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium text-[12.5px] text-foreground">
-                      Transport
-                    </span>
-                    <SegmentedTabs
-                      aria-label="OpenClaw transport mode"
-                      onValueChange={(next) => {
-                        setOpenclawMode(next);
-                        setOpenclawUrl(
-                          next === "ws"
-                            ? "wss://mac-studio.tailnet:18789"
-                            : "https://mac-studio.tailnet:18789/v1/responses",
-                        );
-                      }}
-                      options={[
-                        { value: "ws", label: "WS :18789 Pairing" },
-                        { value: "http", label: "HTTP /v1/responses" },
-                      ]}
-                      size="sm"
-                      value={openclawMode}
-                    />
-                  </div>
-
-                  <div className="flex flex-col gap-1">
-                    <label
-                      className="font-medium text-[12.5px] text-foreground"
-                      htmlFor="bg-openclaw-url"
-                    >
-                      Gateway endpoint
-                    </label>
-                    <Input
-                      className="h-9 font-mono text-[12.5px]"
-                      id="bg-openclaw-url"
-                      onChange={(e) => setOpenclawUrl(e.target.value)}
-                      value={openclawUrl}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_1.4fr]">
-                    <div className="flex flex-col gap-1">
-                      <label
-                        className="font-medium text-[12.5px] text-foreground"
-                        htmlFor="bg-openclaw-agent"
-                      >
-                        Agent ID
-                      </label>
-                      <Input
-                        className="h-9 font-mono text-[12.5px]"
-                        id="bg-openclaw-agent"
-                        onChange={(e) => setOpenclawAgentId(e.target.value)}
-                        placeholder="main"
-                        value={openclawAgentId}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <label
-                        className="font-medium text-[12.5px] text-foreground"
-                        htmlFor="bg-openclaw-token"
-                      >
-                        Gateway token
-                      </label>
-                      <Input
-                        className="h-9 font-mono text-[12.5px]"
-                        id="bg-openclaw-token"
-                        onChange={(e) => setOpenclawToken(e.target.value)}
-                        placeholder="Paste OpenClaw gateway token"
-                        type="password"
-                        value={openclawToken}
-                      />
-                    </div>
-                  </div>
-
-                  {openclawMode === "ws" ? (
-                    <div className="liquid-inset flex items-start justify-between gap-2.5 rounded-[12px] border border-hairline p-3 text-[12px]">
-                      <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-foreground">
-                          V3 Ed25519 Device Pairing
-                        </div>
-                        <p className="mt-0.5 text-muted-foreground">
-                          Approve once on first connect:
-                        </p>
-                        <code className="mt-1 block font-mono text-[11px] text-foreground">
-                          openclaw devices list &amp;&amp; openclaw devices
-                          approve &lt;requestId&gt;
-                        </code>
-                      </div>
-                      <SecondaryGlassButton
-                        className="h-6 px-2 text-[11px]"
-                        onClick={() =>
-                          copySnippet(
-                            "openclaw devices list && openclaw devices approve ",
-                            "pairing command",
-                          )
-                        }
-                        size="sm"
-                      >
-                        Copy
-                      </SecondaryGlassButton>
-                    </div>
-                  ) : (
-                    <div className="liquid-inset rounded-[12px] border border-hairline p-3 text-[12px] text-muted-foreground">
-                      Zero-pairing SSE mode using{" "}
-                      <code className="font-mono text-foreground">
-                        x-openclaw-session-key:
-                        supabots:&lt;bot&gt;:&lt;thread&gt;
-                      </code>{" "}
-                      and Bearer auth.
-                    </div>
-                  )}
-
-                  <div className="liquid-inset rounded-[12px] border border-hairline p-3">
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <span className="font-medium text-[11.5px] text-muted-foreground">
-                        OpenClaw Streamable HTTP MCP callback setup
-                      </span>
-                      <SecondaryGlassButton
-                        className="h-6 px-2 text-[11px]"
-                        icon={<IconCopy className="size-3" />}
-                        onClick={() =>
-                          copySnippet(
-                            openclawMcpSnippet,
-                            "OpenClaw MCP snippet",
-                          )
-                        }
-                        size="sm"
-                      >
-                        Copy cmd
-                      </SecondaryGlassButton>
-                    </div>
-                    <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-[1.5] text-foreground">
-                      {openclawMcpSnippet}
-                    </pre>
-                  </div>
-                </div>
+              {tab === "manifest" ? (
+                <AddManifestPanel
+                  manifestMode={manifestMode}
+                  manifestText={manifestText}
+                  manifestValidation={manifestValidation}
+                  onManifestModeChange={setManifestMode}
+                  onManifestTextChange={setManifestText}
+                  registryManifests={registryManifests}
+                />
               ) : null}
 
-              {remotePreset === "a2a" ? (
-                <div className="flex flex-col gap-3">
-                  <div className="flex flex-col gap-1">
-                    <div className="flex items-center gap-1.5">
-                      <label
-                        className="font-medium text-[12.5px] text-foreground"
-                        htmlFor="bg-a2a-url"
-                      >
-                        A2A server base URL
-                      </label>
-                      <InfoTip label="About A2A discovery">
-                        Fetches{" "}
-                        <code className="font-mono">
-                          /.well-known/agent-card.json
-                        </code>{" "}
-                        with <code className="font-mono">A2A-Version: 1.0</code>{" "}
-                        (v0.3 fallback).
-                      </InfoTip>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        className="h-9 flex-1 font-mono text-[12.5px]"
-                        id="bg-a2a-url"
-                        onChange={(e) => {
-                          setA2aUrl(e.target.value);
-                          setA2aDiscovered(false);
-                        }}
-                        placeholder="https://agent.example.com"
-                        value={a2aUrl}
-                      />
-                      <SecondaryGlassButton
-                        className="h-9 px-3 text-[12px]"
-                        disabled={probing}
-                        onClick={() => {
-                          void handleTestRemote();
-                        }}
-                        size="sm"
-                      >
-                        Discover card
-                      </SecondaryGlassButton>
-                    </div>
-                  </div>
-
-                  {a2aDiscovered ? (
-                    <div className="liquid-inset flex flex-col gap-1.5 rounded-[12px] p-3 text-[12px]">
-                      <div className="flex items-center justify-between gap-2">
-                        <strong className="text-foreground">
-                          A2A Agent Card Ready
-                        </strong>
-                        <BgStatusPill dot tone="success">
-                          A2A v1.0
-                        </BgStatusPill>
-                      </div>
-                      <span className="font-mono text-[11px] text-muted-foreground">
-                        JSONRPC · SendStreamingMessage · PushNotifications (JWT)
-                      </span>
-                    </div>
-                  ) : null}
-
-                  <div className="flex flex-col gap-1">
-                    <label
-                      className="flex items-center justify-between font-medium text-[12.5px] text-foreground"
-                      htmlFor="bg-a2a-token"
-                    >
-                      <span>Bearer token</span>
-                      <span className="font-normal text-[11px] text-muted-foreground">
-                        Encrypted in Vault
-                      </span>
-                    </label>
-                    <Input
-                      className="h-9 font-mono text-[12.5px]"
-                      id="bg-a2a-token"
-                      onChange={(e) => setA2aToken(e.target.value)}
-                      placeholder="Paste token from provider"
-                      type="password"
-                      value={a2aToken}
-                    />
-                  </div>
-                </div>
-              ) : null}
-
-              {remoteTestResult ? (
+              {submitError ? (
                 <div
-                  className={cn(
-                    "flex items-start gap-2 rounded-[12px] border px-3 py-2.5 text-[12px] leading-[1.45]",
-                    remoteTestResult.tone === "success" &&
-                      "border-success/25 bg-[color-mix(in_oklab,var(--success)_12%,transparent)] text-[color-mix(in_oklab,var(--success)_74%,var(--foreground))] dark:text-success",
-                    remoteTestResult.tone === "warning" &&
-                      "border-warning/30 bg-[color-mix(in_oklab,var(--warning)_13%,transparent)] text-[color-mix(in_oklab,var(--warning)_66%,var(--foreground))] dark:text-warning",
-                    remoteTestResult.tone === "error" &&
-                      "border-destructive/30 bg-[color-mix(in_oklab,var(--destructive)_12%,transparent)] text-destructive",
-                  )}
-                  role={remoteTestResult.tone === "error" ? "alert" : "status"}
+                  className="flex items-start gap-2 rounded-[10px] border border-destructive/30 bg-[color-mix(in_oklab,var(--destructive)_11%,var(--card))] px-3 py-2.5 text-[12px] text-destructive"
+                  role="alert"
                 >
-                  <span>{remoteTestResult.text}</span>
+                  <IconAlertTriangle
+                    className="mt-0.5 size-4 shrink-0"
+                    stroke={1.75}
+                  />
+                  <span>{submitError}</span>
                 </div>
               ) : null}
-            </>
-          ) : null}
-
-          {tab === "manifest" ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <SegmentedTabs
-                  aria-label="Manifest source"
-                  onValueChange={setManifestMode}
-                  options={[
-                    { value: "editor", label: "Paste agent.json" },
-                    { value: "browse", label: "ACP Registry" },
-                  ]}
-                  size="sm"
-                  value={manifestMode}
-                />
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  ACP v1 compatible
-                </span>
-              </div>
-
-              {manifestMode === "browse" ? (
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
-                    <span>Pick a manifest to load:</span>
-                    <InfoTip label="About ACP Registry">
-                      Compatible with{" "}
-                      <code className="font-mono">
-                        {OFFICIAL_ACP_REGISTRY_PREFIX}v1/latest/registry.json
-                      </code>
-                      .
-                    </InfoTip>
-                  </div>
-                  {catalogItems.map((item) => (
-                    <div
-                      className="liquid-inset flex items-center gap-3 rounded-[12px] p-3"
-                      key={item.id}
-                    >
-                      <AgentMarkPlate
-                        mark={item.mark}
-                        name={item.name}
-                        size="sm"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <strong className="truncate text-[13px] text-foreground">
-                            {item.name}
-                          </strong>
-                          <TransportChip>
-                            {driverTransportLabel(item.driver)}
-                          </TransportChip>
-                        </div>
-                        <p className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
-                          {item.description}
-                        </p>
-                      </div>
-                      <SecondaryGlassButton
-                        className="h-7 px-2.5 text-[12px]"
-                        onClick={() => {
-                          setManifestText(JSON.stringify(item, null, 2));
-                          setManifestMode("editor");
-                        }}
-                        size="sm"
-                      >
-                        Load JSON
-                      </SecondaryGlassButton>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <>
-                  <div className="flex flex-col gap-1.5">
-                    <label
-                      className="font-medium text-[12.5px] text-foreground"
-                      htmlFor="bg-manifest-json"
-                    >
-                      1-file connector manifest (
-                      <code className="font-mono">agent.json</code>)
-                    </label>
-                    <Textarea
-                      className="min-h-[190px] font-mono text-[11.5px] leading-[1.5]"
-                      id="bg-manifest-json"
-                      onChange={(e) => setManifestText(e.target.value)}
-                      spellCheck={false}
-                      value={manifestText}
-                    />
-                  </div>
-
-                  {manifestValidation.ok ? (
-                    <div
-                      className="flex items-center gap-2 rounded-[12px] border border-success/25 bg-[color-mix(in_oklab,var(--success)_12%,transparent)] px-3 py-2 text-[12px] text-[color-mix(in_oklab,var(--success)_74%,var(--foreground))] dark:text-success"
-                      data-slot="manifest-validation-ok"
-                      role="status"
-                    >
-                      <IconShieldCheck className="size-4 shrink-0" stroke={2} />
-                      <span className="min-w-0 flex-1 truncate">
-                        <strong>Valid manifest:</strong>{" "}
-                        {manifestValidation.name} (
-                        <code className="font-mono">
-                          {manifestValidation.id}
-                        </code>
-                        ) · {manifestValidation.capabilityCount} capabilities
-                      </span>
-                      <InfoTip label="About manifest validation">
-                        Valid JSON &amp; schemaVersion 1 (driver:{" "}
-                        <code className="font-mono">
-                          {manifestValidation.driver}
-                        </code>
-                        ). SSRF and envAllowlist secret checks passed.
-                      </InfoTip>
-                    </div>
-                  ) : (
-                    <div
-                      className="flex items-start gap-2 rounded-[12px] border border-destructive/30 bg-[color-mix(in_oklab,var(--destructive)_12%,transparent)] px-3 py-2.5 text-[12px] text-destructive"
-                      data-slot="manifest-validation-error"
-                      role="alert"
-                    >
-                      <IconAlertTriangle
-                        className="mt-0.5 size-4 shrink-0"
-                        stroke={2}
-                      />
-                      <span>
-                        <strong>Blocked by validator:</strong>{" "}
-                        {manifestValidation.error}
-                      </span>
-                    </div>
-                  )}
-                </>
-              )}
-            </>
-          ) : null}
-
-          {submitError ? (
-            <div
-              className="flex items-start gap-2 rounded-[12px] border border-destructive/30 bg-[color-mix(in_oklab,var(--destructive)_12%,transparent)] px-3 py-2.5 text-[12px] text-destructive"
-              role="alert"
-            >
-              <IconAlertTriangle
-                className="mt-0.5 size-4 shrink-0"
-                stroke={2}
-              />
-              <span>{submitError}</span>
             </div>
-          ) : null}
-        </div>
 
-        <div className="flex shrink-0 items-center justify-between gap-2 border-hairline border-t bg-popover px-5 py-3 max-md:pb-[var(--safe-bottom-snug)]">
-          <Button
-            disabled={submitting}
-            onClick={() => onOpenChange(false)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Cancel
-          </Button>
-
-          <div className="flex items-center gap-2">
-            {tab === "local" ? (
-              <SecondaryGlassButton
-                disabled={rescanning || submitting}
-                icon={
-                  <IconRefresh
-                    className={cn(
-                      "size-3.5",
-                      rescanning && "animate-spin motion-reduce:animate-none",
-                    )}
-                  />
-                }
-                onClick={onRescanLocal}
+            <div className="flex shrink-0 items-center justify-between gap-2 border-hairline border-t bg-popover px-5 py-3 max-md:pb-[var(--safe-bottom-snug)]">
+              <Button
+                disabled={submitting}
+                onClick={() => onOpenChange(false)}
                 size="sm"
+                type="button"
+                variant="ghost"
               >
-                {rescanning ? "Scanning…" : "Re-scan"}
-              </SecondaryGlassButton>
-            ) : tab === "remote" ? (
-              <SecondaryGlassButton
-                disabled={probing || submitting}
-                onClick={() => void handleTestRemote()}
-                size="sm"
-              >
-                {probing ? "Testing…" : "Test connection"}
-              </SecondaryGlassButton>
-            ) : null}
+                Cancel
+              </Button>
 
-            <PrimaryButton
-              disabled={
-                submitting ||
-                (tab === "local" && !pickedBinary) ||
-                (tab === "manifest" && !manifestValidation.ok)
-              }
-              onClick={() => void handlePrimarySubmit()}
-              size="sm"
-            >
-              {submitting
-                ? "Connecting…"
-                : tab === "local"
-                  ? "Verify & Connect"
-                  : tab === "remote"
-                    ? "Connect"
-                    : "Import & Connect"}
-            </PrimaryButton>
-          </div>
-        </div>
+              <div className="flex items-center gap-2">
+                {tab === "local" ? (
+                  <Button
+                    disabled={rescanning || submitting}
+                    onClick={onRescanLocal}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    <IconRefresh
+                      className={cn(
+                        "size-3.5",
+                        rescanning && "animate-spin motion-reduce:animate-none",
+                      )}
+                      stroke={1.75}
+                    />
+                    {rescanning ? "Scanning…" : "Re-scan"}
+                  </Button>
+                ) : tab === "remote" ? (
+                  <Button
+                    disabled={probing || submitting}
+                    onClick={() => void handleTestRemote(false)}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    {probing ? "Testing…" : "Test connection"}
+                  </Button>
+                ) : null}
+
+                <Button
+                  disabled={
+                    submitting ||
+                    (tab === "local" && !canSubmitLocal) ||
+                    (tab === "manifest" && !manifestValidation.ok)
+                  }
+                  onClick={() => void handlePrimarySubmit()}
+                  size="sm"
+                  type="button"
+                  variant="default"
+                >
+                  {submitting
+                    ? "Connecting…"
+                    : tab === "local"
+                      ? "Verify & Connect"
+                      : tab === "remote"
+                        ? "Connect"
+                        : "Import & Connect"}
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+function CreatedConfirmationBody({
+  createdAgent,
+  callbackToken,
+  template,
+  onDone,
+}: {
+  createdAgent: BackgroundAgent;
+  callbackToken: string;
+  template: BackgroundAgentManifest | null;
+  onDone: () => void;
+}) {
+  const mcpUrl = buildAgentMcpCallbackUrl(createdAgent.id);
+  const snippet = buildPostCreateSnippet(
+    createdAgent,
+    callbackToken,
+    mcpUrl,
+    template,
+  );
+
+  return (
+    <>
+      <div
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4"
+        data-slot="agent-created-confirmation"
+      >
+        <div className="flex items-start gap-2.5 rounded-[10px] border border-success/25 bg-[color-mix(in_oklab,var(--success)_11%,var(--card))] px-3 py-2.5 text-[12px] text-[color-mix(in_oklab,var(--success)_74%,var(--foreground))] dark:text-success">
+          <IconCheck className="mt-0.5 size-4 shrink-0" stroke={2} />
+          <div className="min-w-0 flex-1">
+            <strong className="font-semibold">{createdAgent.name}</strong> is
+            connected. Copy the one-time callback token below — it will not be
+            shown again.
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium text-[12px] text-foreground">
+              MCP callback URL
+            </span>
+            <Button
+              onClick={() => copyText(mcpUrl, "MCP callback URL")}
+              size="xs"
+              type="button"
+              variant="secondary"
+            >
+              <IconCopy className="size-3" stroke={1.75} />
+              Copy URL
+            </Button>
+          </div>
+          <code className="block break-all rounded-md border border-hairline bg-background px-2.5 py-2 font-mono text-[11px] text-foreground select-all">
+            {mcpUrl}
+          </code>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium text-[12px] text-foreground">
+              One-time callback token
+            </span>
+            <Button
+              onClick={() => copyText(callbackToken, "callback token")}
+              size="xs"
+              type="button"
+              variant="secondary"
+            >
+              <IconCopy className="size-3" stroke={1.75} />
+              Copy token
+            </Button>
+          </div>
+          <code className="block break-all rounded-md border border-hairline bg-background px-2.5 py-2 font-mono text-[11px] text-foreground select-all">
+            {callbackToken}
+          </code>
+        </div>
+
+        <div className="rounded-[10px] border border-hairline bg-[color-mix(in_oklab,var(--card)_96%,var(--foreground))] p-3">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="font-medium text-[11px] text-muted-foreground">
+              {snippet.title}
+            </span>
+            <Button
+              onClick={() => copyText(snippet.content, "MCP setup snippet")}
+              size="xs"
+              type="button"
+              variant="secondary"
+            >
+              <IconCopy className="size-3" stroke={1.75} />
+              Copy snippet
+            </Button>
+          </div>
+          <pre className="overflow-x-auto whitespace-pre-wrap break-all font-mono text-[11px] leading-[1.5] text-foreground">
+            {snippet.content}
+          </pre>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center justify-end gap-2 border-hairline border-t bg-popover px-5 py-3 max-md:pb-[var(--safe-bottom-snug)]">
+        <Button onClick={onDone} size="sm" type="button" variant="default">
+          Done
+        </Button>
+      </div>
+    </>
   );
 }
