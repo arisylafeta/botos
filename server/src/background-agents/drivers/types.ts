@@ -17,8 +17,7 @@ export const BACKGROUND_AGENT_DRIVERS = [
   "pi_rpc",
 ] as const;
 
-export type BackgroundAgentDriverId =
-  (typeof BACKGROUND_AGENT_DRIVERS)[number];
+export type BackgroundAgentDriverId = (typeof BACKGROUND_AGENT_DRIVERS)[number];
 
 export type ExecutionLocality =
   | "local_host"
@@ -67,6 +66,7 @@ export interface DriverCommandConfig {
   args?: readonly string[];
   allowedWorkspaces?: readonly string[];
   defaultWorkspace?: string;
+  worktreeEnabled?: boolean;
   envAllowlist?: readonly string[];
   acpAdapterPackage?: string;
   manifestId?: string;
@@ -76,10 +76,21 @@ export interface DriverCommandConfig {
 export interface DriverRemoteConfig {
   profile?: string;
   agentId?: string;
+  sessionKeyPrefix?: string;
+  transportMode?:
+    | "ws"
+    | "http_responses"
+    | "hooks_agent"
+    | "sse"
+    | "streamable_http"
+    | "a2a";
+  modelOverride?: string;
+  permissionMode?: string;
   a2aVersion?: "1.0" | "0.3" | "auto";
   allowTokenOnlyPush?: boolean;
   httpFallbackOnly?: boolean;
   customHeaders?: Record<string, string>;
+  endpoints?: object;
 }
 
 export interface DriverConnectionContext {
@@ -102,8 +113,11 @@ export interface DriverConnectionContext {
   };
   /** Optional SSRF-hardened fetch function injected by runtime/tests. */
   fetchFn?: typeof fetch;
-  /** Optional WebSocket factory injected by runtime/tests. */
-  createWebSocket?: (url: string, headers?: Record<string, string>) => WebSocket;
+  /** Optional SSRF-hardened WebSocket factory injected by runtime/tests. */
+  createWebSocket?: (
+    url: string,
+    headers?: Record<string, string>,
+  ) => WebSocket | Promise<WebSocket>;
   /** Optional desktop outbox enqueue bridge for desktop_acp locality. */
   desktopBridge?: {
     enqueueCommand: (input: {
@@ -124,6 +138,7 @@ export interface DriverConnectionContext {
 export interface DriverProbeResult {
   ok: boolean;
   status: "online" | "needs_auth" | "pending_pairing" | "offline" | "error";
+  latencyMs?: number;
   version?: string;
   binaryPath?: string;
   capabilities: DriverCapabilities;

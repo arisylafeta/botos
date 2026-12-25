@@ -56,7 +56,10 @@ import {
 } from "./agents/callback-token";
 import { canUseComputer } from "./agents/computer-access";
 import { wireCoordination } from "./agents/coordination-wiring";
-import { createAgentFetch } from "./agents/endpoint";
+import {
+  createAgentFetch,
+  createAgentWebSocketFactory,
+} from "./agents/endpoint";
 import { createHandoffDesk } from "./agents/handoff";
 import { createHandoffRunner } from "./agents/handoff-runner";
 import { startHandoffDelivery } from "./agents/handoff-wiring";
@@ -126,7 +129,7 @@ import {
   createBackgroundAgentToolsForRun,
   createBgAgentRegistryStore,
   createBgCallbackIngress,
-  createDriverRegistry,
+  createDefaultDriverRegistry,
   createMcpCallbackServer,
   resolveAddressedBackgroundAgent,
 } from "./background-agents";
@@ -2614,7 +2617,22 @@ const goalContinuation = createGoalContinuationService({
 publishGoalUpdated = goalContinuation.publishGoalUpdated;
 resolveGoalJudgeThreadId = goalContinuation.getLastThreadId;
 
-const backgroundAgentDriverRegistry = createDriverRegistry();
+const backgroundAgentDriverRegistry = createDefaultDriverRegistry();
+const agentWebSocketFactory = createAgentWebSocketFactory({
+  allowPrivateHosts: config.computer?.allowPrivateHosts === true,
+  allowedHosts: config.agentEndpointAllowedHosts,
+  ...(config.thisMachineHost
+    ? { thisMachineHost: config.thisMachineHost }
+    : {}),
+  onRefusal: ({ address, reason }) => {
+    void recordAuditEvent(bootAuditStore, {
+      eventType: "bg_agent.dial_refused",
+      targetType: "background_agent",
+      targetId: address,
+      payload: { address, reason },
+    }).catch(() => {});
+  },
+});
 const backgroundAgentRuntime = createBackgroundAgentRuntime({
   database,
   queue: createWorkQueue(database),
@@ -2628,6 +2646,14 @@ const backgroundAgentRuntime = createBackgroundAgentRuntime({
   goalsStore: botGoalsStore,
   callbackBaseUrl: config.publicUrl ?? `http://127.0.0.1:${port}`,
   fetchFn: agentFetch,
+  createWebSocket: agentWebSocketFactory,
+  endpointOptions: {
+    allowPrivateHosts: config.computer?.allowPrivateHosts === true,
+    allowedHosts: config.agentEndpointAllowedHosts,
+    ...(config.thisMachineHost
+      ? { thisMachineHost: config.thisMachineHost }
+      : {}),
+  },
   resolveDirectThread: async (ownerUserId, botId) => {
     const actor = await actorFor(ownerUserId);
     const channel = await channelStore.direct(actor, botId);
@@ -4773,6 +4799,9 @@ const app = createApp(
       registryFetchOptions: {
         allowPrivateHosts: config.computer?.allowPrivateHosts === true,
         allowedHosts: config.agentEndpointAllowedHosts,
+        ...(config.thisMachineHost
+          ? { thisMachineHost: config.thisMachineHost }
+          : {}),
       },
     },
     webProviderOAuth,

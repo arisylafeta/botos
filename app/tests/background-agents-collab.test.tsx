@@ -7,6 +7,7 @@ import {
   test,
 } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -379,24 +380,22 @@ describe("/board ActionCard support for sourceKind: background_agent (BGA prefix
       resolution: { outcome: "approved", verb: "Allowed" },
     };
 
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
     const view = render(
-      <ActionBoardView
-        botsById={{ "bot-devin": { name: "Devin", avatarSeed: "devin" } }}
-        cards={[activeBgaCard, resolvedPermCard]}
-        liveSteers={{}}
-        onOpenMissionControl={() => {
-          openedMissionControl += 1;
-        }}
-        onResolve={() => {}}
-        onSteer={() => {}}
-        summary={{
-          needsYou: 1,
-          ready: 0,
-          failed: 0,
-          working: 1,
-          doneToday: 1,
-        }}
-      />,
+      <QueryClientProvider client={queryClient}>
+        <ActionBoardView
+          botsById={{ "bot-devin": { name: "Devin", avatarSeed: "devin" } }}
+          cards={[activeBgaCard, resolvedPermCard]}
+          liveSteers={{}}
+          onOpenMissionControl={() => {
+            openedMissionControl += 1;
+          }}
+          onResolve={() => {}}
+          onSteer={() => {}}
+        />
+      </QueryClientProvider>,
     );
 
     expect(view.getByText("BGA-412")).toBeTruthy();

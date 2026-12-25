@@ -374,9 +374,103 @@ export async function importBackgroundAgentRegistry(input: {
   return (await response.json()) as RegistryImportResponse;
 }
 
+function normalizeDetectedLocalResponse(raw: unknown): {
+  detected: DetectedLocalAgent[];
+  scope?: "local_host" | "desktop_only";
+  cached?: boolean;
+  scannedAt?: string | null;
+} {
+  if (!isObject(raw)) return { detected: [] };
+  const list = Array.isArray(raw.detected)
+    ? raw.detected
+    : Array.isArray(raw.binaries)
+      ? raw.binaries
+      : [];
+  const scope =
+    raw.scope === "local_host" || raw.scope === "desktop_only"
+      ? raw.scope
+      : undefined;
+  const cached = typeof raw.cached === "boolean" ? raw.cached : undefined;
+  const scannedAt =
+    typeof raw.scannedAt === "string" || raw.scannedAt === null
+      ? raw.scannedAt
+      : undefined;
+  return {
+    detected: list as DetectedLocalAgent[],
+    ...(scope !== undefined ? { scope } : {}),
+    ...(cached !== undefined ? { cached } : {}),
+    ...(scannedAt !== undefined ? { scannedAt } : {}),
+  };
+}
+
+function normalizeSession(raw: unknown): BackgroundAgentSession {
+  if (!isObject(raw)) return raw as BackgroundAgentSession;
+  const agentName =
+    typeof raw.backgroundAgentName === "string" && raw.backgroundAgentName
+      ? raw.backgroundAgentName
+      : typeof raw.agentName === "string" && raw.agentName
+        ? raw.agentName
+        : "Background Agent";
+  const botId = typeof raw.botId === "string" ? raw.botId : "";
+  const botName =
+    typeof raw.botName === "string" && raw.botName ? raw.botName : botId;
+  const startedAt =
+    typeof raw.startedAt === "string" && raw.startedAt
+      ? raw.startedAt
+      : typeof raw.createdAt === "string"
+        ? raw.createdAt
+        : new Date().toISOString();
+  return {
+    ...(raw as unknown as BackgroundAgentSession),
+    backgroundAgentName: agentName,
+    botName,
+    startedAt,
+  };
+}
+
+/**
+ * Reads cached locally installed Background Agent CLIs (`GET /api/background-agents/detect-local`).
+ */
+export async function getDetectedLocalBackgroundAgents(
+  signal?: AbortSignal,
+): Promise<{
+  detected: DetectedLocalAgent[];
+  scope?: "local_host" | "desktop_only";
+  cached?: boolean;
+  scannedAt?: string | null;
+}> {
+  const response = await tryClient(`${BASE}/detect-local`, {
+    method: "GET",
+    signal,
+  });
+  if (response.status === 404) {
+    return { detected: [] };
+  }
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      error?: unknown;
+    } | null;
+    throw new Error(
+      typeof body?.error === "string"
+        ? body.error
+        : "Couldn't load local Background Agent binaries.",
+    );
+  }
+  const raw = (await response.json().catch(() => null)) as unknown;
+  return normalizeDetectedLocalResponse(raw);
+}
+
+/**
+ * Triggers a fresh local CLI rescan (`POST /api/background-agents/detect-local`).
+ */
 export async function detectLocalBackgroundAgents(
   signal?: AbortSignal,
-): Promise<{ detected: DetectedLocalAgent[] }> {
+): Promise<{
+  detected: DetectedLocalAgent[];
+  scope?: "local_host" | "desktop_only";
+  cached?: boolean;
+  scannedAt?: string | null;
+}> {
   const response = await tryClient(`${BASE}/detect-local`, {
     method: "POST",
     headers: MUTATION_HEADERS,
@@ -396,13 +490,7 @@ export async function detectLocalBackgroundAgents(
     );
   }
   const raw = (await response.json().catch(() => null)) as unknown;
-  if (!isObject(raw)) return { detected: [] };
-  const list = Array.isArray(raw.detected)
-    ? raw.detected
-    : Array.isArray(raw.binaries)
-      ? raw.binaries
-      : [];
-  return { detected: list as DetectedLocalAgent[] };
+  return normalizeDetectedLocalResponse(raw);
 }
 
 export async function listBackgroundAgentSessions(
@@ -451,7 +539,7 @@ export async function listBackgroundAgentSessions(
     };
   }
   const sessions = Array.isArray(raw.sessions)
-    ? (raw.sessions as BackgroundAgentSession[])
+    ? raw.sessions.map(normalizeSession)
     : [];
   return {
     sessions,
@@ -473,11 +561,13 @@ export async function getBackgroundAgentSession(
     },
   );
   const raw = (await response.json()) as {
-    session: BackgroundAgentSession;
+    session: unknown;
+    runs?: BackgroundAgentSessionDetail["runs"];
     messages?: BackgroundAgentSessionDetail["messages"];
   };
   return {
-    session: raw.session,
+    session: normalizeSession(raw.session),
+    ...(Array.isArray(raw.runs) ? { runs: raw.runs } : {}),
     messages: Array.isArray(raw.messages) ? raw.messages : [],
   };
 }

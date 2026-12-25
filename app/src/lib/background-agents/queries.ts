@@ -12,6 +12,7 @@ import {
   detectLocalBackgroundAgents,
   getBackgroundAgent,
   getBackgroundAgentSession,
+  getDetectedLocalBackgroundAgents,
   grantBotBackgroundAgent,
   importBackgroundAgentRegistry,
   listAgentGrants,
@@ -99,7 +100,7 @@ export function backgroundAgentRegistryQueryOptions() {
 export function detectedLocalBackgroundAgentsQueryOptions() {
   return queryOptions({
     queryKey: backgroundAgentKeys.detected(),
-    queryFn: ({ signal }) => detectLocalBackgroundAgents(signal),
+    queryFn: ({ signal }) => getDetectedLocalBackgroundAgents(signal),
     staleTime: 30_000,
   });
 }
@@ -344,7 +345,15 @@ export function useBackgroundAgentSessionAction() {
   });
 }
 
-const STREAM_EVENTS = [
+export const BACKGROUND_AGENT_STREAM_EVENTS = [
+  "connected",
+  "session.updated",
+  "run.updated",
+  "message.appended",
+  "progress",
+  "permission.requested",
+  "permission.resolved",
+  "agent.status",
   "bg.connected",
   "bg.session.updated",
   "bg.run.updated",
@@ -352,6 +361,8 @@ const STREAM_EVENTS = [
   "bg.input.requested",
   "bg.agent.updated",
 ] as const;
+
+const STREAM_CONNECTED_EVENTS = new Set<string>(["connected", "bg.connected"]);
 
 /**
  * Live SSE subscription to `/api/background-agents/stream` that invalidates query caches
@@ -378,6 +389,12 @@ export function useBackgroundAgentStream(enabled = true) {
       });
       source = es;
 
+      const onConnected = () => {
+        if (disposed) return;
+        setConnected(true);
+        retryDelayRef.current = 2_000;
+      };
+
       const onUpdate = () => {
         if (disposed) return;
         setConnected(true);
@@ -387,8 +404,11 @@ export function useBackgroundAgentStream(enabled = true) {
         });
       };
 
-      for (const evt of STREAM_EVENTS) {
-        es.addEventListener(evt, onUpdate);
+      for (const evt of BACKGROUND_AGENT_STREAM_EVENTS) {
+        es.addEventListener(
+          evt,
+          STREAM_CONNECTED_EVENTS.has(evt) ? onConnected : onUpdate,
+        );
       }
 
       es.onerror = () => {

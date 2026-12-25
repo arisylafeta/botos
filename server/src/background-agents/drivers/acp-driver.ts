@@ -377,7 +377,7 @@ export function resolveAcpCommand(
   const key = (cfg?.manifestId ?? ctx.slug).toLowerCase();
   const preset = KNOWN_ACP_PRESETS[key];
 
-  if (cfg?.command) {
+  if (cfg?.command && cfg.command !== "$DETECTED") {
     return {
       command: cfg.command,
       args: cfg.args ?? [],

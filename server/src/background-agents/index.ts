@@ -1,4 +1,5 @@
 export * from "./callbacks";
+export * from "./drivers/detect-local";
 export * from "./drivers/fake-driver";
 export * from "./drivers/registry";
 export type {

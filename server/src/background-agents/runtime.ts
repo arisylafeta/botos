@@ -10,6 +10,7 @@ import {
   BackgroundAgentLimitsConfigSchema,
   type CallbackMode,
   DEFAULT_BACKGROUND_AGENT_LIMITS,
+  getBuiltinBackgroundAgentManifest,
   type HostCommandKind,
   type MessageDirection,
   type MessageKind,
@@ -37,6 +38,12 @@ import {
   hashCallbackToken,
   mintBackgroundRunAssertion,
 } from "../agents/callback-token";
+import {
+  createAgentFetch,
+  createAgentWebSocketFactory,
+  type DnsLookup,
+  EndpointNotAllowedError,
+} from "../agents/endpoint";
 import {
   type AuditInitiator,
   type AuditStore,
@@ -116,15 +123,51 @@ const DAY_MS = 24 * 60 * 60 * 1_000;
 const DEFAULT_HOST_COMMAND_TTL_MS = 5 * 60 * 1_000;
 const DEFAULT_HOST_COMMAND_LEASE_MS = 30_000;
 
+export type BgSessionStepEntry = {
+  id: string;
+  timestamp: string;
+  text: string;
+  status: "completed" | "in_progress" | "failed" | "steered";
+};
+
+export type BgSessionCallbackEntry = {
+  id: string;
+  timestamp: string;
+  channel: "mcp" | "claude_hook" | "webhook" | "sse" | "ws" | "acp";
+  summary: string;
+};
+
+export type BgPendingDecisionOption = {
+  id: string;
+  label: string;
+  kind: "allow_once" | "allow_session" | "allow_always" | "deny" | "choice";
+};
+
+export type BgPendingSessionDecision = {
+  requestId: string;
+  kind: "permission" | "exec_approval" | "ask_bot";
+  badgeLabel: string;
+  tone: "warning" | "danger";
+  description: string;
+  commandOrDetail?: string;
+  diffPreview?: string;
+  expiresAt?: string | null;
+  options: BgPendingDecisionOption[];
+  callbackCount?: number;
+};
+
 export type BgSessionSummaryDto = {
   id: string;
   backgroundAgentId: string;
   agentName: string;
+  backgroundAgentName: string;
+  backgroundAgentMark?: string | null;
   agentSlug: string;
   driver: BackgroundAgentRow["driver"];
   executionLocality: BackgroundAgentRow["executionLocality"];
   ownerUserId: string;
   botId: string;
+  botName: string;
   originChannelId: string | null;
   originThreadId: string;
   originInitiator?: AuditInitiator;
@@ -137,12 +180,18 @@ export type BgSessionSummaryDto = {
   worktreeBaseCommit: string | null;
   worktreeState: BackgroundAgentSessionRow["worktreeState"];
   title: string;
+  subtitle?: string | null;
   status: SessionStatus;
+  runStatus?: RunStatus;
   callbackMode: CallbackMode;
   permissionMode: PermissionMode;
   pendingQuestionId: string | null;
   pendingPermissionId: string | null;
+  pendingDecision?: BgPendingSessionDecision | null;
+  steps?: BgSessionStepEntry[];
+  callbackLog?: BgSessionCallbackEntry[];
   wakeupCount: number;
+  maxWakeups?: number;
   totalCostUsdMicros: number;
   totalInputTokens: number;
   totalOutputTokens: number;
@@ -151,6 +200,7 @@ export type BgSessionSummaryDto = {
   botGoalId: string | null;
   lastCallbackAt: string | null;
   metadata: Record<string, unknown>;
+  startedAt: string;
   closedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -225,6 +275,23 @@ export type BackgroundAgentRuntimeDeps = {
   fetchFn?:
     | typeof fetch
     | ((input: string, init?: RequestInit) => Promise<Response>);
+  /** Optional SSRF + DNS-checked WebSocket factory passed into `DriverConnectionContext`. */
+  createWebSocket?: (
+    url: string,
+    headers?: Record<string, string>,
+  ) => WebSocket | Promise<WebSocket>;
+  /** Optional SSRF endpoint policy used to construct default guarded fetch & WebSocket factories. */
+  endpointOptions?: {
+    allowPrivateHosts?: boolean;
+    allowedHosts?: ReadonlySet<string>;
+    thisMachineHost?: string;
+    fetchImpl?: typeof fetch;
+    createWebSocketImpl?: (
+      url: string,
+      headers?: Record<string, string>,
+    ) => WebSocket;
+    dnsLookup?: DnsLookup;
+  };
   /** Optional Bot display-name lookup (defaults to querying `agents.name`). */
   resolveBotName?: (botId: string) => Promise<string | null>;
   /** Optional direct-thread resolver for static `notify_bot` without an explicit `session_id`. */
@@ -460,22 +527,263 @@ export function buildBackgroundContextInstructions(input: {
   return lines.join("\n");
 }
 
+function formatRelativeMmSs(from: Date, at: Date): string {
+  const sec = Math.max(0, Math.floor((at.getTime() - from.getTime()) / 1000));
+  const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+  const ss = String(sec % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
+}
+
+function inferCallbackChannel(
+  driver: BackgroundAgentRow["driver"],
+  payload: Record<string, unknown>,
+): BgSessionCallbackEntry["channel"] {
+  const raw = payload.channel;
+  if (
+    raw === "mcp" ||
+    raw === "claude_hook" ||
+    raw === "webhook" ||
+    raw === "sse" ||
+    raw === "ws" ||
+    raw === "acp"
+  ) {
+    return raw;
+  }
+  switch (driver) {
+    case "openclaw_gateway":
+      return "ws";
+    case "hermes_gateway":
+    case "a2a_http":
+    case "http_async":
+      return "sse";
+    case "acp_stdio":
+    case "desktop_acp":
+    case "acp_remote":
+      return "acp";
+    case "claude_native":
+      return "claude_hook";
+    default:
+      return "mcp";
+  }
+}
+
+function hydrateSessionEnrichment(input: {
+  session: BackgroundAgentSessionRow;
+  agent: Pick<
+    BackgroundAgentRow,
+    "name" | "slug" | "driver" | "executionLocality"
+  > & {
+    manifestId?: string | null;
+    limitsConfig?: BackgroundAgentRow["limitsConfig"] | null;
+  };
+  latestRun?: BackgroundAgentRunRow;
+  messages?: readonly BackgroundAgentMessageRow[];
+}): Pick<
+  BgSessionSummaryDto,
+  | "backgroundAgentMark"
+  | "maxWakeups"
+  | "runStatus"
+  | "startedAt"
+  | "subtitle"
+  | "pendingDecision"
+  | "steps"
+  | "callbackLog"
+> {
+  const { session, agent, latestRun, messages = [] } = input;
+  const manifest = agent.manifestId
+    ? getBuiltinBackgroundAgentManifest(agent.manifestId)
+    : undefined;
+  const maxWakeups = parseLimits(agent.limitsConfig).maxWakeupsPerSession;
+  const startedAt = (latestRun?.startedAt ?? session.createdAt).toISOString();
+
+  const ordered = [...messages].sort((a, b) => a.seq - b.seq);
+  const inboundCount = ordered.filter(
+    (m) => m.direction === "agent_to_bot",
+  ).length;
+
+  let pendingDecision: BgPendingSessionDecision | null = null;
+  if (session.pendingPermissionId) {
+    const permMsg = [...ordered]
+      .reverse()
+      .find(
+        (m) =>
+          m.kind === "permission_request" &&
+          (m.payload as { requestId?: unknown } | null)?.requestId ===
+            session.pendingPermissionId,
+      );
+    const payload = (permMsg?.payload ?? {}) as Record<string, unknown>;
+    const rawOptions = Array.isArray(payload.options) ? payload.options : [];
+    const options: BgPendingDecisionOption[] = [];
+    for (const entry of rawOptions) {
+      if (!entry || typeof entry !== "object") continue;
+      const rec = entry as Record<string, unknown>;
+      const id = typeof rec.id === "string" ? rec.id : "";
+      const label = typeof rec.label === "string" ? rec.label : id;
+      const kind =
+        rec.kind === "allow_once" ||
+        rec.kind === "allow_session" ||
+        rec.kind === "allow_always" ||
+        rec.kind === "deny"
+          ? rec.kind
+          : "allow_once";
+      if (id) options.push({ id, label, kind });
+    }
+    if (options.length === 0) {
+      options.push(
+        { id: "allow_once", label: "Allow once", kind: "allow_once" },
+        { id: "deny", label: "Deny", kind: "deny" },
+      );
+    }
+    const command =
+      typeof payload.command === "string" ? payload.command : undefined;
+    const filePath =
+      typeof payload.filePath === "string" ? payload.filePath : undefined;
+    const diff = typeof payload.diff === "string" ? payload.diff : undefined;
+    const isExec =
+      agent.driver === "openclaw_gateway" && payload.kind === "command";
+    pendingDecision = {
+      requestId: session.pendingPermissionId,
+      kind: isExec ? "exec_approval" : "permission",
+      badgeLabel: isExec ? "Exec Approval" : "Tier-2 Permission",
+      tone: "danger",
+      description:
+        permMsg?.contentText.split("\n")[0]?.trim() ||
+        "Approval required before continuing.",
+      ...(command || filePath ? { commandOrDetail: command ?? filePath } : {}),
+      ...(diff ? { diffPreview: diff } : {}),
+      options,
+      callbackCount: inboundCount,
+    };
+  } else if (session.pendingQuestionId) {
+    const qMsg =
+      ordered.find((m) => m.id === session.pendingQuestionId) ??
+      [...ordered].reverse().find((m) => m.kind === "question");
+    const payload = (qMsg?.payload ?? {}) as Record<string, unknown>;
+    const rawChoices = Array.isArray(payload.choices)
+      ? payload.choices
+      : Array.isArray(payload.options)
+        ? payload.options
+        : [];
+    const options: BgPendingDecisionOption[] = rawChoices
+      .filter((c): c is string => typeof c === "string" && c.trim().length > 0)
+      .map((choice, idx) => ({
+        id: `choice_${idx}`,
+        label: choice,
+        kind: "choice",
+      }));
+    pendingDecision = {
+      requestId: session.pendingQuestionId,
+      kind: "ask_bot",
+      badgeLabel: "Mid-Run Question",
+      tone: "warning",
+      description: qMsg?.contentText.trim() || "Waiting for a reply.",
+      ...(qMsg?.inlineWaitExpiresAt
+        ? { expiresAt: qMsg.inlineWaitExpiresAt.toISOString() }
+        : {}),
+      options,
+      callbackCount: inboundCount,
+    };
+  }
+
+  const stepKinds = new Set<MessageKind>([
+    "dispatch",
+    "steer",
+    "progress",
+    "artifact",
+    "completed",
+    "failed",
+    "cancelled",
+  ]);
+  const steps: BgSessionStepEntry[] = ordered
+    .filter((m) => stepKinds.has(m.kind))
+    .slice(-12)
+    .map((m) => ({
+      id: m.id,
+      timestamp: formatRelativeMmSs(session.createdAt, m.createdAt),
+      text: clipText(m.contentText, 240),
+      status:
+        m.kind === "failed" || m.kind === "cancelled"
+          ? "failed"
+          : m.kind === "steer"
+            ? "steered"
+            : "completed",
+    }));
+
+  const callbackLog: BgSessionCallbackEntry[] = ordered
+    .filter((m) => m.direction === "agent_to_bot")
+    .slice(-12)
+    .map((m) => ({
+      id: m.id,
+      timestamp: formatRelativeMmSs(session.createdAt, m.createdAt),
+      channel: inferCallbackChannel(
+        agent.driver,
+        (m.payload ?? {}) as Record<string, unknown>,
+      ),
+      summary: clipText(
+        `${m.kind} · seq #${m.seq} · ${m.contentText.split("\n")[0] ?? ""}`,
+        200,
+      ),
+    }));
+
+  const lastUpdateMsg = [...ordered]
+    .reverse()
+    .find(
+      (m) =>
+        m.kind === "progress" ||
+        m.kind === "completed" ||
+        m.kind === "failed" ||
+        m.kind === "artifact",
+    );
+  const subtitleRaw =
+    lastUpdateMsg?.contentText.split("\n")[0]?.trim() ||
+    latestRun?.resultSummary?.split("\n")[0]?.trim() ||
+    null;
+
+  return {
+    backgroundAgentMark: manifest?.mark ?? null,
+    maxWakeups,
+    ...(latestRun ? { runStatus: latestRun.status } : {}),
+    startedAt,
+    subtitle: subtitleRaw ? clipText(subtitleRaw, 140) : null,
+    pendingDecision,
+    ...(steps.length > 0 ? { steps } : {}),
+    ...(callbackLog.length > 0 ? { callbackLog } : {}),
+  };
+}
+
 function toSessionSummaryDto(
   session: BackgroundAgentSessionRow,
   agent: Pick<
     BackgroundAgentRow,
     "name" | "slug" | "driver" | "executionLocality"
-  >,
+  > & {
+    manifestId?: string | null;
+    limitsConfig?: BackgroundAgentRow["limitsConfig"] | null;
+  },
+  options: {
+    botName?: string | null;
+    latestRun?: BackgroundAgentRunRow;
+    messages?: readonly BackgroundAgentMessageRow[];
+  } = {},
 ): BgSessionSummaryDto {
+  const enrichment = hydrateSessionEnrichment({
+    session,
+    agent,
+    latestRun: options.latestRun,
+    messages: options.messages,
+  });
   return {
     id: session.id,
     backgroundAgentId: session.backgroundAgentId,
     agentName: agent.name,
+    backgroundAgentName: agent.name,
+    backgroundAgentMark: enrichment.backgroundAgentMark,
     agentSlug: agent.slug,
     driver: agent.driver,
     executionLocality: agent.executionLocality,
     ownerUserId: session.ownerUserId,
     botId: session.botId,
+    botName: options.botName?.trim() || session.botId,
     originChannelId: session.originChannelId,
     originThreadId: session.originThreadId,
     originInitiator: session.originInitiator,
@@ -488,12 +796,18 @@ function toSessionSummaryDto(
     worktreeBaseCommit: session.worktreeBaseCommit,
     worktreeState: session.worktreeState,
     title: session.title,
+    subtitle: enrichment.subtitle,
     status: session.status,
+    ...(enrichment.runStatus ? { runStatus: enrichment.runStatus } : {}),
     callbackMode: session.callbackMode,
     permissionMode: session.permissionMode,
     pendingQuestionId: session.pendingQuestionId,
     pendingPermissionId: session.pendingPermissionId,
+    pendingDecision: enrichment.pendingDecision,
+    ...(enrichment.steps ? { steps: enrichment.steps } : {}),
+    ...(enrichment.callbackLog ? { callbackLog: enrichment.callbackLog } : {}),
     wakeupCount: session.wakeupCount,
+    maxWakeups: enrichment.maxWakeups,
     totalCostUsdMicros: session.totalCostUsdMicros,
     totalInputTokens: session.totalInputTokens,
     totalOutputTokens: session.totalOutputTokens,
@@ -502,6 +816,7 @@ function toSessionSummaryDto(
     botGoalId: session.botGoalId,
     lastCallbackAt: session.lastCallbackAt?.toISOString() ?? null,
     metadata: (session.metadata ?? {}) as Record<string, unknown>,
+    startedAt: enrichment.startedAt,
     closedAt: session.closedAt?.toISOString() ?? null,
     createdAt: session.createdAt.toISOString(),
     updatedAt: session.updatedAt.toISOString(),
@@ -576,6 +891,60 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
   const permissionPolicy = deps.permissionPolicy ?? createBgPermissionPolicy();
   const streamBus = deps.streamBus ?? createBgStreamBus();
   const callbackBase = deps.callbackBaseUrl.replace(/\/+$/, "");
+
+  const recordDialRefusal = ({
+    address,
+    reason,
+  }: {
+    address: string;
+    reason: string;
+  }) => {
+    void recordAuditEvent(auditStore, {
+      eventType: "bg_agent.dial_refused",
+      targetType: "background_agent",
+      targetId: address,
+      payload: { address, reason },
+    }).catch(() => {});
+  };
+
+  // Fail-closed SSRF-hardened HTTP fetch & DNS-checked WebSocket factory injected into every
+  // DriverConnectionContext across both `probe()` and live runs/watches/controls.
+  const guardedFetch = (fetchFn ??
+    createAgentFetch({
+      allowPrivateHosts: deps.endpointOptions?.allowPrivateHosts ?? false,
+      ...(deps.endpointOptions?.allowedHosts
+        ? { allowedHosts: deps.endpointOptions.allowedHosts }
+        : {}),
+      ...(deps.endpointOptions?.thisMachineHost
+        ? { thisMachineHost: deps.endpointOptions.thisMachineHost }
+        : {}),
+      ...(deps.endpointOptions?.fetchImpl
+        ? { fetchImpl: deps.endpointOptions.fetchImpl }
+        : {}),
+      ...(deps.endpointOptions?.dnsLookup
+        ? { dnsLookup: deps.endpointOptions.dnsLookup }
+        : {}),
+      onRefusal: recordDialRefusal,
+    })) as typeof fetch;
+
+  const guardedCreateWebSocket =
+    deps.createWebSocket ??
+    createAgentWebSocketFactory({
+      allowPrivateHosts: deps.endpointOptions?.allowPrivateHosts ?? false,
+      ...(deps.endpointOptions?.allowedHosts
+        ? { allowedHosts: deps.endpointOptions.allowedHosts }
+        : {}),
+      ...(deps.endpointOptions?.thisMachineHost
+        ? { thisMachineHost: deps.endpointOptions.thisMachineHost }
+        : {}),
+      ...(deps.endpointOptions?.createWebSocketImpl
+        ? { createWebSocketImpl: deps.endpointOptions.createWebSocketImpl }
+        : {}),
+      ...(deps.endpointOptions?.dnsLookup
+        ? { dnsLookup: deps.endpointOptions.dnsLookup }
+        : {}),
+      onRefusal: recordDialRefusal,
+    });
   /**
    * Per-agent in-process queue ahead of `pg_advisory_xact_lock` transactions so a burst of
    * parallel dispatches on one replica never starves the Postgres connection pool waiting on the
@@ -770,10 +1139,22 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
               raw.a2aVersion === "auto"
                 ? raw.a2aVersion
                 : undefined;
+            const transportMode =
+              raw.transportMode === "ws" ||
+              raw.transportMode === "http_responses" ||
+              raw.transportMode === "hooks_agent" ||
+              raw.transportMode === "sse" ||
+              raw.transportMode === "streamable_http" ||
+              raw.transportMode === "a2a"
+                ? raw.transportMode
+                : undefined;
             const httpFallbackOnly =
               typeof raw.httpFallbackOnly === "boolean"
                 ? raw.httpFallbackOnly
-                : undefined;
+                : transportMode === "http_responses" ||
+                    transportMode === "hooks_agent"
+                  ? true
+                  : undefined;
             const customHeaders =
               raw.customHeaders &&
               typeof raw.customHeaders === "object" &&
@@ -787,10 +1168,27 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
                     ][],
                   )
                 : undefined;
+            const endpoints =
+              raw.endpoints &&
+              typeof raw.endpoints === "object" &&
+              !Array.isArray(raw.endpoints)
+                ? (raw.endpoints as Record<string, unknown>)
+                : undefined;
             return {
               profile: agent.remoteConfig.profile,
               agentId: agent.remoteConfig.agentId,
+              ...(agent.remoteConfig.sessionKeyPrefix !== undefined
+                ? { sessionKeyPrefix: agent.remoteConfig.sessionKeyPrefix }
+                : {}),
+              ...(transportMode !== undefined ? { transportMode } : {}),
+              ...(agent.remoteConfig.modelOverride !== undefined
+                ? { modelOverride: agent.remoteConfig.modelOverride }
+                : {}),
+              ...(agent.remoteConfig.permissionMode !== undefined
+                ? { permissionMode: agent.remoteConfig.permissionMode }
+                : {}),
               allowTokenOnlyPush: agent.remoteConfig.allowTokenOnlyPush,
+              ...(endpoints !== undefined ? { endpoints } : {}),
               ...(a2aVersion !== undefined ? { a2aVersion } : {}),
               ...(httpFallbackOnly !== undefined ? { httpFallbackOnly } : {}),
               ...(customHeaders !== undefined ? { customHeaders } : {}),
@@ -802,7 +1200,8 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
         webhookSecret,
         devicePrivateKeyPem: deviceKey,
       },
-      ...(fetchFn ? { fetchFn: fetchFn as typeof fetch } : {}),
+      fetchFn: guardedFetch,
+      createWebSocket: guardedCreateWebSocket,
     };
 
     if (agent.executionLocality === "desktop_bridge" && agent.hostId) {
@@ -1798,7 +2197,8 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
     });
     void onThreadWorkChanged?.(created.originThreadId).catch(() => {});
 
-    return toSessionSummaryDto(created, agent);
+    const botName = await resolveBotName(created.botId);
+    return toSessionSummaryDto(created, agent, { botName });
   }
 
   async function startRun(input: StartRunInput): Promise<{
@@ -2089,9 +2489,13 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
     });
     void onThreadWorkChanged?.(session.originThreadId).catch(() => {});
 
+    const botName = await resolveBotName(session.botId);
     return {
       run: toRunDto(txResult.run),
-      session: toSessionSummaryDto(session, agent),
+      session: toSessionSummaryDto(session, agent, {
+        botName,
+        latestRun: txResult.run,
+      }),
       ephemeralToken,
       runAssertion: callbacks.runAssertion,
       deduplicated: txResult.deduplicated,
@@ -3812,18 +4216,61 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
           slug: backgroundAgents.slug,
           driver: backgroundAgents.driver,
           executionLocality: backgroundAgents.executionLocality,
+          manifestId: backgroundAgents.manifestId,
+          limitsConfig: backgroundAgents.limitsConfig,
         },
+        botName: agents.name,
       })
       .from(backgroundAgentSessions)
       .innerJoin(
         backgroundAgents,
         eq(backgroundAgents.id, backgroundAgentSessions.backgroundAgentId),
       )
+      .leftJoin(agents, eq(agents.id, backgroundAgentSessions.botId))
       .where(and(...conditions))
       .orderBy(desc(backgroundAgentSessions.updatedAt))
       .limit(limit);
 
-    return rows.map((row) => toSessionSummaryDto(row.session, row.agent));
+    if (rows.length === 0) return [];
+
+    const sessionIds = rows.map((row) => row.session.id);
+    const [allRuns, allMessages] = await Promise.all([
+      database
+        .select()
+        .from(backgroundAgentRuns)
+        .where(inArray(backgroundAgentRuns.sessionId, sessionIds))
+        .orderBy(desc(backgroundAgentRuns.runNumber)),
+      database
+        .select()
+        .from(backgroundAgentMessages)
+        .where(inArray(backgroundAgentMessages.sessionId, sessionIds))
+        .orderBy(desc(backgroundAgentMessages.seq))
+        .limit(Math.min(sessionIds.length * 25, 1_000)),
+    ]);
+
+    const latestRunBySession = new Map<string, BackgroundAgentRunRow>();
+    for (const run of allRuns) {
+      if (!latestRunBySession.has(run.sessionId)) {
+        latestRunBySession.set(run.sessionId, run);
+      }
+    }
+    const messagesBySession = new Map<string, BackgroundAgentMessageRow[]>();
+    for (const msg of allMessages) {
+      const bucket = messagesBySession.get(msg.sessionId);
+      if (bucket) {
+        bucket.push(msg);
+      } else {
+        messagesBySession.set(msg.sessionId, [msg]);
+      }
+    }
+
+    return rows.map((row) =>
+      toSessionSummaryDto(row.session, row.agent, {
+        botName: row.botName,
+        latestRun: latestRunBySession.get(row.session.id),
+        messages: messagesBySession.get(row.session.id) ?? [],
+      }),
+    );
   }
 
   async function getSessionDetail(
@@ -3837,24 +4284,30 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
     }
     assertCanAccessSession(actor, loaded.session);
 
-    const runs = await database
-      .select()
-      .from(backgroundAgentRuns)
-      .where(eq(backgroundAgentRuns.sessionId, sessionId))
-      .orderBy(asc(backgroundAgentRuns.runNumber));
-
-    const tail = Math.max(1, Math.min(options.tailMessages ?? 50, 200));
-    const descMessages = await database
-      .select()
-      .from(backgroundAgentMessages)
-      .where(eq(backgroundAgentMessages.sessionId, sessionId))
-      .orderBy(desc(backgroundAgentMessages.seq))
-      .limit(tail);
+    const [botName, runs, descMessages] = await Promise.all([
+      resolveBotName(loaded.session.botId),
+      database
+        .select()
+        .from(backgroundAgentRuns)
+        .where(eq(backgroundAgentRuns.sessionId, sessionId))
+        .orderBy(asc(backgroundAgentRuns.runNumber)),
+      database
+        .select()
+        .from(backgroundAgentMessages)
+        .where(eq(backgroundAgentMessages.sessionId, sessionId))
+        .orderBy(desc(backgroundAgentMessages.seq))
+        .limit(Math.max(1, Math.min(options.tailMessages ?? 50, 200))),
+    ]);
 
     const messages = descMessages.reverse();
+    const latestRun = runs[runs.length - 1];
 
     return {
-      session: toSessionSummaryDto(loaded.session, loaded.agent),
+      session: toSessionSummaryDto(loaded.session, loaded.agent, {
+        botName,
+        latestRun,
+        messages,
+      }),
       runs: runs.map(toRunDto),
       messages: messages.map(toMessageDto),
     };
@@ -3898,9 +4351,65 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
       throw new BgAgentNotFoundError("Background agent not found.");
     }
     const driver = driverRegistry.require(agent.driver);
-    const ctx = await resolveDriverConnectionContext(agent);
-    const result = await driver.probe(ctx);
+    const baseCtx = await resolveDriverConnectionContext(agent);
+    let ssrfRefusal: EndpointNotAllowedError | null = null;
+    const baseFetch = baseCtx.fetchFn;
+    const baseCreateWs = baseCtx.createWebSocket;
+    const ctx: DriverConnectionContext = {
+      ...baseCtx,
+      ...(baseFetch
+        ? {
+            fetchFn: (async (
+              input: Parameters<typeof fetch>[0],
+              init?: Parameters<typeof fetch>[1],
+            ) => {
+              try {
+                return await baseFetch(input, init);
+              } catch (err) {
+                if (err instanceof EndpointNotAllowedError) {
+                  ssrfRefusal = err;
+                }
+                throw err;
+              }
+            }) as typeof fetch,
+          }
+        : {}),
+      ...(baseCreateWs
+        ? {
+            createWebSocket: async (url, headers) => {
+              try {
+                return await baseCreateWs(url, headers);
+              } catch (err) {
+                if (err instanceof EndpointNotAllowedError) {
+                  ssrfRefusal = err;
+                }
+                throw err;
+              }
+            },
+          }
+        : {}),
+    };
+    const startedAt = Date.now();
+    const rawResult = await driver.probe(ctx);
+    const latencyMs = Math.max(0, Date.now() - startedAt);
     const timestamp = now();
+    if (ssrfRefusal) {
+      const refusalErr: EndpointNotAllowedError = ssrfRefusal;
+      await database
+        .update(backgroundAgents)
+        .set({
+          status: "error",
+          lastProbeAt: timestamp,
+          lastError: sanitizeRunError(refusalErr.message),
+          updatedAt: timestamp,
+        })
+        .where(eq(backgroundAgents.id, agent.id));
+      throw refusalErr;
+    }
+    const result: DriverProbeResult = {
+      ...rawResult,
+      latencyMs: rawResult.latencyMs ?? latencyMs,
+    };
     const { modes, models, ...restCaps } = result.capabilities;
     const mutableCapabilities = {
       ...restCaps,

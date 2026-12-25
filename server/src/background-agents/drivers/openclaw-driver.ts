@@ -1263,7 +1263,7 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
     const identity = this.resolveDeviceIdentity(ctx);
     const { authToken, deviceToken } = this.resolveWsAuthTokens(ctx);
     const wsFactory = ctx.createWebSocket ?? defaultCreateWebSocket;
-    const socket = wsFactory(wsUrl, ctx.remoteConfig?.customHeaders);
+    const socket = await wsFactory(wsUrl, ctx.remoteConfig?.customHeaders);
     const client = new OpenClawWsClient(socket);
     const outcome = await client.handshake({
       identity,

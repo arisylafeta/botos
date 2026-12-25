@@ -1,4 +1,17 @@
 import { BgAgentValidationError } from "../errors";
+import { createA2aDriver } from "./a2a-driver";
+import {
+  createAcpRemoteDriver,
+  createAcpStdioDriver,
+  createDesktopAcpDriver,
+} from "./acp-driver";
+import { createClaudeNativeDriver } from "./claude-native-driver";
+import { createCliJsonlDriver } from "./cli-jsonl-driver";
+import { createCodexAppServerDriver } from "./codex-app-server-driver";
+import { createHermesGatewayDriver } from "./hermes-driver";
+import { createHttpAsyncDriver } from "./http-async-driver";
+import { createOpenClawGatewayDriver } from "./openclaw-driver";
+import { createPiRpcDriver } from "./pi-rpc-driver";
 import type { BackgroundAgentDriver, BackgroundAgentDriverId } from "./types";
 
 export interface DriverRegistry {
@@ -65,4 +78,26 @@ export function createDriverRegistry(
       );
     },
   };
+}
+
+/**
+ * Creates the production driver registry pre-populated with all 11 real
+ * Background Agent protocol drivers (`acp_stdio`, `desktop_acp`, `acp_remote`,
+ * `a2a_http`, `hermes_gateway`, `openclaw_gateway`, `http_async`, `cli_jsonl`,
+ * `codex_app_server`, `claude_native`, `pi_rpc`).
+ */
+export function createDefaultDriverRegistry(): DriverRegistry {
+  return createDriverRegistry([
+    createAcpStdioDriver(),
+    createDesktopAcpDriver(),
+    createAcpRemoteDriver(),
+    createA2aDriver(),
+    createHermesGatewayDriver(),
+    createOpenClawGatewayDriver(),
+    createHttpAsyncDriver(),
+    createCliJsonlDriver(),
+    createCodexAppServerDriver(),
+    createClaudeNativeDriver(),
+    createPiRpcDriver(),
+  ]);
 }

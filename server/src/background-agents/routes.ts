@@ -4,7 +4,9 @@ import {
   BackgroundAgentDriverSchema,
   BackgroundAgentRemoteConfigSchema,
   ExecutionLocalitySchema,
+  getBuiltinBackgroundAgentManifest,
   listBuiltinBackgroundAgentManifests,
+  OPEN_SESSION_STATUSES,
   parseOrAdaptBackgroundAgentManifest,
   SessionStatusSchema,
 } from "@openbot/shared/background-agents";
@@ -15,12 +17,18 @@ import {
   checkAgentEndpointDns,
   checkAgentWsEndpointDns,
   createAgentFetch,
+  createAgentWebSocketFactory,
   type DnsLookup,
   EndpointNotAllowedError,
 } from "../agents/endpoint";
 import { type AppVariables, requireAdmin } from "../auth/guards";
 import { currentEdition, type Edition } from "../edition";
 import type { BgCallbackIngress } from "./callbacks";
+import {
+  type DetectLocalOptions,
+  detectLocalBackgroundAgents as detectLocalClis,
+  type DetectedLocalAgent as RawDetectedLocalAgent,
+} from "./drivers/detect-local";
 import type { BgAgentEvent } from "./drivers/types";
 import {
   BgAgentConflictError,
@@ -47,8 +55,113 @@ const MAX_PINNED_REDIRECTS = 3;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const REGISTRY_FETCH_TIMEOUT_MS = 10_000;
 const DEFAULT_SSE_KEEPALIVE_MS = 8_000;
+const DEFAULT_DETECT_LOCAL_CACHE_TTL_MS = 30_000;
 const MAX_PENDING_SSE_FRAMES = 64;
 const sseEncoder = new TextEncoder();
+
+export interface DetectedLocalCliDto {
+  id: string;
+  manifestId: string;
+  name: string;
+  driver: RawDetectedLocalAgent["driver"];
+  nativeUpgradeDriver?: RawDetectedLocalAgent["nativeUpgradeDriver"];
+  mark: string | null;
+  binaryPath: string;
+  command: string;
+  args: string[];
+  version: string | null;
+  authStatus: RawDetectedLocalAgent["authStatus"];
+  authSource?: RawDetectedLocalAgent["authSource"];
+  authHint: string;
+  loginCommand?: string;
+  alreadyEnabled: boolean;
+  registeredAgentId: string | null;
+  worktreeSupported: boolean;
+}
+
+/**
+ * Edition boundary resolver for local-host CLI scanning:
+ * enabled in `personal` edition or when explicitly opted in via
+ * `SUPABOTS_ALLOW_LOCAL_BACKGROUND_AGENTS=true|1`.
+ * Hosted `team` deployments NEVER scan server host binaries by default.
+ */
+export function parseAllowLocalHostDetect(
+  edition: Edition,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const raw = env.SUPABOTS_ALLOW_LOCAL_BACKGROUND_AGENTS?.trim().toLowerCase();
+  if (raw === "true" || raw === "1") return true;
+  if (raw === "false" || raw === "0") return false;
+  return edition === "personal";
+}
+
+function extractLoginCommand(
+  loginHint: string | undefined,
+  binary: string,
+): string {
+  if (loginHint) {
+    const match = /`([^`]+)`/.exec(loginHint);
+    if (match?.[1]?.trim()) {
+      return match[1].trim();
+    }
+  }
+  return `${binary} login`;
+}
+
+function buildAuthHint(entry: RawDetectedLocalAgent): string {
+  if (entry.authStatus === "ready") {
+    switch (entry.authSource) {
+      case "cli_status":
+        return "Signed in locally (CLI auth verified)";
+      case "config_file":
+        return "Local credentials detected";
+      case "env_var":
+        return "API key configured in environment";
+      default:
+        return "Ready to connect";
+    }
+  }
+  return entry.loginHint ?? "Sign in locally to enable this agent.";
+}
+
+function toDetectedLocalCliDto(
+  entry: RawDetectedLocalAgent,
+  registeredByKey: ReadonlyMap<string, string>,
+): DetectedLocalCliDto | null {
+  if (!entry.installed || !entry.binary || !entry.binaryPath) {
+    return null;
+  }
+  const manifest = getBuiltinBackgroundAgentManifest(entry.id);
+  const spawnCmd = manifest?.local?.spawn.command;
+  const command =
+    spawnCmd && spawnCmd !== "$DETECTED" ? spawnCmd : entry.binary;
+  const args = manifest?.local?.spawn.args
+    ? [...manifest.local.spawn.args]
+    : [...entry.defaultArgs];
+  const registeredAgentId = registeredByKey.get(entry.id) ?? null;
+
+  return {
+    id: entry.id,
+    manifestId: entry.id,
+    name: entry.name,
+    driver: entry.driver,
+    ...(entry.nativeUpgradeDriver
+      ? { nativeUpgradeDriver: entry.nativeUpgradeDriver }
+      : {}),
+    mark: manifest?.mark ?? null,
+    binaryPath: entry.binaryPath,
+    command,
+    args,
+    version: entry.version ?? null,
+    authStatus: entry.authStatus,
+    ...(entry.authSource ? { authSource: entry.authSource } : {}),
+    authHint: buildAuthHint(entry),
+    loginCommand: extractLoginCommand(entry.loginHint, entry.binary),
+    alreadyEnabled: registeredAgentId !== null,
+    registeredAgentId,
+    worktreeSupported: manifest?.local?.worktree?.supported ?? true,
+  };
+}
 
 class ResponseTooLargeError extends Error {
   constructor() {
@@ -131,11 +244,28 @@ export type BackgroundAgentRouteDeps = {
   sseKeepaliveMs?: number;
   /** Explicit feature flag override (defaults to `parseBackgroundAgentsEnabled(currentEdition())`). */
   enabled?: boolean;
-  /** Optional SSRF fetch options for `/registry/import` URL fetches (injectable in tests). */
+  /** Optional edition override for local-CLI detection boundary checks (defaults to `currentEdition()`). */
+  edition?: Edition;
+  /** Explicit local-host CLI detection opt-in override (defaults to `parseAllowLocalHostDetect(edition)`). */
+  allowLocalHostDetect?: boolean;
+  /** Injectable local CLI detector (defaults to `detectLocalClis`). */
+  detectLocalFn?: (
+    options?: DetectLocalOptions,
+  ) => Promise<RawDetectedLocalAgent[]>;
+  /** TTL for in-memory `GET /detect-local` cache in ms (default 30s). */
+  detectLocalCacheTtlMs?: number;
+  /** Optional origin guard middleware applied to `POST /detect-local` when mounted standalone. */
+  originGuard?: MiddlewareHandler;
+  /** Optional SSRF fetch & WS options for `/registry/import` and `/probe` (injectable in tests). */
   registryFetchOptions?: {
     allowPrivateHosts?: boolean;
     allowedHosts?: ReadonlySet<string>;
+    thisMachineHost?: string;
     fetchImpl?: typeof fetch;
+    createWebSocketImpl?: (
+      url: string,
+      headers?: Record<string, string>,
+    ) => WebSocket;
     dnsLookup?: DnsLookup;
   };
 };
@@ -172,24 +302,41 @@ const SessionActionSchema = z.discriminatedUnion("action", [
     cleanupWorktree: z.boolean().default(false),
   }),
   z.object({
-    action: z.literal("approve"),
+    action: z.literal("permission"),
     requestId: z.string().trim().min(1),
+    decision: z.enum([
+      "allow_once",
+      "allow_session",
+      "allow_always",
+      "deny",
+      "cancel",
+    ]),
+    optionId: z.string().trim().min(1).optional(),
+    note: z.string().max(400).optional(),
+  }),
+  z.object({
+    action: z.literal("approve"),
+    requestId: z.string().trim().min(1).optional(),
     optionId: z.string().trim().min(1).optional(),
     decision: z
       .enum(["allow_once", "allow_session", "allow_always"])
       .default("allow_once"),
     note: z.string().max(400).optional(),
+    text: z.string().max(400).optional(),
   }),
   z.object({
     action: z.literal("deny"),
-    requestId: z.string().trim().min(1),
+    requestId: z.string().trim().min(1).optional(),
     optionId: z.string().trim().min(1).optional(),
     note: z.string().max(400).optional(),
+    text: z.string().max(400).optional(),
   }),
   z.object({
     action: z.literal("input"),
     requestId: z.string().trim().min(1),
-    text: z.string().trim().min(1).max(8_000),
+    text: z.string().trim().min(1).max(8_000).optional(),
+    answer: z.string().trim().min(1).max(8_000).optional(),
+    optionId: z.string().trim().min(1).optional(),
   }),
   z.object({
     action: z.literal("cleanup_worktree"),
@@ -347,7 +494,13 @@ const PreSaveProbeSchema = z.object({
       "none",
     ])
     .default("api_key"),
-  endpointUrl: z.string().trim().min(1).max(2048).nullable().optional(),
+  endpointUrl: z
+    .preprocess(
+      (value) =>
+        typeof value === "string" && value.trim() === "" ? null : value,
+      z.string().trim().min(1).max(2048).nullable().optional(),
+    )
+    .optional(),
   commandConfig: BackgroundAgentCommandConfigSchema.nullable().optional(),
   remoteConfig: PreSaveRemoteConfigSchema.nullable().optional(),
   outboundSecret: z.string().min(1).max(8192).optional(),
@@ -662,6 +815,9 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
     ...(deps.registryFetchOptions?.allowedHosts
       ? { allowedHosts: deps.registryFetchOptions.allowedHosts }
       : {}),
+    ...(deps.registryFetchOptions?.thisMachineHost
+      ? { thisMachineHost: deps.registryFetchOptions.thisMachineHost }
+      : {}),
     ...(deps.registryFetchOptions?.fetchImpl
       ? { fetchImpl: deps.registryFetchOptions.fetchImpl }
       : {}),
@@ -669,6 +825,110 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
       ? { dnsLookup: deps.registryFetchOptions.dnsLookup }
       : {}),
   });
+
+  const probeGuardedWsFactory = createAgentWebSocketFactory({
+    allowPrivateHosts: deps.registryFetchOptions?.allowPrivateHosts ?? false,
+    ...(deps.registryFetchOptions?.allowedHosts
+      ? { allowedHosts: deps.registryFetchOptions.allowedHosts }
+      : {}),
+    ...(deps.registryFetchOptions?.thisMachineHost
+      ? { thisMachineHost: deps.registryFetchOptions.thisMachineHost }
+      : {}),
+    ...(deps.registryFetchOptions?.createWebSocketImpl
+      ? { createWebSocketImpl: deps.registryFetchOptions.createWebSocketImpl }
+      : {}),
+    ...(deps.registryFetchOptions?.dnsLookup
+      ? { dnsLookup: deps.registryFetchOptions.dnsLookup }
+      : {}),
+  });
+
+  const detectLocalFn = deps.detectLocalFn ?? detectLocalClis;
+  const detectLocalCacheTtlMs =
+    deps.detectLocalCacheTtlMs ?? DEFAULT_DETECT_LOCAL_CACHE_TTL_MS;
+  let detectLocalCache: {
+    results: RawDetectedLocalAgent[];
+    scannedAt: string;
+    expiresAt: number;
+  } | null = null;
+
+  const isLocalHostDetectAllowed = (): boolean => {
+    const edition = deps.edition ?? currentEdition();
+    return deps.allowLocalHostDetect ?? parseAllowLocalHostDetect(edition);
+  };
+
+  const resolveDetectedLocalClis = async (
+    actor: Context<{ Variables: AppVariables }>["var"]["actor"],
+    options: {
+      forceRescan: boolean;
+      knownAgents?: readonly {
+        id: string;
+        manifestId: string | null;
+        slug: string;
+      }[];
+    },
+  ): Promise<{
+    detected: DetectedLocalCliDto[];
+    scope: "local_host" | "desktop_only";
+    cached: boolean;
+    scannedAt: string | null;
+  }> => {
+    if (!isLocalHostDetectAllowed()) {
+      return {
+        detected: [],
+        scope: "desktop_only",
+        cached: false,
+        scannedAt: null,
+      };
+    }
+
+    const nowMs = Date.now();
+    let rawResults: RawDetectedLocalAgent[];
+    let scannedAt: string;
+    let cached = false;
+
+    if (
+      !options.forceRescan &&
+      detectLocalCache &&
+      nowMs < detectLocalCache.expiresAt
+    ) {
+      rawResults = detectLocalCache.results;
+      scannedAt = detectLocalCache.scannedAt;
+      cached = true;
+    } else {
+      rawResults = await detectLocalFn();
+      scannedAt = new Date(nowMs).toISOString();
+      detectLocalCache = {
+        results: rawResults,
+        scannedAt,
+        expiresAt: nowMs + Math.max(0, detectLocalCacheTtlMs),
+      };
+    }
+
+    const registeredAgents =
+      options.knownAgents ?? (await deps.store.list(actor));
+    const registeredByKey = new Map<string, string>();
+    for (const agent of registeredAgents) {
+      if (agent.manifestId && !registeredByKey.has(agent.manifestId)) {
+        registeredByKey.set(agent.manifestId, agent.id);
+      }
+      if (!registeredByKey.has(agent.slug)) {
+        registeredByKey.set(agent.slug, agent.id);
+      }
+    }
+
+    const detected: DetectedLocalCliDto[] = [];
+    for (const entry of rawResults) {
+      const mapped = toDetectedLocalCliDto(entry, registeredByKey);
+      if (mapped) detected.push(mapped);
+    }
+
+    return {
+      detected,
+      scope: "local_host",
+      cached,
+      scannedAt,
+    };
+  };
 
   const fetchPinnedOfficialUrl = async (
     initialUrl: string,
@@ -845,7 +1105,10 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
   app.get("/sessions", deps.requireUser, async (context) => {
     try {
       if (!deps.runtime) {
-        return context.json({ sessions: [] });
+        return context.json({
+          sessions: [],
+          counts: { needsDecision: 0, running: 0, completed: 0, total: 0 },
+        });
       }
       const statusRaw = context.req.query("status");
       let status: z.infer<typeof SessionStatusSchema> | undefined;
@@ -866,7 +1129,34 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
         openOnly: context.req.query("openOnly") === "true",
         limit: Number.isFinite(limit) ? limit : undefined,
       });
-      return context.json({ sessions });
+      const openSet = new Set<string>(OPEN_SESSION_STATUSES);
+      let needsDecision = 0;
+      let running = 0;
+      let completed = 0;
+      for (const s of sessions) {
+        const needs =
+          Boolean(s.pendingDecision) ||
+          s.status === "waiting_permission" ||
+          s.status === "waiting_human" ||
+          s.runStatus === "waiting_permission" ||
+          s.runStatus === "waiting_input";
+        if (needs) {
+          needsDecision += 1;
+        } else if (openSet.has(s.status)) {
+          running += 1;
+        } else {
+          completed += 1;
+        }
+      }
+      return context.json({
+        sessions,
+        counts: {
+          needsDecision,
+          running,
+          completed,
+          total: sessions.length,
+        },
+      });
     } catch (error) {
       return handleError(context, error);
     }
@@ -941,7 +1231,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
             });
             return context.json({ ok: true, ...result });
           }
-          case "approve": {
+          case "permission": {
             const result = await deps.runtime.resolvePermission({
               actor,
               sessionId,
@@ -955,26 +1245,68 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
             });
             return context.json({ ok: true, ...result });
           }
-          case "deny": {
+          case "approve": {
+            const requestId =
+              data.requestId ??
+              (await deps.runtime.getSessionDetail(actor, sessionId)).session
+                .pendingPermissionId ??
+              undefined;
+            if (!requestId) {
+              throw new BgAgentValidationError(
+                "Permission approval requires a requestId.",
+              );
+            }
+            const note = data.note ?? data.text;
             const result = await deps.runtime.resolvePermission({
               actor,
               sessionId,
-              requestId: data.requestId,
+              requestId,
+              reply: {
+                decision: data.decision,
+                ...(data.optionId ? { optionId: data.optionId } : {}),
+                ...(note ? { note } : {}),
+              },
+              fromHuman: true,
+            });
+            return context.json({ ok: true, ...result });
+          }
+          case "deny": {
+            const requestId =
+              data.requestId ??
+              (await deps.runtime.getSessionDetail(actor, sessionId)).session
+                .pendingPermissionId ??
+              undefined;
+            if (!requestId) {
+              throw new BgAgentValidationError(
+                "Permission denial requires a requestId.",
+              );
+            }
+            const note = data.note ?? data.text;
+            const result = await deps.runtime.resolvePermission({
+              actor,
+              sessionId,
+              requestId,
               reply: {
                 decision: "deny",
                 ...(data.optionId ? { optionId: data.optionId } : {}),
-                ...(data.note ? { note: data.note } : {}),
+                ...(note ? { note } : {}),
               },
               fromHuman: true,
             });
             return context.json({ ok: true, ...result });
           }
           case "input": {
+            const answer = (data.answer ?? data.text ?? "").trim();
+            if (!answer) {
+              throw new BgAgentValidationError(
+                "Input reply requires a non-empty answer or text.",
+              );
+            }
             const result = await deps.runtime.respondInput({
               actor,
               sessionId,
               requestId: data.requestId,
-              answer: data.text,
+              answer,
               fromHuman: true,
             });
             return context.json({ ok: true, ...result });
@@ -1116,6 +1448,42 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
     }
   });
 
+  // GET /api/background-agents/detect-local (read TTL-cached local CLI discovery; team -> empty/desktop_only)
+  app.get("/detect-local", deps.requireUser, async (context) => {
+    try {
+      const payload = await resolveDetectedLocalClis(context.var.actor, {
+        forceRescan: false,
+      });
+      return context.json(payload);
+    } catch (error) {
+      return handleError(context, error);
+    }
+  });
+
+  // POST /api/background-agents/detect-local (force fresh local CLI rescan behind originGuard + requireUser)
+  const detectLocalOriginGuard: MiddlewareHandler<{
+    Variables: AppVariables;
+  }> = deps.originGuard
+    ? (deps.originGuard as MiddlewareHandler<{ Variables: AppVariables }>)
+    : async (_context, next) => {
+        await next();
+      };
+  app.post(
+    "/detect-local",
+    detectLocalOriginGuard,
+    deps.requireUser,
+    async (context) => {
+      try {
+        const payload = await resolveDetectedLocalClis(context.var.actor, {
+          forceRescan: true,
+        });
+        return context.json(payload);
+      } catch (error) {
+        return handleError(context, error);
+      }
+    },
+  );
+
   // GET /api/background-agents/bots/:botId/grants
   app.get("/bots/:botId/grants", deps.requireUser, async (context) => {
     try {
@@ -1169,11 +1537,18 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
         .split(",")
         .map((part) => part.trim())
         .filter(Boolean);
+      const detectedPayload = include.includes("detected")
+        ? await resolveDetectedLocalClis(context.var.actor, {
+            forceRescan: false,
+            knownAgents: agents,
+          })
+        : null;
       return context.json({
         agents,
         ...(include.includes("catalog")
           ? { catalog: listBuiltinBackgroundAgentManifests() }
           : {}),
+        ...(detectedPayload ? { detected: detectedPayload.detected } : {}),
       });
     } catch (error) {
       return handleError(context, error);
@@ -1244,7 +1619,41 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
       }
 
       const driver = deps.runtime.driverRegistry.require(data.driver);
-      const result = await driver.probe({
+      let ssrfRefusal: EndpointNotAllowedError | null = null;
+      const probeFetch = (async (
+        input: Parameters<typeof fetch>[0],
+        init?: Parameters<typeof fetch>[1],
+      ) => {
+        try {
+          const targetUrl =
+            typeof input === "string"
+              ? input
+              : input instanceof URL
+                ? input.toString()
+                : input.url;
+          return await adminGuardedFetch(targetUrl, init);
+        } catch (err) {
+          if (err instanceof EndpointNotAllowedError) {
+            ssrfRefusal = err;
+          }
+          throw err;
+        }
+      }) as typeof fetch;
+      const probeCreateWebSocket = async (
+        wsUrl: string,
+        headers?: Record<string, string>,
+      ): Promise<WebSocket> => {
+        try {
+          return await probeGuardedWsFactory(wsUrl, headers);
+        } catch (err) {
+          if (err instanceof EndpointNotAllowedError) {
+            ssrfRefusal = err;
+          }
+          throw err;
+        }
+      };
+      const startedAt = Date.now();
+      const rawResult = await driver.probe({
         connectionId: "probe-draft",
         slug: data.slug,
         name: data.name,
@@ -1257,13 +1666,31 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
           ? {
               profile: data.remoteConfig.profile,
               agentId: data.remoteConfig.agentId,
+              ...(data.remoteConfig.sessionKeyPrefix !== undefined
+                ? { sessionKeyPrefix: data.remoteConfig.sessionKeyPrefix }
+                : {}),
+              ...(data.remoteConfig.transportMode !== undefined
+                ? { transportMode: data.remoteConfig.transportMode }
+                : {}),
+              ...(data.remoteConfig.modelOverride !== undefined
+                ? { modelOverride: data.remoteConfig.modelOverride }
+                : {}),
+              ...(data.remoteConfig.permissionMode !== undefined
+                ? { permissionMode: data.remoteConfig.permissionMode }
+                : {}),
               allowTokenOnlyPush: data.remoteConfig.allowTokenOnlyPush,
+              ...(data.remoteConfig.endpoints !== undefined
+                ? { endpoints: data.remoteConfig.endpoints }
+                : {}),
               ...(data.remoteConfig.a2aVersion !== undefined
                 ? { a2aVersion: data.remoteConfig.a2aVersion }
                 : {}),
               ...(data.remoteConfig.httpFallbackOnly !== undefined
                 ? { httpFallbackOnly: data.remoteConfig.httpFallbackOnly }
-                : {}),
+                : data.remoteConfig.transportMode === "http_responses" ||
+                    data.remoteConfig.transportMode === "hooks_agent"
+                  ? { httpFallbackOnly: true }
+                  : {}),
               ...(data.remoteConfig.customHeaders !== undefined
                 ? { customHeaders: data.remoteConfig.customHeaders }
                 : {}),
@@ -1274,9 +1701,17 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
           webhookSecret: data.webhookSecret ?? null,
           devicePrivateKeyPem: data.deviceKey ?? null,
         },
-        fetchFn: adminGuardedFetch as unknown as typeof fetch,
+        fetchFn: probeFetch,
+        createWebSocket: probeCreateWebSocket,
       });
-      return context.json(result);
+      if (ssrfRefusal) {
+        throw ssrfRefusal;
+      }
+      const latencyMs = Math.max(0, Date.now() - startedAt);
+      return context.json({
+        ...rawResult,
+        latencyMs: rawResult.latencyMs ?? latencyMs,
+      });
     } catch (error) {
       return handleError(context, error);
     }

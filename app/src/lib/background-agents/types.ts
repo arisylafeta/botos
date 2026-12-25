@@ -151,7 +151,10 @@ export interface BackgroundAgentRemoteConfig {
     | "a2a";
   modelOverride?: string;
   permissionMode?: PermissionMode;
+  a2aVersion?: "1.0" | "0.3" | "auto";
   allowTokenOnlyPush?: boolean;
+  httpFallbackOnly?: boolean;
+  customHeaders?: Record<string, string>;
   endpoints?: Record<string, unknown>;
 }
 
@@ -322,12 +325,14 @@ export interface DetectedLocalAgent {
   manifestId: string;
   name: string;
   driver: BackgroundAgentDriverId;
+  nativeUpgradeDriver?: BackgroundAgentDriverId;
   mark: string | null;
   binaryPath: string;
   command: string;
   args: string[];
   version: string | null;
   authStatus: "ready" | "needs_auth" | "unknown";
+  authSource?: "cli_status" | "env_var" | "config_file" | "none";
   authHint: string;
   loginCommand?: string;
   alreadyEnabled: boolean;
@@ -345,7 +350,7 @@ export interface DiffSummary {
   filesChanged: number;
   insertions: number;
   deletions: number;
-  commits?: number;
+  commits?: number | string[];
   dirty?: boolean;
   prUrl?: string | null;
   files?: DiffFileStat[];
@@ -431,8 +436,34 @@ export interface BackgroundAgentTimelineMessage {
   createdAt: string;
 }
 
+export interface BackgroundAgentRun {
+  id: string;
+  sessionId: string;
+  backgroundAgentId: string;
+  runNumber: number;
+  externalRunId: string | null;
+  watchCursor: string | null;
+  status: RunStatus;
+  modelUsed: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  cachedTokens: number;
+  reasoningTokens: number;
+  costUsdMicros: number;
+  budgetLimitUsdMicros: number | null;
+  resultSummary: string | null;
+  error: string | null;
+  startedAt: string | null;
+  heartbeatAt: string | null;
+  finishedAt: string | null;
+  timeoutAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface BackgroundAgentSessionDetail {
   session: BackgroundAgentSession;
+  runs?: BackgroundAgentRun[];
   messages: BackgroundAgentTimelineMessage[];
 }
 

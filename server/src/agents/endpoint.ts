@@ -803,3 +803,56 @@ export function createAgentWsUpgradeFetch(
     );
   };
 }
+
+export type AgentWebSocketFactoryOptions = DnsEndpointCheckOptions & {
+  thisMachineHost?: string;
+  createWebSocketImpl?: (
+    url: string,
+    headers?: Record<string, string>,
+  ) => WebSocket;
+  onRefusal?: (refusal: { address: string; reason: string }) => void;
+};
+
+/**
+ * SSRF + async-DNS guarded WebSocket factory for remote agent gateways (`ws://` / `wss://`).
+ *
+ * Re-validates the target hostname via `checkAgentWsEndpointDns` (blocking cloud metadata,
+ * `169.254.169.254.nip.io`, and private IPs unless explicitly allowed) and rewrites loopback
+ * via `onThisMachine` BEFORE opening the underlying WebSocket connection.
+ */
+export function createAgentWebSocketFactory(
+  options: AgentWebSocketFactoryOptions = {},
+): (url: string, headers?: Record<string, string>) => Promise<WebSocket> {
+  return async function guardedCreateWebSocket(
+    wsUrl: string,
+    headers?: Record<string, string>,
+  ): Promise<WebSocket> {
+    const verdict = await checkAgentWsEndpointDns(wsUrl, {
+      ...(options.allowPrivateHosts !== undefined
+        ? { allowPrivateHosts: options.allowPrivateHosts }
+        : {}),
+      ...(options.allowedHosts ? { allowedHosts: options.allowedHosts } : {}),
+      ...(options.thisMachineHost
+        ? { thisMachineHost: options.thisMachineHost }
+        : {}),
+      ...(options.dnsLookup ? { dnsLookup: options.dnsLookup } : {}),
+    });
+    if (!verdict.allowed) {
+      const reason = `${NOT_DIALLED}${wsUrl}: ${verdict.reason.charAt(0).toLowerCase()}${verdict.reason.slice(1)}`;
+      try {
+        options.onRefusal?.({ address: wsUrl, reason });
+      } catch {
+        // Never allow reporter errors to turn a refusal into a dialled socket.
+      }
+      throw new EndpointNotAllowedError(reason);
+    }
+
+    if (options.createWebSocketImpl) {
+      return options.createWebSocketImpl(verdict.dialUrl, headers);
+    }
+    if (headers && Object.keys(headers).length > 0) {
+      return new WebSocket(verdict.dialUrl, { headers } as never);
+    }
+    return new WebSocket(verdict.dialUrl);
+  };
+}
