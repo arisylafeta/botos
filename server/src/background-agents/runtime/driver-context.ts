@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import {
+  type BackgroundAgentRemoteConfig,
   BackgroundAgentRemoteConfigSchema,
   type HostCommandKind,
   isDriverLocalityCompatible,
 } from "@openbot/shared/background-agents";
 import { sanitizeRunError } from "@openbot/shared/run-error";
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { z } from "zod";
 import {
   backgroundRunAssertionTtlMs,
   mintBackgroundRunAssertion,
@@ -49,12 +51,40 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function normalizeRemoteConfig(
-  raw: BackgroundAgentRow["remoteConfig"],
-): DriverRemoteConfig | null {
-  if (!raw) return null;
+export type NormalizedDriverRemoteConfig = DriverRemoteConfig & {
+  pollIntervalMs?: number;
+  authHeaderName?: string;
+  authPrefix?: string;
+  config?: Record<string, unknown>;
+};
+
+export const HttpAsyncRemoteConfigExtrasSchema = z.object({
+  pollIntervalMs: z.number().int().positive().max(300_000).optional(),
+  authHeaderName: z
+    .string()
+    .trim()
+    .min(1)
+    .max(128)
+    .regex(/^[A-Za-z0-9-]+$/)
+    .optional(),
+  authPrefix: z
+    .string()
+    .max(64)
+    .regex(/^[^\r\n\0]*$/)
+    .optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
+});
+
+export function normalizeRemoteConfig(
+  raw: unknown,
+): NormalizedDriverRemoteConfig | null {
+  if (!isRecord(raw)) return null;
   const parsed = BackgroundAgentRemoteConfigSchema.safeParse(raw);
-  const src = parsed.success ? parsed.data : raw;
+  const src: Partial<BackgroundAgentRemoteConfig> = parsed.success
+    ? parsed.data
+    : (raw as Partial<BackgroundAgentRemoteConfig>);
+  const extrasParsed = HttpAsyncRemoteConfigExtrasSchema.safeParse(raw);
+  const extras = extrasParsed.success ? extrasParsed.data : {};
   const httpFallbackOnly =
     src.httpFallbackOnly !== undefined
       ? src.httpFallbackOnly
@@ -87,6 +117,16 @@ function normalizeRemoteConfig(
     ...(src.customHeaders !== undefined
       ? { customHeaders: src.customHeaders }
       : {}),
+    ...(extras.pollIntervalMs !== undefined
+      ? { pollIntervalMs: extras.pollIntervalMs }
+      : {}),
+    ...(extras.authHeaderName !== undefined
+      ? { authHeaderName: extras.authHeaderName }
+      : {}),
+    ...(extras.authPrefix !== undefined
+      ? { authPrefix: extras.authPrefix }
+      : {}),
+    ...(extras.config !== undefined ? { config: extras.config } : {}),
   };
 }
 

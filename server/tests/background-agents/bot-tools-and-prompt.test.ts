@@ -1086,4 +1086,105 @@ describe("agent-builder.ts slot reservation & agent-resolver.ts check-in / group
     expect(cancelAsAdmin.ok).toBe(false);
     expect(cancelAsAdmin.error).toContain("does not belong to this Bot");
   });
+
+  test("re-reads grant policy mid-turn on auto -> ask flip and fails closed if flipped concurrently during approvalGate", async () => {
+    const owner = await seedUser("user");
+    const bot = await seedBot(owner.id, "MidTurn Bot");
+    const bg = await seedBgAgent(owner, bot.id, { name: "Flip Policy Agent" });
+    // Initially policy is "auto".
+    await registryStore.grantBot(owner, bg.id, bot.id, { policy: "auto" });
+
+    let lastCandidateDestructive: boolean | undefined;
+    let lastCandidateGrantPolicy: unknown;
+    const toolsWithGate = await createBackgroundAgentToolsForRun({
+      runtime,
+      actor: owner,
+      botId: bot.id,
+      threadId: "thr_flip_1",
+      runId: "run_flip_1",
+      initiator: PERSON_INITIATOR,
+      depth: 0,
+      approvalGate: async (candidate) => {
+        lastCandidateDestructive = candidate.destructive;
+        lastCandidateGrantPolicy = (
+          candidate.target as { grantPolicy?: unknown }
+        )?.grantPolicy;
+        return { complete: async () => {} };
+      },
+    });
+    const toolsNoGate = await createBackgroundAgentToolsForRun({
+      runtime,
+      actor: owner,
+      botId: bot.id,
+      threadId: "thr_flip_2",
+      runId: "run_flip_2",
+      initiator: PERSON_INITIATOR,
+      depth: 0,
+    });
+
+    // Mid-turn, owner switches grant policy from "auto" -> "ask" AFTER tools were built!
+    await registryStore.grantBot(owner, bg.id, bot.id, { policy: "ask" });
+
+    // 1. Existing tool closure with approvalGate MUST re-read DB and pass destructive: true + grantPolicy: "ask"!
+    const gatedMidFlip = JSON.parse(
+      String(
+        await toolsWithGate.tools
+          .find((t) => t.name === MESSAGE_BACKGROUND_AGENT_TOOL)!
+          .execute({
+            agent: "Flip Policy Agent",
+            message: "After mid-turn flip to ask",
+          }),
+      ),
+    ) as { ok: boolean; action?: string };
+    expect(lastCandidateDestructive).toBe(true);
+    expect(lastCandidateGrantPolicy).toBe("ask");
+    expect(gatedMidFlip.ok).toBe(true);
+    expect(gatedMidFlip.action).toBe("dispatched");
+
+    // 2. Existing tool closure WITHOUT approvalGate MUST fail closed after mid-turn flip!
+    const noGateMidFlip = JSON.parse(
+      String(
+        await toolsNoGate.tools
+          .find((t) => t.name === MESSAGE_BACKGROUND_AGENT_TOOL)!
+          .execute({
+            agent: "Flip Policy Agent",
+            message: "Should be blocked without approvalGate",
+          }),
+      ),
+    ) as { ok: boolean; reason?: string };
+    expect(noGateMidFlip.ok).toBe(false);
+    expect(noGateMidFlip.reason).toBe("approval_required");
+
+    // 3. Concurrent flip DURING approvalGate (when tools saw "auto" -> requiresAskApproval=false,
+    //    so approvalGate ran non-destructively without human approval): humanApprovedDispatch MUST be false
+    //    so dispatchFromBot fails closed on its fresh DB read!
+    await registryStore.grantBot(owner, bg.id, bot.id, { policy: "auto" });
+    const raceTools = await createBackgroundAgentToolsForRun({
+      runtime,
+      actor: owner,
+      botId: bot.id,
+      threadId: "thr_flip_race",
+      runId: "run_flip_race",
+      initiator: PERSON_INITIATOR,
+      depth: 0,
+      approvalGate: async (candidate) => {
+        expect(candidate.destructive).toBeUndefined();
+        // Flip policy to "ask" concurrently right before dispatchFromBot runs!
+        await registryStore.grantBot(owner, bg.id, bot.id, { policy: "ask" });
+        return { complete: async () => {} };
+      },
+    });
+    const raceResp = JSON.parse(
+      String(
+        await raceTools.tools
+          .find((t) => t.name === MESSAGE_BACKGROUND_AGENT_TOOL)!
+          .execute({
+            agent: "Flip Policy Agent",
+            message: "Concurrent flip race",
+          }),
+      ),
+    ) as { ok: boolean; reason?: string };
+    expect(raceResp.ok).toBe(false);
+    expect(raceResp.reason).toBe("approval_required");
+  });
 });

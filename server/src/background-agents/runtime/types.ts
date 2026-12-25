@@ -156,10 +156,12 @@ export function mergeLimitsPreservingGrantPolicies(
     ...existingRecord,
     ...(patch ?? {}),
   });
+  const { botGrantPolicies: _dropped, ...base } =
+    parsed as PersistedBackgroundAgentLimits;
   const policies = overridePolicies ?? readBotGrantPolicies(existing);
   return Object.keys(policies).length > 0
-    ? { ...parsed, botGrantPolicies: policies }
-    : parsed;
+    ? { ...base, botGrantPolicies: policies }
+    : base;
 }
 
 export type BgSessionStepEntry = {

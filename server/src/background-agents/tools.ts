@@ -436,8 +436,11 @@ export async function createBackgroundAgentToolsForRun(
         }
 
         const target = resolved.agent;
+        // Re-read the agent from storage so mid-turn limit/grant-policy changes (e.g. "auto" -> "ask")
+        // take effect immediately rather than trusting the turn-start roster snapshot.
+        const freshTarget = (await runtime.loadAgentById(target.id)) ?? target;
         const nextDepth = depth + 1;
-        const limits = parseLimits(target.limitsConfig);
+        const limits = parseLimits(freshTarget.limitsConfig);
         if (nextDepth > Math.min(maxDepth, limits.maxDepth)) {
           return JSON.stringify({
             ok: false,
@@ -445,7 +448,7 @@ export async function createBackgroundAgentToolsForRun(
           });
         }
 
-        const grantPolicy = getBotGrantPolicy(target.limitsConfig, botId);
+        const grantPolicy = getBotGrantPolicy(freshTarget.limitsConfig, botId);
         const requiresAskApproval = grantPolicy === "ask";
         let approvalPermit: ApprovalPermit | undefined;
         if (approvalGate) {
@@ -455,12 +458,12 @@ export async function createBackgroundAgentToolsForRun(
               botId,
               toolRef: `bg_agent/${MESSAGE_BACKGROUND_AGENT_TOOL}`,
               effect: "delegate",
-              scope: target.id,
+              scope: freshTarget.id,
               args,
               ...(requiresAskApproval ? { destructive: true as const } : {}),
               target: {
-                backgroundAgent: target.id,
-                name: target.name,
+                backgroundAgent: freshTarget.id,
+                name: freshTarget.name,
                 ...(requiresAskApproval ? { grantPolicy: "ask" as const } : {}),
               },
               continuation: currentApprovalContext(),
@@ -573,7 +576,7 @@ export async function createBackgroundAgentToolsForRun(
           callbackMode: args.callback_mode,
           attachments: attachmentObjects,
           maxPerOriginRun: maxPerRun,
-          humanApprovedDispatch: Boolean(approvalGate),
+          humanApprovedDispatch: requiresAskApproval && Boolean(approvalGate),
         });
 
         let responseJson: string;

@@ -2072,6 +2072,84 @@ describe("5. Adversarial audit regressions (Blockers 1 & 2, Major 4, Minors 2 & 
     expect(disposedIds).toEqual(["bga_remote_1"]);
   });
 
+  test("POST /probe preserves http_async remoteConfig extras (authHeaderName, authPrefix, pollIntervalMs, config)", async () => {
+    const seen: { url: string; authHeader: string | null } = {
+      url: "",
+      authHeader: null,
+    };
+    const app = new Hono<{ Variables: AppVariables }>();
+    app.route(
+      "/api/background-agents",
+      createBackgroundAgentRoutes({
+        enabled: true,
+        requireUser: async (c, next) => {
+          c.set("actor", {
+            id: "user-1",
+            email: "user-1@example.test",
+            role: "user",
+          });
+          await next();
+        },
+        store: {} as BgAgentRegistryStore,
+        runtime: {
+          driverRegistry: createDefaultDriverRegistry(),
+          streamBus: createBgStreamBus(),
+          now: () => new Date(),
+        } as unknown as BackgroundAgentRuntime,
+        registryFetchOptions: {
+          allowPrivateHosts: false,
+          dnsLookup: mockDnsLookup,
+          fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+            seen.url = typeof input === "string" ? input : input.toString();
+            seen.authHeader = new Headers(init?.headers).get("x-worker-token");
+            return Response.json({ status: "ok", version: "3.1.0" });
+          }) as unknown as typeof fetch,
+        },
+      }),
+    );
+
+    const res = await app.request("/api/background-agents/probe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        driver: "http_async",
+        executionLocality: "remote_http",
+        endpointUrl: "https://public-http.example.test",
+        authMode: "service_token",
+        outboundSecret: "my-http-secret",
+        remoteConfig: {
+          endpoints: {
+            health: { method: "GET", path: "/v1/{{config.project}}/health" },
+            createRun: {
+              method: "POST",
+              path: "/v1/{{config.project}}/runs",
+              bodyTemplate: { prompt: "{{prompt}}" },
+              runIdPath: "id",
+            },
+            getRun: {
+              method: "GET",
+              path: "/v1/{{config.project}}/runs/{{externalRunId}}",
+              statusPath: "status",
+              statusMap: { done: "completed" },
+            },
+          },
+          pollIntervalMs: 1_500,
+          authHeaderName: "X-Worker-Token",
+          authPrefix: "Token ",
+          config: { project: "supabots-oss" },
+        },
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { ok: boolean; version?: string };
+    expect(body.ok).toBe(true);
+    expect(body.version).toBe("3.1.0");
+    expect(seen.url).toBe(
+      "https://public-http.example.test/v1/supabots-oss/health",
+    );
+    expect(seen.authHeader).toBe("Token my-http-secret");
+  });
+
   test("Major 4 & Minors 2/3: remoteConfig preserves a2aVersion/httpFallbackOnly/customHeaders (rejecting CRLF), manifestId propagates, and cold-cache detect-local coalesces concurrent scans", async () => {
     // Major 4: schema accepts valid fields and rejects CRLF header injection
     const validRemote = BackgroundAgentRemoteConfigSchema.safeParse({

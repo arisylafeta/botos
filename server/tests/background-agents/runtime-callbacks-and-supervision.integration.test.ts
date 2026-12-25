@@ -38,6 +38,7 @@ import {
   createBgCallbackIngress,
   createDriverRegistry,
   createMcpCallbackServer,
+  mergeLimitsPreservingGrantPolicies,
 } from "../../src/background-agents";
 import { FakeBackgroundAgentDriver } from "../../src/background-agents/drivers/fake-driver";
 import {
@@ -2928,6 +2929,30 @@ describe("Verifier Adversarial Regressions (3 Blockers & 6 Majors)", () => {
           makeGateCtx("POST", `/api/background-agents/${agent.id}/test`),
         ),
       ).toEqual(["useBots", "localComputer"]);
+
+      // GET /api/background-agents?include=detected MUST also require localComputer (no gate bypass)!
+      const listAgentsRule = findRule("GET", "/api/background-agents");
+      expect(listAgentsRule).toBeDefined();
+      expect(
+        await listAgentsRule!.needs(
+          makeGateCtx("GET", "/api/background-agents?include=detected"),
+        ),
+      ).toEqual(["useBots", "localComputer"]);
+      expect(
+        await listAgentsRule!.needs(
+          makeGateCtx("GET", "/api/background-agents?include=catalog,detected"),
+        ),
+      ).toEqual(["useBots", "localComputer"]);
+      expect(
+        await listAgentsRule!.needs(
+          makeGateCtx("GET", "/api/background-agents?include=catalog"),
+        ),
+      ).toEqual(["useBots"]);
+      expect(
+        await listAgentsRule!.needs(
+          makeGateCtx("GET", "/api/background-agents"),
+        ),
+      ).toEqual(["useBots"]);
     } finally {
       await controls.stop();
     }
@@ -3238,5 +3263,45 @@ describe("Verifier Adversarial Regressions (3 Blockers & 6 Majors)", () => {
     // `mcp.close()` cleans up cleanly!
     const tempMcp = createMcpCallbackServer({ runtime, ingress, databaseUrl });
     await tempMcp.close();
+
+    // `mergeLimitsPreservingGrantPolicies` drops `botGrantPolicies` when overridePolicies is empty
+    // and never lets a limitsConfig patch overwrite existing botGrantPolicies.
+    const clearedLimits = mergeLimitsPreservingGrantPolicies(
+      { maxDailyCostUsd: 25, botGrantPolicies: { [botId]: "ask" } },
+      undefined,
+      {},
+    );
+    expect(clearedLimits.botGrantPolicies).toBeUndefined();
+    const patchedLimits = mergeLimitsPreservingGrantPolicies(
+      { maxDailyCostUsd: 25, botGrantPolicies: { [botId]: "ask" } },
+      {
+        maxDailyCostUsd: 40,
+        botGrantPolicies: { [botId]: "auto" },
+      } as never,
+    );
+    expect(patchedLimits.maxDailyCostUsd).toBe(40);
+    expect(patchedLimits.botGrantPolicies).toEqual({ [botId]: "ask" });
+
+    // `resolveDriverConnectionContext` forwards http_async extras (`pollIntervalMs`, `authHeaderName`, `authPrefix`, `config`)!
+    const [remoteRow] = await database
+      .select()
+      .from(backgroundAgents)
+      .where(eq(backgroundAgents.id, createdRemote.agent.id));
+    const httpAsyncCtx = await runtime.resolveDriverConnectionContext({
+      ...remoteRow!,
+      driver: "http_async",
+      remoteConfig: {
+        pollIntervalMs: 1_500,
+        authHeaderName: "X-Worker-Key",
+        authPrefix: "Token ",
+        config: { project: "alpha" },
+      } as never,
+    });
+    expect(httpAsyncCtx.remoteConfig).toMatchObject({
+      pollIntervalMs: 1_500,
+      authHeaderName: "X-Worker-Key",
+      authPrefix: "Token ",
+      config: { project: "alpha" },
+    });
   });
 });

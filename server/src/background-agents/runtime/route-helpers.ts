@@ -38,6 +38,10 @@ import {
 import { type BgStreamEvent, BgStreamSubscriberLimitError } from "../events";
 import type { BackgroundAgentRuntime } from "../runtime";
 import type { BgAgentRegistryStore } from "../store";
+import {
+  HttpAsyncRemoteConfigExtrasSchema,
+  normalizeRemoteConfig,
+} from "./driver-context";
 
 export const OFFICIAL_ACP_REGISTRY_PREFIX =
   "https://cdn.agentclientprotocol.com/registry/";
@@ -293,7 +297,11 @@ export const PreSaveProbeSchema = z.object({
     )
     .optional(),
   commandConfig: BackgroundAgentCommandConfigSchema.nullable().optional(),
-  remoteConfig: BackgroundAgentRemoteConfigSchema.nullable().optional(),
+  remoteConfig: BackgroundAgentRemoteConfigSchema.extend(
+    HttpAsyncRemoteConfigExtrasSchema.shape,
+  )
+    .nullable()
+    .optional(),
   outboundSecret: z.string().min(1).max(8192).optional(),
   webhookSecret: z.string().min(1).max(8192).optional(),
   deviceKey: z.string().min(1).max(16_384).optional(),
@@ -950,40 +958,7 @@ export function createPreSaveProbeHandler(deps: {
           authMode: data.authMode,
           endpointUrl: normalizedEndpoint,
           commandConfig: data.commandConfig ?? null,
-          remoteConfig: data.remoteConfig
-            ? {
-                profile: data.remoteConfig.profile,
-                agentId: data.remoteConfig.agentId,
-                ...(data.remoteConfig.sessionKeyPrefix !== undefined
-                  ? { sessionKeyPrefix: data.remoteConfig.sessionKeyPrefix }
-                  : {}),
-                ...(data.remoteConfig.transportMode !== undefined
-                  ? { transportMode: data.remoteConfig.transportMode }
-                  : {}),
-                ...(data.remoteConfig.modelOverride !== undefined
-                  ? { modelOverride: data.remoteConfig.modelOverride }
-                  : {}),
-                ...(data.remoteConfig.permissionMode !== undefined
-                  ? { permissionMode: data.remoteConfig.permissionMode }
-                  : {}),
-                allowTokenOnlyPush: data.remoteConfig.allowTokenOnlyPush,
-                ...(data.remoteConfig.endpoints !== undefined
-                  ? { endpoints: data.remoteConfig.endpoints }
-                  : {}),
-                ...(data.remoteConfig.a2aVersion !== undefined
-                  ? { a2aVersion: data.remoteConfig.a2aVersion }
-                  : {}),
-                ...(data.remoteConfig.httpFallbackOnly !== undefined
-                  ? { httpFallbackOnly: data.remoteConfig.httpFallbackOnly }
-                  : data.remoteConfig.transportMode === "http_responses" ||
-                      data.remoteConfig.transportMode === "hooks_agent"
-                    ? { httpFallbackOnly: true }
-                    : {}),
-                ...(data.remoteConfig.customHeaders !== undefined
-                  ? { customHeaders: data.remoteConfig.customHeaders }
-                  : {}),
-              }
-            : null,
+          remoteConfig: normalizeRemoteConfig(data.remoteConfig),
           secrets: {
             outboundToken: data.outboundSecret ?? null,
             webhookSecret: data.webhookSecret ?? null,

@@ -192,6 +192,25 @@ export const GATED_ROUTES: Rule[] = [
     needs: async () => ["useBots", "localComputer"],
   },
   {
+    method: "GET",
+    path: /^\/api\/background-agents\/?$/,
+    needs: async (context) => {
+      const rawUrl = context.req.url ?? context.req.raw?.url;
+      let includesDetected = false;
+      if (rawUrl) {
+        try {
+          includesDetected = new URL(rawUrl).searchParams
+            .getAll("include")
+            .flatMap((value) => value.split(","))
+            .some((part) => part.trim() === "detected");
+        } catch {
+          // Ignore malformed fallback URL.
+        }
+      }
+      return includesDetected ? ["useBots", "localComputer"] : ["useBots"];
+    },
+  },
+  {
     method: "POST",
     path: BG_AGENT_SAVED_PROBE_ID_RE,
     needs: async (context) => {
