@@ -155,7 +155,7 @@ describe("PromptDock (denchclaw-private port)", () => {
     expect(view.getByRole("button", { name: "Show done (1)" })).toBeTruthy();
   });
 
-  it("renders SubagentGroup running/done counts and expands View output", () => {
+  it("renders SubagentGroup running/done counts and each row's output", () => {
     const subagents: SubagentDockItem[] = [
       {
         id: "sub-1",
@@ -211,11 +211,9 @@ describe("PromptDock (denchclaw-private port)", () => {
     expect(view.getByText("Working with 1 subagent · 1 done")).toBeTruthy();
     expect(view.getByText("3 tools · 1.6k tokens")).toBeTruthy();
 
-    const viewOutputBtn = view.getByRole("button", { name: "View output" });
-    fireEvent.click(viewOutputBtn);
-    expect(view.getByLabelText("Subagent output").textContent).toContain(
-      "Passport QR deadline is Feb 18, 2027.",
-    );
+    expect(
+      view.getAllByLabelText("Subagent output").map((o) => o.textContent),
+    ).toContain("Passport QR deadline is Feb 18, 2027.");
   });
 
   it("M4: validates transient data-* parts with Zod and safely ignores malformed payloads", () => {

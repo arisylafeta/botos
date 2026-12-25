@@ -2,14 +2,8 @@ import type {
   SubagentDockItem,
   SubagentStatus,
 } from "@openbot/shared/bot-dock";
-import {
-  IconAlertCircle,
-  IconCheck,
-  IconChevronRight,
-} from "@tabler/icons-react";
+import { IconChevronRight } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
-import { BotOSAvatar } from "@/components/agents/bot-avatar";
-import type { BotAvatarDesign } from "@/lib/settings/bot-avatars";
 import { cn } from "@/lib/utils";
 import { formatDurationSeconds } from "./shared";
 
@@ -48,18 +42,10 @@ function Elapsed({
   return <>{formatDurationSeconds(secs)}</>;
 }
 
-function SubagentRow({
-  agent,
-  botId,
-  botSeed,
-  botAvatarDesign,
-}: {
-  agent: SubagentDockItem;
-  botId?: string;
-  botSeed?: string;
-  botAvatarDesign?: BotAvatarDesign | null;
-}) {
-  const [showOutput, setShowOutput] = useState(false);
+const SUMMARY_CLASS =
+  "group/summary flex min-h-7 cursor-pointer list-none items-center gap-2 rounded-[7px] px-2 py-1 text-[12.5px] leading-5 outline-none transition-colors duration-fast ease-out hover:bg-surface-hover/70 focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) max-md:min-h-11 [&::-webkit-details-marker]:hidden";
+
+function SubagentRow({ agent }: { agent: SubagentDockItem }) {
   const terminal = isTerminalSubagent(agent.status);
   const failed = agent.status === "failed" || agent.status === "interrupted";
 
@@ -87,8 +73,8 @@ function SubagentRow({
         ? "Stopped"
         : "Done";
 
-  const outputPreview =
-    agent.summary ||
+  const output =
+    latest ||
     agent.outputTail
       .map(
         (t) =>
@@ -103,45 +89,17 @@ function SubagentRow({
       data-subagent-id={agent.id}
     >
       <details className="group/agent">
-        <summary className="flex min-h-7 cursor-pointer list-none items-center gap-2 text-[12px] max-md:min-h-11 [&::-webkit-details-marker]:hidden">
-          <IconChevronRight
-            aria-hidden="true"
-            className="size-3 shrink-0 text-muted-foreground transition-transform group-open/agent:rotate-90"
-            stroke={2}
-          />
-          {failed ? (
-            <IconAlertCircle
-              aria-hidden="true"
-              className="size-3.5 shrink-0 text-destructive"
-              stroke={2}
-            />
-          ) : botSeed ? (
-            <span className={terminal ? "opacity-60" : "todo-node-active"}>
-              <BotOSAvatar
-                avatarDesign={botAvatarDesign}
-                botId={botId}
-                danceOnly
-                seed={botSeed}
-                size={16}
-                working={!terminal}
-              />
-            </span>
-          ) : terminal ? (
-            <IconCheck
-              aria-hidden="true"
-              className="size-3.5 shrink-0 text-muted-foreground"
-              stroke={2.5}
-            />
-          ) : (
-            <span
-              aria-hidden="true"
-              className="todo-node-active size-2 shrink-0 rounded-full bg-[var(--ring)]"
-            />
-          )}
-          <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+        <summary className={SUMMARY_CLASS}>
+          <span
+            className={cn(
+              "min-w-0 truncate font-medium",
+              failed ? "text-destructive" : "text-foreground/85",
+              !terminal && "tool-line-running",
+            )}
+          >
             {agent.role ? `${agent.role} · ${agent.goal}` : agent.goal}
           </span>
-          <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+          <span className="ml-auto shrink-0 text-[12px] tabular-nums text-muted-foreground">
             {statusText} ·{" "}
             <Elapsed
               completedAt={terminal ? agent.updatedAt : undefined}
@@ -149,33 +107,20 @@ function SubagentRow({
               startedAt={agent.startedAt}
             />
           </span>
+          <IconChevronRight
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open/agent:rotate-90"
+            stroke={2}
+          />
         </summary>
-
-        <div className="space-y-1 pb-2 pl-5 text-[11px] leading-5 text-muted-foreground">
+        <div className="space-y-1 px-2 pb-2 text-[12.5px] leading-5 text-muted-foreground">
           {stats ? <p className="m-0">{stats}</p> : null}
-          {latest ? (
-            <p className="m-0 line-clamp-3 break-words">
-              {!terminal ? "Now: " : ""}
-              {latest}
-            </p>
-          ) : null}
-          {outputPreview ? (
-            <div className="flex flex-wrap items-center gap-1 pt-0.5">
-              <button
-                aria-expanded={showOutput}
-                className="cursor-pointer rounded-full px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                onClick={() => setShowOutput((v) => !v)}
-                type="button"
-              >
-                {showOutput ? "Hide output" : "View output"}
-              </button>
-            </div>
-          ) : null}
-          {showOutput && outputPreview ? (
-            <output aria-label="Subagent output" className="block">
-              <pre className="m-0 max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-surface-hover p-2 font-mono text-[11px] leading-5 text-foreground">
-                {outputPreview}
-              </pre>
+          {output ? (
+            <output
+              aria-label="Subagent output"
+              className="block max-h-60 overflow-auto whitespace-pre-wrap break-words"
+            >
+              {output}
             </output>
           ) : null}
         </div>
@@ -186,21 +131,12 @@ function SubagentRow({
 
 export interface SubagentGroupProps {
   items: readonly SubagentDockItem[];
-  botId?: string;
-  botSeed?: string;
-  botAvatarDesign?: BotAvatarDesign | null;
-  /** Render as a compact muted inline disclosure in the active chat trace instead of inside PromptDock. */
+  /** Sit at the right end of the working strip's line, above the composer. */
   inline?: boolean;
 }
 
 /** All subagents behind one line: "Working with 2 subagents" (inline) or "2 subagents working · 1 done". */
-export function SubagentGroup({
-  items,
-  botId,
-  botSeed,
-  botAvatarDesign,
-  inline = false,
-}: SubagentGroupProps) {
+export function SubagentGroup({ items, inline = false }: SubagentGroupProps) {
   if (!items.length) return null;
 
   const running = items.filter(
@@ -245,47 +181,45 @@ export function SubagentGroup({
   return (
     <details
       aria-label="Subagents"
-      className={cn("group/agents", inline ? "px-2 pb-1.5" : "px-3 py-1")}
+      className={cn(
+        "group/agents",
+        inline
+          ? // Over the strip's line: the summary stays on it, the list opens above.
+            "pointer-events-none absolute inset-x-0 bottom-full z-10 h-9"
+          : "px-3 py-1",
+      )}
     >
-      <summary className="relative flex min-h-4 cursor-pointer list-none items-center gap-1.5 text-[11.5px] leading-4 max-md:after:absolute max-md:after:-inset-y-2 max-md:after:inset-x-0 max-md:after:content-[''] [&::-webkit-details-marker]:hidden">
-        <IconChevronRight
-          aria-hidden="true"
-          className="size-3 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open/agents:rotate-90"
-          stroke={2}
-        />
-        <span
-          aria-hidden="true"
-          className={cn(
-            "size-2 shrink-0 rounded-full",
-            hasProblems && !running ? "bg-destructive" : "bg-[var(--ring)]",
-            running ? "todo-node-active" : hasProblems ? "" : "opacity-40",
-          )}
-        />
+      <summary
+        className={cn(
+          "pointer-events-auto flex h-9 cursor-pointer list-none items-center gap-1 rounded-[7px] px-2 text-[12.5px] outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) [&::-webkit-details-marker]:hidden",
+          inline ? "ml-auto w-fit max-w-[60%]" : "w-fit",
+        )}
+      >
         <span
           className={cn(
-            "font-medium",
-            hasProblems
-              ? "text-destructive"
-              : inline
-                ? "text-muted-foreground"
-                : running
-                  ? "text-foreground"
-                  : "text-muted-foreground",
+            "truncate font-medium",
+            hasProblems ? "text-destructive" : "text-muted-foreground",
+            running > 0 && "tool-line-running",
           )}
           role="status"
         >
           {label}
         </span>
+        <IconChevronRight
+          aria-hidden="true"
+          className="size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none group-open/agents:rotate-90"
+          stroke={2}
+        />
       </summary>
-      <div className="max-h-[40dvh] overflow-y-auto pb-1">
+      <div
+        className={cn(
+          "max-h-[40dvh] overflow-y-auto pb-1",
+          inline &&
+            "pointer-events-auto absolute inset-x-0 bottom-full bg-background/95 backdrop-blur-sm",
+        )}
+      >
         {items.map((agent) => (
-          <SubagentRow
-            agent={agent}
-            botAvatarDesign={botAvatarDesign}
-            botId={botId}
-            botSeed={botSeed}
-            key={agent.id}
-          />
+          <SubagentRow agent={agent} key={agent.id} />
         ))}
       </div>
     </details>

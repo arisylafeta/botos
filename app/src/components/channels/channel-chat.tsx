@@ -649,13 +649,7 @@ export function ChannelChat({
                 }
               />
               {dock.subagents.length > 0 ? (
-                <SubagentGroup
-                  botAvatarDesign={botProfile?.avatarDesign}
-                  botId={runtimeAgentId}
-                  botSeed={botSeed}
-                  inline
-                  items={dock.subagents}
-                />
+                <SubagentGroup inline items={dock.subagents} />
               ) : null}
               <Composer
                 autoFocus={
