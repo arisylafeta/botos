@@ -3,6 +3,7 @@ import {
   IconBrowser,
   IconLayoutBoard,
   IconSettings,
+  IconTerminal2,
 } from "@tabler/icons-react";
 import { IconWaveform } from "@/components/icons/waveform";
 import { primitive } from "@/lib/primitives";
@@ -19,6 +20,7 @@ export type NavigationItem = {
   id:
     | "board"
     | "routines"
+    | "background-agents"
     | "skills"
     | "memory"
     | "connections"
@@ -29,6 +31,7 @@ export type NavigationItem = {
   to:
     | "/board"
     | "/routines"
+    | "/background-agents"
     | "/skills"
     | "/memory"
     | "/connections"
@@ -59,6 +62,13 @@ export const NAVIGATION: readonly NavigationItem[] = [
     label: primitive("routines").label,
     to: "/routines",
     icon: primitive("routines").icon,
+    section: "primary",
+  },
+  {
+    id: "background-agents",
+    label: "Background Agents",
+    to: "/background-agents",
+    icon: IconTerminal2,
     section: "primary",
   },
   {

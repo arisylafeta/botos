@@ -23,6 +23,10 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type * as React from "react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NewBotSheet } from "@/components/agents/new-bot-sheet";
+import {
+  BgStatusDot,
+  SidebarBackgroundActivityPillView,
+} from "@/components/background-agents";
 import { SupabotsMark } from "@/components/brand/supabots-mark";
 import { DeleteBotDialog } from "@/components/channels/delete-bot-dialog";
 import { NewGroupDialog } from "@/components/channels/new-group-dialog";
@@ -69,6 +73,10 @@ import {
 } from "@/components/ui/sidebar";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { useSignOutOffered } from "@/lib/auth/sign-out-offered";
+import {
+  isActiveBackgroundSession,
+  useBackgroundAgentSessions,
+} from "@/lib/background-agents";
 import {
   chosenGroupName,
   conversationTitle,
@@ -660,7 +668,14 @@ function SearchResults({
 /** The Capabilities menu's groups, in order. Anything not named here gets a group of its own at the end. */
 const APP_MENU_GROUPS: readonly (readonly NavigationItem["id"][])[] = [
   ["board", "voice-chats"],
-  ["routines", "connections", "skills", "memory", "browser"],
+  [
+    "routines",
+    "background-agents",
+    "connections",
+    "skills",
+    "memory",
+    "browser",
+  ],
 ];
 
 function appMenuGroups(items: readonly NavigationItem[]): NavigationItem[][] {
@@ -673,7 +688,13 @@ function appMenuGroups(items: readonly NavigationItem[]): NavigationItem[][] {
   ].filter((group) => group.length > 0);
 }
 
-function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
+function WorkspaceAppsMenu({
+  items,
+  hasActiveBackgroundRuns = false,
+}: {
+  items: NavigationItem[];
+  hasActiveBackgroundRuns?: boolean;
+}) {
   const recording = useLiveRecording();
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
@@ -692,6 +713,11 @@ function WorkspaceAppsMenu({ items }: { items: NavigationItem[] }) {
       >
         <item.icon className="size-4 shrink-0" stroke={1.75} />
         <span className="truncate">{item.label}</span>
+        {item.id === "background-agents" && hasActiveBackgroundRuns ? (
+          <span className="ml-auto flex shrink-0 items-center">
+            <BgStatusDot pulse tone="accent" />
+          </span>
+        ) : null}
         {item.id === "skills" && recording ? (
           <span className="ml-auto flex shrink-0 items-center">
             <RecordingDot {...recording} />
@@ -1037,6 +1063,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const navigate = useNavigate();
   const channels = useInfiniteQuery(channelListQueryOptions());
   const agents = useQuery(agentListQueryOptions());
+  const bgSessionsQuery = useBackgroundAgentSessions({
+    refetchInterval: 20_000,
+  });
+  const bgSessions = bgSessionsQuery.data?.sessions ?? [];
+  const hasActiveBgRuns = bgSessions.some((session) =>
+    isActiveBackgroundSession(session),
+  );
   // One socket for the app, opened where the roster is kept live.
   useChannelEvents();
   const [search, setSearch] = useState("");
@@ -1675,6 +1708,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </SidebarGroup>
         </SidebarMenu>
       </SidebarContent>
+      <SidebarBackgroundActivityPillView
+        onNavigate={() => setOpenMobile(false)}
+        sessions={bgSessions}
+      />
       <SidebarFooter className="border-sidebar-border/45 border-t px-2 py-2">
         <div className="flex items-center gap-1">
           <div className="min-w-0 flex-1">
@@ -1712,7 +1749,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               </DropdownMenuContent>
             </AccountMenu>
           </div>
-          <WorkspaceAppsMenu items={primaryNavigation} />
+          <WorkspaceAppsMenu
+            hasActiveBackgroundRuns={hasActiveBgRuns}
+            items={primaryNavigation}
+          />
           <GlassIconButton aria-label="Settings" asChild>
             <Link
               aria-label="Settings"

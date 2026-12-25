@@ -22,6 +22,7 @@ import {
   BotShareButton,
 } from "@/components/agents/bot-sidebar-sections";
 import { HarnessMark } from "@/components/agents/harness-mark";
+import { BackgroundAgentsSection } from "@/components/background-agents/bot-background-agents-section";
 import { InlineError, LIQUID_FOCUS } from "@/components/bots/liquid";
 import { AppIcon } from "@/components/connections/app-icon";
 import {
@@ -177,6 +178,7 @@ export function AgentProfile({
       <InstructionsCard profile={profile} />
       <ModelsCard profile={profile} />
       <AppsSection agentId={agentId} />
+      <BackgroundAgentsSection agentId={agentId} />
       <RoutinesSection agentId={agentId} />
       <BotCapabilitiesCard profile={profile} />
       <BotAdvancedSection
