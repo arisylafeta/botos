@@ -68,10 +68,11 @@ Built directly on top of Slice 1–5's `background_agents`, `background_agent_se
 
 - **Inside Bot Chat (Capy pattern):** One compact inline clickable worker list card (`[status] Unit title · Model · $cost`) that opens the live worker transcript/diff in the right side pane.
 - **Inside `/background-agents` -> Mission Control:** Toggleable **Swarm View** grouping active runs by Swarm (`Charter`, live `File Claims / Collisions` strip, DAG wave status, spend bar, visual `Screenshot:` timeline).
-- **Inside `/board` (Action Board):** Only 3 things interrupt the human:
-  1. **Pre-Spend / Settled Charter Card** (`SlideToConfirm` before launching costly parallel waves).
-  2. **Tier-2 / 2-Strike Escalation Card** (when a worker hits a dangerous command, 2 identical failures, or a broken charter assumption).
-  3. **Final Verified Deliverable Card** (with SHA-pinned test receipt + real git diff + visual proof).
+- **Inside `/board` (Action Board):** Only 4 things appear for a swarm:
+  1. **Live Progress / Swarm Card** (`status: "working"`, updated in place on one `sourceRef` per swarm: active workers, wave checklist, elapsed time, and live spend vs cap; morphs into the final review card when done).
+  2. **Pre-Spend / Settled Charter Card** (`SlideToConfirm` before launching costly parallel waves).
+  3. **Tier-2 / 2-Strike Escalation Card** (when a worker hits a dangerous command, 2 identical failures, or a broken charter assumption).
+  4. **Final Verified Deliverable / Merge Card** (with SHA-pinned test receipt + real git diff + visual proof).
 
 ---
 
@@ -80,4 +81,4 @@ Built directly on top of Slice 1–5's `background_agents`, `background_agent_se
 - **Phase A (Local Development Workflow):** Use isolated git worktrees, compile-time owned-path overlap checks, SHA-pinned verification receipts, and serialized merge-lock discipline during multi-agent engineering runs.
 - **Phase B (SupaBots v2.1 — Durable Swarm Graph + Guardrails):** Add `bot_swarms` / `bot_swarm_units` / `bot_swarm_board_events`, compile-time `ownedPathsOverlap`, serialized `merge-lock`, SHA-pinned receipts, and 2-strike failure-fingerprint circuit breaker.
 - **Phase C (SupaBots v2.2 — Captain Tools, Live Diff Watching & Competing Mode):** Expose the 7 minimal Captain tools, live worktree `file_claims` collision detection, `compete` + Judge mode, and CI/PR webhook bounce-back.
-- **Phase D (SupaBots v2.3 — Swarm UI & Stall Monitor):** Inline Capy worker list in chat, Mission Control Swarm View, and zero-token Postgres stall monitor.
+- **Phase D (SupaBots v2.3 — Swarm UI, Live Progress Card & Stall Monitor):** Inline Capy worker list in chat, in-place **Live Progress / Swarm Action Card** on `/board`, Mission Control Swarm View, and zero-token Postgres stall monitor.
