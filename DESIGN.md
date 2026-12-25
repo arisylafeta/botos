@@ -65,3 +65,29 @@ Settings screens are utility workspaces, **NOT frosted glass**:
 - **2026-12-25 (Tempered-Flat OS & Settings v2.1 Lock-In):** Locked in the Tempered-Flat paradigm (`rounded-full` icon actions + `16px`–`22px` tempered slabs + flat hairline lists); defined the spatial OS Home screen (`/board` → `Home`) with Action Deck, 2×2 Pinned Pages + Live Bots, and floating Tempered Composer Dock; standardized the `236–252px` ~93% opaque sidebar with `Home` above `Bots`/`Groups`, collapsible `Capabilities`/`Settings`, and scoped Account popover; flushed the Pages/Artifact pane to the right edge with Capy launcher and minimal Maximize/Close header; mandated non-frosted `bg-card/[0.97]` Settings surfaces with reduced copy, monochrome `stroke={1.75}` icons, compact `py-2.5` rows, and 1-line visual theme swatches; and established the 7-pack generative theme collection (`Alpine Dither`, `Sunset Peak`, `Amethyst Ridge`, `Koi Pond`, `Ocean Swell`, `Pixel Ridge`, `iOS Frost`) with optional `Calm chat backdrop`.
 - **2026-12-20 (Design-system consolidation):** Retired the WebGL2 `liquid-glass/` kit in favour of pure CSS materials; float surfaces documented at `66%–72%` tint + `blur(28px) saturate(180%)`; aligned Popover/Select/Combobox radii.
 - **2026-12-18 (Single-Pane Overhaul):** Adopted edge-to-edge split layout, open-prose agent replies, high-contrast charcoal user pills, and `14px` chat text scale.
+
+## The Two-Surface Law
+Every screen in Supabots OS belongs strictly to one of two surface regimes — never mix glossy glass chrome into utility surfaces:
+
+- **Surface A — Scenic Glass (Home, Chat, Floating Composer, Mobile Dock):**
+  - Lives directly over the Bayer-dithered / generative landscape.
+  - Uses pure CSS frosted materials (`chat-glass`, `.liquid-btn-glass`, `.liquid-btn-glass-primary`) with **Whisper Hairline (`0.5px`)** inset rims in Dark mode (`border: none; box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.07), inset 0 0.5px 0 rgb(255 255 255 / 0.08)`), never harsh `1px` bright white borders.
+  - `PrimaryButton`, `SecondaryGlassButton`, and `GlassIconButton` are reserved exclusively for Surface A.
+- **Surface B — Solid Dark Flat / Slim Panels (Settings, Bot Details, Sheets, Dialogs, Tables, Utility Controls):**
+  - Opaque, calm, high-density utility surfaces (`bg-popover`, `bg-card`, `border-hairline`, `backdrop-blur-none`, zero `--glass-highlight` specular rims).
+  - Base `<Button>` is flat Surface B (`rounded-md`, `h-8`/`h-7`, `12px`, solid `bg-primary` or flat tonal `bg-foreground/[0.06]`), never `.liquid-btn-glass*`.
+  - Tables are slim and borderless (`border-0 bg-transparent`, opaque `h-8` header at `11px` muted, `h-9` rows with `border-b border-border/40`, `px-2.5 py-1.5 text-[12px] tabular-nums`).
+  - Active segmented controls and tab pills fill with `var(--primary)` and `text-primary-foreground` so every theme pack harmonizes without hardcoded white chips.
+
+## The Supabots Unslop Ruleset
+1. **Strict 4px grid:** All spacing, padding, row heights, and icon slots snap to the 4px grid (`4/8/12/16/20/24/28/32px`). Zero arbitrary pixel nudges like `ml-[17px]` or `size-[22px]`.
+2. **4-step type ramp (`11 / 12 / 14 / 16px`):**
+   - `11px`: table headers, timestamps, micro-badges, counts.
+   - `12px`: secondary metadata, controls, buttons, descriptions, table cells.
+   - `14px`: primary body copy, chat prose, row labels.
+   - `16px` (or `15px` compact modal titles): section/page titles.
+3. **Concentric radius math:** Nested rounded elements follow `r_inner = max(4px, r_outer - pad)` so corners track cleanly without visual pinching.
+4. **Single vertical keyline per pane:** Every navigation rail, list, or drawer aligns leading icons, avatars, and text labels onto one consistent x-axis.
+5. **`tabular-nums` everywhere numeric:** Apply `tabular-nums` to all timestamps, counts, table cells, badges, and metrics to eliminate jitter.
+6. **Sentence case:** Use sentence case for headings, buttons, tabs, and menu labels (proper nouns excepted).
+7. **Delete-first copy detox:** Cut AI-slop eyebrow pills, redundant subtitles, and filler hints (`"You can change this anytime in Settings."`). Tuck optional page context behind a `?` `InfoTip` instead of paragraphs.

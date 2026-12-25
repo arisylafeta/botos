@@ -130,26 +130,26 @@ function setScrollMetrics(
 }
 
 describe("MobileTabBar", () => {
-  it("puts the menu first, then a hairline, then Chat, Routines, Board, Connections and Skills", async () => {
+  it("puts the menu first, then a hairline, then Chat, Home, and Artifact pane", async () => {
     const view = renderBar("/routines");
     const nav = await bar(view);
-    const capsule = nav.firstElementChild as HTMLElement;
-    const children = Array.from(capsule.children);
+    const items = Array.from(
+      nav.querySelectorAll(
+        '[data-slot="mobile-tab-bar-menu"], a[href], [data-slot="mobile-tab-bar-artifacts"]',
+      ),
+    );
 
-    expect(children[0]?.getAttribute("data-slot")).toBe("mobile-tab-bar-menu");
-    expect(children[1]?.getAttribute("aria-hidden")).toBe("true");
-    expect(
-      children.slice(2).map((child) => child.getAttribute("aria-label")),
-    ).toEqual(["Chat", "Routines", "Board", "Connections", "Skills"]);
+    expect(items.map((el) => el.getAttribute("aria-label"))).toEqual([
+      "Menu: Conversations and menu",
+      "Chat",
+      "Home",
+      "Artifact pane",
+    ]);
 
-    // The current place carries the capsule and its name; the menu stays an icon.
-    const routines = view.getByRole("link", { name: "Routines" });
-    expect(routines.getAttribute("aria-current")).toBe("page");
-    expect(routines.textContent).toContain("Routines");
-    const menu = children[0] as HTMLElement;
-    expect(menu.getAttribute("aria-current")).toBeNull();
-    expect(menu.getAttribute("aria-label")).toBe("Conversations and menu");
-    expect(menu.textContent).toBe("");
+    // On a page behind the menu (/routines), the menu lights up as active.
+    const menu = items[0] as HTMLElement;
+    expect(menu.getAttribute("aria-current")).toBe("page");
+    expect(menu.textContent).toContain("Menu");
   });
 
   it("lights the menu with the section's own name on a page behind it", async () => {
@@ -306,7 +306,7 @@ describe("MobileTabBar", () => {
     );
     expect(nav.className).toContain("justify-center");
     expect(document.activeElement).toBe(
-      view.getByRole("link", { name: "Routines" }),
+      view.getByRole("button", { name: "Menu: Conversations and menu" }),
     );
 
     // Scrolling down again collapses, then scrolling up > 24px expands

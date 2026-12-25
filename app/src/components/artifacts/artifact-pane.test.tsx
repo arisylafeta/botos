@@ -584,7 +584,7 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
       1,
     );
 
-    // Switch Artifact A → Browser → open Terminal via `+` picker: A stays mounted (hidden), zero second mint.
+    // Switch Artifact A → Browser → open Terminal via `+` blank tab: A stays mounted (hidden), zero second mint.
     fireEvent.click(view.getByRole("tab", { name: "Browser" }));
     const instanceAWhileComputer = document.querySelector<HTMLElement>(
       '[data-artifact-instance="art_a"]',
@@ -593,11 +593,17 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     expect(instanceAWhileComputer?.getAttribute("aria-hidden")).toBe("true");
     expect(instanceAWhileComputer?.className).toContain("hidden");
 
-    fireEvent.click(view.getByRole("button", { name: "Open tab" }));
-    const terminalOption = await view.findByRole("menuitem", {
-      name: "Terminal",
+    fireEvent.click(view.getByRole("button", { name: "New tab" }));
+    const launcher = await waitFor(() => {
+      const el = document.querySelector('[data-slot="artifact-pane-launcher"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
     });
-    fireEvent.click(terminalOption);
+    const terminalOption = Array.from(launcher.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.trim() === "Terminal",
+    );
+    expect(terminalOption).not.toBeUndefined();
+    fireEvent.click(terminalOption!);
     expect(view.getByRole("tab", { name: "Terminal" })).not.toBeNull();
     expect(
       document
@@ -1235,23 +1241,35 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
       ).toBe("false");
     });
 
-    // Selecting Browser from `+` restores the Browser tab and makes it active again.
-    fireEvent.click(view.getByRole("button", { name: "Open tab" }));
-    const browserOption = await view.findByRole("menuitem", {
-      name: "Browser",
+    // Opening a blank tab via `+` and picking Browser restores the Browser tab and makes it active again.
+    fireEvent.click(view.getByRole("button", { name: "New tab" }));
+    const restoreLauncher = await waitFor(() => {
+      const el = document.querySelector('[data-slot="artifact-pane-launcher"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
     });
-    fireEvent.click(browserOption);
+    const browserOption = Array.from(
+      restoreLauncher.querySelectorAll("button"),
+    ).find((btn) => btn.textContent?.trim() === "Browser");
+    expect(browserOption).not.toBeUndefined();
+    fireEvent.click(browserOption!);
     await waitFor(() => {
       const restoredBrowser = view.getByRole("tab", { name: "Browser" });
       expect(restoredBrowser.getAttribute("aria-selected")).toBe("true");
     });
 
-    // Opening Terminal via `+` shows a closable Terminal tab; closing it hides Terminal and returns to Browser.
-    fireEvent.click(view.getByRole("button", { name: "Open tab" }));
-    const terminalOption = await view.findByRole("menuitem", {
-      name: "Terminal",
+    // Opening Terminal via `+` blank tab shows a closable Terminal tab; closing it hides Terminal and returns to Browser.
+    fireEvent.click(view.getByRole("button", { name: "New tab" }));
+    const termLauncher = await waitFor(() => {
+      const el = document.querySelector('[data-slot="artifact-pane-launcher"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
     });
-    fireEvent.click(terminalOption);
+    const terminalOption = Array.from(
+      termLauncher.querySelectorAll("button"),
+    ).find((btn) => btn.textContent?.trim() === "Terminal");
+    expect(terminalOption).not.toBeUndefined();
+    fireEvent.click(terminalOption!);
     const closeTerminal = await waitFor(() =>
       view.getByRole("button", { name: "Close Terminal" }),
     );
@@ -1358,9 +1376,7 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
         pinnedArtifacts={[]}
       />,
     );
-    expect(
-      defaultView.getByRole("button", { name: "Open tab" }),
-    ).not.toBeNull();
+    expect(defaultView.getByRole("button", { name: "New tab" })).not.toBeNull();
     expect(
       defaultView.getByRole("button", { name: "Close artifact pane" }),
     ).not.toBeNull();
@@ -1442,5 +1458,235 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     } finally {
       window.matchMedia = origMatchMedia;
     }
+  });
+
+  test("opens a real blank New tab via +, preserves existing and unpinned tabs across switches, replaces New tab on selection, and closes cleanly with fallback", async () => {
+    const pinnedA = makeSummary({ id: "art_pin_a", title: "Pinned Board" });
+    const unpinnedB = makeSummary({
+      id: "art_unpin_b",
+      title: "Draft Notes",
+      kind: "doc",
+      icon: "file-text",
+    });
+    const api = installMockApi({ artifacts: [pinnedA, unpinnedB] });
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        enableLauncherFallback
+        initialActiveTab={{ kind: "artifact", artifactId: "art_pin_a" }}
+        initialPinned={[pinnedA]}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(
+        document.querySelector('iframe[data-artifact-id="art_pin_a"]'),
+      ).not.toBeNull();
+    });
+
+    // 1. Clicking flat `+` opens a real blank `New tab` with primary active highlight without clobbering existing tabs.
+    const plusButton = view.getByRole("button", { name: "New tab" });
+    expect(view.queryByRole("button", { name: "Open tab" })).toBeNull();
+    fireEvent.click(plusButton);
+
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-slot="artifact-pane-launcher"]'),
+      ).not.toBeNull();
+    });
+    const blankTab = view.getByRole("tab", { name: "New tab" });
+    expect(blankTab.getAttribute("aria-selected")).toBe("true");
+    const blankTabPill = blankTab.closest('[data-slot="launcher-tab-pill"]');
+    expect(blankTabPill?.className).toContain("bg-primary/15");
+    expect(blankTabPill?.className).toContain("text-primary");
+    // Existing tabs remain intact in the tab bar.
+    expect(view.getByRole("tab", { name: "Browser" })).not.toBeNull();
+    expect(view.getByRole("tab", { name: "Pinned Board" })).not.toBeNull();
+
+    // 2. Switching back to an existing tab keeps `New tab` visible as an inactive clickable tab.
+    fireEvent.click(view.getByRole("tab", { name: "Pinned Board" }));
+    expect(
+      view
+        .getByRole("tab", { name: "Pinned Board" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+    const inactiveBlankTab = view.getByRole("tab", { name: "New tab" });
+    expect(inactiveBlankTab.getAttribute("aria-selected")).toBe("false");
+    expect(
+      inactiveBlankTab.closest('[data-slot="launcher-tab-pill"]')?.className,
+    ).not.toContain("bg-primary/15");
+
+    // Clicking the inactive `New tab` pill reactivates the launcher.
+    fireEvent.click(inactiveBlankTab);
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-slot="artifact-pane-launcher"]'),
+      ).not.toBeNull();
+    });
+    expect(
+      view.getByRole("tab", { name: "New tab" }).getAttribute("aria-selected"),
+    ).toBe("true");
+
+    // 3. Picking an unpinned artifact inside the launcher replaces `New tab` while keeping other tabs intact.
+    const unpinnedRow = await waitFor(() =>
+      view.getByRole("button", { name: /Draft Notes/i }),
+    );
+    fireEvent.click(unpinnedRow);
+    await waitFor(() => {
+      expect(view.queryByRole("tab", { name: "New tab" })).toBeNull();
+      expect(
+        view
+          .getByRole("tab", { name: "Draft Notes" })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+    });
+    expect(view.getByRole("tab", { name: "Browser" })).not.toBeNull();
+    expect(view.getByRole("tab", { name: "Pinned Board" })).not.toBeNull();
+
+    // 4. Switching away from an unpinned artifact never drops it; closing it removes it locally without unpinMutation.
+    fireEvent.click(view.getByRole("tab", { name: "Pinned Board" }));
+    expect(view.getByRole("tab", { name: "Draft Notes" })).not.toBeNull();
+    fireEvent.click(view.getByRole("tab", { name: "Draft Notes" }));
+    expect(
+      view
+        .getByRole("tab", { name: "Draft Notes" })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
+
+    const closeUnpinnedBtn = view.getByRole("button", {
+      name: "Close Draft Notes",
+    });
+    expect(closeUnpinnedBtn.closest('[role="tab"]')).toBeNull();
+    fireEvent.click(closeUnpinnedBtn);
+    await waitFor(() => {
+      expect(view.queryByRole("tab", { name: "Draft Notes" })).toBeNull();
+      expect(
+        view
+          .getByRole("tab", { name: "Pinned Board" })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+    });
+    expect(api.unpinCalls).toEqual([]);
+
+    // 5. Closing an active `New tab` via its `×` button falls back to open artifact -> Browser -> Terminal -> onClose.
+    fireEvent.click(view.getByRole("button", { name: "New tab" }));
+    await waitFor(() => {
+      expect(
+        view
+          .getByRole("tab", { name: "New tab" })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+    });
+    const closeBlankBtn = view.getByRole("button", { name: "Close New tab" });
+    expect(closeBlankBtn.closest('[role="tab"]')).toBeNull();
+    fireEvent.click(closeBlankBtn);
+    await waitFor(() => {
+      expect(view.queryByRole("tab", { name: "New tab" })).toBeNull();
+      expect(
+        view
+          .getByRole("tab", { name: "Pinned Board" })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+    });
+
+    // Closing an inactive `New tab` removes it without changing the active tab.
+    fireEvent.click(view.getByRole("button", { name: "New tab" }));
+    fireEvent.click(view.getByRole("tab", { name: "Browser" }));
+    expect(
+      view.getByRole("tab", { name: "Browser" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    fireEvent.click(view.getByRole("button", { name: "Close New tab" }));
+    expect(view.queryByRole("tab", { name: "New tab" })).toBeNull();
+    expect(
+      view.getByRole("tab", { name: "Browser" }).getAttribute("aria-selected"),
+    ).toBe("true");
+
+    view.unmount();
+
+    // Fallback when no open artifacts: New tab close -> Browser -> Terminal -> onClose.
+    let closedCount = 0;
+    const fallbackView = renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        enableLauncherFallback
+        initialActiveTab={{ kind: "launcher" }}
+        initialPinned={[]}
+        onClose={() => {
+          closedCount += 1;
+        }}
+      />,
+    );
+
+    // With Browser open and no artifacts, closing New tab falls back to Browser.
+    fireEvent.click(
+      fallbackView.getByRole("button", { name: "Close New tab" }),
+    );
+    await waitFor(() => {
+      expect(fallbackView.queryByRole("tab", { name: "New tab" })).toBeNull();
+      expect(
+        fallbackView
+          .getByRole("tab", { name: "Browser" })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+    });
+
+    // Open Terminal via `+` blank tab, close Browser, open `+` blank tab, then close New tab -> falls back to Terminal.
+    fireEvent.click(fallbackView.getByRole("button", { name: "New tab" }));
+    const termLauncher = await waitFor(() => {
+      const el = document.querySelector('[data-slot="artifact-pane-launcher"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    const termBtn = Array.from(termLauncher.querySelectorAll("button")).find(
+      (btn) => btn.textContent?.trim() === "Terminal",
+    );
+    fireEvent.click(termBtn!);
+    await waitFor(() => {
+      expect(
+        fallbackView
+          .getByRole("tab", { name: "Terminal" })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+    });
+    fireEvent.click(
+      fallbackView.getByRole("button", { name: "Close Browser" }),
+    );
+    fireEvent.click(fallbackView.getByRole("button", { name: "New tab" }));
+    await waitFor(() => {
+      expect(
+        fallbackView
+          .getByRole("tab", { name: "New tab" })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+    });
+    fireEvent.click(
+      fallbackView.getByRole("button", { name: "Close New tab" }),
+    );
+    await waitFor(() => {
+      expect(fallbackView.queryByRole("tab", { name: "New tab" })).toBeNull();
+      expect(
+        fallbackView
+          .getByRole("tab", { name: "Terminal" })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+    });
+
+    // Closing Terminal (last non-launcher tab) falls back to launcher; closing New tab now calls onClose().
+    fireEvent.click(
+      fallbackView.getByRole("button", { name: "Close Terminal" }),
+    );
+    await waitFor(() => {
+      expect(
+        fallbackView
+          .getByRole("tab", { name: "New tab" })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+    });
+    fireEvent.click(
+      fallbackView.getByRole("button", { name: "Close New tab" }),
+    );
+    expect(closedCount).toBe(1);
+    fallbackView.unmount();
   });
 });

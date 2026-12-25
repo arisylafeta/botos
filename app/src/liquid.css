@@ -127,11 +127,11 @@
     var(--foreground) 5.5%,
     var(--card) 42%
   );
-  --tempered-active-fill: color-mix(in oklab, var(--card) 24%, white);
+  --tempered-active-fill: var(--primary);
   --tempered-active-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.92),
-    0 1px 2px color-mix(in oklab, var(--foreground) 8%, transparent),
-    0 2px 6px -2px color-mix(in oklab, var(--foreground) 10%, transparent);
+    inset 0 0.5px 0 rgb(255 255 255 / 0.24),
+    0 1px 2px color-mix(in oklab, var(--primary) 18%, transparent),
+    0 2px 6px -2px color-mix(in oklab, var(--primary) 22%, transparent);
   --tempered-pill-fill: color-mix(
     in oklab,
     var(--card) 78%,
@@ -282,13 +282,9 @@
     var(--foreground) 6%,
     var(--card) 58%
   );
-  --tempered-active-fill: color-mix(
-    in oklab,
-    var(--card) 70%,
-    var(--foreground) 15%
-  );
+  --tempered-active-fill: var(--primary);
   --tempered-active-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 3px rgb(0 0 0 / 0.34),
+    inset 0 0.5px 0 rgb(255 255 255 / 0.18), 0 1px 3px rgb(0 0 0 / 0.34),
     0 2px 8px -2px rgb(0 0 0 / 0.36);
   --tempered-pill-fill: color-mix(
     in oklab,
@@ -746,9 +742,9 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     border-color: rgb(255 255 255 / 0.18);
   }
 
-  /* Lighter, cohesive macOS frosted glass buttons (icon, secondary pill, primary, composer). */
+  /* Lighter, cohesive macOS frosted glass buttons (Surface A: icon, secondary pill, primary, composer). */
   .liquid-btn-glass {
-    background: color-mix(in srgb, var(--card) 68%, transparent);
+    background: color-mix(in oklab, var(--card) 68%, transparent);
     -webkit-backdrop-filter: blur(12px) saturate(160%);
     backdrop-filter: blur(12px) saturate(160%);
     border: 1px solid rgb(0 0 0 / 0.08);
@@ -764,28 +760,32 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   }
   .liquid-btn-glass:hover:not(:disabled, [aria-disabled="true"]),
   .liquid-btn-glass[aria-expanded="true"] {
-    background: color-mix(in srgb, var(--card) 86%, transparent);
+    background: color-mix(in oklab, var(--card) 86%, transparent);
     border-color: rgb(0 0 0 / 0.12);
   }
   .dark .liquid-btn-glass {
     background: rgb(255 255 255 / 0.08);
-    border: 1px solid rgb(255 255 255 / 0.13);
+    border: none;
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.14),
-      0 1px 3px rgb(0 0 0 / 0.25);
+      inset 0 0 0 0.5px rgb(255 255 255 / 0.07),
+      inset 0 0.5px 0 rgb(255 255 255 / 0.08),
+      0 2px 6px rgb(0 0 0 / 0.24);
   }
   .dark .liquid-btn-glass:hover:not(:disabled, [aria-disabled="true"]),
   .dark .liquid-btn-glass[aria-expanded="true"] {
     background: rgb(255 255 255 / 0.13);
-    border-color: rgb(255 255 255 / 0.18);
+    box-shadow:
+      inset 0 0 0 0.5px rgb(255 255 255 / 0.11),
+      inset 0 0.5px 0 rgb(255 255 255 / 0.12),
+      0 2px 8px rgb(0 0 0 / 0.28);
   }
 
   .liquid-btn-glass-primary {
-    background: color-mix(in srgb, var(--primary) 88%, transparent);
+    background: color-mix(in oklab, var(--primary) 88%, transparent);
     -webkit-backdrop-filter: blur(12px) saturate(160%);
     backdrop-filter: blur(12px) saturate(160%);
     color: var(--primary-foreground);
-    border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent);
+    border: 1px solid color-mix(in oklab, var(--primary) 40%, transparent);
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.22),
       0 1px 2px rgb(0 0 0 / 0.08);
@@ -797,15 +797,16 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
       transform var(--dur-instant) var(--ease-out);
   }
   .liquid-btn-glass-primary:hover:not(:disabled, [aria-disabled="true"]) {
-    background: color-mix(in srgb, var(--primary) 96%, transparent);
+    background: color-mix(in oklab, var(--primary) 96%, transparent);
   }
   .dark .liquid-btn-glass-primary {
+    border: none;
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.28),
-      0 1px 3px rgb(0 0 0 / 0.3);
+      inset 0 0.5px 0 rgb(255 255 255 / 0.18),
+      0 2px 8px color-mix(in oklab, var(--primary) 24%, transparent);
   }
   .dark .liquid-btn-glass-primary:hover:not(:disabled, [aria-disabled="true"]) {
-    background: color-mix(in srgb, var(--primary) 95%, white);
+    background: color-mix(in oklab, var(--primary) 95%, white);
   }
 
   /* A person's own chat bubble (`Bubble variant="mine"`): crisp Grok Bot-style neutral card. */
@@ -847,7 +848,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   .liquid-tab-active,
   .liquid-tabs-lens {
     background: var(--tempered-active-fill);
-    border: 1px solid var(--tempered-rim);
+    border: 1px solid color-mix(in oklab, var(--primary) 40%, transparent);
     box-shadow: var(--tempered-active-shadow);
   }
 
@@ -1003,24 +1004,14 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   }
 
   /*
-   * A float over a blurred scrim (a dialog, a sheet). The scrim has already blurred the page, so
-   * the float does not blur it a second time: it is a denser sheet with the same edge.
+   * Surface B solid float (dialogs, sheets): clean opaque popover with hairline border and depth
+   * shadow, zero backdrop-filter frost and zero glass specular highlight.
    */
   .liquid-float-solid {
-    background: color-mix(in oklab, var(--popover) 96%, transparent);
-    -webkit-backdrop-filter: blur(var(--glass-blur-float)) saturate(160%);
-    backdrop-filter: blur(var(--glass-blur-float)) saturate(160%);
-    border: 1px solid var(--glass-hairline);
-    box-shadow: var(--glass-highlight), var(--glass-shadow-3);
-    color: var(--popover-foreground);
-  }
-  :root[data-glass-level="matte"] .liquid-float-solid {
     background: var(--popover);
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    .liquid-float-solid {
-      background: var(--popover);
-    }
+    border: 1px solid var(--glass-hairline);
+    box-shadow: var(--glass-shadow-3);
+    color: var(--popover-foreground);
   }
 
   /* A tooltip: a small capsule that takes the popover's colour, not an inverted black one. */
@@ -1031,6 +1022,53 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     border: 1px solid var(--glass-hairline);
     box-shadow: var(--glass-highlight), var(--glass-shadow-2);
     color: var(--popover-foreground);
+  }
+
+  /* Continuous scroll-linked Home pill <-> orb (Surface A, driven by `--scroll-p` in 0..1). */
+  .liquid-scroll-pill {
+    --scroll-pill-fill: color-mix(
+      in oklab,
+      var(--card) calc(72% + 16% * var(--scroll-p, 0)),
+      transparent
+    );
+    --scroll-pill-rim: color-mix(
+      in oklab,
+      var(--foreground) calc(9% + 5% * var(--scroll-p, 0)),
+      transparent
+    );
+    --scroll-pill-shadow: color-mix(
+      in oklab,
+      var(--glass-shade) calc(10% + 10% * var(--scroll-p, 0)),
+      transparent
+    );
+    background: var(--scroll-pill-fill);
+    -webkit-backdrop-filter: blur(calc(12px + 8px * var(--scroll-p, 0)))
+      saturate(170%);
+    backdrop-filter: blur(calc(12px + 8px * var(--scroll-p, 0))) saturate(170%);
+    border: 1px solid var(--scroll-pill-rim);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.72),
+      0 2px 10px -2px var(--scroll-pill-shadow);
+    color: var(--foreground);
+  }
+  .liquid-scroll-pill:hover {
+    background: color-mix(in oklab, var(--card) 90%, transparent);
+  }
+  .dark .liquid-scroll-pill {
+    --scroll-pill-fill: color-mix(
+      in oklab,
+      var(--card) calc(68% + 18% * var(--scroll-p, 0)),
+      transparent
+    );
+    --scroll-pill-rim: rgb(255 255 255 / 0.08);
+    border: none;
+    box-shadow:
+      inset 0 0 0 0.5px var(--scroll-pill-rim),
+      inset 0 0.5px 0 rgb(255 255 255 / 0.1),
+      0 4px 14px -2px rgb(0 0 0 / 0.36);
+  }
+  .dark .liquid-scroll-pill:hover {
+    background: color-mix(in oklab, var(--card) 86%, var(--foreground) 6%);
   }
 
   /* A sticky header or the mobile tab bar over a scroller. */
@@ -1321,10 +1359,11 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
 .dark [data-composer-mic] [data-slot="composer-dictate"],
 .dark [data-composer-mic] [data-slot="composer-dictate-stop"] {
   background: rgb(255 255 255 / 0.08);
-  border: 1px solid rgb(255 255 255 / 0.13);
+  border: none;
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.14),
-    0 1px 3px rgb(0 0 0 / 0.25);
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.07),
+    inset 0 0.5px 0 rgb(255 255 255 / 0.08),
+    0 2px 6px rgb(0 0 0 / 0.24);
 }
 .dark
   [data-composer-mic]
@@ -1336,7 +1375,10 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     [aria-disabled="true"]
   ) {
   background: rgb(255 255 255 / 0.13);
-  border-color: rgb(255 255 255 / 0.18);
+  box-shadow:
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.11),
+    inset 0 0.5px 0 rgb(255 255 255 / 0.12),
+    0 2px 8px rgb(0 0 0 / 0.28);
 }
 
 /* ── Generated image living diffusion canvas ─────────────────────────────────────────────────── */
@@ -1466,5 +1508,201 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   .gen-img-orb,
   .gen-img-sweep {
     animation: none;
+  }
+}
+
+/* ── Directional View Transitions (`supabots-page`) ────────────────────────────────────────────── */
+@keyframes supabots-vt-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes supabots-vt-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes supabots-vt-tab-out-left {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0);
+  }
+}
+
+@keyframes supabots-vt-tab-in-right {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes supabots-vt-tab-out-right {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+}
+
+@keyframes supabots-vt-tab-in-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes supabots-vt-push-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0) scale(0.985);
+  }
+}
+
+@keyframes supabots-vt-push-in {
+  from {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes supabots-vt-pop-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+}
+
+@keyframes supabots-vt-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+::view-transition-group(supabots-page) {
+  animation-duration: 240ms;
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-old(supabots-page) {
+  animation: supabots-vt-fade-out 160ms var(--ease-out) both;
+}
+
+::view-transition-new(supabots-page) {
+  animation: supabots-vt-fade-in 220ms var(--ease-out) both;
+}
+
+html:active-view-transition-type(tab-left)::view-transition-old(supabots-page) {
+  animation: supabots-vt-tab-out-left 220ms var(--ease-out) both;
+}
+
+html:active-view-transition-type(tab-left)::view-transition-new(supabots-page) {
+  animation: supabots-vt-tab-in-right 240ms var(--ease-out) both;
+}
+
+html:active-view-transition-type(tab-right)::view-transition-old(
+  supabots-page
+) {
+  animation: supabots-vt-tab-out-right 220ms var(--ease-out) both;
+}
+
+html:active-view-transition-type(tab-right)::view-transition-new(
+  supabots-page
+) {
+  animation: supabots-vt-tab-in-left 240ms var(--ease-out) both;
+}
+
+html:active-view-transition-type(push)::view-transition-old(supabots-page) {
+  animation: supabots-vt-push-out 220ms var(--ease-out) both;
+}
+
+html:active-view-transition-type(push)::view-transition-new(supabots-page) {
+  animation: supabots-vt-push-in 240ms var(--ease-out) both;
+}
+
+html:active-view-transition-type(pop)::view-transition-old(supabots-page) {
+  animation: supabots-vt-pop-out 200ms var(--ease-out) both;
+}
+
+html:active-view-transition-type(pop)::view-transition-new(supabots-page) {
+  animation: supabots-vt-pop-in 240ms var(--ease-out) both;
+}
+
+html:active-view-transition-type(fade)::view-transition-old(supabots-page) {
+  animation: supabots-vt-fade-out 160ms var(--ease-out) both;
+}
+
+html:active-view-transition-type(fade)::view-transition-new(supabots-page) {
+  animation: supabots-vt-fade-in 200ms var(--ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(supabots-page) {
+    animation-duration: 120ms;
+  }
+
+  ::view-transition-old(supabots-page),
+  html:active-view-transition-type(tab-left)::view-transition-old(
+    supabots-page
+  ),
+  html:active-view-transition-type(tab-right)::view-transition-old(
+    supabots-page
+  ),
+  html:active-view-transition-type(push)::view-transition-old(supabots-page),
+  html:active-view-transition-type(pop)::view-transition-old(supabots-page),
+  html:active-view-transition-type(fade)::view-transition-old(supabots-page) {
+    animation: supabots-vt-fade-out 120ms linear both;
+  }
+
+  ::view-transition-new(supabots-page),
+  html:active-view-transition-type(tab-left)::view-transition-new(
+    supabots-page
+  ),
+  html:active-view-transition-type(tab-right)::view-transition-new(
+    supabots-page
+  ),
+  html:active-view-transition-type(push)::view-transition-new(supabots-page),
+  html:active-view-transition-type(pop)::view-transition-new(supabots-page),
+  html:active-view-transition-type(fade)::view-transition-new(supabots-page) {
+    animation: supabots-vt-fade-in 120ms linear both;
   }
 }

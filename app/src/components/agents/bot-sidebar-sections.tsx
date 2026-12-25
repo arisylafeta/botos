@@ -15,19 +15,14 @@ import {
 } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { ResetDialog } from "@/components/bot-profile/manage";
 import { BotShareDialog } from "@/components/bot-profile/sharing";
 import { useBotPlugins } from "@/components/bot-profile/use-bot-reads";
 import { ChoiceSelect } from "@/components/bots/choice-select";
 import { InlineError, LIQUID_FOCUS } from "@/components/bots/liquid";
 import { DeleteConversationDialog } from "@/components/channels/delete-conversation-dialog";
-import { SurfaceCard } from "@/components/layout/page-parts";
-import {
-  GlassSwitch,
-  SecondaryGlassButton,
-  useConfirm,
-} from "@/components/liquid";
+import { GlassSwitch, useConfirm } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "@/components/ui/toast";
@@ -77,11 +72,11 @@ const NOTIFY_LABEL: Record<BotNotify, string> = {
 };
 
 const ROW_BASE =
-  "flex min-h-[42px] w-full items-center justify-between gap-3 px-3.5 py-2 text-left text-[13px] transition-colors";
+  "flex min-h-8 w-full items-center justify-between gap-3 rounded-md px-1.5 py-1 text-left text-[13px] transition-colors";
 const ROW_INTERACTIVE = cn(
   ROW_BASE,
   LIQUID_FOCUS,
-  "hover:bg-foreground/[0.04] active:bg-foreground/[0.06] disabled:pointer-events-none disabled:opacity-50",
+  "hover:bg-foreground/[0.06] active:bg-foreground/[0.08] disabled:pointer-events-none disabled:opacity-50",
 );
 
 /**
@@ -127,22 +122,22 @@ export function BotShareButton({ profile }: { profile: Bot }) {
 
   return (
     <>
-      <SecondaryGlassButton
+      <button
         aria-label={`Share ${profile.name}`}
-        className="flex-1"
-        icon={
-          copied ? (
-            <IconCheck className="size-3.5" stroke={2} />
-          ) : (
-            <IconShare className="size-3.5" stroke={1.75} />
-          )
-        }
-        iconPosition="start"
+        className={cn(
+          LIQUID_FOCUS,
+          "inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md bg-foreground/[0.06] px-2.5 font-medium text-[12px] text-foreground transition-colors hover:bg-foreground/[0.10]",
+        )}
         onClick={handleClick}
-        size="sm"
+        type="button"
       >
-        {copied ? "Copied" : "Share"}
-      </SecondaryGlassButton>
+        {copied ? (
+          <IconCheck className="size-3.5" stroke={2} />
+        ) : (
+          <IconShare className="size-3.5" stroke={1.75} />
+        )}
+        <span>{copied ? "Copied" : "Share"}</span>
+      </button>
       {canOpenShareDialog ? (
         <BotShareDialog
           agent={profile}
@@ -269,43 +264,41 @@ export function BotCapabilitiesCard({ profile }: { profile: Bot }) {
   ];
 
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex flex-col gap-1.5 border-border/50 border-t pt-3.5">
       <h2 className="font-medium text-[12px] text-muted-foreground">
         Capabilities
       </h2>
-      <SurfaceCard className="overflow-hidden p-0">
-        {rows.map(({ to, title, icon: Icon, summary }, index) => (
-          <Fragment key={to}>
-            {index > 0 ? <Separator className="ml-10" /> : null}
-            <Link
-              className={ROW_INTERACTIVE}
-              params={{ agentId: profile.id }}
-              to={to}
-            >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <Icon
-                  aria-hidden
-                  className="size-4 shrink-0 text-muted-foreground"
-                  stroke={1.75}
-                />
-                <span className="truncate font-medium">{title}</span>
-              </span>
-              <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-muted-foreground">
-                {summary ? (
-                  <span className="max-w-[120px] truncate tabular-nums">
-                    {summary}
-                  </span>
-                ) : null}
-                <IconChevronRight
-                  aria-hidden
-                  className="size-3.5 shrink-0 opacity-60"
-                  stroke={1.75}
-                />
-              </span>
-            </Link>
-          </Fragment>
+      <div className="-mx-1.5 flex flex-col">
+        {rows.map(({ to, title, icon: Icon, summary }) => (
+          <Link
+            className={ROW_INTERACTIVE}
+            key={to}
+            params={{ agentId: profile.id }}
+            to={to}
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <Icon
+                aria-hidden
+                className="size-4 shrink-0 text-muted-foreground"
+                stroke={1.75}
+              />
+              <span className="truncate font-medium">{title}</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-muted-foreground">
+              {summary ? (
+                <span className="max-w-[120px] truncate tabular-nums">
+                  {summary}
+                </span>
+              ) : null}
+              <IconChevronRight
+                aria-hidden
+                className="size-3.5 shrink-0 opacity-60"
+                stroke={1.75}
+              />
+            </span>
+          </Link>
         ))}
-      </SurfaceCard>
+      </div>
     </section>
   );
 }
@@ -374,12 +367,12 @@ export function BotAdvancedSection({
   };
 
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex flex-col gap-1.5 border-border/50 border-t pt-3.5">
       <button
         aria-expanded={open}
         className={cn(
           LIQUID_FOCUS,
-          "flex w-full items-center justify-between rounded-lg px-1 py-1.5 font-medium text-[12px] text-muted-foreground transition-colors hover:text-foreground",
+          "-mx-1.5 flex items-center justify-between rounded-md px-1.5 py-1 font-medium text-[12px] text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground",
         )}
         onClick={() => setOpen((was) => !was)}
         type="button"
@@ -400,7 +393,7 @@ export function BotAdvancedSection({
           {error ? (
             <InlineError className="mt-0">{error.message}</InlineError>
           ) : null}
-          <SurfaceCard className="overflow-hidden p-0">
+          <div className="-mx-1.5 flex flex-col">
             {/* Active (Pause / Resume) */}
             <div className={ROW_BASE}>
               <span className="flex min-w-0 items-center gap-2.5">
@@ -422,8 +415,6 @@ export function BotAdvancedSection({
                 readOnly={pause.isPending}
               />
             </div>
-
-            <Separator className="ml-10" />
 
             {/* Notifications */}
             <div className={ROW_BASE}>
@@ -449,32 +440,27 @@ export function BotAdvancedSection({
             </div>
 
             {permission === "default" ? (
-              <>
-                <Separator className="ml-10" />
-                <div className={ROW_BASE}>
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <IconBell
-                      aria-hidden
-                      className="size-4 shrink-0 text-muted-foreground"
-                      stroke={1.75}
-                    />
-                    <span className="truncate text-muted-foreground">
-                      Browser alerts
-                    </span>
+              <div className={ROW_BASE}>
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <IconBell
+                    aria-hidden
+                    className="size-4 shrink-0 text-muted-foreground"
+                    stroke={1.75}
+                  />
+                  <span className="truncate text-muted-foreground">
+                    Browser alerts
                   </span>
-                  <Button
-                    className="rounded-full"
-                    onClick={() => void requestNotificationPermission()}
-                    size="xs"
-                    variant="outline"
-                  >
-                    Turn on
-                  </Button>
-                </div>
-              </>
+                </span>
+                <Button
+                  className="h-7 rounded-md text-[12px]"
+                  onClick={() => void requestNotificationPermission()}
+                  size="xs"
+                  variant="outline"
+                >
+                  Turn on
+                </Button>
+              </div>
             ) : null}
-
-            <Separator className="ml-10" />
 
             {/* Pinned */}
             <div className={ROW_BASE}>
@@ -497,8 +483,6 @@ export function BotAdvancedSection({
                 readOnly={setPinned.isPending}
               />
             </div>
-
-            <Separator className="ml-10" />
 
             {/* Hidden */}
             <div className={ROW_BASE}>
@@ -525,7 +509,7 @@ export function BotAdvancedSection({
               />
             </div>
 
-            <Separator className="ml-10" />
+            <Separator className="mx-1.5 my-1 bg-border/50" />
 
             {/* Duplicate */}
             <button
@@ -553,8 +537,6 @@ export function BotAdvancedSection({
               </span>
             </button>
 
-            <Separator className="ml-10" />
-
             {/* Reset */}
             <button
               className={ROW_INTERACTIVE}
@@ -578,46 +560,40 @@ export function BotAdvancedSection({
 
             {/* Delete Bot (for manageable Bots) or Delete conversation (for non-manageable Bots) */}
             {profile.canManage ? (
-              <>
-                <Separator className="ml-10" />
-                <button
-                  className={cn(ROW_INTERACTIVE, "text-destructive")}
-                  disabled={remove.isPending}
-                  onClick={() => void askToDelete()}
-                  type="button"
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <IconTrash
-                      aria-hidden
-                      className="size-4 shrink-0"
-                      stroke={1.75}
-                    />
-                    <span className="truncate font-medium">Delete Bot</span>
-                  </span>
-                </button>
-              </>
+              <button
+                className={cn(ROW_INTERACTIVE, "text-destructive")}
+                disabled={remove.isPending}
+                onClick={() => void askToDelete()}
+                type="button"
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <IconTrash
+                    aria-hidden
+                    className="size-4 shrink-0"
+                    stroke={1.75}
+                  />
+                  <span className="truncate font-medium">Delete Bot</span>
+                </span>
+              </button>
             ) : channelId ? (
-              <>
-                <Separator className="ml-10" />
-                <button
-                  className={cn(ROW_INTERACTIVE, "text-destructive")}
-                  onClick={() => setDeleteChatOpen(true)}
-                  type="button"
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <IconTrash
-                      aria-hidden
-                      className="size-4 shrink-0"
-                      stroke={1.75}
-                    />
-                    <span className="truncate font-medium">
-                      Delete conversation
-                    </span>
+              <button
+                className={cn(ROW_INTERACTIVE, "text-destructive")}
+                onClick={() => setDeleteChatOpen(true)}
+                type="button"
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <IconTrash
+                    aria-hidden
+                    className="size-4 shrink-0"
+                    stroke={1.75}
+                  />
+                  <span className="truncate font-medium">
+                    Delete conversation
                   </span>
-                </button>
-              </>
+                </span>
+              </button>
             ) : null}
-          </SurfaceCard>
+          </div>
         </>
       ) : null}
 

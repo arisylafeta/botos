@@ -140,7 +140,7 @@ export function AccountMenu({ children }: { children: ReactNode }) {
             <DropdownMenuTrigger
               ref={ref}
               render={
-                <SidebarMenuButton className="h-11 gap-2.5 max-md:h-12" />
+                <SidebarMenuButton className="h-11 gap-2.5 px-3 max-md:h-12" />
               }
             />
           }

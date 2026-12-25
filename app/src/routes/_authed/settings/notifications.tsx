@@ -10,12 +10,10 @@ export const Route = createFileRoute("/_authed/settings/notifications")({
 
 /**
  * Settings v2.1 surface rules applied across notification sections:
- * flat nearly-opaque cards (no frosted blur), monochrome icons, tight row cadence,
- * and reduced section helper clutter.
+ * flat nearly-opaque cards (no frosted blur), monochrome icons, and tight row cadence.
  */
 const NOTIFICATIONS_SHELL_CLASS = [
   "[&_section]:mt-5 md:[&_section]:mt-6",
-  "[&_section>p:not([role=status]):not([role=alert])]:hidden",
   "[&_[data-slot=page-rows]]:mt-2",
   "[&_[data-slot=page-rows]]:bg-none",
   "[&_[data-slot=page-rows]]:bg-card/[0.97]",

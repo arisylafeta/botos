@@ -1,4 +1,6 @@
 import type * as React from "react";
+import { useRef } from "react";
+import { ScrollHomePill } from "@/components/navigation/scroll-home-pill";
 import { cn } from "@/lib/utils";
 import { InfoTip } from "../liquid/info-tip";
 import {
@@ -58,6 +60,7 @@ export function PageColumn({
   width?: Exclude<ShellWidth, "full">;
 }) {
   const hasBarContent = bar && barContent != null;
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
 
   return (
     <>
@@ -73,7 +76,12 @@ export function PageColumn({
        * Separate from the centred column below so the scrollbar rides the pane's edge instead of
        * appearing inside the measure with content either side of it.
        */}
-      <div className="min-h-0 flex-1 overflow-y-auto" data-slot="page-scroller">
+      <div
+        className="relative min-h-0 flex-1 overflow-y-auto"
+        data-slot="page-scroller"
+        ref={scrollerRef}
+      >
+        <ScrollHomePill scrollerRef={scrollerRef} />
         {hasBarContent ? (
           <div
             className="flex h-[calc(env(safe-area-inset-top)+3rem)] w-full shrink-0 items-center gap-1 px-3 pt-[env(safe-area-inset-top)] md:h-14 md:pt-0"

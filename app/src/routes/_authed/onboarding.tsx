@@ -126,9 +126,6 @@ function welcomeStep(computer: boolean): OnboardingStep {
               </p>
             </div>
             <AskFirstSwitch />
-            <p className="text-sm text-pretty text-muted-foreground lg:text-xs">
-              You can change this anytime in Settings.
-            </p>
           </section>
         }
       >

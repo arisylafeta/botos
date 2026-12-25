@@ -299,7 +299,7 @@ function StepDots({ step }: { step: Step }) {
               className={cn(
                 "flex size-5 items-center justify-center rounded-full font-medium text-xs tabular-nums leading-none transition-colors duration-base ease-out",
                 each === step
-                  ? "bg-foreground text-background"
+                  ? "border-transparent bg-primary text-primary-foreground"
                   : each < step
                     ? "bg-[color-mix(in_oklch,var(--foreground)_14%,transparent)] text-foreground"
                     : "bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)] text-muted-foreground",

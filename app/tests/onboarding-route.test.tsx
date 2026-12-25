@@ -394,10 +394,9 @@ test("Welcome says what always asks before the switch, and the switch says what 
     "Require your approval for every change to your apps, websites, and files, including routine edits and updates.",
   );
 
-  const later = view.getByText("You can change this anytime in Settings.");
   expect(
-    ask.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy();
+    view.queryByText("You can change this anytime in Settings."),
+  ).toBeNull();
   // The detail stays in Settings, not on this step.
   expect(view.queryByText(/payments/)).toBeNull();
   expect(view.queryByText(/own workspace/)).toBeNull();

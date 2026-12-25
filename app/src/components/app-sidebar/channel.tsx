@@ -29,10 +29,11 @@ import { ChannelItemContent } from "./channel-item-content";
  * finger the instant it lands, as a native list row does; `scale` stays on the compositor.
  */
 export const ROSTER_ROW_CLASS =
-  "flex w-full flex-row items-center gap-2 rounded-[12px] border border-transparent px-2.5 py-2 outline-none transition-[background-color,box-shadow,scale] duration-fast ease-out select-none [-webkit-touch-callout:none] [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto] hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[52px]";
+  "flex w-full flex-row items-center gap-2.5 rounded-[10px] border-0 px-3 py-2 outline-none transition-[background-color,scale] duration-fast ease-out select-none [-webkit-touch-callout:none] [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto] hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[52px]";
 
-/** The open row: a quiet tonal pill with a specular top edge, no loud border. */
-export const ROSTER_ROW_SELECTED_CLASS = "liquid-chat-selected";
+/** The open row: a clean, borderless Surface B flat tonal highlight. */
+export const ROSTER_ROW_SELECTED_CLASS =
+  "bg-foreground/[0.08] border-0 shadow-none hover:bg-foreground/[0.08]";
 
 /**
  * Memoized roster row: one Bot's conversation, or a group. `use-channel-events` preserves unchanged

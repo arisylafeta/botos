@@ -11,16 +11,14 @@ import { Button } from "@/components/ui/button";
 import { LiveWaveform } from "@/components/ui/live-waveform";
 import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import {
+  COMPOSER_CONTROL_HIT,
+  COMPOSER_ICON_BTN,
+  COMPOSER_PRIMARY_BTN,
+} from "./frosted-shell";
 import type { useDictation } from "./use-dictation";
 
 type Dictation = ReturnType<typeof useDictation>;
-
-/**
- * 32px to look at, 44px to touch: the composer's `CONTROL_HIT`. Under 768px the microphone keeps
- * its size and gains an invisible margin of touch, so the row does not grow and a thumb still lands.
- */
-const DICTATE_HIT =
-  "relative max-md:after:absolute max-md:after:-inset-1.5 max-md:after:content-['']";
 
 export function DictationButton({
   dictation,
@@ -50,17 +48,14 @@ export function DictationButton({
           ? "Dictate a message"
           : "Dictation needs a supported browser and a secure (HTTPS) connection"
       }
-      className={cn(
-        DICTATE_HIT,
-        "shrink-0 self-end text-muted-foreground hover:text-foreground",
-      )}
+      className={cn(COMPOSER_CONTROL_HIT, "shrink-0", COMPOSER_ICON_BTN)}
       disabled={disabled || !dictation.supported || dictation.busy}
       onClick={() => void dictation.session.start()}
       size="icon-sm"
       type="button"
       variant="ghost"
     >
-      <IconMicrophone className="size-4.5" stroke={1.75} />
+      <IconMicrophone className="size-4" stroke={1.85} />
     </Button>
   );
 }
@@ -86,10 +81,7 @@ function LiveDictationButton({
         aria-label="Dictate a message"
         data-slot="composer-dictate"
         title="Dictate a message"
-        className={cn(
-          DICTATE_HIT,
-          "shrink-0 self-end text-muted-foreground hover:text-foreground",
-        )}
+        className={cn(COMPOSER_CONTROL_HIT, "shrink-0", COMPOSER_ICON_BTN)}
         disabled={disabled}
         onClick={() => {
           void session.start();
@@ -99,7 +91,7 @@ function LiveDictationButton({
         type="button"
         variant="ghost"
       >
-        <IconMicrophone className="size-4.5" stroke={1.75} />
+        <IconMicrophone className="size-4" stroke={1.85} />
       </Button>
     );
   const stopping = state.phase === "stopping";
@@ -110,8 +102,8 @@ function LiveDictationButton({
       data-state={state.phase}
       title="Stop dictation"
       className={cn(
-        DICTATE_HIT,
-        "shrink-0 self-end bg-surface-pressed text-foreground hover:bg-surface-pressed",
+        COMPOSER_CONTROL_HIT,
+        "size-8 shrink-0 rounded-full bg-surface-pressed text-foreground hover:bg-surface-pressed",
       )}
       disabled={stopping}
       onClick={session.stop}
@@ -262,7 +254,7 @@ function RecordingControls({
         size="icon-sm"
         type="button"
         variant="ghost"
-        className="shrink-0 text-muted-foreground hover:text-foreground"
+        className={cn("shrink-0", COMPOSER_ICON_BTN)}
         onClick={session.cancel}
       >
         <IconX className="size-4" />
@@ -335,7 +327,7 @@ function RecordingControls({
               size="icon-sm"
               type="button"
               variant="ghost"
-              className="shrink-0"
+              className={cn("shrink-0", COMPOSER_ICON_BTN)}
               onClick={() => void session.finish("draft")}
             >
               <IconPlayerStopFilled className="size-3.5" />
@@ -346,7 +338,7 @@ function RecordingControls({
               disabled={!recording || !canSend}
               size="icon-sm"
               type="button"
-              className="shrink-0"
+              className={cn("shrink-0", COMPOSER_PRIMARY_BTN)}
               onClick={() => void session.finish("send")}
             >
               <motion.span

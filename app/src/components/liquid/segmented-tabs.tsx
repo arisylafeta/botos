@@ -114,7 +114,7 @@ export function SegmentedTabs<T extends string>({
             className={cn(
               "relative isolate inline-flex min-w-0 flex-auto cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-full font-medium outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) [&_svg]:shrink-0",
               active
-                ? "text-foreground"
+                ? "text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground",
               SIZES[size],
               evenly,

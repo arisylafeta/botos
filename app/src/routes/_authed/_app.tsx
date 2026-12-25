@@ -2,6 +2,7 @@ import { createFileRoute, Outlet } from "@tanstack/react-router";
 import { AppSidebar } from "@/components/app-sidebar/app-sidebar";
 import { AmbientBackdrop } from "@/components/layout/ambient-backdrop";
 import { ConnectionBanner } from "@/components/layout/connection-banner";
+import { RouteTransitionViewport } from "@/components/layout/route-transition-viewport";
 import { SidebarShell } from "@/components/layout/sidebar-shell";
 import { UpdateBanner } from "@/components/layout/update-banner";
 import {
@@ -36,7 +37,9 @@ function RouteComponent() {
           <AmbientBackdrop />
           <ConnectionBanner />
           <UpdateBanner />
-          <Outlet />
+          <RouteTransitionViewport>
+            <Outlet />
+          </RouteTransitionViewport>
         </SidebarInset>
         {/* Outside the panel: a blurred panel would become the bar's containing block. */}
         <MobileTabBar />

@@ -29,13 +29,7 @@ import {
   SURFACE_CARD_CLASSES,
   SurfaceCard,
 } from "@/components/layout/page-parts";
-import {
-  Loading,
-  Pill,
-  PrimaryButton,
-  SecondaryGlassButton,
-  ShimmerBar,
-} from "@/components/liquid";
+import { Loading, Pill, ShimmerBar } from "@/components/liquid";
 import { SharedAppNotice } from "@/components/plugins/shared-app-notice";
 import { NewRoutineDialog } from "@/components/routines/new-routine-dialog";
 import { ProviderLogo } from "@/components/settings/provider-logo";
@@ -56,7 +50,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { profileUpdateInput } from "@/lib/agents/form";
@@ -158,17 +151,17 @@ export function AgentProfile({
 
       <div className="flex items-center gap-2">
         <BotShareButton profile={profile} />
-        <SecondaryGlassButton
-          asChild
-          className="flex-1"
-          icon={<IconMessagePlus className="size-3.5" stroke={1.75} />}
-          iconPosition="start"
-          size="sm"
+        <Link
+          className={cn(
+            LIQUID_FOCUS,
+            "inline-flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md bg-foreground/[0.06] px-2.5 font-medium text-[12px] text-foreground transition-colors hover:bg-foreground/[0.10]",
+          )}
+          search={{ agent: agentId }}
+          to="/channel/new"
         >
-          <Link search={{ agent: agentId }} to="/channel/new">
-            New chat
-          </Link>
-        </SecondaryGlassButton>
+          <IconMessagePlus className="size-3.5" stroke={1.75} />
+          <span>New chat</span>
+        </Link>
       </div>
 
       {profile.canManage ? (
@@ -369,7 +362,7 @@ function Hero({ profile }: { profile: Bot }) {
           ) : null}
           <div className="flex justify-center gap-1.5 pt-0.5">
             <Button
-              className="rounded-full"
+              className="h-7 rounded-md text-[12px]"
               disabled={updateProfile.isPending}
               onClick={() => setEditingIdentity(false)}
               size="xs"
@@ -378,13 +371,16 @@ function Hero({ profile }: { profile: Bot }) {
             >
               Cancel
             </Button>
-            <PrimaryButton
+            <button
+              className={cn(
+                LIQUID_FOCUS,
+                "inline-flex h-7 items-center justify-center rounded-md bg-primary px-2.5 font-medium text-[12px] text-primary-foreground transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-50",
+              )}
               disabled={updateProfile.isPending || !nameDraft.trim()}
-              size="sm"
               type="submit"
             >
               {updateProfile.isPending ? "Saving…" : "Save"}
-            </PrimaryButton>
+            </button>
           </div>
         </form>
       ) : (
@@ -452,12 +448,12 @@ function InstructionsCard({ profile }: { profile: Bot }) {
   };
 
   return (
-    <SurfaceCard className="flex flex-col gap-2 p-4">
+    <section className="flex flex-col gap-2 border-border/50 border-t pt-3.5">
       <div className="flex h-6 items-center justify-between gap-2">
         <h2 className={LABEL}>Instructions</h2>
         {profile.canManage && !editing ? (
           <Button
-            className="-mr-2 text-muted-foreground hover:text-foreground"
+            className="-mr-2 h-7 rounded-md text-[12px] text-muted-foreground hover:text-foreground"
             onClick={() => {
               update.reset();
               setDraft(profile.roleDescription);
@@ -500,21 +496,25 @@ function InstructionsCard({ profile }: { profile: Bot }) {
           ) : null}
           <div className="flex justify-end gap-1.5">
             <Button
+              className="h-7 rounded-md text-[12px]"
               disabled={update.isPending}
               onClick={() => setDraft(null)}
-              size="sm"
+              size="xs"
               variant="ghost"
             >
               Cancel
             </Button>
-            <PrimaryButton
+            <button
+              className={cn(
+                LIQUID_FOCUS,
+                "inline-flex h-7 items-center justify-center rounded-md bg-primary px-2.5 font-medium text-[12px] text-primary-foreground transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-50",
+              )}
               disabled={update.isPending || !draft.trim()}
-              size="sm"
               type="submit"
             >
               {/*
                * Both words in one cell, the idle one hidden while saving and the other way round,
-               * so the pill is as wide as "Saving…" throughout and Cancel beside it never moves.
+               * so the button is as wide as "Saving…" throughout and Cancel beside it never moves.
                */}
               <span className="grid">
                 <span
@@ -534,7 +534,7 @@ function InstructionsCard({ profile }: { profile: Bot }) {
                   Saving…
                 </span>
               </span>
-            </PrimaryButton>
+            </button>
           </div>
         </form>
       ) : (
@@ -562,7 +562,7 @@ function InstructionsCard({ profile }: { profile: Bot }) {
           ) : null}
         </div>
       )}
-    </SurfaceCard>
+    </section>
   );
 }
 
@@ -635,64 +635,61 @@ function ModelsCard({ profile }: { profile: Bot }) {
   };
 
   return (
-    <SurfaceCard className="flex flex-col overflow-hidden p-0">
+    <section className="flex flex-col gap-0.5 border-border/50 border-t pt-3.5">
       {hasChatModel && catalogue ? (
-        <>
-          <div className="flex items-center justify-between gap-3 py-2 pr-2 pl-3.5">
-            <label className={LABEL} htmlFor="agent-profile-model">
-              Model
-            </label>
-            <Select
-              onValueChange={(next) =>
-                saveBotModel(profile.id, {
-                  model: next === catalogue.default ? null : String(next),
-                  effort: null,
-                })
-              }
-              value={current?.id ?? catalogue.default}
+        <div className="flex min-h-8 items-center justify-between gap-3">
+          <label className={LABEL} htmlFor="agent-profile-model">
+            Model
+          </label>
+          <Select
+            onValueChange={(next) =>
+              saveBotModel(profile.id, {
+                model: next === catalogue.default ? null : String(next),
+                effort: null,
+              })
+            }
+            value={current?.id ?? catalogue.default}
+          >
+            <SelectTrigger
+              className="-mr-2 h-7 min-w-0 max-w-[180px] rounded-md px-2 text-[12px] text-foreground hover:bg-foreground/[0.06]"
+              id="agent-profile-model"
+              size="sm"
+              variant="ghost"
             >
-              <SelectTrigger
-                className="min-w-0 max-w-[180px] pr-2.5"
-                id="agent-profile-model"
-                size="sm"
-                variant="pill"
-              >
-                <SelectValue>
-                  {current ? (
-                    <>
-                      <ModelMark model={current} />
-                      <span className="truncate">{current.label}</span>
-                    </>
-                  ) : null}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent
-                align="end"
-                alignItemWithTrigger={false}
-                className="max-h-80 w-64"
-              >
-                <SelectGroup>
-                  {catalogue.models.map((option) => (
-                    <SelectItem key={option.id} value={option.id}>
-                      <ModelMark model={option} />
-                      <span className="truncate">{option.label}</span>
-                      {option.id === catalogue.default ? (
-                        <span className="ml-auto pl-2 font-normal text-[11.5px] text-muted-foreground">
-                          Default
-                        </span>
-                      ) : null}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <Separator className="ml-3.5" />
-        </>
+              <SelectValue>
+                {current ? (
+                  <>
+                    <ModelMark model={current} />
+                    <span className="truncate">{current.label}</span>
+                  </>
+                ) : null}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent
+              align="end"
+              alignItemWithTrigger={false}
+              className="max-h-80 w-64"
+            >
+              <SelectGroup>
+                {catalogue.models.map((option) => (
+                  <SelectItem key={option.id} value={option.id}>
+                    <ModelMark model={option} />
+                    <span className="truncate">{option.label}</span>
+                    {option.id === catalogue.default ? (
+                      <span className="ml-auto pl-2 font-normal text-[11.5px] text-muted-foreground">
+                        Default
+                      </span>
+                    ) : null}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
       ) : null}
 
-      <div className="flex flex-col gap-1.5 py-2 pr-2 pl-3.5">
-        <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-1">
+        <div className="flex min-h-8 items-center justify-between gap-3">
           <label className={LABEL} htmlFor="agent-profile-image-model">
             Image model
           </label>
@@ -704,10 +701,10 @@ function ModelsCard({ profile }: { profile: Bot }) {
             }
           >
             <SelectTrigger
-              className="min-w-0 max-w-[190px] pr-2.5"
+              className="-mr-2 h-7 min-w-0 max-w-[190px] rounded-md px-2 text-[12px] text-foreground hover:bg-foreground/[0.06]"
               id="agent-profile-image-model"
               size="sm"
-              variant="pill"
+              variant="ghost"
             >
               <SelectValue>
                 {selectedChoice ? (
@@ -753,12 +750,12 @@ function ModelsCard({ profile }: { profile: Bot }) {
           </Select>
         </div>
         {update.error ? (
-          <p className="pr-2 text-[12px] text-destructive" role="alert">
+          <p className="text-[12px] text-destructive" role="alert">
             {update.error.message}
           </p>
         ) : null}
       </div>
-    </SurfaceCard>
+    </section>
   );
 }
 
@@ -819,11 +816,10 @@ const SECTION_LINK = cn(
   "inline-flex items-center gap-0.5 rounded-sm font-medium text-[12px] text-muted-foreground transition-colors hover:text-foreground",
 );
 
-/** The quiet tile that stands in for an empty section, and says how to fill it. */
-const EMPTY_TILE = cn(
-  SURFACE_CARD_CLASSES.interactive,
-  TILE,
-  "col-span-2 justify-center border-dashed bg-transparent text-[12.5px] text-muted-foreground shadow-none dark:bg-transparent",
+/** Slim flat ghost row button for adding/connecting items in a section. */
+const GHOST_ACTION_ROW = cn(
+  LIQUID_FOCUS,
+  "col-span-2 inline-flex h-7 items-center gap-1.5 rounded-md px-2 font-medium text-[12px] text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground",
 );
 
 /** The apps this Bot was given, each as its mark and name. */
@@ -836,7 +832,7 @@ function AppsSection({ agentId }: { agentId: string }) {
   const more = granted.length - shown.length;
 
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex flex-col gap-2 border-border/50 border-t pt-3.5">
       <SectionHeader
         link={
           <Link
@@ -896,7 +892,7 @@ function AppsSection({ agentId }: { agentId: string }) {
             </Link>
           ) : null}
           {granted.length === 0 ? (
-            <Link className={EMPTY_TILE} to="/connections">
+            <Link className={GHOST_ACTION_ROW} to="/connections">
               <IconPlus aria-hidden className="size-3.5" stroke={2} />
               Connect apps
             </Link>
@@ -917,11 +913,9 @@ function RoutinesSection({ agentId }: { agentId: string }) {
   const shown = mine.slice(0, TILE_LIMIT);
   const more = mine.length - shown.length;
   const [adding, setAdding] = useState(false);
-  // Add routine closes the grid: a full row when it would start one, else the last row's free cell.
-  const addSpansRow = (shown.length + (more > 0 ? 1 : 0)) % 2 === 0;
 
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex flex-col gap-2 border-border/50 border-t pt-3.5">
       <SectionHeader
         link={
           <Link
@@ -1006,7 +1000,7 @@ function RoutinesSection({ agentId }: { agentId: string }) {
             </Link>
           ) : null}
           <button
-            className={cn(EMPTY_TILE, !addSpansRow && "col-span-1")}
+            className={GHOST_ACTION_ROW}
             onClick={() => setAdding(true)}
             type="button"
           >

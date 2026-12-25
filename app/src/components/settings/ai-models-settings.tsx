@@ -32,11 +32,10 @@ import {
 } from "@tabler/icons-react";
 import { useMutation } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
-import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
-import { PageRows, PageSection } from "@/components/layout/page-shell";
+import { FLAT_CARD_SURFACE } from "@/components/layout/page-parts";
+import { PageRows } from "@/components/layout/page-shell";
 import {
   InfoTip,
-  PrimaryButton,
   SearchField,
   type SegmentedTabOption,
   SegmentedTabs,
@@ -336,12 +335,8 @@ export function AiModelsSettings({
   };
 
   return (
-    <PageSection
-      description="Connect AI providers once in your encrypted Vault, then choose defaults for Chat, Voice, and Image."
-      descriptionAsTooltip
-      title="AI & Models"
-    >
-      <div className="mt-3 flex flex-col gap-3">
+    <>
+      <div className="flex flex-col gap-3">
         <SegmentedTabs
           aria-label="AI & Models sections"
           className="max-sm:w-full"
@@ -455,19 +450,27 @@ export function AiModelsSettings({
           )
         ) : null}
       </Dialog>
-    </PageSection>
+    </>
   );
 }
 
 const PROVIDER_GRID = "grid grid-cols-1 gap-2.5 sm:grid-cols-2";
 
 const PROVIDER_CARD = cn(
-  SURFACE_CARD_CLASSES.default,
+  FLAT_CARD_SURFACE,
   "flex min-h-[72px] min-w-0 items-center gap-3 px-3.5 py-3 transition-colors hover:bg-surface-hover/40",
 );
 
 const AUTH_BADGE =
-  "inline-flex shrink-0 items-center rounded-full bg-foreground/[0.05] px-1.5 py-0.5 font-medium text-[10.5px] text-muted-foreground leading-none dark:bg-white/[0.07]";
+  "inline-flex shrink-0 items-center rounded-md bg-foreground/[0.05] px-1.5 py-0.5 font-medium text-[10.5px] text-muted-foreground leading-none dark:bg-white/[0.07]";
+
+const FLAT_CONTROL_BUTTON = "h-7 rounded-md px-2.5 text-xs";
+
+const FLAT_PRIMARY_BUTTON =
+  "h-7 rounded-md border-transparent bg-primary bg-none px-2.5 text-xs text-primary-foreground shadow-none backdrop-blur-none hover:bg-primary/90 disabled:bg-foreground/[0.08] disabled:text-muted-foreground";
+
+const FLAT_SELECT_TRIGGER =
+  "h-7 rounded-md border border-border bg-card/[0.97] px-2.5 font-medium text-[12.5px] shadow-none backdrop-blur-none data-[size=sm]:h-7 dark:bg-card/[0.97] dark:shadow-none";
 
 type ProviderAuthFilter = "all" | ProviderAuthMethod;
 
@@ -607,7 +610,7 @@ function ProvidersTab({
           </span>
           {connectedCore.map((provider) => (
             <button
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/60 bg-foreground/[0.03] px-2.5 py-1 font-medium text-[12px] text-foreground transition-colors hover:bg-surface-hover dark:border-white/[0.08] dark:bg-white/[0.04]"
+              className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border/60 bg-foreground/[0.03] px-2.5 font-medium text-[12px] text-foreground transition-colors hover:bg-surface-hover dark:border-white/[0.08] dark:bg-white/[0.04]"
               disabled={!canEdit}
               key={provider.id}
               onClick={() => onConnect(provider.id)}
@@ -640,7 +643,7 @@ function ProvidersTab({
               !piStatus.hasVaultKey;
             return (
               <button
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/60 bg-foreground/[0.03] px-2.5 py-1 font-medium text-[12px] text-foreground transition-colors hover:bg-surface-hover dark:border-white/[0.08] dark:bg-white/[0.04]"
+                className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border/60 bg-foreground/[0.03] px-2.5 font-medium text-[12px] text-foreground transition-colors hover:bg-surface-hover dark:border-white/[0.08] dark:bg-white/[0.04]"
                 disabled={!canEdit}
                 key={spec.id}
                 onClick={() => onConnectPi(spec)}
@@ -687,10 +690,10 @@ function ProvidersTab({
               <button
                 aria-pressed={active}
                 className={cn(
-                  "cursor-pointer rounded-full px-2.5 py-1 font-medium text-[12px] transition-colors liquid-press",
+                  "inline-flex h-7 cursor-pointer items-center rounded-md border px-2.5 font-medium text-[12px] transition-colors",
                   active
-                    ? "bg-foreground text-background"
-                    : "bg-foreground/[0.05] text-muted-foreground hover:bg-foreground/[0.09] hover:text-foreground dark:bg-white/[0.06] dark:hover:bg-white/[0.1]",
+                    ? "border-transparent bg-primary text-primary-foreground"
+                    : "border-transparent bg-foreground/[0.05] text-muted-foreground hover:bg-foreground/[0.09] hover:text-foreground dark:bg-white/[0.06] dark:hover:bg-white/[0.1]",
                 )}
                 key={opt.value}
                 onClick={() => setAuthFilter(opt.value)}
@@ -706,7 +709,7 @@ function ProvidersTab({
       {!hasMatches ? (
         <div
           className={cn(
-            SURFACE_CARD_CLASSES.default,
+            FLAT_CARD_SURFACE,
             "flex flex-col items-center justify-center gap-2 px-4 py-8 text-center",
           )}
         >
@@ -720,7 +723,7 @@ function ProvidersTab({
             OpenCode, DeepSeek, or Ollama.
           </p>
           <Button
-            className="mt-1 rounded-full"
+            className={cn("mt-1", FLAT_CONTROL_BUTTON)}
             onClick={() => {
               setQuery("");
               setAuthFilter("all");
@@ -794,7 +797,10 @@ function ProvidersTab({
                         ? `${actionLabel} for ${provider.displayName}`
                         : `Connect ${provider.displayName}`
                     }
-                    className="shrink-0 rounded-full"
+                    className={cn(
+                      "shrink-0",
+                      isConnected ? FLAT_CONTROL_BUTTON : FLAT_PRIMARY_BUTTON,
+                    )}
                     onClick={() => onConnect(provider.id)}
                     size="xs"
                     type="button"
@@ -928,7 +934,12 @@ function ProvidersTab({
                           ? `${actionText} for ${spec.displayName}`
                           : `${actionText} ${spec.displayName}`
                       }
-                      className="shrink-0 rounded-full"
+                      className={cn(
+                        "shrink-0",
+                        isActive || !canConfigureInUi
+                          ? FLAT_CONTROL_BUTTON
+                          : FLAT_PRIMARY_BUTTON,
+                      )}
                       onClick={() => onConnectPi(spec)}
                       size="xs"
                       type="button"
@@ -1043,7 +1054,7 @@ function VoiceTab({
           </div>
           {!isConnected && canEdit ? (
             <Button
-              className="shrink-0 rounded-full"
+              className={cn("shrink-0", FLAT_PRIMARY_BUTTON)}
               onClick={() => onAddKey("openai")}
               size="xs"
               type="button"
@@ -1077,10 +1088,9 @@ function VoiceTab({
               value={voice.voice}
             >
               <SelectTrigger
-                className="min-w-[120px] pr-2.5"
+                className={cn("min-w-[120px]", FLAT_SELECT_TRIGGER)}
                 id="media-voice-default"
                 size="sm"
-                variant="pill"
               >
                 <SelectValue>{capitalize(voice.voice)}</SelectValue>
               </SelectTrigger>
@@ -1252,7 +1262,7 @@ function ImageTab({
     >
       {needsKeyProviderId ? (
         <div
-          className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-foreground/[0.08] bg-foreground/[0.03] px-4 py-3 dark:bg-white/[0.04]"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-foreground/[0.08] bg-foreground/[0.03] px-3.5 py-2.5 dark:bg-white/[0.04]"
           role="status"
         >
           <p className="text-[12.5px] text-muted-foreground">
@@ -1262,7 +1272,7 @@ function ImageTab({
           </p>
           {canEdit ? (
             <Button
-              className="rounded-full"
+              className={FLAT_PRIMARY_BUTTON}
               onClick={() => onAddKey(needsKeyProviderId)}
               size="xs"
               type="button"
@@ -1289,10 +1299,9 @@ function ImageTab({
             value={provider ?? AUTO_PROVIDER}
           >
             <SelectTrigger
-              className="min-w-0 pr-2.5 sm:min-w-[180px]"
+              className={cn("min-w-0 sm:min-w-[180px]", FLAT_SELECT_TRIGGER)}
               id="media-image-provider"
               size="sm"
-              variant="pill"
             >
               <SelectValue>
                 {provider ? (
@@ -1366,10 +1375,12 @@ function ImageTab({
               value={modelSelectValue}
             >
               <SelectTrigger
-                className="min-w-0 max-w-[170px] pr-2.5 sm:min-w-[200px] sm:max-w-[260px]"
+                className={cn(
+                  "min-w-0 max-w-[170px] sm:min-w-[200px] sm:max-w-[260px]",
+                  FLAT_SELECT_TRIGGER,
+                )}
                 id="media-image-model"
                 size="sm"
-                variant="pill"
               >
                 <SelectValue>
                   {modelSelectValue === DEFAULT_MODEL_VALUE
@@ -1509,7 +1520,7 @@ function ImageTab({
           <div className="inline-flex shrink-0 items-center gap-2">
             <Button
               aria-label="Decrease max images per turn"
-              className="size-8 rounded-full p-0"
+              className="size-7 rounded-md p-0"
               disabled={
                 !canEdit ||
                 update.isPending ||
@@ -1540,7 +1551,7 @@ function ImageTab({
             </output>
             <Button
               aria-label="Increase max images per turn"
-              className="size-8 rounded-full p-0"
+              className="size-7 rounded-md p-0"
               disabled={
                 !canEdit ||
                 update.isPending ||
@@ -1576,13 +1587,14 @@ function ImageTab({
               Saved
             </span>
           ) : null}
-          <PrimaryButton
+          <Button
+            className={FLAT_PRIMARY_BUTTON}
             disabled={!dirty || update.isPending}
-            size="sm"
+            size="xs"
             type="submit"
           >
             {update.isPending ? "Saving…" : "Save changes"}
-          </PrimaryButton>
+          </Button>
         </div>
       ) : null}
     </form>
@@ -1773,7 +1785,7 @@ function ProviderKeyDialog({
                 <button
                   aria-label={revealed ? "Hide key" : "Show key"}
                   aria-pressed={revealed}
-                  className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors liquid-press hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50"
+                  className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50"
                   disabled={isBusy}
                   onClick={() => setRevealed((prev) => !prev)}
                   type="button"
@@ -1831,10 +1843,10 @@ function ProviderKeyDialog({
         <DialogFooter className="mt-4">
           {hasVaultKey ? (
             <Button
-              className="mr-auto rounded-full"
+              className={cn("mr-auto", FLAT_CONTROL_BUTTON)}
               disabled={isBusy}
               onClick={() => void handleRemove()}
-              size="sm"
+              size="xs"
               type="button"
               variant="destructive"
             >
@@ -1842,18 +1854,19 @@ function ProviderKeyDialog({
             </Button>
           ) : null}
           <Button
-            className="rounded-full"
+            className={FLAT_CONTROL_BUTTON}
             disabled={isBusy}
             onClick={onClose}
-            size="sm"
+            size="xs"
             type="button"
             variant="ghost"
           >
             Cancel
           </Button>
-          <PrimaryButton
+          <Button
+            className={FLAT_PRIMARY_BUTTON}
             disabled={!apiKey.trim() || isBusy}
-            size="sm"
+            size="xs"
             type="submit"
           >
             {update.isPending
@@ -1861,7 +1874,7 @@ function ProviderKeyDialog({
               : hasVaultKey
                 ? "Update key"
                 : "Save to Vault"}
-          </PrimaryButton>
+          </Button>
         </DialogFooter>
       </form>
     </DialogContent>
@@ -2005,7 +2018,7 @@ function PiProviderKeyDialog({
                 <button
                   aria-label={revealed ? "Hide key" : "Show key"}
                   aria-pressed={revealed}
-                  className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors liquid-press hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50"
+                  className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50"
                   disabled={isBusy}
                   onClick={() => setRevealed((prev) => !prev)}
                   type="button"
@@ -2072,10 +2085,10 @@ function PiProviderKeyDialog({
         <DialogFooter className="mt-4">
           {hasVaultKey ? (
             <Button
-              className="mr-auto rounded-full"
+              className={cn("mr-auto", FLAT_CONTROL_BUTTON)}
               disabled={isBusy}
               onClick={() => void handleRemove()}
-              size="sm"
+              size="xs"
               type="button"
               variant="destructive"
             >
@@ -2083,18 +2096,19 @@ function PiProviderKeyDialog({
             </Button>
           ) : null}
           <Button
-            className="rounded-full"
+            className={FLAT_CONTROL_BUTTON}
             disabled={isBusy}
             onClick={onClose}
-            size="sm"
+            size="xs"
             type="button"
             variant="ghost"
           >
             Cancel
           </Button>
-          <PrimaryButton
+          <Button
+            className={FLAT_PRIMARY_BUTTON}
             disabled={!apiKey.trim() || isBusy}
-            size="sm"
+            size="xs"
             type="submit"
           >
             {save.isPending
@@ -2102,7 +2116,7 @@ function PiProviderKeyDialog({
               : hasVaultKey
                 ? "Update key"
                 : "Save to Vault"}
-          </PrimaryButton>
+          </Button>
         </DialogFooter>
       </form>
     </DialogContent>
@@ -2226,7 +2240,7 @@ function PiProviderDialog({
                 <button
                   aria-label={revealed ? "Hide key" : "Show key"}
                   aria-pressed={revealed}
-                  className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors liquid-press hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50"
+                  className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50"
                   disabled={connect.isPending}
                   onClick={() => setRevealed((prev) => !prev)}
                   type="button"
@@ -2313,20 +2327,25 @@ function PiProviderDialog({
 
         <DialogFooter className="mt-4">
           <Button
-            className="rounded-full"
+            className={FLAT_CONTROL_BUTTON}
             disabled={connect.isPending}
             onClick={onClose}
-            size="sm"
+            size="xs"
             type="button"
             variant="ghost"
           >
             Cancel
           </Button>
-          <PrimaryButton disabled={!canSubmit} size="sm" type="submit">
+          <Button
+            className={FLAT_PRIMARY_BUTTON}
+            disabled={!canSubmit}
+            size="xs"
+            type="submit"
+          >
             {connect.isPending
               ? "Switching…"
               : `Switch to ${provider.displayName}`}
-          </PrimaryButton>
+          </Button>
         </DialogFooter>
       </form>
     </DialogContent>
@@ -2370,11 +2389,11 @@ function PiProviderSetupDialog({
           <div data-slot="provider-oauth-slot">{oauthContent}</div>
         ) : null}
 
-        <div className="rounded-xl border border-border/60 bg-foreground/[0.03] px-3.5 py-3 text-[13px] text-muted-foreground dark:border-white/[0.08] dark:bg-white/[0.04]">
+        <div className="rounded-xl border border-border/60 bg-foreground/[0.03] p-3 text-[13px] text-muted-foreground dark:border-white/[0.08] dark:bg-white/[0.04]">
           <p className="text-foreground">
             Configured via server environment for the Pi runtime:
           </p>
-          <code className="mt-2 block rounded-lg bg-background/80 px-2.5 py-1.5 font-mono text-[12px] text-foreground">
+          <code className="mt-2 block rounded-md bg-background/80 px-2.5 py-1.5 font-mono text-[12px] text-foreground">
             {provider.envVar}=...
           </code>
           {provider.baseUrl ? (
@@ -2408,9 +2427,9 @@ function PiProviderSetupDialog({
 
       <DialogFooter className="mt-4">
         <Button
-          className="rounded-full"
+          className={FLAT_CONTROL_BUTTON}
           onClick={onClose}
-          size="sm"
+          size="xs"
           type="button"
           variant="outline"
         >

@@ -3,6 +3,11 @@ import { useEffect } from "react";
 import { RoutePending } from "./components/layout/route-pending";
 import { systemStates } from "./components/layout/system-states";
 import { ReportedErrorComponent, reportAppError } from "./lib/error-reporting";
+import {
+  installSwipeBackGuard,
+  resolveViewTransitionTypes,
+  supportsViewTransitions,
+} from "./lib/route-transition";
 import { parseSearchText } from "./lib/search-text";
 import type { RouterContext } from "./router-context";
 import { routeTree } from "./routeTree.gen";
@@ -20,11 +25,23 @@ function RouteError(props: ErrorComponentProps) {
   return Shown ? <Shown {...props} /> : <ReportedErrorComponent {...props} />;
 }
 
+installSwipeBackGuard();
+
 export const router = createRouter({
   routeTree,
   context: {} as RouterContext,
   defaultPreload: "intent",
   defaultPreloadStaleTime: 30_000,
+  defaultViewTransition: supportsViewTransitions()
+    ? {
+        types: ({ fromLocation, toLocation, pathChanged }) =>
+          resolveViewTransitionTypes({
+            fromLocation,
+            toLocation,
+            pathChanged,
+          }),
+      }
+    : false,
   /*
    * The router's own search parsing, minus the numbers it cannot render back: see
    * `parseSearchText`. Every route that reads a parameter as text reads it through `searchText`,
