@@ -30,6 +30,11 @@ const questionSchema = z.object({
       z.object({ kind: z.literal("responsibility"), id: z.string().min(1) }),
       z.object({ kind: z.literal("memory"), id: z.string().min(1) }),
       z.object({ kind: z.literal("handoff"), id: z.string().min(1) }),
+      z.object({
+        kind: z.literal("background_agent"),
+        id: z.string().min(1),
+        sessionId: z.string().min(1).optional(),
+      }),
     ])
     .optional(),
 });

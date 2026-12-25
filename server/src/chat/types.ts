@@ -138,6 +138,19 @@ export type RunContext =
       externalThreadId: string;
       externalMessageId?: string;
       initiator: AuditInitiator;
+    })
+  | (RunContextBase & {
+      kind: "background_agent_callback";
+      bgSessionId: string;
+      bgRunId?: string;
+      backgroundAgentId: string;
+      handoffDepth: number;
+      initiator: {
+        kind: "background_agent";
+        id: string;
+        sessionId?: string;
+        origin?: AuditInitiator;
+      };
     });
 
 /** Tools whose invocation pauses the run in `waiting_input` until the user responds. */

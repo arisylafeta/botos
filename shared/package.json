@@ -5,6 +5,9 @@
   "type": "module",
   "exports": {
     "./model-providers.json": "./model-providers.json",
+    "./background-agents": "./background-agents/index.ts",
+    "./background-agents/registry.json": "./background-agents/registry.json",
+    "./background-agents/*": "./background-agents/*.ts",
     "./*": "./*.ts"
   },
   "scripts": {

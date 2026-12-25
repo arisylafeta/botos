@@ -165,6 +165,12 @@ function reopenedStateFor(card: Pick<ActionCard, "kind" | "sourceKind">): {
   if (card.kind === "error" || card.sourceKind === "failed_run") {
     return { status: "failed", stopReason: "failed" };
   }
+  if (card.sourceKind === "background_agent") {
+    if (card.kind === "artifact") {
+      return { status: "ready", stopReason: "review" };
+    }
+    return { status: "needs_you", stopReason: "decision" };
+  }
   if (card.sourceKind === "routine") {
     return { status: "ready", stopReason: "review" };
   }
@@ -181,6 +187,7 @@ function formatAutoRef(
     approval: "APR",
     failed_run: "RUN",
     trigger: "TRG",
+    background_agent: "BGA",
   };
   const prefix = prefixBySource[sourceKind];
   return `${prefix}-${String(sequenceNumber).padStart(3, "0")}`;

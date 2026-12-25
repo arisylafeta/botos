@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "id": "cursor-cli",
+  "name": "Cursor CLI",
+  "version": "1.0.0",
+  "description": "Cursor's terminal coding agent speaking native ACP (`agent acp`).",
+  "maintainer": "community",
+  "category": "coding",
+  "locality": "local_host",
+  "driver": "acp_stdio",
+  "mark": null,
+  "website": "https://cursor.com/cli",
+  "license": "Proprietary",
+  "supportedAuthModes": ["consumer_oauth", "api_key"],
+  "tosPolicy": {
+    "allowConsumerOAuthInTeam": false,
+    "notice": "Personal Cursor subscription logins are restricted to single-owner private local use; shared or team deployments must use a Cursor API key."
+  },
+  "local": {
+    "detect": {
+      "binaries": ["agent", "cursor-agent"],
+      "fallbackPaths": [
+        "~/.local/bin/agent",
+        "~/.local/bin/cursor-agent",
+        "/usr/local/bin/agent"
+      ],
+      "versionArgs": ["--version"],
+      "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+      "authCheck": {
+        "envVarsAny": ["CURSOR_API_KEY"],
+        "configFilesAny": ["~/.cursor/cli-config.json"],
+        "loginHint": "Run `agent login` in your terminal, or configure a CURSOR_API_KEY."
+      },
+      "installHints": {
+        "curl": "curl https://cursor.com/install -fsS | bash",
+        "docsUrl": "https://docs.cursor.com/cli"
+      }
+    },
+    "spawn": {
+      "command": "$DETECTED",
+      "args": ["acp"],
+      "cancelSignal": "acp_cancel",
+      "envAllowlist": [
+        "PATH",
+        "HOME",
+        "USER",
+        "SHELL",
+        "LANG",
+        "TERM",
+        "TMPDIR"
+      ]
+    },
+    "worktree": {
+      "supported": true,
+      "defaultEnabled": true
+    }
+  },
+  "configFields": [
+    {
+      "key": "defaultWorkspace",
+      "label": "Default workspace",
+      "type": "directory",
+      "required": false,
+      "placeholder": "~/projects/my-app"
+    }
+  ],
+  "capabilities": {
+    "streaming": true,
+    "nativeMidTurnSteer": false,
+    "sessionResume": true,
+    "sessionFork": false,
+    "gitWorktree": true,
+    "interactivePermissions": true,
+    "structuredDiffs": true,
+    "mcpInjection": true,
+    "httpPushHooks": false,
+    "pushWebhooks": false,
+    "costTelemetry": "none",
+    "resumableWatchCursor": false
+  }
+}

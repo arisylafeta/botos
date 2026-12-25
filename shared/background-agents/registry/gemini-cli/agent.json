@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "id": "gemini-cli",
+  "name": "Gemini CLI",
+  "version": "0.18.0",
+  "description": "Google's open-source Gemini CLI speaking native ACP via `gemini --acp`.",
+  "maintainer": "first-party",
+  "category": "coding",
+  "locality": "local_host",
+  "driver": "acp_stdio",
+  "mark": "google",
+  "website": "https://github.com/google-gemini/gemini-cli",
+  "repository": "https://github.com/google-gemini/gemini-cli",
+  "license": "Apache-2.0",
+  "supportedAuthModes": ["consumer_oauth", "api_key", "enterprise_cloud"],
+  "tosPolicy": {
+    "allowConsumerOAuthInTeam": false,
+    "notice": "Personal Google OAuth sign-in for Gemini CLI is restricted to private single-owner local use; team deployments must use GEMINI_API_KEY or Google Cloud Vertex AI."
+  },
+  "distribution": {
+    "npx": {
+      "package": "@google/gemini-cli@0.18.0",
+      "args": ["--acp"]
+    }
+  },
+  "local": {
+    "detect": {
+      "binaries": ["gemini"],
+      "fallbackPaths": ["~/.local/bin/gemini", "/usr/local/bin/gemini"],
+      "versionArgs": ["--version"],
+      "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+      "authCheck": {
+        "envVarsAny": [
+          "GEMINI_API_KEY",
+          "GOOGLE_GENAI_USE_VERTEXAI",
+          "GOOGLE_APPLICATION_CREDENTIALS"
+        ],
+        "configFilesAny": [
+          "~/.gemini/oauth_creds.json",
+          "~/.gemini/settings.json"
+        ],
+        "loginHint": "Run `gemini` once to authenticate with Google, or set GEMINI_API_KEY / Vertex AI."
+      },
+      "installHints": {
+        "npm": "npm install -g @google/gemini-cli",
+        "brew": "brew install gemini-cli",
+        "docsUrl": "https://github.com/google-gemini/gemini-cli"
+      }
+    },
+    "spawn": {
+      "command": "$DETECTED",
+      "args": ["--acp"],
+      "cancelSignal": "acp_cancel",
+      "envAllowlist": [
+        "PATH",
+        "HOME",
+        "USER",
+        "SHELL",
+        "LANG",
+        "TERM",
+        "TMPDIR",
+        "GOOGLE_GENAI_USE_VERTEXAI",
+        "GOOGLE_CLOUD_PROJECT",
+        "GOOGLE_CLOUD_LOCATION",
+        "GOOGLE_APPLICATION_CREDENTIALS"
+      ]
+    },
+    "worktree": {
+      "supported": true,
+      "defaultEnabled": true
+    }
+  },
+  "configFields": [
+    {
+      "key": "defaultWorkspace",
+      "label": "Default workspace",
+      "type": "directory",
+      "required": false,
+      "placeholder": "~/projects/my-app"
+    },
+    {
+      "key": "modelOverride",
+      "label": "Model override",
+      "type": "text",
+      "required": false,
+      "placeholder": "gemini-2.5-pro",
+      "advanced": true
+    }
+  ],
+  "capabilities": {
+    "streaming": true,
+    "nativeMidTurnSteer": false,
+    "sessionResume": true,
+    "sessionFork": false,
+    "gitWorktree": true,
+    "interactivePermissions": true,
+    "structuredDiffs": true,
+    "mcpInjection": true,
+    "httpPushHooks": false,
+    "pushWebhooks": false,
+    "costTelemetry": "tokens_only",
+    "resumableWatchCursor": false
+  }
+}

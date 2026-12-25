@@ -25,6 +25,9 @@ import { sign, verify } from "../auth/signed-value";
 /** Recognisable on sight, so a leaked one can be found in a log or by a secret scanner. */
 const TOKEN_PREFIX = "obot_agt_";
 
+/** Distinct prefix for Background Agent static connection callback tokens (`obot_bga_...`). */
+const BG_TOKEN_PREFIX = "obot_bga_";
+
 /**
  * Long enough that guessing is not a strategy.
  *
@@ -36,6 +39,9 @@ const TOKEN_BYTES = 32;
 /** Signed under its own label, so a signature here can never be replayed as a visitor's cookie. */
 const RUN_LABEL = "openbot:agent-run";
 
+/** Domain-separated signing label for Background Agent run assertions (up to 24h). */
+export const BG_RUN_LABEL = "openbot:bg-agent-run";
+
 /**
  * How long an assertion is good for.
  *
@@ -44,8 +50,15 @@ const RUN_LABEL = "openbot:agent-run";
  */
 const RUN_TTL_MS = 10 * 60 * 1000;
 
+/** Hard upper bound (24h) on a Background Agent run assertion's TTL. */
+export const MAX_BG_RUN_TTL_MS = 24 * 60 * 60 * 1000;
+
 export function mintCallbackToken(): string {
   return `${TOKEN_PREFIX}${randomBytes(TOKEN_BYTES).toString("base64url")}`;
+}
+
+export function mintBackgroundCallbackToken(): string {
+  return `${BG_TOKEN_PREFIX}${randomBytes(TOKEN_BYTES).toString("base64url")}`;
 }
 
 export function hashCallbackToken(token: string): string {
@@ -56,6 +69,13 @@ export function hashCallbackToken(token: string): string {
 export function looksLikeCallbackToken(value: string): boolean {
   return (
     value.startsWith(TOKEN_PREFIX) && value.length > TOKEN_PREFIX.length + 20
+  );
+}
+
+export function looksLikeBackgroundCallbackToken(value: string): boolean {
+  return (
+    value.startsWith(BG_TOKEN_PREFIX) &&
+    value.length > BG_TOKEN_PREFIX.length + 20
   );
 }
 
@@ -210,6 +230,16 @@ export function readRunAssertion(
   }
 }
 
+function readBaseOrigin(value: unknown): AuditInitiator | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const kind = (value as { kind?: unknown }).kind;
+  if (kind === "person" || kind === "deployment") return { kind };
+  if (kind !== "routine" && kind !== "responsibility" && kind !== "memory")
+    return undefined;
+  const id = (value as { id?: unknown }).id;
+  return typeof id === "string" && id ? { kind, id } : undefined;
+}
+
 /**
  * Where a hop's run started, read STRICTLY.
  *
@@ -221,11 +251,19 @@ export function readRunAssertion(
 export function readOrigin(value: unknown): AuditInitiator | undefined {
   if (!value || typeof value !== "object") return undefined;
   const kind = (value as { kind?: unknown }).kind;
-  if (kind === "person" || kind === "deployment") return { kind };
-  if (kind !== "routine" && kind !== "responsibility" && kind !== "memory")
-    return undefined;
-  const id = (value as { id?: unknown }).id;
-  return typeof id === "string" && id ? { kind, id } : undefined;
+  if (kind === "background_agent") {
+    const id = (value as { id?: unknown }).id;
+    if (typeof id !== "string" || !id) return undefined;
+    const sessionId = (value as { sessionId?: unknown }).sessionId;
+    const origin = readBaseOrigin((value as { origin?: unknown }).origin);
+    return {
+      kind,
+      id,
+      ...(typeof sessionId === "string" && sessionId ? { sessionId } : {}),
+      ...(origin ? { origin } : {}),
+    };
+  }
+  return readBaseOrigin(value);
 }
 
 /**
@@ -233,8 +271,9 @@ export function readOrigin(value: unknown): AuditInitiator | undefined {
  *
  * A kind that is not one this deployment writes is read as a person rather than kept, so a field
  * from a future version cannot arrive as a string the Audit screen has no branch for.
+ * `background_agent` is preserved strictly and NEVER downgraded to `PERSON_INITIATOR`.
  */
-function readInitiator(value: unknown): AuditInitiator {
+export function readInitiator(value: unknown): AuditInitiator {
   if (!value || typeof value !== "object") return PERSON_INITIATOR;
   const kind = (value as { kind?: unknown }).kind;
   if (kind === "person" || kind === "deployment") return { kind };
@@ -242,7 +281,8 @@ function readInitiator(value: unknown): AuditInitiator {
     kind !== "routine" &&
     kind !== "handoff" &&
     kind !== "responsibility" &&
-    kind !== "memory"
+    kind !== "memory" &&
+    kind !== "background_agent"
   )
     return PERSON_INITIATOR;
   const id = (value as { id?: unknown }).id;
@@ -251,7 +291,134 @@ function readInitiator(value: unknown): AuditInitiator {
     const origin = readOrigin((value as { origin?: unknown }).origin);
     return origin ? { kind, id, origin } : { kind, id };
   }
+  if (kind === "background_agent") {
+    const sessionId = (value as { sessionId?: unknown }).sessionId;
+    const origin = readBaseOrigin((value as { origin?: unknown }).origin);
+    return {
+      kind,
+      id,
+      ...(typeof sessionId === "string" && sessionId ? { sessionId } : {}),
+      ...(origin ? { origin } : {}),
+    };
+  }
   return { kind, id };
+}
+
+export type BackgroundRunAssertion = {
+  backgroundAgentId: string;
+  sessionId: string;
+  runId: string;
+  botId: string;
+  actorId: string;
+  threadId?: string;
+  depth?: number;
+  initiator?: AuditInitiator;
+};
+
+type SignedBackgroundRun = BackgroundRunAssertion & { exp: number };
+
+/** Compute the bounded assertion TTL for a Background Agent run timeout (`min(timeoutMs + 60s, 24h)`). */
+export function backgroundRunAssertionTtlMs(timeoutMs: number): number {
+  const safeTimeout = Number.isFinite(timeoutMs) ? Math.max(0, timeoutMs) : 0;
+  return Math.min(safeTimeout + 60_000, MAX_BG_RUN_TTL_MS);
+}
+
+/**
+ * Mint a domain-separated `"openbot:bg-agent-run"` assertion decoupled from the 10-minute
+ * `RUN_TTL_MS`, capped strictly at 24h (`MAX_BG_RUN_TTL_MS`).
+ */
+export function mintBackgroundRunAssertion(
+  run: BackgroundRunAssertion,
+  encryptionKey: string,
+  ttlMs: number = backgroundRunAssertionTtlMs(60 * 60 * 1000),
+  now: number = Date.now(),
+): string {
+  const boundedTtl = Math.max(
+    1_000,
+    Math.min(Number.isFinite(ttlMs) ? ttlMs : 60_000, MAX_BG_RUN_TTL_MS),
+  );
+  const defaultInitiator: AuditInitiator = {
+    kind: "background_agent",
+    id: run.backgroundAgentId,
+    sessionId: run.sessionId,
+  };
+  const payload: SignedBackgroundRun = {
+    ...run,
+    depth: run.depth ?? 1,
+    initiator: run.initiator ?? defaultInitiator,
+    exp: now + boundedTtl,
+  };
+  const value = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return sign(value, encryptionKey, BG_RUN_LABEL);
+}
+
+/**
+ * Verify a `"openbot:bg-agent-run"` assertion. Refuses `"openbot:agent-run"` tokens, bad
+ * signatures, expired assertions, and malformed payloads. Never downgrades initiator to person.
+ */
+export function readBackgroundRunAssertion(
+  signed: unknown,
+  encryptionKey: string,
+  now: number = Date.now(),
+  options: { ignoreExpiry?: boolean } = {},
+): BackgroundRunAssertion | null {
+  if (typeof signed !== "string" || !signed) return null;
+
+  const value = verify(signed, encryptionKey, BG_RUN_LABEL);
+  if (!value) return null;
+
+  try {
+    const payload = JSON.parse(
+      Buffer.from(value, "base64url").toString("utf8"),
+    ) as Partial<SignedBackgroundRun>;
+    if (
+      typeof payload.backgroundAgentId !== "string" ||
+      !payload.backgroundAgentId ||
+      typeof payload.sessionId !== "string" ||
+      !payload.sessionId ||
+      typeof payload.runId !== "string" ||
+      !payload.runId ||
+      typeof payload.botId !== "string" ||
+      !payload.botId ||
+      typeof payload.actorId !== "string" ||
+      !payload.actorId ||
+      typeof payload.exp !== "number" ||
+      !Number.isFinite(payload.exp)
+    ) {
+      return null;
+    }
+    if (!options.ignoreExpiry && payload.exp <= now) return null;
+
+    const fallbackInitiator: AuditInitiator = {
+      kind: "background_agent",
+      id: payload.backgroundAgentId,
+      sessionId: payload.sessionId,
+    };
+    const parsedInitiator =
+      payload.initiator === undefined
+        ? fallbackInitiator
+        : readInitiator(payload.initiator);
+
+    return {
+      backgroundAgentId: payload.backgroundAgentId,
+      sessionId: payload.sessionId,
+      runId: payload.runId,
+      botId: payload.botId,
+      actorId: payload.actorId,
+      ...(typeof payload.threadId === "string" && payload.threadId
+        ? { threadId: payload.threadId }
+        : {}),
+      depth:
+        typeof payload.depth === "number" &&
+        Number.isInteger(payload.depth) &&
+        payload.depth >= 0
+          ? payload.depth
+          : 1,
+      initiator: parsedInitiator,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export type CallVerdict =

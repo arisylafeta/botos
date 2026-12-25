@@ -1,3 +1,5 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { isLoopbackHost } from "@openbot/shared/this-machine";
 import {
   checkNavigationTarget,
@@ -7,36 +9,122 @@ import {
 /**
  * Where an external agent lives, and whether we are willing to talk to it.
  *
- * Registering an agent hands us a URL that this server will POST to on every single run. That is a
- * server-side request to an address a user chose,
- * which is the textbook shape of SSRF: without a check, `http://169.254.169.254/` is a registrable
- * "agent" and the runtime will happily fetch cloud credentials on a user's behalf, from inside the
- * deployment, on a schedule.
+ * Registering an agent hands us a URL that this server will POST to (or connect over WebSocket)
+ * on every single run. That is a server-side request to an address a user chose, which is the
+ * textbook shape of SSRF: without both static host checks AND async DNS IP validation,
+ * `http://169.254.169.254/` or `http://169.254.169.254.nip.io/` is a registrable "agent" and the
+ * runtime will happily fetch cloud credentials on a user's behalf.
  *
- * Ordering is the control. If the private-host escape hatch is consulted before the
- * deny-list, the cloud metadata endpoint is reachable under the configuration every developer
- * actually runs. Never-allowed hosts are refused first, ahead of any opt-in, which is why this reuses
- * `checkNavigationTarget` rather than a second checker that would have to get the ordering right
- * again.
- *
- * A developer's own agent legitimately lives at
- * `http://localhost:4200/ag-ui`, so on a laptop the private-host opt-in is ON, which is the case where
- * this check is weakest. That is the same trade navigation makes, and the reason the never-allowed
- * list is checked ahead of it. In a hosted deployment the opt-in is off and a private address is
- * refused.
+ * Ordering is the control. Never-allowed cloud metadata hosts and IPs are refused first, ahead of
+ * `allowPrivateHosts` and `allowedHosts`. Private IPs are refused on dial and on every redirect hop
+ * whenever `allowPrivateHosts === false` unless the host was explicitly named in `allowedHosts`.
  */
+
+/** Injectable DNS resolver for deterministic unit tests; defaults to `node:dns/promises` `lookup`. */
+export type DnsLookup = (
+  hostname: string,
+) => Promise<readonly { address: string }[]>;
+
+const defaultDnsLookup: DnsLookup = (hostname) =>
+  lookup(hostname, { all: true, verbatim: true });
+
+function stripBrackets(hostname: string): string {
+  return hostname.startsWith("[") && hostname.endsWith("]")
+    ? hostname.slice(1, -1)
+    : hostname;
+}
+
+/**
+ * True for any non-public IP address (loopback, RFC1918, link-local / cloud metadata, CGNAT,
+ * unspecified, IPv6 unique-local / link-local / IPv4-mapped / NAT64 / compatible private IPs,
+ * or any unparseable address — fail closed).
+ *
+ * Reuses and extends the `tool-images.ts` `isPrivateIp` check.
+ */
+export function isPrivateIp(address: string): boolean {
+  const bare = stripBrackets(address.trim());
+  const family = isIP(bare);
+  if (family === 4) {
+    const parts = bare.split(".").map(Number);
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b !== undefined && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b !== undefined && b >= 64 && b <= 127) return true;
+    return false;
+  }
+  if (family === 6) {
+    const lower = bare.toLowerCase();
+    if (lower === "::" || lower === "::1") return true;
+    if (lower.startsWith("fc") || lower.startsWith("fd")) return true;
+    if (
+      lower.startsWith("fe8") ||
+      lower.startsWith("fe9") ||
+      lower.startsWith("fea") ||
+      lower.startsWith("feb")
+    ) {
+      return true;
+    }
+    if (lower.startsWith("::ffff:")) {
+      return isPrivateIp(lower.slice(7));
+    }
+    // Check compressed/expanded IPv4-embedded forms (e.g. 64:ff9b::169.254.169.254, ::ffff:a9fe:a9fe).
+    try {
+      const normalized = new URL(`http://[${lower}]/`).hostname;
+      if (isNeverAllowedHostname(normalized)) return true;
+      const inner = stripBrackets(normalized).toLowerCase();
+      if (inner.startsWith("::ffff:")) {
+        const tail = inner.slice(7);
+        if (isIP(tail) === 4) return isPrivateIp(tail);
+        const hexParts = tail.split(":");
+        if (hexParts.length === 2) {
+          const hi = Number.parseInt(hexParts[0] ?? "", 16);
+          const lo = Number.parseInt(hexParts[1] ?? "", 16);
+          if (!Number.isNaN(hi) && !Number.isNaN(lo)) {
+            const v4 = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+            return isPrivateIp(v4);
+          }
+        }
+      }
+      if (inner.startsWith("64:ff9b::")) {
+        const tail = inner.slice("64:ff9b::".length);
+        if (isIP(tail) === 4) return isPrivateIp(tail);
+        const hexParts = tail.split(":");
+        if (hexParts.length === 2) {
+          const hi = Number.parseInt(hexParts[0] ?? "", 16);
+          const lo = Number.parseInt(hexParts[1] ?? "", 16);
+          if (!Number.isNaN(hi) && !Number.isNaN(lo)) {
+            const v4 = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+            return isPrivateIp(v4);
+          }
+        }
+      }
+    } catch {
+      return true;
+    }
+    return false;
+  }
+  return true;
+}
+
+/** True if a resolved IP address maps to a cloud metadata endpoint that may NEVER be dialled. */
+function isMetadataAddress(address: string): boolean {
+  const bare = stripBrackets(address.trim()).toLowerCase();
+  if (isNeverAllowedHostname(bare)) return true;
+  if (bare.includes(":")) {
+    try {
+      const normalized = new URL(`http://[${bare}]/`).hostname;
+      if (isNeverAllowedHostname(normalized)) return true;
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * Is this address one the deployment named, and refused only for being private?
- *
- * The second half is the load-bearing half. Re-running the check with the floor down separates
- * "refused because it is inside the network", which naming may overrule, from "refused because it is
- * the metadata address or is not a web address at all", which nothing may. Deciding that by reading
- * the refusal text would break the first time somebody rephrased it.
- *
- * Matching is exact, on the host as written, and a name with a port pins that port. No suffixes and
- * no patterns: a pattern that widened by accident is how host checks usually fail, and an operator
- * naming three addresses can name three addresses.
  */
 function namedAsAllowed(
   raw: string,
@@ -52,9 +140,6 @@ function namedAsAllowed(
   } catch {
     return false;
   }
-  // As the parser spells them, brackets included: `[::1]:8443` names an address and a port and
-  // `[::1:8443]` names an address, and with the brackets gone the two read as one. The list is
-  // stored in the same spelling (see `normalizeAllowedHost` in config.ts).
   const hostname = url.hostname.toLowerCase();
   const host = url.port ? `${hostname}:${url.port}` : hostname;
   return allowedHosts.has(host) || allowedHosts.has(hostname);
@@ -64,18 +149,25 @@ export type EndpointVerdict =
   | { allowed: true; url: string }
   | { allowed: false; reason: string };
 
+export type EndpointCheckOptions = {
+  allowPrivateHosts?: boolean;
+  allowedHosts?: ReadonlySet<string>;
+};
+
+export type DnsEndpointCheckOptions = EndpointCheckOptions & {
+  dnsLookup?: DnsLookup;
+};
+
+export type WsEndpointDnsVerdict =
+  | { allowed: true; url: string; dialUrl: string }
+  | { allowed: false; reason: string };
+
 /**
- * Check an agent endpoint before it is stored.
- *
- * Refused at registration rather than at run time: a URL that must never be fetched should
- * never reach the database, because everything downstream treats a stored agent as trustworthy.
+ * Check an agent endpoint synchronously (scheme + static host / IP rules).
  */
 export function checkAgentEndpoint(
   raw: unknown,
-  options: {
-    allowPrivateHosts?: boolean;
-    allowedHosts?: ReadonlySet<string>;
-  } = {},
+  options: EndpointCheckOptions = {},
 ): EndpointVerdict {
   if (typeof raw !== "string" || !raw.trim()) {
     return { allowed: false, reason: "An agent needs a web address." };
@@ -83,28 +175,9 @@ export function checkAgentEndpoint(
 
   const verdict = checkNavigationTarget(raw.trim(), options);
   if (!verdict.allowed && namedAsAllowed(raw.trim(), options.allowedHosts)) {
-    /*
-     * Named, one host at a time, by whoever runs this deployment.
-     *
-     * The private-host opt-in is a floor: it permits this deployment's whole network, to browsing
-     * and to agent endpoints alike, which is why it is refused in production. But a company's own
-     * agent legitimately lives at an internal address, and telling them to drop the floor to reach
-     * it is the advice that made the opt-in dangerous in the first place. So an address may be named
-     * instead, and nothing else is opened.
-     *
-     * Only ever reached for an address the strict check refused *for being private*. Anything on the
-     * never-allowed list, and anything that is not http or https, is refused before this and cannot
-     * be named back in — see `namedAsAllowed`, which re-runs the check with the floor down to find
-     * out which kind of refusal it was rather than pattern-matching the message.
-     *
-     * Agent endpoints only. Browsing is not widened by this: a page can steer a Bot somewhere, and
-     * an operator naming an address they run is a different act from a Bot following a link to it.
-     */
     return { allowed: true, url: new URL(raw.trim()).toString() };
   }
   if (!verdict.allowed) {
-    // The navigation wording talks about "the Bot opening" a page, which is not what is
-    // happening here, so the reason is restated for the form surface.
     return {
       allowed: false,
       reason: verdict.reason.replace(
@@ -118,11 +191,181 @@ export function checkAgentEndpoint(
 }
 
 /**
- * How many redirects an agent is allowedbefore we stop believing it has somewhere to be.
+ * Check an agent endpoint with async DNS resolution + `isPrivateIp` rejection.
  *
- * Three, which covers the ordinary shapes (`http` to `https`, a host rename, a trailing-slash
- * canonicalisation) and stops a chain that has no end.
+ * Refuses DNS aliases to cloud metadata (e.g. `169.254.169.254.nip.io`) even when
+ * `allowPrivateHosts` is true, and refuses DNS aliases to any private/loopback/link-local IP
+ * whenever `allowPrivateHosts === false` unless the host is explicitly named in `allowedHosts`.
  */
+export async function checkAgentEndpointDns(
+  raw: unknown,
+  options: DnsEndpointCheckOptions = {},
+): Promise<EndpointVerdict> {
+  const staticVerdict = checkAgentEndpoint(raw, options);
+  if (!staticVerdict.allowed) return staticVerdict;
+
+  const url = new URL(staticVerdict.url);
+  const bareHost = stripBrackets(
+    url.hostname.toLowerCase().replace(/\.+$/, ""),
+  );
+  const privateAllowed =
+    Boolean(options.allowPrivateHosts) ||
+    namedAsAllowed(staticVerdict.url, options.allowedHosts);
+
+  if (isIP(bareHost) !== 0) {
+    if (isMetadataAddress(bareHost)) {
+      return {
+        allowed: false,
+        reason:
+          "That address holds Supabots' own cloud keys, so an agent may not live there.",
+      };
+    }
+    if (!privateAllowed && isPrivateIp(bareHost)) {
+      return {
+        allowed: false,
+        reason:
+          "That address is inside Supabots' own network, so an agent may not live there.",
+      };
+    }
+    return staticVerdict;
+  }
+
+  const resolve = options.dnsLookup ?? defaultDnsLookup;
+  let records: readonly { address: string }[];
+  try {
+    records = await resolve(bareHost);
+  } catch {
+    return {
+      allowed: false,
+      reason: `Could not resolve "${bareHost}", so an agent may not live there.`,
+    };
+  }
+
+  if (records.length === 0) {
+    return {
+      allowed: false,
+      reason: `Could not resolve "${bareHost}", so an agent may not live there.`,
+    };
+  }
+
+  for (const record of records) {
+    if (isMetadataAddress(record.address)) {
+      return {
+        allowed: false,
+        reason: `"${bareHost}" resolves to a cloud metadata address, so an agent may not live there.`,
+      };
+    }
+    if (!privateAllowed && isPrivateIp(record.address)) {
+      return {
+        allowed: false,
+        reason: `"${bareHost}" resolves to a private network address, so an agent may not live there.`,
+      };
+    }
+  }
+
+  return staticVerdict;
+}
+
+/**
+ * Check a WebSocket agent endpoint (`ws:` -> `http:`, `wss:` -> `https:`) synchronously.
+ */
+export function checkAgentWsEndpoint(
+  raw: unknown,
+  options: EndpointCheckOptions = {},
+): EndpointVerdict {
+  if (typeof raw !== "string" || !raw.trim()) {
+    return { allowed: false, reason: "An agent needs a WebSocket address." };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(raw.trim());
+  } catch {
+    return { allowed: false, reason: "That is not a WebSocket address." };
+  }
+
+  if (parsed.protocol !== "ws:" && parsed.protocol !== "wss:") {
+    return {
+      allowed: false,
+      reason: `Only ws or wss WebSocket addresses are allowed, and that one is ${parsed.protocol.replace(":", "")}.`,
+    };
+  }
+
+  const originalProtocol = parsed.protocol;
+  const httpEquivalent = new URL(parsed.toString());
+  httpEquivalent.protocol = originalProtocol === "wss:" ? "https:" : "http:";
+
+  const verdict = checkAgentEndpoint(httpEquivalent.toString(), options);
+  if (!verdict.allowed) return verdict;
+
+  const restored = new URL(verdict.url);
+  restored.protocol = originalProtocol;
+  return { allowed: true, url: restored.toString() };
+}
+
+/**
+ * Async DNS-resolving WebSocket endpoint check with `onThisMachine` loopback rewrite.
+ * Maps `ws:` -> `http:` and `wss:` -> `https:` for SSRF verification, then restores `ws:`/`wss:`.
+ */
+export async function checkAgentWsEndpointDns(
+  raw: unknown,
+  options: DnsEndpointCheckOptions & { thisMachineHost?: string } = {},
+): Promise<WsEndpointDnsVerdict> {
+  const staticVerdict = checkAgentWsEndpoint(raw, options);
+  if (!staticVerdict.allowed) return staticVerdict;
+
+  const original = new URL(staticVerdict.url);
+  const originalProtocol = original.protocol;
+  const httpEquivalent = new URL(staticVerdict.url);
+  httpEquivalent.protocol = originalProtocol === "wss:" ? "https:" : "http:";
+
+  const dnsVerdict = await checkAgentEndpointDns(
+    httpEquivalent.toString(),
+    options,
+  );
+  if (!dnsVerdict.allowed) return dnsVerdict;
+
+  const restored = new URL(dnsVerdict.url);
+  restored.protocol = originalProtocol;
+  const canonicalUrl = restored.toString();
+
+  const dialUrl = onThisMachine(canonicalUrl, options.thisMachineHost);
+  const dialHostname = new URL(dialUrl).hostname;
+  if (isNeverAllowedHostname(dialHostname)) {
+    return {
+      allowed: false,
+      reason: `${NOT_DIALLED}${dialUrl}: an agent may not live there.`,
+    };
+  }
+  if (dialUrl !== canonicalUrl) {
+    const bareDialHost = stripBrackets(
+      dialHostname.toLowerCase().replace(/\.+$/, ""),
+    );
+    if (isIP(bareDialHost) !== 0) {
+      if (isMetadataAddress(bareDialHost)) {
+        return {
+          allowed: false,
+          reason: `${NOT_DIALLED}${dialUrl}: an agent may not live there.`,
+        };
+      }
+    } else if (options.dnsLookup) {
+      try {
+        const records = await options.dnsLookup(bareDialHost);
+        if (records.some((record) => isMetadataAddress(record.address))) {
+          return {
+            allowed: false,
+            reason: `${NOT_DIALLED}${dialUrl}: an agent may not live there.`,
+          };
+        }
+      } catch {
+        // Defer to socket dial when custom host cannot be pre-resolved.
+      }
+    }
+  }
+
+  return { allowed: true, url: canonicalUrl, dialUrl };
+}
+
 const MAX_REDIRECTS = 3;
 
 /** An address this deployment will not dial, named so the person registering sees which hop. */
@@ -136,13 +379,6 @@ export class EndpointNotAllowedError extends Error {
 /** How a refusal of the stored address begins, whoever ends up holding its message. */
 const NOT_DIALLED = "This deployment will not dial ";
 
-/**
- * Whether a run failed because its stored address is one this deployment will not dial.
- *
- * By message as well as by type, because the AG-UI client turns a fetch that throws into a RUN_ERROR
- * event carrying only the message, so the error a caller finally holds is a plain `Error`. Only the
- * stored address counts: a redirect can stop redirecting, and that address cannot change on its own.
- */
 export function isEndpointRefusal(error: unknown): boolean {
   return (
     error instanceof Error &&
@@ -154,31 +390,21 @@ export function isEndpointRefusal(error: unknown): boolean {
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /**
- * The headers an AG-UI POST needs to be an AG-UI POST. Everything else on one of these requests is
- * the registered agent's own configuration, which is to say its key.
+ * The headers an AG-UI / agent POST needs to stay valid. Everything else is stripped on cross-host hops.
  */
 const PROTOCOL_HEADERS = new Set(["content-type", "accept"]);
 
-/**
- * Whether a hop stays inside the authorisation the request was carrying credentials for.
- *
- * Host and port must match, because a different one is a different party however similar the name.
- * A scheme upgrade is the exception in the permissive direction: `http` to `https` on the same host
- * is the ordinary shape of a deployment behind a redirect, and the credential ends up somewhere
- * strictly better protected than where it started. The downgrade is not the same trade and is
- * treated as a different party.
- */
 function sameCredentialScope(from: string, to: string): boolean {
   const a = new URL(from);
   const b = new URL(to);
   if (a.hostname !== b.hostname || a.port !== b.port) return false;
   return (
     a.protocol === b.protocol ||
-    (a.protocol === "http:" && b.protocol === "https:")
+    (a.protocol === "http:" && b.protocol === "https:") ||
+    (a.protocol === "ws:" && b.protocol === "wss:")
   );
 }
 
-/** The request with everything that proves who we are taken out of it. */
 function withoutCredentials(init: RequestInit | undefined): RequestInit {
   const kept = new Headers();
   for (const [name, value] of new Headers(init?.headers)) {
@@ -187,18 +413,53 @@ function withoutCredentials(init: RequestInit | undefined): RequestInit {
   return { ...init, headers: kept, ...strippedBody(init?.body) };
 }
 
+const SENSITIVE_TOP_LEVEL_BODY_KEYS = [
+  "hookToken",
+  "callbackToken",
+  "runAssertion",
+  "ephemeralToken",
+] as const;
+
+const SENSITIVE_CALLBACK_BODY_KEYS = [
+  "runAssertion",
+  "token",
+  "ephemeralToken",
+  "webhookSecret",
+  "hookToken",
+] as const;
+
+const SENSITIVE_FORWARDED_PROP_KEYS = [
+  "openbotRun",
+  "runAssertion",
+  "callbackToken",
+  "hookToken",
+  "ephemeralToken",
+] as const;
+
+function omitKeys(
+  record: Record<string, unknown>,
+  keys: readonly string[],
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const blocked = new Set(keys);
+  for (const [k, v] of Object.entries(record)) {
+    if (!blocked.has(k)) out[k] = v;
+  }
+  return out;
+}
+
 /**
- * The body with this deployment's own signed run taken out of it.
+ * The body with this deployment's signed run assertions, callback tokens, and hook tokens removed.
  *
- * The run assertion is a bearer capability: it names the Bot and the person, and whatever holds it
- * can call back and spend that person's grants. Stripping the headers and forwarding the body would
- * leave the more valuable of the two credentials travelling.
+ * Cross-origin redirects strip headers AND body-carried credentials (`forwardedProps.openbotRun`,
+ * `callback.runAssertion`, `callback.token`, `callbacks.runAssertion`, `callbacks.ephemeralToken`,
+ * `hookToken`, etc.) so a redirected agent host can never receive bearer callback capabilities.
  *
- * A body this cannot read is not forwarded at all. A stream or a form is not a shape this deployment
- * sends here, so the choice is between refusing an unreachable case and forwarding something
- * unexamined to a host the request was not authorised for, and only one of those fails safely.
+ * Non-string bodies and unparseable JSON are refused outright (fail closed).
  */
-function strippedBody(body: BodyInit | null | undefined): { body?: BodyInit } {
+export function strippedBody(body: BodyInit | null | undefined): {
+  body?: BodyInit;
+} {
   if (body === null || body === undefined) return {};
   if (typeof body !== "string") {
     throw new EndpointNotAllowedError(
@@ -210,33 +471,58 @@ function strippedBody(body: BodyInit | null | undefined): { body?: BodyInit } {
   try {
     parsed = JSON.parse(body);
   } catch {
-    // Not ours to sanitise and not ours to leak. The same reasoning as the non-string case.
     throw new EndpointNotAllowedError(
       "That address redirected to another host, and this deployment will not forward the run to it.",
     );
   }
-  if (parsed === null || typeof parsed !== "object") return { body };
-
-  const run = parsed as { forwardedProps?: Record<string, unknown> };
-  if (!run.forwardedProps || typeof run.forwardedProps !== "object") {
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     return { body };
   }
-  const { openbotRun: _dropped, ...rest } = run.forwardedProps;
-  return { body: JSON.stringify({ ...run, forwardedProps: rest }) };
+
+  const root = omitKeys(
+    parsed as Record<string, unknown>,
+    SENSITIVE_TOP_LEVEL_BODY_KEYS,
+  );
+
+  if (
+    root.forwardedProps &&
+    typeof root.forwardedProps === "object" &&
+    !Array.isArray(root.forwardedProps)
+  ) {
+    root.forwardedProps = omitKeys(
+      root.forwardedProps as Record<string, unknown>,
+      SENSITIVE_FORWARDED_PROP_KEYS,
+    );
+  }
+
+  if (
+    root.callback &&
+    typeof root.callback === "object" &&
+    !Array.isArray(root.callback)
+  ) {
+    root.callback = omitKeys(
+      root.callback as Record<string, unknown>,
+      SENSITIVE_CALLBACK_BODY_KEYS,
+    );
+  }
+
+  if (
+    root.callbacks &&
+    typeof root.callbacks === "object" &&
+    !Array.isArray(root.callbacks)
+  ) {
+    root.callbacks = omitKeys(
+      root.callbacks as Record<string, unknown>,
+      SENSITIVE_CALLBACK_BODY_KEYS,
+    );
+  }
+
+  return { body: JSON.stringify(root) };
 }
 
 /**
  * Where to dial an address a person gave on their own machine, from a server in a container there.
- *
- * OpenBot Desktop runs this server in a container, where `127.0.0.1` is the container and never the
- * person's machine, so an agent they run on their Mac at `http://127.0.0.1:8765/ag-ui` was
- * unreachable while the same agent at `http://host.docker.internal:8765/ag-ui` worked. The Desktop
- * says which name its container reaches the machine by (`SUPABOTS_THIS_MACHINE_HOST`), and a loopback
- * host (`localhost`, `*.localhost`, `127.x.y.z`, `[::1]`) is dialled through that name instead, the
- * same rewrite the Desktop makes for its own addresses (`container_address` in env.rs).
- *
- * The address as written is what is checked and stored, so this only ever changes where an allowed
- * address is dialled. Unset, as on a host server or a hosted deployment, nothing changes.
+ * Works identically for `http(s)://` and `ws(s)://` URLs.
  */
 export function onThisMachine(
   address: string,
@@ -255,87 +541,42 @@ export function onThisMachine(
   return url.toString();
 }
 
+export type AgentFetchOptions = {
+  allowPrivateHosts?: boolean;
+  allowedHosts?: ReadonlySet<string>;
+  thisMachineHost?: string;
+  fetchImpl?: typeof fetch;
+  dnsLookup?: DnsLookup;
+  onRefusal?: (refusal: { address: string; reason: string }) => void;
+};
+
 /**
- * `fetch`, with the endpoint check applied to every hop rather than only the address a person typed.
- *
- * Checking the URL once and then handing it to a fetch that follows redirects is a check with a hole
- * in it: `https://agent.example.com/ag-ui` passes, answers `307`, and the request lands wherever the
- * `Location` header says, which is how a registrable agent becomes a way to read the deployment's own
- * cloud metadata. The address that gets dialled is the one that must be allowed, and a redirect makes
- * those two different addresses.
- *
- * The stored address is checked too, not only the hops after it. A row written before this guard
- * existed, or under a rule that has since changed, is dialled on every run, and that is the one
- * address a check that only reads `Location` headers never looks at.
- *
- * Redirects are followed rather than refused, because a deployment that puts its agent behind one has
- * done nothing wrong and `http` to `https` is the common case. Each destination goes through
- * {@link checkAgentEndpoint} first, so following one can only ever reach somewhere registering it
- * directly would have been allowed to reach.
- *
- * A hop that leaves the host the request was authorised for arrives with nothing that proves who we
- * are: the customer's key is theirs and was given to us for their host, and the run assertion is
- * this deployment's own capability. Once dropped they stay dropped, so a chain that wanders off and
- * comes back does not collect them again.
- *
- * The method and body are carried across every hop. A browser turns a redirected `POST` into a `GET`;
- * doing that here would only ever produce a confusing "that is not an AG-UI endpoint" from an agent
- * that is one, because AG-UI is a POST protocol and this is a server talking to an API, not a person
- * following a link.
+ * `fetch`, with static + async DNS SSRF checks applied to the stored address AND every redirect hop,
+ * and cross-origin credential + callback-body stripping.
  */
 export function createAgentFetch(
-  options: {
-    allowPrivateHosts?: boolean;
-    /**
-     * Carried to every hop, not only the first. An address the deployment named is reachable
-     * wherever it appears, and one it did not name is refused wherever it appears — a redirect must
-     * not be a way to arrive somewhere registration would have declined.
-     */
-    allowedHosts?: ReadonlySet<string>;
-    /**
-     * The name this server's container reaches the person's machine by, when it runs in one there.
-     * A loopback address is dialled through it; see {@link onThisMachine}.
-     */
-    thisMachineHost?: string;
-    fetchImpl?: typeof fetch;
-    /**
-     * Told about every address this refused to dial, and why.
-     *
-     * A refusal is the one thing on this path an operator cannot otherwise learn. The person who
-     * registered the agent finds out immediately, because their run fails and says why; the
-     * deployment finds out nothing, and a stored agent that has quietly begun redirecting to the
-     * metadata address is precisely the event worth being able to count.
-     *
-     * A callback rather than an audit store, so this module keeps deciding and nothing else. It is
-     * the same reason `checkAgentEndpoint` reuses the navigation target check instead of growing a
-     * second one: a file that decides is testable without the machinery that records.
-     *
-     * Reporting must never be able to stop a refusal, so a throwing reporter is swallowed. The
-     * refusal is the security property and the row is the record of it; losing the record is bad and
-     * turning it into a dialled request would be worse.
-     */
-    onRefusal?: (refusal: { address: string; reason: string }) => void;
-  } = {},
+  options: AgentFetchOptions = {},
 ): (url: string, init?: RequestInit) => Promise<Response> {
   const doFetch = options.fetchImpl ?? fetch;
   const refuse = (address: string, reason: string) => {
     try {
       options.onRefusal?.({ address, reason });
     } catch {
-      // See above: a reporter that throws must not become a request that succeeds.
+      // A throwing reporter must never turn a refusal into a dialled request.
     }
     return new EndpointNotAllowedError(reason);
   };
-  const check = (address: string) =>
-    checkAgentEndpoint(address, {
+  const checkDns = (address: string) =>
+    checkAgentEndpointDns(address, {
       ...(options.allowPrivateHosts !== undefined
         ? { allowPrivateHosts: options.allowPrivateHosts }
         : {}),
       ...(options.allowedHosts ? { allowedHosts: options.allowedHosts } : {}),
+      ...(options.dnsLookup ? { dnsLookup: options.dnsLookup } : {}),
     });
 
   return async function guardedFetch(url: string, init?: RequestInit) {
-    const stored = check(url);
+    const stored = await checkDns(url);
     if (!stored.allowed) {
       throw refuse(
         url,
@@ -348,17 +589,41 @@ export function createAgentFetch(
     let carried = init;
 
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-      // Checked as written, dialled from where this server runs. The translated address is held to
-      // the same floor, so no setting can turn an allowed address into the metadata endpoint.
       const dialled = onThisMachine(target, options.thisMachineHost);
-      if (isNeverAllowedHostname(new URL(dialled).hostname)) {
+      const dialHost = new URL(dialled).hostname;
+      if (isNeverAllowedHostname(dialHost)) {
         throw refuse(
           dialled,
           `${NOT_DIALLED}${dialled}: an agent may not live there.`,
         );
       }
-      // `manual` is what makes this a check rather than a comment: the caller sees the redirect, and
-      // the underlying fetch cannot quietly follow one on its own.
+      if (dialled !== target) {
+        const bareDialHost = stripBrackets(
+          dialHost.toLowerCase().replace(/\.+$/, ""),
+        );
+        if (isIP(bareDialHost) !== 0) {
+          if (isMetadataAddress(bareDialHost)) {
+            throw refuse(
+              dialled,
+              `${NOT_DIALLED}${dialled}: an agent may not live there.`,
+            );
+          }
+        } else {
+          const resolve = options.dnsLookup ?? defaultDnsLookup;
+          try {
+            const records = await resolve(bareDialHost);
+            if (records.some((record) => isMetadataAddress(record.address))) {
+              throw refuse(
+                dialled,
+                `${NOT_DIALLED}${dialled}: an agent may not live there.`,
+              );
+            }
+          } catch (error) {
+            if (error instanceof EndpointNotAllowedError) throw error;
+          }
+        }
+      }
+
       const response = await doFetch(dialled, {
         ...carried,
         redirect: "manual",
@@ -366,12 +631,10 @@ export function createAgentFetch(
       if (!REDIRECT_STATUSES.has(response.status)) return response;
 
       const location = response.headers.get("location");
-      // A redirect status with nowhere to go is just an answer. Whatever it means, it is the
-      // agent's own reply and not a hop.
       if (!location) return response;
 
       const next = new URL(location, target).toString();
-      const verdict = check(next);
+      const verdict = await checkDns(next);
       if (!verdict.allowed) {
         throw refuse(
           next,
@@ -379,9 +642,6 @@ export function createAgentFetch(
         );
       }
       if (!sameCredentialScope(origin, verdict.url)) {
-        // A body this cannot strip refuses the hop rather than forwarding it, and that refusal is
-        // worth the same row as any other: it means a run was carrying something unreadable to a
-        // host it was not authorised for.
         try {
           carried = withoutCredentials(carried);
         } catch (error) {
@@ -394,11 +654,129 @@ export function createAgentFetch(
       target = verdict.url;
     }
 
-    // Counted with the rest. An agent that loops is not a trust decision, but it is an endpoint
-    // failing in a way only the trail can show is happening repeatedly.
     throw refuse(
       target,
       `That address redirected more than ${MAX_REDIRECTS} times without arriving anywhere.`,
+    );
+  };
+}
+
+/**
+ * Guarded HTTP Upgrade probe / handshake dialer for `ws://` and `wss://` agent gateways.
+ *
+ * Validates the initial WS URL via `checkAgentWsEndpointDns` (including `onThisMachine` loopback
+ * rewrite), executes with `redirect: "manual"`, and by default REFUSES any `3xx` HTTP Upgrade
+ * redirect outright (`rejectRedirects: true`). When `rejectRedirects: false`, every redirect hop
+ * is re-checked through `checkAgentWsEndpointDns` and stripped of credentials cross-origin.
+ */
+export function createAgentWsUpgradeFetch(
+  options: AgentFetchOptions & { rejectRedirects?: boolean } = {},
+): (wsUrl: string, init?: RequestInit) => Promise<Response> {
+  const doFetch = options.fetchImpl ?? fetch;
+  const rejectRedirects = options.rejectRedirects ?? true;
+  const refuse = (address: string, reason: string) => {
+    try {
+      options.onRefusal?.({ address, reason });
+    } catch {
+      // Swallow reporter errors so refusals always hold.
+    }
+    return new EndpointNotAllowedError(reason);
+  };
+
+  const toHttpUrl = (wsUrl: string): string => {
+    const parsed = new URL(wsUrl);
+    parsed.protocol = parsed.protocol === "wss:" ? "https:" : "http:";
+    return parsed.toString();
+  };
+
+  const toWsUrl = (location: string, baseWsUrl: string): string => {
+    const baseHttp = toHttpUrl(baseWsUrl);
+    const resolved = new URL(location, baseHttp);
+    if (resolved.protocol === "http:") resolved.protocol = "ws:";
+    else if (resolved.protocol === "https:") resolved.protocol = "wss:";
+    return resolved.toString();
+  };
+
+  return async function guardedWsUpgrade(wsUrl: string, init?: RequestInit) {
+    const initial = await checkAgentWsEndpointDns(wsUrl, {
+      ...(options.allowPrivateHosts !== undefined
+        ? { allowPrivateHosts: options.allowPrivateHosts }
+        : {}),
+      ...(options.allowedHosts ? { allowedHosts: options.allowedHosts } : {}),
+      ...(options.thisMachineHost
+        ? { thisMachineHost: options.thisMachineHost }
+        : {}),
+      ...(options.dnsLookup ? { dnsLookup: options.dnsLookup } : {}),
+    });
+    if (!initial.allowed) {
+      throw refuse(
+        wsUrl,
+        `${NOT_DIALLED}${wsUrl}: ${initial.reason.charAt(0).toLowerCase()}${initial.reason.slice(1)}`,
+      );
+    }
+
+    const origin = initial.url;
+    let current = initial;
+    let carried = init;
+
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+      const response = await doFetch(toHttpUrl(current.dialUrl), {
+        ...carried,
+        redirect: "manual",
+      });
+      if (!REDIRECT_STATUSES.has(response.status)) return response;
+
+      const location = response.headers.get("location");
+      if (!location) {
+        if (rejectRedirects) {
+          throw refuse(
+            current.url,
+            `WebSocket upgrade received HTTP ${response.status} redirect, which this deployment refuses.`,
+          );
+        }
+        return response;
+      }
+
+      if (rejectRedirects) {
+        throw refuse(
+          location,
+          `WebSocket upgrade redirected to ${location}, and this deployment refuses WebSocket redirects.`,
+        );
+      }
+
+      const nextWs = toWsUrl(location, current.url);
+      const nextChecked = await checkAgentWsEndpointDns(nextWs, {
+        ...(options.allowPrivateHosts !== undefined
+          ? { allowPrivateHosts: options.allowPrivateHosts }
+          : {}),
+        ...(options.allowedHosts ? { allowedHosts: options.allowedHosts } : {}),
+        ...(options.thisMachineHost
+          ? { thisMachineHost: options.thisMachineHost }
+          : {}),
+        ...(options.dnsLookup ? { dnsLookup: options.dnsLookup } : {}),
+      });
+      if (!nextChecked.allowed) {
+        throw refuse(
+          nextWs,
+          `WebSocket upgrade redirected to ${nextWs}, and ${nextChecked.reason.charAt(0).toLowerCase()}${nextChecked.reason.slice(1)}`,
+        );
+      }
+      if (!sameCredentialScope(origin, nextChecked.url)) {
+        try {
+          carried = withoutCredentials(carried);
+        } catch (error) {
+          throw refuse(
+            nextChecked.url,
+            error instanceof Error ? error.message : String(error),
+          );
+        }
+      }
+      current = nextChecked;
+    }
+
+    throw refuse(
+      current.url,
+      `WebSocket upgrade redirected more than ${MAX_REDIRECTS} times without arriving anywhere.`,
     );
   };
 }

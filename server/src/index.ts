@@ -116,6 +116,7 @@ import { createRoleRepository } from "./auth/guards";
 import { createIdentityProviderStore } from "./auth/identity-provider-store";
 import { createOrganizationAuth } from "./auth/organization";
 import { organizationUserStore } from "./auth/organization-store";
+import { createBgAgentRegistryStore } from "./background-agents";
 import {
   buildGoalJudgePrompt,
   createBotGoalController,
@@ -783,6 +784,16 @@ const policyListener = await startPolicyListener(
  * unavailable, and the row is a note for a reader rather than something the server depends on.
  */
 const bootAuditStore = createAuditStore(database);
+const backgroundAgentStore = createBgAgentRegistryStore({
+  database,
+  credentialStore,
+  encryptionKey: config.keyEncryptionKey,
+  auditStore: bootAuditStore,
+  endpointOptions: {
+    allowPrivateHosts: config.computer?.allowPrivateHosts === true,
+    allowedHosts: config.agentEndpointAllowedHosts,
+  },
+});
 // The gallery every headless turn offers its Bot, refusals written to the same trail.
 const componentCatalog = headlessComponentCatalog({
   store: componentStore,
@@ -4510,6 +4521,13 @@ const app = createApp(
         goalContinuation.publishGoalUpdated(userId, botId, goal),
       onGoalResumed: (userId, botId, goal) => {
         void goalContinuation.kickoffIfIdle(userId, botId, goal);
+      },
+    },
+    backgroundAgents: {
+      store: backgroundAgentStore,
+      registryFetchOptions: {
+        allowPrivateHosts: config.computer?.allowPrivateHosts === true,
+        allowedHosts: config.agentEndpointAllowedHosts,
       },
     },
     webProviderOAuth,

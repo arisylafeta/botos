@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "id": "openclaw",
+  "name": "OpenClaw",
+  "version": "1.0.0",
+  "description": "Self-hosted OpenClaw Gateway (WS `:18789` V3 Ed25519 pairing, `/v1/responses`, `/hooks/agent`) or local `openclaw acp`.",
+  "maintainer": "first-party",
+  "category": "general",
+  "locality": "hybrid",
+  "driver": "openclaw_gateway",
+  "mark": null,
+  "website": "https://github.com/openclaw/openclaw",
+  "repository": "https://github.com/openclaw/openclaw",
+  "license": "MIT",
+  "supportedAuthModes": ["service_token", "none"],
+  "tosPolicy": {
+    "allowConsumerOAuthInTeam": false
+  },
+  "local": {
+    "detect": {
+      "binaries": ["openclaw"],
+      "fallbackPaths": ["~/.local/bin/openclaw", "/usr/local/bin/openclaw"],
+      "versionArgs": ["--version"],
+      "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+      "installHints": {
+        "docsUrl": "https://github.com/openclaw/openclaw"
+      }
+    },
+    "spawn": {
+      "command": "$DETECTED",
+      "args": ["acp"],
+      "cancelSignal": "acp_cancel",
+      "envAllowlist": [
+        "PATH",
+        "HOME",
+        "USER",
+        "SHELL",
+        "LANG",
+        "TERM",
+        "TMPDIR",
+        "OPENCLAW_HOME"
+      ]
+    },
+    "worktree": {
+      "supported": true,
+      "defaultEnabled": false
+    }
+  },
+  "remote": {
+    "defaultBaseUrl": "ws://127.0.0.1:18789",
+    "auth": {
+      "type": "ed25519_pairing",
+      "docsUrl": "https://github.com/openclaw/openclaw"
+    },
+    "callbackSnippetTemplate": {
+      "language": "json",
+      "title": "OpenClaw MCP Server Config (Streamable HTTP)",
+      "template": "{\n  \"mcpServers\": {\n    \"supabots\": {\n      \"transport\": \"streamable-http\",\n      \"url\": \"{{MCP_CONNECTION_URL}}\",\n      \"headers\": {\n        \"Authorization\": \"Bearer {{CALLBACK_TOKEN}}\"\n      }\n    }\n  }\n}"
+    }
+  },
+  "configFields": [
+    {
+      "key": "endpointUrl",
+      "label": "OpenClaw Gateway URL",
+      "description": "WebSocket (`ws://` or `wss://` on port 18789) or HTTP fallback endpoint.",
+      "type": "url",
+      "required": true,
+      "placeholder": "wss://openclaw.example.com:18789"
+    },
+    {
+      "key": "transportMode",
+      "label": "Transport mode",
+      "type": "select",
+      "required": false,
+      "default": "ws",
+      "options": [
+        { "value": "ws", "label": "WebSocket V3 Pairing (Recommended)" },
+        { "value": "http_responses", "label": "HTTP /v1/responses" },
+        { "value": "hooks_agent", "label": "HTTP /hooks/agent" }
+      ]
+    },
+    {
+      "key": "outboundSecret",
+      "label": "Gateway Token (Optional)",
+      "description": "Bearer token for HTTP fallback modes or gateway auth (stored encrypted in Vault).",
+      "type": "secret",
+      "required": false,
+      "advanced": true
+    }
+  ],
+  "capabilities": {
+    "streaming": true,
+    "nativeMidTurnSteer": true,
+    "sessionResume": true,
+    "sessionFork": false,
+    "gitWorktree": false,
+    "interactivePermissions": true,
+    "structuredDiffs": false,
+    "mcpInjection": false,
+    "httpPushHooks": false,
+    "pushWebhooks": true,
+    "costTelemetry": "tokens_only",
+    "resumableWatchCursor": true
+  }
+}

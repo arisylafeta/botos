@@ -110,7 +110,7 @@ const DEFAULT_BUSY_RETRY_FIRST_MS = 250;
 const DEFAULT_BUSY_RETRY_MAX_MS = 2_000;
 
 function extractOrigin(initiator: AuditInitiator): AuditInitiator | undefined {
-  if (initiator.kind === "handoff") {
+  if (initiator.kind === "handoff" || initiator.kind === "background_agent") {
     return initiator.origin;
   }
   return undefined;
@@ -122,6 +122,7 @@ function inferContextKind(
 ): HeadlessContextKind {
   if (turn.continuation) return "approval_resume";
   if (turn.telemetry?.trigger === "subagent") return "subagent";
+  if (initiator.kind === "background_agent") return "background_agent_callback";
   if (initiator.kind === "responsibility") return "responsibility";
   if (initiator.kind === "handoff") return "handoff";
   if (initiator.kind === "routine") return "routine";
@@ -252,6 +253,25 @@ function buildDefaultRunContext(
         externalMessageId: turn.userMessage?.id,
         initiator,
       };
+    case "background_agent_callback": {
+      const bgInit =
+        initiator.kind === "background_agent"
+          ? initiator
+          : {
+              kind: "background_agent" as const,
+              id: turn.routineId,
+              ...(origin ? { origin } : {}),
+            };
+      return {
+        ...base,
+        kind: "background_agent_callback",
+        backgroundAgentId: bgInit.id,
+        bgSessionId: bgInit.sessionId ?? turn.routineId,
+        ...(turn.runId ? { bgRunId: turn.runId } : {}),
+        handoffDepth: turn.depth ?? 1,
+        initiator: bgInit,
+      };
+    }
   }
 }
 

@@ -421,6 +421,8 @@ export type DeploymentConfig = {
   browserOrigins: string[];
   /** Which product this is. `personal` requires single-user mode and the one shared computer. */
   edition: Edition;
+  /** Whether Background Agents routes & capabilities are enabled (`SUPABOTS_BACKGROUND_AGENTS_ENABLED`, default `true` in `personal`). */
+  backgroundAgentsEnabled: boolean;
   /** Names OpenBot on the analytics the runtime already sends. Off with SUPABOTS_ACCESSIBILITY_DISABLED. */
   accessibility: boolean;
   /**
@@ -1773,6 +1775,15 @@ export function loadConfig(
       !organizationAuthUrl &&
       singleUserAllowed(environment, configuredAuthProviders(auth).length > 0),
     edition,
+    backgroundAgentsEnabled: (() => {
+      const raw = optional(
+        environment,
+        "SUPABOTS_BACKGROUND_AGENTS_ENABLED",
+      )?.toLowerCase();
+      if (raw === "true" || raw === "1") return true;
+      if (raw === "false" || raw === "0") return false;
+      return edition === "personal";
+    })(),
     accessibility: accessibilityEnabled(environment),
     generativeUi: generativeUiEnabled(environment),
     selfHostBanner: selfHostBannerEnabled(environment),

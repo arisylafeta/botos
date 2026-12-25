@@ -328,12 +328,26 @@ export type CoordinationRunAuthority = {
 /* ROOT INITIATORS a handed-over run may trace back to — a person, the deployment itself,
  * or something that named an id when it kicked the work off. A handoff's own initiator is
  * layered on top of this union below, carrying one of these roots as its optional origin. */
+const baseRootInitiator = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("person") }),
+  z.object({ kind: z.literal("deployment") }),
+  z.object({ kind: z.literal("routine"), id: z.string().min(1) }),
+  z.object({ kind: z.literal("responsibility"), id: z.string().min(1) }),
+  z.object({ kind: z.literal("memory"), id: z.string().min(1) }),
+]);
+
 const rootInitiator = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("person") }),
   z.object({ kind: z.literal("deployment") }),
   z.object({ kind: z.literal("routine"), id: z.string().min(1) }),
   z.object({ kind: z.literal("responsibility"), id: z.string().min(1) }),
   z.object({ kind: z.literal("memory"), id: z.string().min(1) }),
+  z.object({
+    kind: z.literal("background_agent"),
+    id: z.string().min(1),
+    sessionId: z.string().min(1).optional(),
+    origin: baseRootInitiator.optional(),
+  }),
 ]);
 
 export const delegatedWork = z.object({

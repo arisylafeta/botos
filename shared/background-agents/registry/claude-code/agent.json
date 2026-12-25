@@ -1,0 +1,118 @@
+{
+  "schemaVersion": 1,
+  "id": "claude-code",
+  "name": "Claude Code",
+  "version": "0.12.0",
+  "description": "Anthropic's agentic coding CLI via ACP Day-1 and native Claude Agent SDK + zero-mutation HTTP hooks.",
+  "maintainer": "first-party",
+  "category": "coding",
+  "locality": "local_host",
+  "driver": "acp_stdio",
+  "nativeUpgradeDriver": "claude_native",
+  "mark": "claude",
+  "website": "https://claude.ai/code",
+  "repository": "https://github.com/agentclientprotocol/claude-agent-acp",
+  "license": "Apache-2.0",
+  "supportedAuthModes": ["consumer_oauth", "api_key", "enterprise_cloud"],
+  "tosPolicy": {
+    "allowConsumerOAuthInTeam": false,
+    "notice": "Personal Claude Pro/Max OAuth sessions are strictly single-owner private; team or shared deployments must use an Anthropic API key, AWS Bedrock, Google Vertex AI, or Azure Foundry."
+  },
+  "distribution": {
+    "npx": {
+      "package": "@agentclientprotocol/claude-agent-acp@0.12.0",
+      "args": []
+    }
+  },
+  "local": {
+    "detect": {
+      "binaries": ["claude"],
+      "fallbackPaths": ["~/.local/bin/claude", "/usr/local/bin/claude"],
+      "versionArgs": ["--version"],
+      "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+      "authCheck": {
+        "envVarsAny": [
+          "ANTHROPIC_API_KEY",
+          "CLAUDE_CODE_USE_BEDROCK",
+          "CLAUDE_CODE_USE_VERTEX"
+        ],
+        "configFilesAny": ["~/.claude/.credentials.json", "~/.claude.json"],
+        "loginHint": "Run `claude` in your terminal to sign in, or configure an Anthropic API key."
+      },
+      "installHints": {
+        "npm": "npm install -g @anthropic-ai/claude-code",
+        "curl": "curl -fsSL https://claude.ai/install.sh | bash",
+        "docsUrl": "https://docs.anthropic.com/en/docs/claude-code"
+      }
+    },
+    "spawn": {
+      "command": "npx",
+      "args": ["-y", "@agentclientprotocol/claude-agent-acp@0.12.0"],
+      "cancelSignal": "acp_cancel",
+      "envAllowlist": [
+        "PATH",
+        "HOME",
+        "USER",
+        "SHELL",
+        "LANG",
+        "TERM",
+        "TMPDIR",
+        "NODE_OPTIONS",
+        "CLAUDE_CONFIG_DIR",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_VERTEX",
+        "AWS_REGION",
+        "AWS_PROFILE",
+        "CLOUD_ML_REGION",
+        "ANTHROPIC_VERTEX_PROJECT_ID"
+      ]
+    },
+    "worktree": {
+      "supported": true,
+      "defaultEnabled": true
+    }
+  },
+  "configFields": [
+    {
+      "key": "defaultWorkspace",
+      "label": "Default workspace",
+      "description": "Local Git repository or project directory Claude Code works in.",
+      "type": "directory",
+      "required": false,
+      "placeholder": "~/projects/my-app"
+    },
+    {
+      "key": "modelOverride",
+      "label": "Model override",
+      "description": "Optional Claude model alias or full ID (leave blank for CLI default).",
+      "type": "text",
+      "required": false,
+      "placeholder": "claude-sonnet-4-6",
+      "advanced": true
+    },
+    {
+      "key": "maxBudgetUsd",
+      "label": "Per-run budget cap (USD)",
+      "description": "Hard spend ceiling passed natively to Claude Code.",
+      "type": "text",
+      "required": false,
+      "default": "10",
+      "advanced": true
+    }
+  ],
+  "capabilities": {
+    "streaming": true,
+    "nativeMidTurnSteer": true,
+    "sessionResume": true,
+    "sessionFork": true,
+    "gitWorktree": true,
+    "interactivePermissions": true,
+    "structuredDiffs": true,
+    "mcpInjection": true,
+    "httpPushHooks": true,
+    "pushWebhooks": false,
+    "costTelemetry": "exact",
+    "resumableWatchCursor": false,
+    "modes": ["default", "acceptEdits", "plan"]
+  }
+}

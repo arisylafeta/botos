@@ -34,22 +34,34 @@ const sensitiveKeys = new Set([
   "api_key",
   "apikey",
   "authorization",
+  "callback_token",
+  "callbacktoken",
   "client_secret",
   "clientsecret",
   "content",
   "credential",
   "credentials",
+  "device_key",
+  "devicekey",
   "document_content",
   "documentcontent",
   "encrypted_value",
   "encryptedvalue",
+  "ephemeral_token",
+  "ephemeraltoken",
+  "hook_token",
+  "hooktoken",
   "id_token",
   "idtoken",
   "password",
+  "private_key",
+  "privatekey",
   "prompt",
   "refresh_token",
   "refreshtoken",
   "result",
+  "run_assertion",
+  "runassertion",
   "secret",
   "secrets",
   "token",
@@ -58,6 +70,8 @@ const sensitiveKeys = new Set([
   "toolarguments",
   "tool_result",
   "toolresult",
+  "webhook_secret",
+  "webhooksecret",
 ]);
 
 export const auditEventTypes = [
@@ -830,6 +844,25 @@ export const auditEventTypes = [
   "learning.sharing_requested",
   /* An admin answered such a request. Target `skill`; payload `skill`, `userId` and `decision`, `approved` or `declined`. */
   "learning.sharing_decided",
+  /* Background Agent registry, dispatch, callback, and governance lifecycle events. */
+  "bg_agent.registered",
+  "bg_agent.updated",
+  "bg_agent.deleted",
+  "bg_agent.token_rotated",
+  "bg_agent.grants_changed",
+  "bg_agent.dispatched",
+  "bg_agent.dispatch_refused",
+  "bg_agent.dispatch_failed",
+  "bg_agent.steered",
+  "bg_agent.replied",
+  "bg_agent.cancelled",
+  "bg_agent.permission_decided",
+  "bg_agent.callback_received",
+  "bg_agent.callback_refused",
+  "bg_agent.loop_breaker_tripped",
+  "bg_agent.budget_breaker_tripped",
+  "bg_agent.dial_refused",
+  "bg_agent.tos_refused",
 ] as const;
 
 export type AuditEventType = (typeof auditEventTypes)[number];
@@ -875,6 +908,7 @@ export const auditInitiatorKinds = [
   "responsibility",
   "memory",
   "handoff",
+  "background_agent",
 ] as const;
 
 export type AuditInitiatorKind = (typeof auditInitiatorKinds)[number];

@@ -1,8 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
   checkAgentEndpoint,
+  checkAgentEndpointDns,
+  checkAgentWsEndpoint,
+  checkAgentWsEndpointDns,
   createAgentFetch,
+  createAgentWsUpgradeFetch,
+  type DnsLookup,
   EndpointNotAllowedError,
+  isPrivateIp,
+  onThisMachine,
+  strippedBody,
 } from "../src/agents/endpoint";
 import { parseAgentInput } from "../src/agents/routes";
 
@@ -121,6 +129,8 @@ describe("the agent form", () => {
  * body, has to stop there.
  */
 describe("dialling a stored agent endpoint", () => {
+  const publicDns: DnsLookup = async () => [{ address: "93.184.216.34" }];
+
   /** A fetch that records what it was asked to do and answers however the test says. */
   function recorder(answers: Array<() => Response>) {
     const calls: Array<{ url: string; init: RequestInit }> = [];
@@ -159,7 +169,7 @@ describe("dialling a stored agent endpoint", () => {
     // The row was written before this guard existed, or under an older rule. Checking only the
     // redirects leaves the one address that is dialled on every single run unchecked.
     const { calls, impl } = recorder([arrived]);
-    const dial = createAgentFetch({ fetchImpl: impl });
+    const dial = createAgentFetch({ fetchImpl: impl, dnsLookup: publicDns });
 
     await expect(
       dial("http://169.254.169.254/latest/meta-data/", runRequest),
@@ -185,6 +195,7 @@ describe("dialling a stored agent endpoint", () => {
     ]);
     const dial = createAgentFetch({
       fetchImpl: impl,
+      dnsLookup: publicDns,
       onRefusal: (refusal) => refusals.push(refusal),
     });
 
@@ -209,6 +220,7 @@ describe("dialling a stored agent endpoint", () => {
     const { calls, impl } = recorder([arrived]);
     const dial = createAgentFetch({
       fetchImpl: impl,
+      dnsLookup: publicDns,
       onRefusal: (refusal) => refusals.push(refusal),
     });
 
@@ -230,6 +242,7 @@ describe("dialling a stored agent endpoint", () => {
     ]);
     const dial = createAgentFetch({
       fetchImpl: impl,
+      dnsLookup: publicDns,
       onRefusal: (refusal) => refusals.push(refusal),
     });
 
@@ -245,7 +258,7 @@ describe("dialling a stored agent endpoint", () => {
       redirectTo("https://elsewhere.example.com/ag-ui"),
       arrived,
     ]);
-    const dial = createAgentFetch({ fetchImpl: impl });
+    const dial = createAgentFetch({ fetchImpl: impl, dnsLookup: publicDns });
 
     const response = await dial("https://agent.example.com/ag-ui", runRequest);
     expect(response.status).toBe(200);
@@ -269,7 +282,7 @@ describe("dialling a stored agent endpoint", () => {
       redirectTo("https://elsewhere.example.com/ag-ui"),
       arrived,
     ]);
-    const dial = createAgentFetch({ fetchImpl: impl });
+    const dial = createAgentFetch({ fetchImpl: impl, dnsLookup: publicDns });
 
     await dial("https://agent.example.com/ag-ui", runRequest);
 
@@ -290,7 +303,7 @@ describe("dialling a stored agent endpoint", () => {
       redirectTo("https://agent.example.com/ag-ui/"),
       arrived,
     ]);
-    const dial = createAgentFetch({ fetchImpl: impl });
+    const dial = createAgentFetch({ fetchImpl: impl, dnsLookup: publicDns });
 
     await dial("https://agent.example.com/ag-ui", runRequest);
 
@@ -310,7 +323,7 @@ describe("dialling a stored agent endpoint", () => {
       redirectTo("https://agent.example.com/ag-ui"),
       arrived,
     ]);
-    const dial = createAgentFetch({ fetchImpl: impl });
+    const dial = createAgentFetch({ fetchImpl: impl, dnsLookup: publicDns });
 
     await dial("http://agent.example.com/ag-ui", runRequest);
 
@@ -326,6 +339,7 @@ describe("dialling a stored agent endpoint", () => {
     ]);
     const dial = createAgentFetch({
       fetchImpl: impl,
+      dnsLookup: publicDns,
       allowPrivateHosts: false,
     });
 
@@ -343,7 +357,7 @@ describe("dialling a stored agent endpoint", () => {
       redirectTo("https://elsewhere.example.com/ag-ui"),
       arrived,
     ]);
-    const dial = createAgentFetch({ fetchImpl: impl });
+    const dial = createAgentFetch({ fetchImpl: impl, dnsLookup: publicDns });
 
     await expect(
       dial("https://agent.example.com/ag-ui", {
@@ -359,7 +373,7 @@ describe("dialling a stored agent endpoint", () => {
       redirectTo("https://elsewhere.example.com/ag-ui"),
       arrived,
     ]);
-    const dial = createAgentFetch({ fetchImpl: impl });
+    const dial = createAgentFetch({ fetchImpl: impl, dnsLookup: publicDns });
 
     await expect(
       dial("https://agent.example.com/ag-ui", {
@@ -378,7 +392,7 @@ describe("dialling a stored agent endpoint", () => {
       redirectTo("https://agent.example.com/ag-ui"),
       arrived,
     ]);
-    const dial = createAgentFetch({ fetchImpl: impl });
+    const dial = createAgentFetch({ fetchImpl: impl, dnsLookup: publicDns });
 
     await dial("https://agent.example.com/ag-ui", runRequest);
 
@@ -521,6 +535,8 @@ describe("private addresses named one at a time", () => {
  * were more generous than registration, the redirect would be the way around it.
  */
 describe("named addresses on a redirect hop", () => {
+  const publicDns: DnsLookup = async () => [{ address: "93.184.216.34" }];
+
   const redirectingTo = (location: string): typeof fetch =>
     (async (input: string | URL | Request) => {
       const target = typeof input === "string" ? input : input.toString();
@@ -533,6 +549,7 @@ describe("named addresses on a redirect hop", () => {
     const dial = createAgentFetch({
       allowedHosts: new Set(["10.0.0.42:9000"]),
       fetchImpl: redirectingTo("http://10.0.0.42:9000/ag-ui"),
+      dnsLookup: publicDns,
     });
     const response = await dial("https://agent.example.com/start");
     expect(response.status).toBe(200);
@@ -543,6 +560,7 @@ describe("named addresses on a redirect hop", () => {
     const dial = createAgentFetch({
       allowedHosts: new Set(["10.0.0.42:9000"]),
       fetchImpl: redirectingTo("http://10.0.0.99:9000/ag-ui"),
+      dnsLookup: publicDns,
     });
     await expect(dial("https://agent.example.com/start")).rejects.toThrow();
   });
@@ -551,7 +569,297 @@ describe("named addresses on a redirect hop", () => {
     const dial = createAgentFetch({
       allowedHosts: new Set(["169.254.169.254"]),
       fetchImpl: redirectingTo("http://169.254.169.254/latest/meta-data/"),
+      dnsLookup: publicDns,
     });
     await expect(dial("https://agent.example.com/start")).rejects.toThrow();
+  });
+});
+
+describe("SSRF DNS rebinding, WS upgrade guards, and callback body stripping", () => {
+  const dnsMap =
+    (table: Record<string, string[]>): DnsLookup =>
+    async (hostname) => {
+      const ips = table[hostname.toLowerCase()];
+      if (!ips) throw new Error(`ENOTFOUND ${hostname}`);
+      return ips.map((address) => ({ address }));
+    };
+
+  test("isPrivateIp classifies IPv4/IPv6 private, link-local, CGNAT, and mapped ranges", () => {
+    for (const priv of [
+      "127.0.0.1",
+      "10.0.0.1",
+      "172.16.0.1",
+      "192.168.1.10",
+      "169.254.169.254",
+      "100.64.0.1",
+      "0.0.0.0",
+      "::1",
+      "::",
+      "fc00::1",
+      "fd12::1",
+      "fe80::1",
+      "::ffff:169.254.169.254",
+      "::ffff:10.0.0.1",
+      "not-an-ip",
+    ]) {
+      expect(isPrivateIp(priv)).toBe(true);
+    }
+    for (const pub of [
+      "93.184.216.34",
+      "1.1.1.1",
+      "2606:2800:220:1:248:1893:25c8:1946",
+    ]) {
+      expect(isPrivateIp(pub)).toBe(false);
+    }
+  });
+
+  test("refuses 169.254.169.254.nip.io via DNS resolution even when allowPrivateHosts is true", async () => {
+    const lookup = dnsMap({
+      "169.254.169.254.nip.io": ["169.254.169.254"],
+    });
+    for (const allowPrivateHosts of [false, true]) {
+      const verdict = await checkAgentEndpointDns(
+        "http://169.254.169.254.nip.io/latest/meta-data/",
+        { allowPrivateHosts, dnsLookup: lookup },
+      );
+      expect(verdict.allowed).toBe(false);
+    }
+
+    const called: string[] = [];
+    const dial = createAgentFetch({
+      allowPrivateHosts: true,
+      dnsLookup: lookup,
+      fetchImpl: (async (url: string) => {
+        called.push(url);
+        return new Response("leaked");
+      }) as unknown as typeof fetch,
+    });
+    await expect(
+      dial("http://169.254.169.254.nip.io/latest/meta-data/"),
+    ).rejects.toThrow(EndpointNotAllowedError);
+    expect(called).toHaveLength(0);
+  });
+
+  test("refuses DNS resolving to private IPs on dial and redirect hops unless explicitly allowed", async () => {
+    const lookup = dnsMap({
+      "public.example.com": ["93.184.216.34"],
+      "internal.nip.io": ["10.0.0.8"],
+      "mapped.nip.io": ["::ffff:127.0.0.1"],
+    });
+
+    expect(
+      (
+        await checkAgentEndpointDns("https://internal.nip.io/api", {
+          allowPrivateHosts: false,
+          dnsLookup: lookup,
+        })
+      ).allowed,
+    ).toBe(false);
+
+    expect(
+      (
+        await checkAgentEndpointDns("https://mapped.nip.io/api", {
+          allowPrivateHosts: false,
+          dnsLookup: lookup,
+        })
+      ).allowed,
+    ).toBe(false);
+
+    expect(
+      (
+        await checkAgentEndpointDns("https://internal.nip.io/api", {
+          allowPrivateHosts: false,
+          allowedHosts: new Set(["internal.nip.io"]),
+          dnsLookup: lookup,
+        })
+      ).allowed,
+    ).toBe(true);
+
+    let calls = 0;
+    const dial = createAgentFetch({
+      allowPrivateHosts: false,
+      dnsLookup: lookup,
+      fetchImpl: (async () => {
+        calls += 1;
+        return new Response(null, {
+          status: 302,
+          headers: { location: "https://internal.nip.io/secret" },
+        });
+      }) as unknown as typeof fetch,
+    });
+    await expect(dial("https://public.example.com/start")).rejects.toThrow(
+      EndpointNotAllowedError,
+    );
+    expect(calls).toBe(1);
+  });
+
+  test("checkAgentWsEndpoint validates ws/wss schemes, DNS, and onThisMachine loopback rewrite", async () => {
+    const lookup = dnsMap({
+      "openclaw.example.com": ["93.184.216.34"],
+      "169.254.169.254.nip.io": ["169.254.169.254"],
+      "host.docker.internal": ["192.168.65.254"],
+    });
+
+    expect(
+      checkAgentWsEndpoint("wss://openclaw.example.com:18789/ws").allowed,
+    ).toBe(true);
+    expect(
+      checkAgentWsEndpoint("https://openclaw.example.com/ws").allowed,
+    ).toBe(false);
+    expect(
+      checkAgentWsEndpoint("ws://169.254.169.254/ws", {
+        allowPrivateHosts: true,
+      }).allowed,
+    ).toBe(false);
+
+    const nipBlocked = await checkAgentWsEndpointDns(
+      "ws://169.254.169.254.nip.io:18789/ws",
+      { allowPrivateHosts: true, dnsLookup: lookup },
+    );
+    expect(nipBlocked.allowed).toBe(false);
+
+    const localRewritten = await checkAgentWsEndpointDns(
+      "ws://127.0.0.1:18789/ws",
+      {
+        allowPrivateHosts: true,
+        thisMachineHost: "host.docker.internal",
+        dnsLookup: lookup,
+      },
+    );
+    expect(localRewritten).toEqual({
+      allowed: true,
+      url: "ws://127.0.0.1:18789/ws",
+      dialUrl: "ws://host.docker.internal:18789/ws",
+    });
+    expect(
+      onThisMachine("ws://localhost:18789/ws", "host.docker.internal"),
+    ).toBe("ws://host.docker.internal:18789/ws");
+  });
+
+  test("createAgentWsUpgradeFetch rejects HTTP Upgrade 3xx redirects by default and re-checks when enabled", async () => {
+    const lookup = dnsMap({
+      "gateway.example.com": ["93.184.216.34"],
+      "rebind.nip.io": ["10.0.0.9"],
+      "next.example.com": ["93.184.216.35"],
+    });
+
+    const refusingDial = createAgentWsUpgradeFetch({
+      dnsLookup: lookup,
+      fetchImpl: (async () =>
+        new Response(null, {
+          status: 307,
+          headers: { location: "wss://next.example.com/ws" },
+        })) as unknown as typeof fetch,
+    });
+    await expect(refusingDial("wss://gateway.example.com/ws")).rejects.toThrow(
+      EndpointNotAllowedError,
+    );
+
+    const recheckingDial = createAgentWsUpgradeFetch({
+      rejectRedirects: false,
+      dnsLookup: lookup,
+      fetchImpl: (async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "wss://rebind.nip.io/ws" },
+        })) as unknown as typeof fetch,
+    });
+    await expect(
+      recheckingDial("wss://gateway.example.com/ws"),
+    ).rejects.toThrow(EndpointNotAllowedError);
+  });
+
+  test("strippedBody removes callback.runAssertion, callback.token, and hookToken on cross-origin redirects", async () => {
+    const body = JSON.stringify({
+      prompt: "run tests",
+      hookToken: "secret-hook-token",
+      callbackToken: "obot_bga_secret",
+      runAssertion: "signed-top-level",
+      forwardedProps: {
+        openbotBotId: "coder",
+        openbotRun: "signed-openbot-run",
+      },
+      callback: {
+        url: "https://supabots.example.com/api/background-agents/callbacks/bgs_1",
+        runAssertion: "signed-bg-assertion",
+        token: "ephemeral-secret",
+        ephemeralToken: "ephemeral-2",
+      },
+      callbacks: {
+        webhookUrl: "https://supabots.example.com/cb",
+        runAssertion: "signed-bg-assertion-2",
+        ephemeralToken: "ephemeral-3",
+      },
+    });
+
+    const stripped = strippedBody(body);
+    const parsed = JSON.parse(String(stripped.body)) as Record<string, unknown>;
+    expect(parsed.prompt).toBe("run tests");
+    expect(parsed.hookToken).toBeUndefined();
+    expect(parsed.callbackToken).toBeUndefined();
+    expect(parsed.runAssertion).toBeUndefined();
+    expect(
+      (parsed.forwardedProps as Record<string, unknown>).openbotRun,
+    ).toBeUndefined();
+    expect(
+      (parsed.forwardedProps as Record<string, unknown>).openbotBotId,
+    ).toBe("coder");
+    expect(
+      (parsed.callback as Record<string, unknown>).runAssertion,
+    ).toBeUndefined();
+    expect((parsed.callback as Record<string, unknown>).token).toBeUndefined();
+    expect(
+      (parsed.callback as Record<string, unknown>).ephemeralToken,
+    ).toBeUndefined();
+    expect((parsed.callback as Record<string, unknown>).url).toBe(
+      "https://supabots.example.com/api/background-agents/callbacks/bgs_1",
+    );
+    expect(
+      (parsed.callbacks as Record<string, unknown>).runAssertion,
+    ).toBeUndefined();
+    expect(
+      (parsed.callbacks as Record<string, unknown>).ephemeralToken,
+    ).toBeUndefined();
+
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const lookup = dnsMap({
+      "agent.example.com": ["93.184.216.34"],
+      "elsewhere.example.com": ["93.184.216.35"],
+    });
+    const dial = createAgentFetch({
+      dnsLookup: lookup,
+      fetchImpl: (async (url: string, init: RequestInit) => {
+        calls.push({ url, init });
+        if (calls.length === 1) {
+          return new Response(null, {
+            status: 307,
+            headers: { location: "https://elsewhere.example.com/hook" },
+          });
+        }
+        return new Response("ok", { status: 200 });
+      }) as unknown as typeof fetch,
+    });
+
+    await dial("https://agent.example.com/run", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer outbound-secret",
+      },
+      body,
+    });
+    expect(calls).toHaveLength(2);
+    const secondBody = JSON.parse(String(calls[1]?.init.body)) as Record<
+      string,
+      unknown
+    >;
+    expect(secondBody.hookToken).toBeUndefined();
+    expect(
+      (secondBody.callback as Record<string, unknown>).runAssertion,
+    ).toBeUndefined();
+    expect(
+      (secondBody.callback as Record<string, unknown>).token,
+    ).toBeUndefined();
+    expect(new Headers(calls[1]?.init.headers).get("authorization")).toBeNull();
   });
 });

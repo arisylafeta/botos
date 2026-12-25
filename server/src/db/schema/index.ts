@@ -4,6 +4,7 @@ export * from "./action-cards";
 export * from "./admin";
 export * from "./approvals";
 export * from "./artifacts";
+export * from "./background-agents";
 export * from "./bot-dock";
 export * from "./chat";
 export * from "./components";

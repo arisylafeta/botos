@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "id": "goose",
+  "name": "Goose",
+  "version": "1.0.0",
+  "description": "Block's open-source extensible developer agent speaking native ACP (`goose acp`).",
+  "maintainer": "community",
+  "category": "coding",
+  "locality": "local_host",
+  "driver": "acp_stdio",
+  "mark": null,
+  "website": "https://block.github.io/goose",
+  "repository": "https://github.com/block/goose",
+  "license": "Apache-2.0",
+  "supportedAuthModes": ["api_key", "none"],
+  "tosPolicy": {
+    "allowConsumerOAuthInTeam": false
+  },
+  "local": {
+    "detect": {
+      "binaries": ["goose"],
+      "fallbackPaths": ["~/.local/bin/goose", "/usr/local/bin/goose"],
+      "versionArgs": ["--version"],
+      "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+      "authCheck": {
+        "configFilesAny": ["~/.config/goose/config.yaml"],
+        "envVarsAny": ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY"],
+        "loginHint": "Run `goose configure` in your terminal to choose a model provider."
+      },
+      "installHints": {
+        "brew": "brew install block-goose-cli",
+        "curl": "curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | bash",
+        "docsUrl": "https://block.github.io/goose/docs/quickstart"
+      }
+    },
+    "spawn": {
+      "command": "$DETECTED",
+      "args": ["acp"],
+      "cancelSignal": "acp_cancel",
+      "envAllowlist": [
+        "PATH",
+        "HOME",
+        "USER",
+        "SHELL",
+        "LANG",
+        "TERM",
+        "TMPDIR",
+        "GOOSE_PROVIDER",
+        "GOOSE_MODEL",
+        "XDG_CONFIG_HOME"
+      ]
+    },
+    "worktree": {
+      "supported": true,
+      "defaultEnabled": true
+    }
+  },
+  "configFields": [
+    {
+      "key": "defaultWorkspace",
+      "label": "Default workspace",
+      "type": "directory",
+      "required": false,
+      "placeholder": "~/projects/my-app"
+    }
+  ],
+  "capabilities": {
+    "streaming": true,
+    "nativeMidTurnSteer": false,
+    "sessionResume": true,
+    "sessionFork": false,
+    "gitWorktree": true,
+    "interactivePermissions": true,
+    "structuredDiffs": true,
+    "mcpInjection": true,
+    "httpPushHooks": false,
+    "pushWebhooks": false,
+    "costTelemetry": "none",
+    "resumableWatchCursor": false
+  }
+}

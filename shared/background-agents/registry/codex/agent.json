@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "id": "codex",
+  "name": "OpenAI Codex",
+  "version": "0.9.0",
+  "description": "OpenAI Codex CLI via ACP Day-1 (`@agentclientprotocol/codex-acp`) and native `codex app-server`.",
+  "maintainer": "first-party",
+  "category": "coding",
+  "locality": "local_host",
+  "driver": "acp_stdio",
+  "nativeUpgradeDriver": "codex_app_server",
+  "mark": "openai",
+  "website": "https://openai.com/codex",
+  "repository": "https://github.com/agentclientprotocol/codex-acp",
+  "license": "Apache-2.0",
+  "supportedAuthModes": ["consumer_oauth", "api_key"],
+  "tosPolicy": {
+    "allowConsumerOAuthInTeam": false,
+    "notice": "Personal ChatGPT Plus/Pro `codex login` is restricted to a single private owner; shared or team deployments must use OPENAI_API_KEY / CODEX_API_KEY."
+  },
+  "distribution": {
+    "npx": {
+      "package": "@agentclientprotocol/codex-acp@0.9.0",
+      "args": []
+    }
+  },
+  "local": {
+    "detect": {
+      "binaries": ["codex"],
+      "fallbackPaths": ["~/.local/bin/codex", "/usr/local/bin/codex"],
+      "versionArgs": ["--version"],
+      "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+      "authCheck": {
+        "envVarsAny": ["OPENAI_API_KEY", "CODEX_API_KEY"],
+        "configFilesAny": ["~/.codex/auth.json"],
+        "loginHint": "Run `codex login` in your terminal, or configure an OpenAI API key."
+      },
+      "installHints": {
+        "npm": "npm install -g @openai/codex",
+        "brew": "brew install --cask codex",
+        "docsUrl": "https://developers.openai.com/codex/cli"
+      }
+    },
+    "spawn": {
+      "command": "npx",
+      "args": ["-y", "@agentclientprotocol/codex-acp@0.9.0"],
+      "cancelSignal": "acp_cancel",
+      "envAllowlist": [
+        "PATH",
+        "HOME",
+        "USER",
+        "SHELL",
+        "LANG",
+        "TERM",
+        "TMPDIR",
+        "CODEX_HOME"
+      ]
+    },
+    "worktree": {
+      "supported": true,
+      "defaultEnabled": true
+    }
+  },
+  "configFields": [
+    {
+      "key": "defaultWorkspace",
+      "label": "Default workspace",
+      "description": "Local Git repository or project directory Codex works in.",
+      "type": "directory",
+      "required": false,
+      "placeholder": "~/projects/my-app"
+    },
+    {
+      "key": "modelOverride",
+      "label": "Model override",
+      "type": "text",
+      "required": false,
+      "placeholder": "gpt-5.3-codex",
+      "advanced": true
+    }
+  ],
+  "capabilities": {
+    "streaming": true,
+    "nativeMidTurnSteer": true,
+    "sessionResume": true,
+    "sessionFork": true,
+    "gitWorktree": true,
+    "interactivePermissions": true,
+    "structuredDiffs": true,
+    "mcpInjection": true,
+    "httpPushHooks": false,
+    "pushWebhooks": false,
+    "costTelemetry": "tokens_only",
+    "resumableWatchCursor": false,
+    "modes": ["workspace-write", "read-only"]
+  }
+}

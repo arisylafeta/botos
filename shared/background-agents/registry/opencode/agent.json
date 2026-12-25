@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "id": "opencode",
+  "name": "OpenCode",
+  "version": "1.0.0",
+  "description": "Open-source terminal coding agent speaking native ACP (`opencode acp`) with isolated per-session servers and 75+ providers.",
+  "maintainer": "first-party",
+  "category": "coding",
+  "locality": "local_host",
+  "driver": "acp_stdio",
+  "mark": null,
+  "website": "https://opencode.ai",
+  "repository": "https://github.com/sst/opencode",
+  "license": "MIT",
+  "supportedAuthModes": ["api_key", "none"],
+  "tosPolicy": {
+    "allowConsumerOAuthInTeam": false
+  },
+  "local": {
+    "detect": {
+      "binaries": ["opencode"],
+      "fallbackPaths": [
+        "~/.opencode/bin/opencode",
+        "~/.local/bin/opencode",
+        "/usr/local/bin/opencode"
+      ],
+      "versionArgs": ["--version"],
+      "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+      "authCheck": {
+        "configFilesAny": [
+          "~/.local/share/opencode/opencode.db",
+          "~/.local/share/opencode/auth.json"
+        ],
+        "envVarsAny": [
+          "ANTHROPIC_API_KEY",
+          "OPENAI_API_KEY",
+          "OPENROUTER_API_KEY"
+        ],
+        "loginHint": "Run `opencode auth login` or configure a provider API key."
+      },
+      "installHints": {
+        "brew": "brew install sst/tap/opencode",
+        "curl": "curl -fsSL https://opencode.ai/install | bash",
+        "docsUrl": "https://opencode.ai/docs"
+      }
+    },
+    "spawn": {
+      "command": "$DETECTED",
+      "args": ["acp"],
+      "cancelSignal": "acp_cancel",
+      "envAllowlist": [
+        "PATH",
+        "HOME",
+        "USER",
+        "SHELL",
+        "LANG",
+        "TERM",
+        "TMPDIR",
+        "XDG_DATA_HOME",
+        "XDG_CONFIG_HOME"
+      ]
+    },
+    "worktree": {
+      "supported": true,
+      "defaultEnabled": true
+    }
+  },
+  "configFields": [
+    {
+      "key": "defaultWorkspace",
+      "label": "Default workspace",
+      "type": "directory",
+      "required": false,
+      "placeholder": "~/projects/my-app"
+    },
+    {
+      "key": "modelOverride",
+      "label": "Model override",
+      "type": "text",
+      "required": false,
+      "advanced": true
+    }
+  ],
+  "capabilities": {
+    "streaming": true,
+    "nativeMidTurnSteer": true,
+    "sessionResume": true,
+    "sessionFork": true,
+    "gitWorktree": true,
+    "interactivePermissions": true,
+    "structuredDiffs": true,
+    "mcpInjection": true,
+    "httpPushHooks": false,
+    "pushWebhooks": false,
+    "costTelemetry": "exact",
+    "resumableWatchCursor": false
+  }
+}

@@ -120,6 +120,42 @@ export const GATED_ROUTES: Rule[] = [
   },
   {
     method: "POST",
+    path: /^\/api\/background-agents\/detect-local$/,
+    needs: async () => ["useBots", "localComputer"],
+  },
+  {
+    method: ["POST", "PATCH"],
+    path: /^\/api\/background-agents(\/(?!mcp(?:\/|$)|hooks(?:\/|$)|callbacks(?:\/|$)|desktop(?:\/|$)|registry(?:\/|$)|sessions(?:\/|$)|probe$)[^/]+)?$/,
+    needs: async (context) => {
+      const payload = await body(context);
+      const needed: Capability[] = ["useBots"];
+      if (String(payload.visibility ?? "").trim() === "public") {
+        needed.push("teamBots");
+      }
+      const locality = String(payload.executionLocality ?? "").trim();
+      const driver = String(payload.driver ?? "").trim();
+      if (
+        locality === "local_host" ||
+        locality === "desktop_bridge" ||
+        driver === "desktop_acp"
+      ) {
+        needed.push("localComputer");
+      }
+      return needed;
+    },
+  },
+  {
+    method: ["GET", "POST", "PUT", "DELETE"],
+    path: /^\/api\/background-agents(\/(?!mcp(?:\/|$)|hooks(?:\/|$)|callbacks(?:\/|$)|desktop(?:\/|$)).*)?$/,
+    needs: async () => ["useBots"],
+  },
+  {
+    method: ["GET", "PUT"],
+    path: /^\/api\/bots\/[^/]+\/background-agents$/,
+    needs: async () => ["useBots"],
+  },
+  {
+    method: "POST",
     path: /^\/api\/computers\/[^/]+\/(control|human)\/(secret|sign-in)$/,
     needs: async () => ["passwordManager"],
   },

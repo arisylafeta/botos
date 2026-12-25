@@ -80,7 +80,7 @@ export const actionCards = pgTable(
       .where(sql`${table.sourceRef} IS NOT NULL`),
     check(
       "action_cards_source_kind_check",
-      sql`${table.sourceKind} IN ('tool', 'routine', 'approval', 'failed_run', 'trigger')`,
+      sql`${table.sourceKind} IN ('tool', 'routine', 'approval', 'failed_run', 'trigger', 'background_agent')`,
     ),
     check(
       "action_cards_status_check",

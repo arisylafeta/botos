@@ -50,6 +50,7 @@ export async function steeringOf(
       responsibility: "the owner, and outside input when any source is not manual or schedule";
       handoff: "whatever started the first run, read from origin; refused without one";
       deployment: "refused — no person is behind it";
+      background_agent: "the actor, and always outside input — external worker output is untrusted";
     }
   >;
   switch (initiator.kind) {
@@ -64,6 +65,8 @@ export async function steeringOf(
         outside: sources.some((source) => !OWNER_STEERED_SOURCES.has(source)),
       };
     }
+    case "background_agent":
+      return { kind: "actor", outside: true };
     case "handoff":
       if (!initiator.origin || initiator.origin.kind === "handoff") {
         return {

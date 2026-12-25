@@ -36,7 +36,14 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import { HANDOFF_KIND } from "../agents/handoff";
 import type { Database } from "../db/client";
-import { agents, routineRuns, routines, workItems } from "../db/schema";
+import {
+  agents,
+  backgroundAgentSessions,
+  backgroundAgents,
+  routineRuns,
+  routines,
+  workItems,
+} from "../db/schema";
 import { DEFAULT_MAX_ATTEMPTS } from "../work/queue";
 
 /** Something a conversation is waiting on. */
@@ -62,6 +69,19 @@ export type ChannelWork =
       /** The Bot the routine runs as. */
       botId: string;
       botName: string | null;
+      since: Date;
+    }
+  | {
+      /** A Background Agent session active in this conversation. */
+      kind: "background_agent";
+      /** The Background Agent session id (`bgs_...`). */
+      key: string;
+      agentId: string;
+      agentName: string | null;
+      driver: string;
+      title: string;
+      status: string;
+      branch: string | null;
       since: Date;
     };
 
@@ -101,6 +121,91 @@ export type ChannelThread = {
   /** The person. Their routines fire into this thread; another member's do not. */
   userId: string;
 };
+
+const OPEN_BG_SESSION_STATUSES = [
+  "active",
+  "running",
+  "waiting_permission",
+  "waiting_bot",
+  "waiting_human",
+] as const;
+
+/**
+ * Active Background Agent sessions on these threads, scoped strictly to each channel's owner.
+ * Hits `bg_sessions_open_thread_idx` so busy state survives page reloads and pod restarts.
+ */
+export async function backgroundAgentWorkIn(
+  database: Database,
+  channels: readonly ChannelThread[],
+): Promise<
+  Map<string, Array<Extract<ChannelWork, { kind: "background_agent" }>>>
+> {
+  const found = new Map<
+    string,
+    Array<Extract<ChannelWork, { kind: "background_agent" }>>
+  >();
+  if (channels.length === 0) return found;
+
+  const channelsByThread = new Map<string, ChannelThread[]>();
+  for (const channel of channels) {
+    const list = channelsByThread.get(channel.threadId) ?? [];
+    list.push(channel);
+    channelsByThread.set(channel.threadId, list);
+  }
+
+  const sessions = await database
+    .select({
+      sessionId: backgroundAgentSessions.id,
+      originThreadId: backgroundAgentSessions.originThreadId,
+      ownerUserId: backgroundAgentSessions.ownerUserId,
+      agentId: backgroundAgentSessions.backgroundAgentId,
+      agentName: backgroundAgents.name,
+      driver: backgroundAgents.driver,
+      title: backgroundAgentSessions.title,
+      status: backgroundAgentSessions.status,
+      branch: backgroundAgentSessions.worktreeBranch,
+      createdAt: backgroundAgentSessions.createdAt,
+    })
+    .from(backgroundAgentSessions)
+    .innerJoin(
+      backgroundAgents,
+      eq(backgroundAgents.id, backgroundAgentSessions.backgroundAgentId),
+    )
+    .where(
+      and(
+        inArray(backgroundAgentSessions.originThreadId, [
+          ...channelsByThread.keys(),
+        ]),
+        inArray(backgroundAgentSessions.status, [...OPEN_BG_SESSION_STATUSES]),
+      ),
+    );
+
+  for (const session of sessions) {
+    const targets = channelsByThread.get(session.originThreadId);
+    if (!targets) continue;
+    for (const channel of targets) {
+      if (channel.userId !== session.ownerUserId) continue;
+      const list = found.get(channel.id) ?? [];
+      list.push({
+        kind: "background_agent",
+        key: session.sessionId,
+        agentId: session.agentId,
+        agentName: session.agentName ?? null,
+        driver: session.driver,
+        title: session.title,
+        status: session.status,
+        branch: session.branch ?? null,
+        since: session.createdAt,
+      });
+      found.set(channel.id, list);
+    }
+  }
+
+  for (const list of found.values()) {
+    list.sort((left, right) => left.since.getTime() - right.since.getTime());
+  }
+  return found;
+}
 
 /**
  * What each of these conversations is waiting on, oldest first. A conversation waiting on nothing
@@ -269,6 +374,11 @@ export async function workIn(
       botName: run.botName ?? null,
       since: run.startedAt,
     });
+  }
+
+  const bgWork = await backgroundAgentWorkIn(database, channels);
+  for (const [channelId, items] of bgWork) {
+    for (const item of items) add(channelId, item);
   }
 
   for (const list of found.values())

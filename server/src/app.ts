@@ -64,6 +64,11 @@ import {
 } from "./auth/guards";
 import type { IdentityProviderStore } from "./auth/identity-provider-store";
 import { desktopAuthPage } from "./auth/native-browser";
+import {
+  type BackgroundAgentRouteDeps,
+  createBackgroundAgentRoutes,
+  createBotBackgroundAgentRoutes,
+} from "./background-agents";
 import { type BotDockRouteDeps, createBotDockRoutes } from "./bot-dock";
 import {
   type BotBrowserRouteDeps,
@@ -599,6 +604,13 @@ export function createApp(
      * Bot PromptDock state & standing goal controls (`/api/bots/:botId/dock`, `/api/bots/:botId/goal`).
      */
     botDock?: Omit<BotDockRouteDeps, "requireUser">;
+    /**
+     * Background Agents Registry CRUD, Bot grants, and OSS manifest import (`/api/background-agents/*`).
+     */
+    backgroundAgents?: Omit<
+      BackgroundAgentRouteDeps,
+      "requireUser" | "enabled"
+    >;
     /**
      * PWA Web Push config, subscription management, and test push (`/api/push/*`).
      */
@@ -2038,6 +2050,24 @@ export function createApp(
       createBotDockRoutes({
         ...coworker.botDock,
         requireUser,
+      }),
+    );
+  }
+  if (coworker?.backgroundAgents) {
+    app.route(
+      "/api/background-agents",
+      createBackgroundAgentRoutes({
+        ...coworker.backgroundAgents,
+        requireUser,
+        enabled: config.backgroundAgentsEnabled,
+      }),
+    );
+    app.route(
+      "/api/bots",
+      createBotBackgroundAgentRoutes({
+        store: coworker.backgroundAgents.store,
+        requireUser,
+        enabled: config.backgroundAgentsEnabled,
       }),
     );
   }

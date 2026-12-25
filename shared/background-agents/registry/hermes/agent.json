@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "id": "hermes",
+  "name": "Hermes Agent",
+  "version": "1.0.0",
+  "description": "Self-hosted autonomous Hermes Agent via remote Gateway (`:8642` + `/p/<profile>`, durable `/v1/runs`, SSE `Last-Event-ID`) or local `hermes acp`.",
+  "maintainer": "first-party",
+  "category": "general",
+  "locality": "hybrid",
+  "driver": "hermes_gateway",
+  "mark": null,
+  "website": "https://github.com/NousResearch/hermes-agent",
+  "repository": "https://github.com/NousResearch/hermes-agent",
+  "license": "MIT",
+  "supportedAuthModes": ["service_token", "api_key"],
+  "tosPolicy": {
+    "allowConsumerOAuthInTeam": false
+  },
+  "local": {
+    "detect": {
+      "binaries": ["hermes"],
+      "fallbackPaths": ["~/.local/bin/hermes", "/usr/local/bin/hermes"],
+      "versionArgs": ["--version"],
+      "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+      "authCheck": {
+        "configFilesAny": ["~/.hermes/config.yaml"],
+        "loginHint": "Configure Hermes via `hermes setup` or point to a remote Hermes Gateway URL + API_SERVER_KEY."
+      },
+      "installHints": {
+        "docsUrl": "https://github.com/NousResearch/hermes-agent"
+      }
+    },
+    "spawn": {
+      "command": "$DETECTED",
+      "args": ["acp"],
+      "cancelSignal": "acp_cancel",
+      "envAllowlist": [
+        "PATH",
+        "HOME",
+        "USER",
+        "SHELL",
+        "LANG",
+        "TERM",
+        "TMPDIR",
+        "HERMES_HOME",
+        "HERMES_PROFILE"
+      ]
+    },
+    "worktree": {
+      "supported": true,
+      "defaultEnabled": true
+    }
+  },
+  "remote": {
+    "defaultBaseUrl": "http://127.0.0.1:8642",
+    "auth": {
+      "type": "bearer",
+      "headerName": "Authorization",
+      "prefix": "Bearer ",
+      "docsUrl": "https://github.com/NousResearch/hermes-agent"
+    },
+    "callbackSnippetTemplate": {
+      "language": "yaml",
+      "title": "Hermes config.yaml (MCP Callback Server)",
+      "template": "mcp_servers:\n  supabots:\n    url: \"{{MCP_CONNECTION_URL}}\"\n    headers:\n      Authorization: \"Bearer {{CALLBACK_TOKEN}}\"\n    timeout: 120"
+    }
+  },
+  "configFields": [
+    {
+      "key": "endpointUrl",
+      "label": "Hermes Gateway URL",
+      "description": "Base URL of your Hermes API server (default port 8642).",
+      "type": "url",
+      "required": true,
+      "placeholder": "https://hermes.example.com:8642"
+    },
+    {
+      "key": "profile",
+      "label": "Hermes profile",
+      "description": "Optional profile routed via /p/<profile> (letters, digits, ., _, -; max 64 chars). Secondary profiles require their own API_SERVER_KEY.",
+      "type": "text",
+      "required": false,
+      "placeholder": "default"
+    },
+    {
+      "key": "outboundSecret",
+      "label": "API_SERVER_KEY",
+      "description": "Bearer key for this Hermes instance/profile (stored encrypted in Vault).",
+      "type": "secret",
+      "required": true
+    }
+  ],
+  "capabilities": {
+    "streaming": true,
+    "nativeMidTurnSteer": true,
+    "sessionResume": true,
+    "sessionFork": false,
+    "gitWorktree": false,
+    "interactivePermissions": true,
+    "structuredDiffs": false,
+    "mcpInjection": false,
+    "httpPushHooks": false,
+    "pushWebhooks": true,
+    "costTelemetry": "tokens_only",
+    "resumableWatchCursor": true
+  }
+}

@@ -8,4 +8,10 @@ export type AuditInitiator =
   | { kind: "routine"; id: string }
   | { kind: "responsibility"; id: string }
   | { kind: "memory"; id: string }
-  | { kind: "handoff"; id: string; origin?: AuditInitiator };
+  | { kind: "handoff"; id: string; origin?: AuditInitiator }
+  | {
+      kind: "background_agent";
+      id: string;
+      sessionId?: string;
+      origin?: AuditInitiator;
+    };

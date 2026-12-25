@@ -22,6 +22,7 @@ export function runModeOf(
   switch (initiator.kind) {
     case "routine":
     case "responsibility":
+    case "background_agent":
       return "routine";
     case "handoff":
       return runModeOf(initiator.origin);

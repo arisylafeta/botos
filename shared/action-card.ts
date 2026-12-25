@@ -58,6 +58,7 @@ export const ACTION_CARD_SOURCE_KINDS = [
   "approval",
   "failed_run",
   "trigger",
+  "background_agent",
 ] as const;
 
 export const ACTION_CARD_ICONS = [

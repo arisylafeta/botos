@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "id": "factory-droid",
+  "name": "Factory Droid",
+  "version": "1.0.0",
+  "description": "Factory Droid CLI speaking native ACP (`droid exec --output-format acp`).",
+  "maintainer": "community",
+  "category": "coding",
+  "locality": "local_host",
+  "driver": "acp_stdio",
+  "mark": null,
+  "website": "https://factory.ai",
+  "license": "Proprietary",
+  "supportedAuthModes": ["api_key", "enterprise_cloud"],
+  "tosPolicy": {
+    "allowConsumerOAuthInTeam": false
+  },
+  "local": {
+    "detect": {
+      "binaries": ["droid"],
+      "fallbackPaths": ["~/.local/bin/droid", "/usr/local/bin/droid"],
+      "versionArgs": ["--version"],
+      "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+      "authCheck": {
+        "envVarsAny": ["FACTORY_API_KEY"],
+        "configFilesAny": ["~/.factory/config.json"],
+        "loginHint": "Set FACTORY_API_KEY or sign in with `droid login`."
+      },
+      "installHints": {
+        "curl": "curl -fsSL https://app.factory.ai/cli | sh",
+        "docsUrl": "https://docs.factory.ai"
+      }
+    },
+    "spawn": {
+      "command": "$DETECTED",
+      "args": ["exec", "--output-format", "acp"],
+      "cancelSignal": "acp_cancel",
+      "envAllowlist": [
+        "PATH",
+        "HOME",
+        "USER",
+        "SHELL",
+        "LANG",
+        "TERM",
+        "TMPDIR"
+      ]
+    },
+    "worktree": {
+      "supported": true,
+      "defaultEnabled": true
+    }
+  },
+  "configFields": [
+    {
+      "key": "defaultWorkspace",
+      "label": "Default workspace",
+      "type": "directory",
+      "required": false,
+      "placeholder": "~/projects/my-app"
+    }
+  ],
+  "capabilities": {
+    "streaming": true,
+    "nativeMidTurnSteer": false,
+    "sessionResume": true,
+    "sessionFork": false,
+    "gitWorktree": true,
+    "interactivePermissions": true,
+    "structuredDiffs": true,
+    "mcpInjection": true,
+    "httpPushHooks": false,
+    "pushWebhooks": false,
+    "costTelemetry": "tokens_only",
+    "resumableWatchCursor": false
+  }
+}
