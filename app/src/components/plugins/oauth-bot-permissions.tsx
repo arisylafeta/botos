@@ -179,17 +179,19 @@ export function OAuthBotPermissions({
 
   const allBotsSummary = botsQuery.isPending
     ? "Loading Bots…"
-    : bots.length === 0
-      ? "No Bots yet"
-      : totalTools === 0
-        ? "No tools loaded"
-        : enabledBotCount === 0
-          ? "Off for all Bots"
-          : enabledBotCount === bots.length
-            ? bots.length === 1
-              ? "1 Bot enabled"
-              : `All ${bots.length} Bots enabled`
-            : `${enabledBotCount} of ${bots.length} Bots enabled`;
+    : botsQuery.isError
+      ? "Couldn't load Bots"
+      : bots.length === 0
+        ? "No Bots yet"
+        : totalTools === 0
+          ? "No tools loaded"
+          : enabledBotCount === 0
+            ? "Off for all Bots"
+            : enabledBotCount === bots.length
+              ? bots.length === 1
+                ? "1 Bot enabled"
+                : `All ${bots.length} Bots enabled`
+              : `${enabledBotCount} of ${bots.length} Bots enabled`;
 
   const handleToggleAllBots = async (checked: boolean) => {
     if (anyMutationPending || totalTools === 0 || manageableBots.length === 0) {
@@ -198,57 +200,66 @@ export function OAuthBotPermissions({
     setError(null);
     setBulkPending(true);
     try {
-      if (checked) {
-        await Promise.allSettled(
-          manageableBots.map((bot) => {
-            const missingRefs = tools
-              .filter((tool) => !tool.grantedTo.includes(bot.id))
-              .map((tool) => tool.ref);
-            if (missingRefs.length === 0) return Promise.resolve();
-            if (
-              bot.mine === true &&
-              (!isAdmin || server.ownerGrants === "any")
-            ) {
-              return giveApp.mutateAsync({ agentId: bot.id, app: appKey });
-            }
-            if (!isAdmin) return Promise.resolve();
-            return batchGrants.mutateAsync({
-              add: missingRefs,
-              agentId: bot.id,
-              app: appKey,
-              remove: [],
-            });
-          }),
-        );
-      } else {
-        await Promise.allSettled(
-          manageableBots.map((bot) => {
-            if (isAdmin) {
-              const remove = tools
-                .filter((tool) => tool.grantedTo.includes(bot.id))
+      const results = checked
+        ? await Promise.allSettled(
+            manageableBots.map((bot) => {
+              const missingRefs = tools
+                .filter((tool) => !tool.grantedTo.includes(bot.id))
                 .map((tool) => tool.ref);
-              if (remove.length === 0) return Promise.resolve();
+              if (missingRefs.length === 0) return Promise.resolve();
+              if (
+                bot.mine === true &&
+                (!isAdmin || server.ownerGrants === "any")
+              ) {
+                return giveApp.mutateAsync({ agentId: bot.id, app: appKey });
+              }
+              if (!isAdmin) return Promise.resolve();
               return batchGrants.mutateAsync({
-                add: [],
+                add: missingRefs,
                 agentId: bot.id,
                 app: appKey,
-                remove,
+                remove: [],
               });
-            }
-            if (bot.mine === true) {
-              const hasOwnerGrants = tools.some(
-                (tool) =>
-                  tool.grantedTo.includes(bot.id) &&
-                  (tool.ownerGrantedTo?.includes(bot.id) ?? true),
-              );
-              if (!hasOwnerGrants) return Promise.resolve();
-              return takeBackApp.mutateAsync({
-                agentId: bot.id,
-                app: appKey,
-              });
-            }
-            return Promise.resolve();
-          }),
+            }),
+          )
+        : await Promise.allSettled(
+            manageableBots.map((bot) => {
+              if (isAdmin) {
+                const remove = tools
+                  .filter((tool) => tool.grantedTo.includes(bot.id))
+                  .map((tool) => tool.ref);
+                if (remove.length === 0) return Promise.resolve();
+                return batchGrants.mutateAsync({
+                  add: [],
+                  agentId: bot.id,
+                  app: appKey,
+                  remove,
+                });
+              }
+              if (bot.mine === true) {
+                const hasOwnerGrants = tools.some(
+                  (tool) =>
+                    tool.grantedTo.includes(bot.id) &&
+                    (tool.ownerGrantedTo?.includes(bot.id) ?? true),
+                );
+                if (!hasOwnerGrants) return Promise.resolve();
+                return takeBackApp.mutateAsync({
+                  agentId: bot.id,
+                  app: appKey,
+                });
+              }
+              return Promise.resolve();
+            }),
+          );
+      const firstRejected = results.find(
+        (result): result is PromiseRejectedResult =>
+          result.status === "rejected",
+      );
+      if (firstRejected) {
+        setError(
+          firstRejected.reason instanceof Error
+            ? firstRejected.reason.message
+            : "Couldn't update access for all Bots.",
         );
       }
     } finally {
@@ -390,7 +401,7 @@ export function OAuthBotPermissions({
               const botHasPendingTool = tools.some((tool) =>
                 pendingTools.has(toolKey(bot.id, tool.ref)),
               );
-              const botBusy = botMasterBusy || botHasPendingTool;
+              const botBusy = bulkPending || botMasterBusy || botHasPendingTool;
 
               const baseStatus =
                 totalTools === 0
@@ -542,6 +553,7 @@ export function OAuthBotPermissions({
                               const adminManagedOnly =
                                 granted && !isAdmin && !ownerGranted;
                               const toolBusy =
+                                bulkPending ||
                                 botMasterBusy ||
                                 pendingTools.has(toolKey(bot.id, tool.ref));
 
