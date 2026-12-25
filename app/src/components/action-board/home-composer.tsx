@@ -107,12 +107,6 @@ export function resolveBotForSubmission(
   return { bot: bots[0] ?? null, prompt: trimmed };
 }
 
-function truncatePreview(text: string, max = 72): string {
-  const singleLine = text.replace(/\s+/g, " ").trim();
-  if (singleLine.length <= max) return singleLine;
-  return `${singleLine.slice(0, max - 1)}…`;
-}
-
 export interface HomeComposerProps {
   /** Optional Bot list override (useful for tests); defaults to `agentListQueryOptions()`. */
   bots?: readonly AgentProfile[];
@@ -120,7 +114,7 @@ export interface HomeComposerProps {
   onDispatch?: (bot: AgentProfile, prompt: string) => Promise<void>;
   /** Optional callback after a successful background dispatch. */
   onDispatched?: (bot: AgentProfile, prompt: string) => void;
-  /** Optional callback when the user clicks "Open" on the sent confirmation toast. */
+  /** @deprecated No longer used — sent confirmations render as a minimal pill toast without an action button. */
   onOpenBotChat?: (botId: string) => void;
   /** Optional callback when the user clicks the circular Voice button. */
   onOpenVoice?: () => void;
@@ -131,7 +125,6 @@ export function HomeComposer({
   bots: botsProp,
   onDispatch,
   onDispatched,
-  onOpenBotChat,
   onOpenVoice,
   className,
 }: HomeComposerProps) {
@@ -291,16 +284,8 @@ export function HomeComposer({
       } else {
         toast.add({
           title: `Sent to ${bot.name}`,
-          description: truncatePreview(prompt),
           type: "success",
-          ...(onOpenBotChat
-            ? {
-                actionProps: {
-                  children: "Open",
-                  onClick: () => onOpenBotChat(bot.id),
-                },
-              }
-            : {}),
+          timeout: 2600,
         });
       }
     } catch (error) {
@@ -318,7 +303,6 @@ export function HomeComposer({
     bots,
     onDispatch,
     onDispatched,
-    onOpenBotChat,
     queryClient,
     selectedBot,
     sending,
