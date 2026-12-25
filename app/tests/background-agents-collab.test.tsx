@@ -402,18 +402,22 @@ describe("/board ActionCard support for sourceKind: background_agent (BGA prefix
       </QueryClientProvider>,
     );
 
-    expect(view.getByText("BGA-412")).toBeTruthy();
+    expect(
+      view.getByText("Merge PR #482: Singleflight OAuth refresh lock"),
+    ).toBeTruthy();
     expect(
       view.container.querySelector('[data-slot="action-card-bga-badge"]'),
     ).toBeTruthy();
 
-    fireEvent.click(view.getByRole("button", { name: /^Details$/i }));
     fireEvent.click(view.getByRole("button", { name: "Mission Control" }));
     expect(openedMissionControl).toBe(1);
 
     // Switch to Done tab: bg-perm card MUST NOT expose Undo once dispatched
     fireEvent.click(view.getByRole("tab", { name: /Done/i }));
-    expect(view.getByText("BGA-413")).toBeTruthy();
+    expect(view.getByText("Allowed")).toBeTruthy();
+    expect(
+      view.getByText("Merge PR #482: Singleflight OAuth refresh lock"),
+    ).toBeTruthy();
     expect(view.queryByRole("button", { name: /Undo/i })).toBeNull();
   });
 });

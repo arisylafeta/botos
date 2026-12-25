@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { AbstractAgent, Message } from "@ag-ui/client";
 import { completeSimple } from "@mariozechner/pi-ai";
+import { ACTION_CARD_LIMITS } from "@openbot/shared/action-card";
 import { computerGuidance } from "@openbot/shared/bot-prompt";
 import { isPersonBrowserId } from "@openbot/shared/openbot-browser";
 import {
@@ -8,7 +9,7 @@ import {
   PROVIDER_REGISTRY,
   vaultKeyIdForProvider,
 } from "@openbot/shared/provider-registry";
-import { redactSecrets } from "@openbot/shared/run-error";
+import { redactSecrets, sanitizeRunError } from "@openbot/shared/run-error";
 import { workOwner } from "@openbot/shared/work-owner";
 import {
   type HeadlessTool,
@@ -1135,9 +1136,15 @@ const botGoalController = createBotGoalController({
         kind: "steps",
         headline:
           event.verdict === "done"
-            ? `Goal complete: ${safeTitle}`.slice(0, 120)
-            : `Goal paused: ${safeTitle}`.slice(0, 120),
-        summary: safeReason.slice(0, 500),
+            ? `Goal complete: ${safeTitle}`.slice(
+                0,
+                ACTION_CARD_LIMITS.headlineMax,
+              )
+            : `Goal paused: ${safeTitle}`.slice(
+                0,
+                ACTION_CARD_LIMITS.headlineMax,
+              ),
+        summary: safeReason.slice(0, ACTION_CARD_LIMITS.summaryMax),
         rows: [],
         ctaLabel: event.verdict === "done" ? "Mark reviewed" : "Open chat",
       })
@@ -1148,7 +1155,17 @@ const botGoalController = createBotGoalController({
         });
         notifyPushForActionCard(card, event.userId);
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        console.error(
+          JSON.stringify({
+            type: "action-card-goal-escalate-failed",
+            goalId: event.goal.id,
+            error: sanitizeRunError(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+        );
+      });
   },
 });
 // Assigned once `approvalService` and `channelStore` are constructed further down.

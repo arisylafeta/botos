@@ -299,6 +299,7 @@ export function resolveCardArchetype(card: {
   kind: ActionCardKind;
   preview?: ActionCardPreview | null;
   sourceKind?: ActionCardSourceKind;
+  status?: ActionCardStatus;
 }): ActionCardArchetype {
   switch (card.kind) {
     case "approval":
@@ -313,14 +314,60 @@ export function resolveCardArchetype(card: {
     case "steps":
     case "artifact":
     case "error":
+      if (
+        (card.sourceKind === "approval" ||
+          card.sourceKind === "background_agent") &&
+        card.status === "needs_you"
+      ) {
+        return "approval";
+      }
+      if (
+        card.sourceKind === "background_agent" &&
+        (card.kind === "steps" || card.kind === "artifact")
+      ) {
+        return "approval";
+      }
       return "briefing";
   }
 }
 
-export const ActionCardAnswersSchema = z.record(
-  z.string(),
-  z.string().trim().min(1).max(400),
-);
+const FORBIDDEN_ANSWER_KEYS = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
+export const ActionCardAnswerKeySchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine((key) => !FORBIDDEN_ANSWER_KEYS.has(key), {
+    message: "Invalid answer key.",
+  });
+
+export const ActionCardAnswersSchema = z
+  .unknown()
+  .superRefine((raw, ctx) => {
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      for (const key of Object.keys(raw)) {
+        if (FORBIDDEN_ANSWER_KEYS.has(key)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: "Invalid answer key.",
+          });
+        }
+      }
+    }
+  })
+  .pipe(
+    z
+      .record(ActionCardAnswerKeySchema, z.string().trim().min(1).max(400))
+      .refine((answers) => Object.keys(answers).length <= 8, {
+        message: "Too many answers (max 8).",
+      }),
+  );
 
 export const ActionCardResolutionSchema = z.object({
   outcome: z.enum(["approved", "rejected"]),

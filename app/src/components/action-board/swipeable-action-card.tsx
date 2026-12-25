@@ -3,15 +3,24 @@ import {
   animate,
   motion,
   type PanInfo,
+  useDragControls,
   useMotionValue,
   useReducedMotion,
   useTransform,
 } from "motion/react";
-import type { ReactNode } from "react";
+import {
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  useRef,
+} from "react";
 import { cn } from "@/lib/utils";
 
 const SWIPE_OFFSET_THRESHOLD = 96;
 const SWIPE_VELOCITY_THRESHOLD = 500;
+const SWIPE_VELOCITY_MIN_OFFSET = 48;
+const INTERACTIVE_DRAG_IGNORE_SELECTOR =
+  "input, textarea, button, a, pre, code, table";
 const SNAP_BACK_SPRING = {
   type: "spring" as const,
   stiffness: 520,
@@ -44,6 +53,8 @@ export function SwipeableActionCard({
   const resolvedRejectLabel =
     rejectLabel ?? (canApprove ? "Reject" : "Dismiss");
 
+  const dragControls = useDragControls();
+  const suppressClickUntilRef = useRef(0);
   const x = useMotionValue(0);
 
   const rejectTintOpacity = useTransform(
@@ -79,19 +90,48 @@ export function SwipeableActionCard({
     [0.85, 0.92, 1],
   );
 
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (!dragEnabled) return;
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest(INTERACTIVE_DRAG_IGNORE_SELECTOR)
+    ) {
+      return;
+    }
+    dragControls.start(event);
+  };
+
+  const handleClickCapture = (event: MouseEvent<HTMLDivElement>) => {
+    if (Date.now() < suppressClickUntilRef.current) {
+      suppressClickUntilRef.current = 0;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
   const handleDragEnd = (
-    _event: MouseEvent | TouchEvent | PointerEvent,
+    _event: globalThis.MouseEvent | TouchEvent | globalThis.PointerEvent,
     info: PanInfo,
   ) => {
+    if (Math.abs(info.offset.x) > 4 || Math.abs(info.offset.y) > 4) {
+      suppressClickUntilRef.current = Date.now() + 300;
+    }
+
     if (!dragEnabled) return;
 
+    const isHorizontal = Math.abs(info.offset.x) > Math.abs(info.offset.y);
     const shouldReject =
       info.offset.x <= -SWIPE_OFFSET_THRESHOLD ||
-      info.velocity.x <= -SWIPE_VELOCITY_THRESHOLD;
+      (isHorizontal &&
+        info.offset.x <= -SWIPE_VELOCITY_MIN_OFFSET &&
+        info.velocity.x <= -SWIPE_VELOCITY_THRESHOLD);
     const shouldApprove =
       canApprove &&
       (info.offset.x >= SWIPE_OFFSET_THRESHOLD ||
-        info.velocity.x >= SWIPE_VELOCITY_THRESHOLD);
+        (isHorizontal &&
+          info.offset.x >= SWIPE_VELOCITY_MIN_OFFSET &&
+          info.velocity.x >= SWIPE_VELOCITY_THRESHOLD));
 
     if (shouldReject) {
       onReject?.();
@@ -114,7 +154,7 @@ export function SwipeableActionCard({
       >
         {canApprove ? (
           <motion.div
-            className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-600 dark:text-emerald-400"
+            className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-700 dark:text-emerald-400"
             style={{ opacity: approveBadgeOpacity, scale: approveBadgeScale }}
           >
             <IconCheck className="size-4 shrink-0" stroke={2.2} />
@@ -135,13 +175,17 @@ export function SwipeableActionCard({
 
       {/* Draggable foreground card with progressive tint overlays */}
       <motion.div
-        className="relative touch-pan-y select-none"
+        className="relative touch-pan-y"
         drag={dragEnabled ? "x" : false}
         dragConstraints={{ left: 0, right: 0 }}
+        dragControls={dragControls}
         dragDirectionLock
         dragElastic={{ left: 0.45, right: canApprove ? 0.45 : 0.08 }}
+        dragListener={false}
         dragTransition={{ bounceStiffness: 520, bounceDamping: 36 }}
+        onClickCapture={handleClickCapture}
         onDragEnd={handleDragEnd}
+        onPointerDown={handlePointerDown}
         style={{ x }}
       >
         {children}

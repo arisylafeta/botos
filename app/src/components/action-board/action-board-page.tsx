@@ -108,6 +108,7 @@ export interface ActionBoardViewProps {
   errorMessage?: string | null;
   onRetryCards?: () => void;
   resolvingCardId?: string | null;
+  resolvingCardIds?: ReadonlySet<string>;
   showSidebarToggle?: boolean;
   onResolve: (cardId: string, input: ResolveActionCardInput) => void;
   onSteer: (cardId: string, prompt: string) => void;
@@ -135,6 +136,7 @@ export function ActionBoardView({
   errorMessage = null,
   onRetryCards,
   resolvingCardId = null,
+  resolvingCardIds,
   showSidebarToggle = false,
   onResolve,
   onSteer,
@@ -346,7 +348,10 @@ export function ActionBoardView({
                         onOpenMissionControl={onOpenMissionControl}
                         onResolve={onResolve}
                         onSteer={onSteer}
-                        resolving={resolvingCardId === card.id}
+                        resolving={Boolean(
+                          resolvingCardIds?.has(card.id) ||
+                            resolvingCardId === card.id,
+                        )}
                       />
                     ))}
                   </section>
@@ -481,6 +486,10 @@ export function ActionBoardPage({
   const showSidebarToggle = useSidebarToggleVisible();
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const [resolvingCardIds, setResolvingCardIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const resolvingCardIdsRef = useRef<Set<string>>(new Set());
 
   const currentUserQuery = useQuery(currentUserQueryOptions());
   const cardsQuery = useQuery(
@@ -530,6 +539,10 @@ export function ActionBoardPage({
   }, [channelsQuery.data]);
 
   const handleResolve = (cardId: string, input: ResolveActionCardInput) => {
+    if (resolvingCardIdsRef.current.has(cardId)) return;
+    resolvingCardIdsRef.current.add(cardId);
+    setResolvingCardIds(new Set(resolvingCardIdsRef.current));
+
     resolveMutation.mutate(
       { cardId, input },
       {
@@ -544,6 +557,10 @@ export function ActionBoardPage({
         },
         onError: (err) => {
           notify(err instanceof Error ? err.message : "Could not update card");
+        },
+        onSettled: () => {
+          resolvingCardIdsRef.current.delete(cardId);
+          setResolvingCardIds(new Set(resolvingCardIdsRef.current));
         },
       },
     );
@@ -617,11 +634,7 @@ export function ActionBoardPage({
       onRetryBots={() => void agentsQuery.refetch()}
       onRetryCards={() => void cardsQuery.refetch()}
       onSteer={handleSteer}
-      resolvingCardId={
-        resolveMutation.isPending
-          ? (resolveMutation.variables?.cardId ?? null)
-          : null
-      }
+      resolvingCardIds={resolvingCardIds}
       showSidebarToggle={showSidebarToggle}
       toast={toast}
       userName={currentUserQuery.data?.name ?? undefined}

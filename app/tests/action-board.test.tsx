@@ -116,7 +116,7 @@ describe("ActionBoardView", () => {
 
     fireEvent.click(view.getByRole("button", { name: /Details/i }));
 
-    const offerBtn = view.getByRole("button", { name: /Offer/i });
+    const offerBtn = view.getByRole("button", { name: /^Offer\b/i });
     expect(offerBtn.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(offerBtn);
     expect(offerBtn.getAttribute("aria-expanded")).toBe("true");
@@ -208,7 +208,9 @@ describe("ActionBoardView", () => {
     const user = userEvent.setup({ document: view.container.ownerDocument });
     // Tap Voice button (no SpeechRecognition in HappyDOM -> opens quiet inline text fallback)
     await user.click(
-      view.getByRole("button", { name: /Speak to steer Sourcing on ACT-020/i }),
+      view.getByRole("button", {
+        name: /Speak to steer Sourcing on Send counter-offer to NordCell GmbH/i,
+      }),
     );
     const input = view.getByLabelText("Steer Sourcing");
     await user.type(input, "Switch to WhatsApp{Enter}");

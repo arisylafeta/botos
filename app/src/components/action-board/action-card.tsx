@@ -149,9 +149,9 @@ function DataRowItem({
           className={cn(
             "min-w-0 truncate text-right tabular-nums",
             row.tone === "good" &&
-              "font-medium text-emerald-600 dark:text-emerald-400",
+              "font-medium text-emerald-700 dark:text-emerald-400",
             row.tone === "warn" &&
-              "font-medium text-amber-600 dark:text-amber-400",
+              "font-medium text-amber-700 dark:text-amber-400",
             row.tone === "danger" && "font-medium text-destructive",
             (!row.tone || row.tone === "neutral") && "text-foreground",
           )}
@@ -326,8 +326,6 @@ export interface ActionCardBotMeta {
 export interface ActionCardProps {
   card: ActionCardWithBackgroundAgent;
   bot?: ActionCardBotMeta;
-  /** Optional group/swarm participants for multi-sender avatar stack attribution. */
-  participants?: ActionCardBotMeta[];
   liveSteer?: LiveSteerState;
   defaultExpanded?: boolean;
   highlighted?: boolean;
@@ -341,7 +339,6 @@ export interface ActionCardProps {
 function SenderAttribution({
   botId,
   bot,
-  participants,
   topic,
   isBga,
   isDancing,
@@ -349,7 +346,6 @@ function SenderAttribution({
 }: {
   botId: string;
   bot?: ActionCardBotMeta;
-  participants?: ActionCardBotMeta[];
   topic?: string;
   isBga: boolean;
   isDancing: boolean;
@@ -357,56 +353,6 @@ function SenderAttribution({
 }) {
   const botName = bot?.name ?? "Bot";
   const botSeed = bot?.avatarSeed ?? botId;
-  const isGroup = Boolean(participants && participants.length > 1);
-
-  if (isGroup && participants) {
-    const visible = participants.slice(0, 3);
-    const overflow = participants.length - visible.length;
-    const groupLabel =
-      participants.length <= 2
-        ? participants.map((p) => p.name).join(" & ")
-        : `${participants[0]?.name ?? botName} +${participants.length - 1}`;
-
-    return (
-      <div
-        className="flex min-w-0 items-center gap-2"
-        data-slot="action-card-sender-group"
-      >
-        <div className="flex shrink-0 items-center -space-x-1.5">
-          {visible.map((participant, index) => (
-            <div
-              className="relative rounded-full ring-2 ring-card"
-              key={`${participant.avatarSeed}-${participant.name}`}
-            >
-              <BotOSAvatar
-                avatarDesign={participant.avatarDesign}
-                botId={`${botId}-${index}`}
-                danceOnly
-                name={participant.name}
-                seed={participant.avatarSeed}
-                size={20}
-                working={isDancing && index === 0}
-              />
-            </div>
-          ))}
-          {overflow > 0 ? (
-            <span className="inline-flex size-5 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] font-mono text-[9.5px] font-semibold tabular-nums text-muted-foreground ring-2 ring-card">
-              +{overflow}
-            </span>
-          ) : null}
-        </div>
-        <span className="min-w-0 truncate text-[12px] font-medium text-muted-foreground">
-          {groupLabel}
-        </span>
-        {topic ? (
-          <span className="max-w-[112px] shrink-0 truncate rounded-full bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] px-2 py-0.5 text-[10.5px] leading-none font-medium text-muted-foreground">
-            {topic}
-          </span>
-        ) : null}
-      </div>
-    );
-  }
-
   const subagentRole = topic ?? (isBga ? "Subagent" : null);
 
   return (
@@ -455,7 +401,6 @@ function SenderAttribution({
 export function ActionCard({
   card,
   bot,
-  participants,
   liveSteer,
   defaultExpanded = false,
   highlighted = false,
@@ -466,6 +411,7 @@ export function ActionCard({
   onOpenMissionControl,
 }: ActionCardProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const [summaryExpanded, setSummaryExpanded] = useState(false);
 
   useEffect(() => {
     if (defaultExpanded) {
@@ -617,7 +563,7 @@ export function ActionCard({
                 "inline-flex shrink-0 items-center gap-1 font-medium",
                 isRejected
                   ? "text-muted-foreground"
-                  : "text-emerald-600 dark:text-emerald-400",
+                  : "text-emerald-700 dark:text-emerald-400",
               )}
             >
               <IconCheck className="size-3.5" stroke={2.4} />
@@ -685,11 +631,25 @@ export function ActionCard({
           }
         : null;
 
+  const canSwipeApprove =
+    archetype === "approval" &&
+    !card.safetyFloor &&
+    !isNonUndoableActionCard(card) &&
+    card.preview?.type !== "command";
+
+  const summaryCanExpand = Boolean(
+    card.summary &&
+      !bodyRendersSummary &&
+      (card.summary.length > 140 || card.summary.includes("\n")),
+  );
+
   return (
     <SwipeableActionCard
       approveLabel={approveLabel}
-      canApprove={archetype === "approval"}
-      disabled={resolving || listening || showTextFallback}
+      canApprove={canSwipeApprove}
+      disabled={
+        resolving || listening || showTextFallback || archetype === "questions"
+      }
       onApprove={() => onResolve(card.id, { outcome: "approved" })}
       onReject={() => onResolve(card.id, { outcome: "rejected" })}
       rejectLabel={archetype === "approval" ? "Reject" : "Dismiss"}
@@ -711,7 +671,6 @@ export function ActionCard({
             botId={card.botId}
             isBga={isBga}
             isDancing={isDancing}
-            participants={participants}
             topic={card.topic}
           />
 
@@ -743,9 +702,26 @@ export function ActionCard({
             {card.headline}
           </h3>
           {card.summary && !bodyRendersSummary ? (
-            <p className="m-0 line-clamp-2 text-[12px] leading-[1.45] text-muted-foreground">
-              {card.summary}
-            </p>
+            <div className="flex flex-col items-start gap-0.5">
+              <p
+                className={cn(
+                  "m-0 whitespace-pre-wrap text-[12px] leading-[1.45] text-muted-foreground",
+                  summaryCanExpand && !summaryExpanded && "line-clamp-2",
+                )}
+              >
+                {card.summary}
+              </p>
+              {summaryCanExpand ? (
+                <button
+                  aria-expanded={summaryExpanded}
+                  className="cursor-pointer rounded text-[11.5px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
+                  onClick={() => setSummaryExpanded((prev) => !prev)}
+                  type="button"
+                >
+                  {summaryExpanded ? "Show less" : "Show more"}
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </div>
 
@@ -805,6 +781,7 @@ export function ActionCard({
         ) : archetype === "questions" ? (
           <QuestionsCardBody
             card={card}
+            onDismiss={() => onResolve(card.id, { outcome: "rejected" })}
             onSubmit={(answers) =>
               onResolve(card.id, { outcome: "approved", answers })
             }
@@ -924,7 +901,7 @@ export function ActionCard({
                 />
                 {draftPrompt.trim() ? (
                   <button
-                    className="shrink-0 cursor-pointer rounded-full px-2.5 py-0.5 text-[12px] font-medium text-foreground hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] max-md:min-h-11"
+                    className="shrink-0 cursor-pointer rounded-full px-2.5 py-0.5 text-[12px] font-medium text-foreground hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
                     type="submit"
                   >
                     Send

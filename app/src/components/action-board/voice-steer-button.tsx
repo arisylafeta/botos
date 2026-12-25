@@ -25,11 +25,11 @@ export function VoiceSteerButton({
       aria-label={ariaLabel}
       aria-pressed={isActive}
       className={cn(
-        "ab-voice-btn relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[transform,background-color,color] duration-fast ease-out",
+        "ab-voice-btn relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[transform,background-color,color] duration-fast ease-out before:pointer-events-auto before:absolute before:-inset-1.5 before:rounded-full before:content-[''] md:before:hidden",
         isActive
           ? "bg-primary text-primary-foreground shadow-xs"
           : "bg-foreground/[0.07] text-foreground hover:bg-foreground/[0.12]",
-        "hover:scale-[1.05] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "hover:scale-[1.05] active:scale-[0.95] motion-reduce:scale-100! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         className,
       )}
       data-voice-state={state}
