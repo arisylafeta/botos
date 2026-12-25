@@ -2058,6 +2058,8 @@ export function createApp(
       "/api/background-agents",
       createBackgroundAgentRoutes({
         ...coworker.backgroundAgents,
+        desktopHostToken:
+          coworker.backgroundAgents.desktopHostToken ?? desktopHostToken,
         requireUser,
         enabled: config.backgroundAgentsEnabled,
       }),

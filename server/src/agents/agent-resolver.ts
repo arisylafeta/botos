@@ -2,6 +2,7 @@ import type { AbstractAgent } from "@ag-ui/client";
 import type { ComputerGuidance } from "@openbot/shared/bot-prompt";
 import {
   type AsksEveryStepForRun,
+  type BackgroundAgentToolsForRun,
   type GoalToolForBot,
   type HandoffForRun,
   type HoldsTools,
@@ -24,6 +25,10 @@ import {
   type TurnToolsForRun,
 } from "../agent-builder";
 import type { AuditInitiator } from "../audit";
+import {
+  CANCEL_BACKGROUND_AGENT_TOOL,
+  MESSAGE_BACKGROUND_AGENT_TOOL,
+} from "../background-agents/tools";
 import type { AgentFetch, StallGuard } from "../channels/stall-guard";
 import type { AcquireLearnedSkills } from "../learning/runtime";
 import type { LoadPersonalMemory } from "../memory/tools";
@@ -142,6 +147,16 @@ export type ActorAgentResolverDependencies = {
   onSubagentApprovalSuspendedForActor?: (
     actorId: string,
   ) => OnSubagentApprovalSuspended;
+  /**
+   * Per-actor Background Agent tools + `<background_agents>` roster prompt section.
+   * Dispatch & cancel tools are automatically suppressed in proactive check-ins and multi-bot groups.
+   */
+  backgroundAgentToolsForBot?: (
+    actorId: string,
+    initiator?: AuditInitiator,
+    depth?: number,
+    scope?: { groupId?: string; checkIn?: boolean },
+  ) => BackgroundAgentToolsForRun;
 };
 
 /**
@@ -225,6 +240,34 @@ export function createActorAgentResolver(
             return { ...base, effort: context.effortOverride };
           }
         : basePickedModel;
+    const rawBgTools = deps.backgroundAgentToolsForBot?.(
+      actor.id,
+      context?.initiator,
+      context?.depth,
+      { groupId: context?.groupId, checkIn },
+    );
+    const backgroundAgentTools: BackgroundAgentToolsForRun | undefined =
+      rawBgTools
+        ? async (botId, input) => {
+            // Phase 1 scopes Background Agent dispatch strictly to direct Bot conversations.
+            if (context?.groupId) {
+              return { tools: [], promptSection: null };
+            }
+            const resolved = await rawBgTools(botId, input);
+            if (!checkIn) return resolved;
+            // Proactive check-ins suppress dispatch & cancel while keeping read-only `check_background_agent`.
+            const filtered = resolved.tools.filter(
+              (tool) =>
+                tool.name !== MESSAGE_BACKGROUND_AGENT_TOOL &&
+                tool.name !== CANCEL_BACKGROUND_AGENT_TOOL,
+            );
+            return {
+              tools: filtered,
+              promptSection:
+                filtered.length > 0 ? resolved.promptSection : null,
+            };
+          }
+        : undefined;
     return resolveRuntimeAgents(
       () => Promise.resolve(runnable),
       effectiveModel,
@@ -257,6 +300,7 @@ export function createActorAgentResolver(
       !checkIn && context?.initiator?.kind === "person" && !context.groupId
         ? deps.goalToolForActor?.(actor.id)
         : undefined,
+      backgroundAgentTools,
     ).then((agents) => {
       const loadName = deps.loadNameForActor;
       if (loadName) {

@@ -207,6 +207,15 @@ export function createHandoffDesk(options: {
    * asked is mid-turn, and a conversation told late is worth less than a tool call kept waiting.
    */
   onOffered?: (threadId: string) => Promise<void>;
+  /**
+   * Optional cross-resolution safety net: when `message_bot` finds no matching peer Bot,
+   * checks reachable Background Agents and returns a helpful redirect hint to `message_background_agent`.
+   */
+  findBackgroundAgent?: (
+    actor: AgentActor,
+    fromBotId: string,
+    target: string,
+  ) => Promise<{ id: string; name: string } | null>;
 }): HandoffDesk {
   const {
     queue,
@@ -218,6 +227,7 @@ export function createHandoffDesk(options: {
     caps,
     validateAttachments,
     onOffered,
+    findBackgroundAgent,
   } = options;
 
   /*
@@ -406,6 +416,19 @@ export function createHandoffDesk(options: {
        * the same list whatever was asked for.
        */
       if (!found || found.hidden || found.deletedAt !== null) {
+        const bgMatch = await findBackgroundAgent?.(
+          actor,
+          from.botId,
+          target,
+        ).catch(() => null);
+        if (bgMatch) {
+          return refuse(
+            from,
+            target,
+            "is_background_agent",
+            `${bgMatch.name} is a Background Agent, not a peer Bot. Call message_background_agent(agent: "${bgMatch.name}", ...) instead.`,
+          );
+        }
         return refuse(
           from,
           target,

@@ -205,7 +205,33 @@ export function createInMemoryBotGoalsStore(): BotGoalsStore {
     async clearWaitBarrierForOwner(userId, botId) {
       const key = `${userId}:${botId}`;
       const current = byKey.get(key);
-      if (!current || current.status !== "active" || !current.wait_barrier) {
+      if (current?.status !== "active" || !current.wait_barrier) {
+        return null;
+      }
+      const next: GoalSnapshot = { ...current, wait_barrier: null };
+      byKey.set(key, next);
+      return { ...next };
+    },
+
+    async setWaitBarrierForOwner(userId, botId, barrier) {
+      const key = `${userId}:${botId}`;
+      const current = byKey.get(key);
+      if (current?.status !== "active") {
+        return null;
+      }
+      const next: GoalSnapshot = { ...current, wait_barrier: barrier };
+      byKey.set(key, next);
+      return { ...next };
+    },
+
+    async clearWaitBarrierIfMatches(userId, botId, target) {
+      const key = `${userId}:${botId}`;
+      const current = byKey.get(key);
+      if (
+        current?.status !== "active" ||
+        current.wait_barrier?.type !== "session" ||
+        current.wait_barrier.target !== target
+      ) {
         return null;
       }
       const next: GoalSnapshot = { ...current, wait_barrier: null };

@@ -66,6 +66,21 @@ export type BotGoalsStore = {
     userId: string,
     botId: string,
   ): Promise<GoalSnapshot | null>;
+  /** Sets a wait barrier on the active goal for `(userId, botId)` without consuming `turns_used`. */
+  setWaitBarrierForOwner(
+    userId: string,
+    botId: string,
+    barrier: GoalWaitBarrier,
+  ): Promise<GoalSnapshot | null>;
+  /**
+   * Lifts the active wait barrier ONLY when `wait_barrier.target === target`, so unrelated
+   * `"until"`, `"approval"`, or `"subagents"` barriers are never clobbered.
+   */
+  clearWaitBarrierIfMatches(
+    userId: string,
+    botId: string,
+    target: string,
+  ): Promise<GoalSnapshot | null>;
 };
 
 export function emptyContract(partial?: Partial<GoalContract>): GoalContract {
@@ -333,7 +348,80 @@ export function createBotGoalsStore(
         .orderBy(desc(botGoals.updatedAt))
         .limit(1);
 
-      if (!current || !current.waitBarrier) return null;
+      if (!current?.waitBarrier) return null;
+
+      const [updated] = await database
+        .update(botGoals)
+        .set({ waitBarrier: null, updatedAt: now() })
+        .where(
+          and(
+            eq(botGoals.id, current.id),
+            eq(botGoals.userId, userId),
+            eq(botGoals.status, "active"),
+          ),
+        )
+        .returning();
+
+      return updated ? toGoalSnapshot(updated) : null;
+    },
+
+    async setWaitBarrierForOwner(userId, botId, barrier) {
+      const [current] = await database
+        .select()
+        .from(botGoals)
+        .where(
+          and(
+            eq(botGoals.userId, userId),
+            eq(botGoals.botId, botId),
+            eq(botGoals.status, "active"),
+          ),
+        )
+        .orderBy(desc(botGoals.updatedAt))
+        .limit(1);
+
+      if (!current) return null;
+
+      const [updated] = await database
+        .update(botGoals)
+        .set({
+          waitBarrier: barrier,
+          lastVerdict: "wait",
+          lastReason: redactSecrets(barrier.reason).slice(0, 600),
+          updatedAt: now(),
+        })
+        .where(
+          and(
+            eq(botGoals.id, current.id),
+            eq(botGoals.userId, userId),
+            eq(botGoals.status, "active"),
+          ),
+        )
+        .returning();
+
+      return updated ? toGoalSnapshot(updated) : null;
+    },
+
+    async clearWaitBarrierIfMatches(userId, botId, target) {
+      const [current] = await database
+        .select()
+        .from(botGoals)
+        .where(
+          and(
+            eq(botGoals.userId, userId),
+            eq(botGoals.botId, botId),
+            eq(botGoals.status, "active"),
+          ),
+        )
+        .orderBy(desc(botGoals.updatedAt))
+        .limit(1);
+
+      if (!current?.waitBarrier) return null;
+      if (
+        current.waitBarrier.type !== "session" ||
+        current.waitBarrier.target !== target
+      ) {
+        return null;
+      }
 
       const [updated] = await database
         .update(botGoals)

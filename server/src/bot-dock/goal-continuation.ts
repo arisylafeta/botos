@@ -38,6 +38,11 @@ export type GoalContinuationServiceDeps = {
   onTurnComplete?: ChatRunnerDeps["onTurnComplete"];
   /** Injectable turn runner for deterministic unit tests (defaults to `runChannelTurn`). */
   runTurnFn?: typeof runChannelTurn;
+  /** Checks whether `(userId, botId)` currently has open Background Agent sessions (parks goal wait-barrier). */
+  hasActiveBackgroundAgents?: (
+    userId: string,
+    botId: string,
+  ) => Promise<{ active: boolean; singleSessionId?: string | null }>;
   generateId?: () => string;
 };
 
@@ -53,6 +58,9 @@ function buildResumeContinuationMessage(goal: GoalSnapshot): string {
 function isDirectChatGoalEligible(ctx: RunContext): boolean {
   if (ctx.groupId) return false;
   if (ctx.kind === "chat") return true;
+  if (ctx.kind === "background_agent_callback") {
+    return ctx.origin?.kind === "person";
+  }
   return ctx.kind === "approval_resume" && ctx.initiator.kind === "person";
 }
 
@@ -336,6 +344,12 @@ export function createGoalContinuationService(
       .getActiveRun(event.ctx.threadId)
       .catch(() => null);
 
+    const activeBg = deps.hasActiveBackgroundAgents
+      ? await deps
+          .hasActiveBackgroundAgents(userId, botId)
+          .catch(() => ({ active: false, singleSessionId: null }))
+      : { active: false, singleSessionId: null };
+
     const result = await deps.goalController
       .evaluateTurn({
         userId,
@@ -344,6 +358,8 @@ export function createGoalContinuationService(
         assistantText: event.assistantText,
         hasPendingApprovals:
           event.status === "waiting_input" || event.interrupted === true,
+        hasActiveBackgroundAgents: activeBg.active,
+        activeBackgroundSessionId: activeBg.singleSessionId ?? null,
         // M2: Only a live `running` run represents a preempting user message;
         // a `waiting_input` question card must never permanently stall the goal loop.
         hasPreemptingUserMessage: activeRun?.status === "running",
@@ -362,15 +378,26 @@ export function createGoalContinuationService(
     });
   };
 
-  /** Kick off an autonomous continuation when a user resumes or unwaits an active goal on an idle thread. */
+  /**
+   * Kick off an autonomous continuation when a user resumes/unwaits an active goal or when a
+   * Background Agent clears its wait barrier. Accepts explicit `options.threadId` (e.g.
+   * `session.origin_thread_id`) so resumption works replica-safely without relying on
+   * process-local `lastThreadForBot`.
+   */
   const kickoffIfIdle = async (
     userId: string,
     botId: string,
     goal: GoalSnapshot,
+    options?: { threadId?: string; channelId?: string | null },
   ): Promise<string | null> => {
     if (goal.status !== "active" || goal.wait_barrier) return null;
     if (goal.turns_used >= goal.max_turns) return null;
-    const target = lastThreadForBot.get(continuationKey(userId, botId));
+    const target: ThreadTarget | undefined = options?.threadId
+      ? {
+          threadId: options.threadId,
+          ...(options.channelId ? { channelId: options.channelId } : {}),
+        }
+      : lastThreadForBot.get(continuationKey(userId, botId));
     if (!target) return null;
 
     const { channelId, isMultiBotGroup } = await resolveThreadChannel(

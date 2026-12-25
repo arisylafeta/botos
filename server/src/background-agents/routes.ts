@@ -1,18 +1,27 @@
+import { timingSafeEqual } from "node:crypto";
 import {
+  BackgroundAgentCommandConfigSchema,
+  BackgroundAgentDriverSchema,
+  BackgroundAgentRemoteConfigSchema,
+  ExecutionLocalitySchema,
   listBuiltinBackgroundAgentManifests,
   parseOrAdaptBackgroundAgentManifest,
+  SessionStatusSchema,
 } from "@openbot/shared/background-agents";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import {
   checkAgentEndpointDns,
+  checkAgentWsEndpointDns,
   createAgentFetch,
   type DnsLookup,
   EndpointNotAllowedError,
 } from "../agents/endpoint";
 import { type AppVariables, requireAdmin } from "../auth/guards";
 import { currentEdition, type Edition } from "../edition";
+import type { BgCallbackIngress } from "./callbacks";
+import type { BgAgentEvent } from "./drivers/types";
 import {
   BgAgentConflictError,
   BgAgentEndpointError,
@@ -21,6 +30,9 @@ import {
   BgAgentTosViolationError,
   BgAgentValidationError,
 } from "./errors";
+import { type BgStreamEvent, BgStreamSubscriberLimitError } from "./events";
+import type { McpCallbackServer } from "./mcp-callback";
+import type { BackgroundAgentRuntime } from "./runtime";
 import type {
   BgAgentRegistryStore,
   CreateBackgroundAgentInput,
@@ -34,6 +46,9 @@ const MAX_BODY_BYTES = 256 * 1024;
 const MAX_PINNED_REDIRECTS = 3;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const REGISTRY_FETCH_TIMEOUT_MS = 10_000;
+const DEFAULT_SSE_KEEPALIVE_MS = 8_000;
+const MAX_PENDING_SSE_FRAMES = 64;
+const sseEncoder = new TextEncoder();
 
 class ResponseTooLargeError extends Error {
   constructor() {
@@ -104,6 +119,16 @@ export function parseBackgroundAgentsEnabled(
 export type BackgroundAgentRouteDeps = {
   requireUser: MiddlewareHandler<{ Variables: AppVariables }>;
   store: BgAgentRegistryStore;
+  /** Optional deep runtime (enables sessions, actions, SSE stream, probe, and desktop outbox). */
+  runtime?: BackgroundAgentRuntime;
+  /** Optional triple-channel callback ingress (enables Claude hooks & signed webhooks). */
+  ingress?: BgCallbackIngress;
+  /** Optional Streamable HTTP MCP callback server (enables `/mcp/:sessionId` & `/mcp/connections/:id`). */
+  mcp?: McpCallbackServer;
+  /** Optional Desktop host shared secret for `GET /desktop/next` & `POST /desktop/event`. */
+  desktopHostToken?: string;
+  /** SSE keepalive interval in ms (injectable for tests). */
+  sseKeepaliveMs?: number;
   /** Explicit feature flag override (defaults to `parseBackgroundAgentsEnabled(currentEdition())`). */
   enabled?: boolean;
   /** Optional SSRF fetch options for `/registry/import` URL fetches (injectable in tests). */
@@ -135,6 +160,75 @@ const ReplaceBotGrantsSchema = z.object({
   backgroundAgentIds: z.array(z.string().trim().min(1)).max(100),
 });
 
+const SessionActionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("steer"),
+    text: z.string().trim().min(1).max(8_000),
+    mode: z.enum(["auto", "steer", "follow_up"]).default("steer"),
+  }),
+  z.object({
+    action: z.literal("cancel"),
+    reason: z.string().max(400).optional(),
+    cleanupWorktree: z.boolean().default(false),
+  }),
+  z.object({
+    action: z.literal("approve"),
+    requestId: z.string().trim().min(1),
+    optionId: z.string().trim().min(1).optional(),
+    decision: z
+      .enum(["allow_once", "allow_session", "allow_always"])
+      .default("allow_once"),
+    note: z.string().max(400).optional(),
+  }),
+  z.object({
+    action: z.literal("deny"),
+    requestId: z.string().trim().min(1),
+    optionId: z.string().trim().min(1).optional(),
+    note: z.string().max(400).optional(),
+  }),
+  z.object({
+    action: z.literal("input"),
+    requestId: z.string().trim().min(1),
+    text: z.string().trim().min(1).max(8_000),
+  }),
+  z.object({
+    action: z.literal("cleanup_worktree"),
+    force: z.boolean().default(true),
+  }),
+]);
+
+const DesktopEventSchema = z.object({
+  hostId: z.string().trim().min(1).max(128),
+  commandId: z.string().trim().min(1).optional(),
+  commandStatus: z.enum(["acked", "failed"]).optional(),
+  result: z.record(z.string(), z.unknown()).optional(),
+  sessionId: z.string().trim().min(1).optional(),
+  runId: z.string().trim().min(1).optional(),
+  event: z.record(z.string(), z.unknown()).optional(),
+});
+
+const PreSaveProbeSchema = z.object({
+  driver: BackgroundAgentDriverSchema,
+  executionLocality: ExecutionLocalitySchema,
+  name: z.string().trim().min(1).max(80).default("Draft Agent"),
+  slug: z.string().trim().min(1).max(64).default("draft-agent"),
+  authMode: z
+    .enum([
+      "consumer_oauth",
+      "api_key",
+      "enterprise_cloud",
+      "service_token",
+      "none",
+    ])
+    .default("api_key"),
+  endpointUrl: z.string().trim().min(1).max(2048).nullable().optional(),
+  commandConfig: BackgroundAgentCommandConfigSchema.nullable().optional(),
+  remoteConfig: BackgroundAgentRemoteConfigSchema.nullable().optional(),
+  outboundSecret: z.string().min(1).max(8192).optional(),
+  webhookSecret: z.string().min(1).max(8192).optional(),
+  deviceKey: z.string().min(1).max(16_384).optional(),
+});
+
 /**
  * Strict prefix & parsed URL pinning for non-admin `/registry/import` URL fetches.
  * Blocks host-suffix spoofing (`cdn.agentclientprotocol.com.evil.com`), path traversal
@@ -160,6 +254,17 @@ export function isPinnedOfficialAcpRegistryUrl(rawUrl: string): boolean {
   return true;
 }
 
+function verifyDesktopHostToken(
+  expectedToken: string | undefined,
+  offeredHeader: string | undefined,
+): boolean {
+  const expected = expectedToken?.trim();
+  if (!expected || !offeredHeader) return false;
+  const a = Buffer.from(offeredHeader);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 function handleError(
   context: Context<{ Variables: AppVariables }>,
   error: unknown,
@@ -183,6 +288,9 @@ function handleError(
   if (error instanceof BgAgentConflictError) {
     return context.json({ error: error.message }, 409);
   }
+  if (error instanceof BgStreamSubscriberLimitError) {
+    return context.json({ error: error.message }, 429);
+  }
   if (error instanceof EndpointNotAllowedError) {
     return context.json(
       { error: error.message, code: "endpoint_not_allowed" },
@@ -204,6 +312,7 @@ async function readJsonBody(
 
 export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
   const app = new Hono<{ Variables: AppVariables }>();
+  const keepaliveMs = deps.sseKeepaliveMs ?? DEFAULT_SSE_KEEPALIVE_MS;
 
   app.use("*", async (context, next) => {
     context.header("Cache-Control", "no-store");
@@ -218,8 +327,6 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
     await next();
   });
 
-  app.use("*", deps.requireUser);
-
   const limitBody = bodyLimit({
     maxSize: MAX_BODY_BYTES,
     onError: (context) => {
@@ -230,6 +337,194 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
       );
     },
   });
+
+  // ===========================================================================
+  // MACHINE-AUTHENTICATED ROUTES (NO `requireUser` — dual-factor / token / desktopHostToken)
+  // ===========================================================================
+
+  // POST /api/background-agents/mcp/connections/:backgroundAgentId
+  app.post(
+    "/mcp/connections/:backgroundAgentId",
+    limitBody,
+    async (context) => {
+      if (!deps.mcp) {
+        return context.json(
+          { error: "MCP callback server is not configured." },
+          503,
+        );
+      }
+      const rawBody = await context.req.text();
+      const res = await deps.mcp.handleConnectionMcp({
+        backgroundAgentId: context.req.param("backgroundAgentId"),
+        rawBody,
+        headers: context.req.raw.headers,
+      });
+      if (res.retryAfterSec) {
+        context.header("Retry-After", String(res.retryAfterSec));
+      }
+      return context.json(res.body, res.status as 200 | 400 | 401 | 413 | 429);
+    },
+  );
+
+  // POST /api/background-agents/mcp/:sessionId
+  app.post("/mcp/:sessionId", limitBody, async (context) => {
+    if (!deps.mcp) {
+      return context.json(
+        { error: "MCP callback server is not configured." },
+        503,
+      );
+    }
+    const rawBody = await context.req.text();
+    const res = await deps.mcp.handleSessionMcp({
+      sessionId: context.req.param("sessionId"),
+      rawBody,
+      headers: context.req.raw.headers,
+    });
+    if (res.retryAfterSec) {
+      context.header("Retry-After", String(res.retryAfterSec));
+    }
+    return context.json(res.body, res.status as 200 | 400 | 401 | 413 | 429);
+  });
+
+  // POST /api/background-agents/hooks/claude/:sessionId/:event
+  app.post("/hooks/claude/:sessionId/:event", limitBody, async (context) => {
+    if (!deps.ingress) {
+      return context.json(
+        { error: "Callback ingress is not configured." },
+        503,
+      );
+    }
+    const rawBody = await context.req.text();
+    const res = await deps.ingress.handleClaudeHook({
+      sessionId: context.req.param("sessionId"),
+      eventName: context.req.param("event"),
+      rawBody,
+      headers: context.req.raw.headers,
+    });
+    if (res.retryAfterSec) {
+      context.header("Retry-After", String(res.retryAfterSec));
+    }
+    return context.json(res.body, res.status as 200 | 400 | 401 | 413 | 429);
+  });
+
+  // POST /api/background-agents/callbacks/connections/:backgroundAgentId
+  app.post(
+    "/callbacks/connections/:backgroundAgentId",
+    limitBody,
+    async (context) => {
+      if (!deps.ingress) {
+        return context.json(
+          { error: "Callback ingress is not configured." },
+          503,
+        );
+      }
+      const rawBody = await context.req.text();
+      const res = await deps.ingress.handleConnectionWebhook({
+        backgroundAgentId: context.req.param("backgroundAgentId"),
+        rawBody,
+        headers: context.req.raw.headers,
+      });
+      if (res.retryAfterSec) {
+        context.header("Retry-After", String(res.retryAfterSec));
+      }
+      return context.json(
+        res.body,
+        res.status as 200 | 400 | 401 | 403 | 413 | 422 | 429,
+      );
+    },
+  );
+
+  // POST /api/background-agents/callbacks/:sessionId
+  app.post("/callbacks/:sessionId", limitBody, async (context) => {
+    if (!deps.ingress) {
+      return context.json(
+        { error: "Callback ingress is not configured." },
+        503,
+      );
+    }
+    const rawBody = await context.req.text();
+    const res = await deps.ingress.handleSessionWebhook({
+      sessionId: context.req.param("sessionId"),
+      rawBody,
+      headers: context.req.raw.headers,
+    });
+    if (res.retryAfterSec) {
+      context.header("Retry-After", String(res.retryAfterSec));
+    }
+    return context.json(res.body, res.status as 200 | 400 | 401 | 413 | 429);
+  });
+
+  // GET /api/background-agents/desktop/next (behind `desktopHostToken`)
+  app.get("/desktop/next", async (context) => {
+    if (
+      !verifyDesktopHostToken(
+        deps.desktopHostToken,
+        context.req.header("x-openbot-desktop-host-token"),
+      )
+    ) {
+      return context.json({ error: "Unauthorized desktop host." }, 401);
+    }
+    if (!deps.runtime) {
+      return context.json({ error: "Runtime not configured." }, 503);
+    }
+    const hostId = context.req.query("hostId")?.trim();
+    if (!hostId) {
+      return context.json(
+        { error: "hostId query parameter is required." },
+        400,
+      );
+    }
+    const limitRaw = Number.parseInt(context.req.query("limit") ?? "5", 10);
+    const commands = await deps.runtime.leaseNextHostCommand({
+      hostId,
+      limit: Number.isFinite(limitRaw) ? limitRaw : 5,
+    });
+    return context.json({ commands });
+  });
+
+  // POST /api/background-agents/desktop/event (behind `desktopHostToken`)
+  app.post("/desktop/event", limitBody, async (context) => {
+    if (
+      !verifyDesktopHostToken(
+        deps.desktopHostToken,
+        context.req.header("x-openbot-desktop-host-token"),
+      )
+    ) {
+      return context.json({ error: "Unauthorized desktop host." }, 401);
+    }
+    if (!deps.runtime) {
+      return context.json({ error: "Runtime not configured." }, 503);
+    }
+    let body: unknown;
+    try {
+      body = await context.req.json();
+    } catch {
+      return context.json({ error: "Request body must be valid JSON." }, 400);
+    }
+    const parsed = DesktopEventSchema.safeParse(body);
+    if (!parsed.success) {
+      return context.json(
+        {
+          error: parsed.error.issues[0]?.message ?? "Invalid desktop event.",
+        },
+        400,
+      );
+    }
+    const result = await deps.runtime.recordHostEvent({
+      hostId: parsed.data.hostId,
+      commandId: parsed.data.commandId,
+      commandStatus: parsed.data.commandStatus,
+      result: parsed.data.result,
+      sessionId: parsed.data.sessionId,
+      runId: parsed.data.runId,
+      event: parsed.data.event as BgAgentEvent | undefined,
+    });
+    return context.json(result);
+  });
+
+  // ===========================================================================
+  // USER-AUTHENTICATED ROUTES (explicit `deps.requireUser` on every route!)
+  // ===========================================================================
 
   const adminGuardedFetch = createAgentFetch({
     allowPrivateHosts: deps.registryFetchOptions?.allowPrivateHosts ?? false,
@@ -309,8 +604,267 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
     );
   };
 
+  // SSE stream handler shared by `GET /events` and `GET /stream` (§7).
+  const handleSseStream = (context: Context<{ Variables: AppVariables }>) => {
+    if (!deps.runtime) {
+      return context.json({ error: "Runtime not configured." }, 503);
+    }
+    const ownerUserId = context.var.actor.id;
+    const signal = context.req.raw.signal;
+    const streamBus = deps.runtime.streamBus;
+
+    let closed = false;
+    let pingTimer: ReturnType<typeof setInterval> | null = null;
+    let controllerRef: ReadableStreamDefaultController<Uint8Array> | null =
+      null;
+    const queued: Uint8Array[] = [];
+    let unsubscribe = () => {};
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      if (pingTimer) {
+        clearInterval(pingTimer);
+        pingTimer = null;
+      }
+      unsubscribe();
+      signal.removeEventListener("abort", cleanup);
+      if (controllerRef) {
+        try {
+          controllerRef.close();
+        } catch {
+          // Stream already closed.
+        }
+        controllerRef = null;
+      }
+    };
+
+    const enqueueEvent = (event: BgStreamEvent) => {
+      if (closed) return;
+      const frame = sseEncoder.encode(
+        `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
+      );
+      if (!controllerRef) {
+        if (queued.length >= MAX_PENDING_SSE_FRAMES) {
+          cleanup();
+          return;
+        }
+        queued.push(frame);
+        return;
+      }
+      try {
+        controllerRef.enqueue(frame);
+      } catch {
+        cleanup();
+      }
+    };
+
+    try {
+      unsubscribe = streamBus.subscribe(ownerUserId, enqueueEvent);
+    } catch (error) {
+      return handleError(context, error);
+    }
+
+    signal.addEventListener("abort", cleanup);
+
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controllerRef = controller;
+        enqueueEvent({
+          type: "connected",
+          ts: deps.runtime?.now().toISOString() ?? new Date().toISOString(),
+        });
+        for (const frame of queued.splice(0)) {
+          try {
+            controller.enqueue(frame);
+          } catch {
+            cleanup();
+            return;
+          }
+        }
+        pingTimer = setInterval(() => {
+          if (closed || !controllerRef) return;
+          try {
+            controllerRef.enqueue(sseEncoder.encode(": ping\n\n"));
+          } catch {
+            cleanup();
+          }
+        }, keepaliveMs);
+      },
+      cancel() {
+        cleanup();
+      },
+    });
+
+    return new Response(stream, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-store, no-transform",
+        Connection: "keep-alive",
+      },
+    });
+  };
+
+  // GET /api/background-agents/events & /stream
+  app.get("/events", deps.requireUser, handleSseStream);
+  app.get("/stream", deps.requireUser, handleSseStream);
+
+  // GET /api/background-agents/sessions
+  app.get("/sessions", deps.requireUser, async (context) => {
+    try {
+      if (!deps.runtime) {
+        return context.json({ sessions: [] });
+      }
+      const statusRaw = context.req.query("status");
+      let status: z.infer<typeof SessionStatusSchema> | undefined;
+      if (statusRaw) {
+        const parsedStatus = SessionStatusSchema.safeParse(statusRaw);
+        if (!parsedStatus.success) {
+          throw new BgAgentValidationError(`Invalid status "${statusRaw}".`);
+        }
+        status = parsedStatus.data;
+      }
+      const limitRaw = context.req.query("limit");
+      const limit = limitRaw ? Number.parseInt(limitRaw, 10) : undefined;
+      const sessions = await deps.runtime.listSessions(context.var.actor, {
+        botId: context.req.query("botId") || undefined,
+        backgroundAgentId: context.req.query("backgroundAgentId") || undefined,
+        threadId: context.req.query("threadId") || undefined,
+        status,
+        openOnly: context.req.query("openOnly") === "true",
+        limit: Number.isFinite(limit) ? limit : undefined,
+      });
+      return context.json({ sessions });
+    } catch (error) {
+      return handleError(context, error);
+    }
+  });
+
+  // GET /api/background-agents/sessions/:sessionId
+  app.get("/sessions/:sessionId", deps.requireUser, async (context) => {
+    try {
+      if (!deps.runtime) {
+        throw new BgAgentNotFoundError("Background agent session not found.");
+      }
+      const tailRaw = context.req.query("tail");
+      const tailMessages = tailRaw ? Number.parseInt(tailRaw, 10) : undefined;
+      const detail = await deps.runtime.getSessionDetail(
+        context.var.actor,
+        context.req.param("sessionId"),
+        {
+          tailMessages: Number.isFinite(tailMessages)
+            ? tailMessages
+            : undefined,
+        },
+      );
+      return context.json(detail);
+    } catch (error) {
+      return handleError(context, error);
+    }
+  });
+
+  // POST /api/background-agents/sessions/:sessionId/action
+  app.post(
+    "/sessions/:sessionId/action",
+    deps.requireUser,
+    limitBody,
+    async (context) => {
+      try {
+        if (!deps.runtime) {
+          throw new BgAgentNotFoundError("Background agent session not found.");
+        }
+        const sessionId = context.req.param("sessionId");
+        const body = await readJsonBody(context);
+        const parsed = SessionActionSchema.safeParse(body);
+        if (!parsed.success) {
+          return context.json(
+            {
+              error:
+                parsed.error.issues[0]?.message ?? "Invalid session action.",
+            },
+            400,
+          );
+        }
+
+        const actor = context.var.actor;
+        const data = parsed.data;
+        switch (data.action) {
+          case "steer": {
+            const result = await deps.runtime.steerSession({
+              actor,
+              sessionId,
+              instruction: data.text,
+              mode: data.mode,
+              fromHuman: true,
+            });
+            return context.json({ ok: true, ...result });
+          }
+          case "cancel": {
+            const result = await deps.runtime.cancelSession({
+              actor,
+              sessionId,
+              reason: data.reason,
+              cleanupWorktree: data.cleanupWorktree,
+              fromHuman: true,
+            });
+            return context.json({ ok: true, ...result });
+          }
+          case "approve": {
+            const result = await deps.runtime.resolvePermission({
+              actor,
+              sessionId,
+              requestId: data.requestId,
+              reply: {
+                decision: data.decision,
+                ...(data.optionId ? { optionId: data.optionId } : {}),
+                ...(data.note ? { note: data.note } : {}),
+              },
+              fromHuman: true,
+            });
+            return context.json({ ok: true, ...result });
+          }
+          case "deny": {
+            const result = await deps.runtime.resolvePermission({
+              actor,
+              sessionId,
+              requestId: data.requestId,
+              reply: {
+                decision: "deny",
+                ...(data.optionId ? { optionId: data.optionId } : {}),
+                ...(data.note ? { note: data.note } : {}),
+              },
+              fromHuman: true,
+            });
+            return context.json({ ok: true, ...result });
+          }
+          case "input": {
+            const result = await deps.runtime.respondInput({
+              actor,
+              sessionId,
+              requestId: data.requestId,
+              answer: data.text,
+              fromHuman: true,
+            });
+            return context.json({ ok: true, ...result });
+          }
+          case "cleanup_worktree": {
+            const result = await deps.runtime.cleanupSessionWorktree({
+              actor,
+              sessionId,
+              force: data.force,
+            });
+            return context.json({ ok: true, ...result });
+          }
+        }
+      } catch (error) {
+        return handleError(context, error);
+      }
+    },
+  );
+
   // GET /api/background-agents/registry
-  app.get("/registry", (context) => {
+  app.get("/registry", deps.requireUser, (context) => {
     const manifests = listBuiltinBackgroundAgentManifests();
     return context.json({
       schemaVersion: 1,
@@ -320,7 +874,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
   });
 
   // POST /api/background-agents/registry/import
-  app.post("/registry/import", limitBody, async (context) => {
+  app.post("/registry/import", deps.requireUser, limitBody, async (context) => {
     try {
       const actor = context.var.actor;
       const body = await readJsonBody(context);
@@ -432,7 +986,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
   });
 
   // GET /api/background-agents/bots/:botId/grants
-  app.get("/bots/:botId/grants", async (context) => {
+  app.get("/bots/:botId/grants", deps.requireUser, async (context) => {
     try {
       const botId = context.req.param("botId");
       const agents = await deps.store.listGrantsForBot(
@@ -446,32 +1000,38 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
   });
 
   // PUT /api/background-agents/bots/:botId/grants
-  app.put("/bots/:botId/grants", limitBody, async (context) => {
-    try {
-      const botId = context.req.param("botId");
-      const body = await readJsonBody(context);
-      const parsed = ReplaceBotGrantsSchema.safeParse(body);
-      if (!parsed.success) {
-        return context.json(
-          {
-            error: parsed.error.issues[0]?.message ?? "Invalid grants payload.",
-          },
-          400,
+  app.put(
+    "/bots/:botId/grants",
+    deps.requireUser,
+    limitBody,
+    async (context) => {
+      try {
+        const botId = context.req.param("botId");
+        const body = await readJsonBody(context);
+        const parsed = ReplaceBotGrantsSchema.safeParse(body);
+        if (!parsed.success) {
+          return context.json(
+            {
+              error:
+                parsed.error.issues[0]?.message ?? "Invalid grants payload.",
+            },
+            400,
+          );
+        }
+        const agents = await deps.store.replaceGrantsForBot(
+          context.var.actor,
+          botId,
+          parsed.data.backgroundAgentIds,
         );
+        return context.json({ botId, agents });
+      } catch (error) {
+        return handleError(context, error);
       }
-      const agents = await deps.store.replaceGrantsForBot(
-        context.var.actor,
-        botId,
-        parsed.data.backgroundAgentIds,
-      );
-      return context.json({ botId, agents });
-    } catch (error) {
-      return handleError(context, error);
-    }
-  });
+    },
+  );
 
   // GET /api/background-agents
-  app.get("/", async (context) => {
+  app.get("/", deps.requireUser, async (context) => {
     try {
       const agents = await deps.store.list(context.var.actor);
       const include = (context.req.query("include") ?? "")
@@ -490,7 +1050,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
   });
 
   // POST /api/background-agents
-  app.post("/", limitBody, async (context) => {
+  app.post("/", deps.requireUser, limitBody, async (context) => {
     try {
       const body = (await readJsonBody(context)) as CreateBackgroundAgentInput;
       if (
@@ -508,8 +1068,103 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
     }
   });
 
+  // POST /api/background-agents/probe (pre-save live driver.probe() handshake)
+  app.post("/probe", deps.requireUser, limitBody, async (context) => {
+    try {
+      if (!deps.runtime) {
+        return context.json({ error: "Runtime not configured." }, 503);
+      }
+      const body = await readJsonBody(context);
+      const parsed = PreSaveProbeSchema.safeParse(body);
+      if (!parsed.success) {
+        return context.json(
+          {
+            error: parsed.error.issues[0]?.message ?? "Invalid probe request.",
+          },
+          400,
+        );
+      }
+      const data = parsed.data;
+      let normalizedEndpoint: string | null = null;
+      if (data.endpointUrl) {
+        const trimmed = data.endpointUrl.trim();
+        const isWs = /^wss?:/i.test(trimmed);
+        const verdict = isWs
+          ? await checkAgentWsEndpointDns(trimmed, {
+              allowPrivateHosts:
+                deps.registryFetchOptions?.allowPrivateHosts ?? false,
+              allowedHosts: deps.registryFetchOptions?.allowedHosts,
+              dnsLookup: deps.registryFetchOptions?.dnsLookup,
+            })
+          : await checkAgentEndpointDns(trimmed, {
+              allowPrivateHosts:
+                deps.registryFetchOptions?.allowPrivateHosts ?? false,
+              allowedHosts: deps.registryFetchOptions?.allowedHosts,
+              dnsLookup: deps.registryFetchOptions?.dnsLookup,
+            });
+        if (!verdict.allowed) {
+          throw new EndpointNotAllowedError(verdict.reason);
+        }
+        normalizedEndpoint = verdict.url;
+      } else if (data.executionLocality === "remote_http") {
+        throw new BgAgentValidationError(
+          "Remote background agents require an endpointUrl to probe.",
+        );
+      }
+
+      const driver = deps.runtime.driverRegistry.require(data.driver);
+      const result = await driver.probe({
+        connectionId: "probe-draft",
+        slug: data.slug,
+        name: data.name,
+        driver: data.driver,
+        executionLocality: data.executionLocality,
+        authMode: data.authMode,
+        endpointUrl: normalizedEndpoint,
+        commandConfig: data.commandConfig ?? null,
+        remoteConfig: data.remoteConfig
+          ? {
+              profile: data.remoteConfig.profile,
+              agentId: data.remoteConfig.agentId,
+              allowTokenOnlyPush: data.remoteConfig.allowTokenOnlyPush,
+            }
+          : null,
+        secrets: {
+          outboundToken: data.outboundSecret ?? null,
+          webhookSecret: data.webhookSecret ?? null,
+          devicePrivateKeyPem: data.deviceKey ?? null,
+        },
+        fetchFn: adminGuardedFetch as unknown as typeof fetch,
+      });
+      return context.json(result);
+    } catch (error) {
+      return handleError(context, error);
+    }
+  });
+
+  // POST /api/background-agents/:id/probe & /:id/test
+  const handleSavedProbe = async (
+    context: Context<{ Variables: AppVariables }>,
+  ) => {
+    try {
+      if (!deps.runtime) {
+        return context.json({ error: "Runtime not configured." }, 503);
+      }
+      const id = context.req.param("id");
+      if (!id) {
+        throw new BgAgentNotFoundError("Background agent not found.");
+      }
+      const result = await deps.runtime.probeAgent(context.var.actor, id);
+      return context.json(result);
+    } catch (error) {
+      return handleError(context, error);
+    }
+  };
+  app.post("/:id/probe", deps.requireUser, handleSavedProbe);
+  app.post("/:id/test", deps.requireUser, handleSavedProbe);
+
   // GET /api/background-agents/:id
-  app.get("/:id", async (context) => {
+  app.get("/:id", deps.requireUser, async (context) => {
     try {
       const agent = await deps.store.get(
         context.var.actor,
@@ -522,7 +1177,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
   });
 
   // PATCH /api/background-agents/:id
-  app.patch("/:id", limitBody, async (context) => {
+  app.patch("/:id", deps.requireUser, limitBody, async (context) => {
     try {
       const body = (await readJsonBody(context)) as UpdateBackgroundAgentInput;
       if (
@@ -545,12 +1200,11 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
   });
 
   // DELETE /api/background-agents/:id
-  app.delete("/:id", async (context) => {
+  app.delete("/:id", deps.requireUser, async (context) => {
     try {
-      const result = await deps.store.delete(
-        context.var.actor,
-        context.req.param("id"),
-      );
+      const id = context.req.param("id");
+      const result = await deps.store.delete(context.var.actor, id);
+      await deps.runtime?.driverRegistry.disposeConnection(id).catch(() => {});
       return context.json(result);
     } catch (error) {
       return handleError(context, error);
@@ -558,7 +1212,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
   });
 
   // POST /api/background-agents/:id/rotate-callback-token
-  app.post("/:id/rotate-callback-token", async (context) => {
+  app.post("/:id/rotate-callback-token", deps.requireUser, async (context) => {
     try {
       const rotated = await deps.store.rotateCallbackToken(
         context.var.actor,
@@ -571,7 +1225,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
   });
 
   // POST /api/background-agents/:id/token
-  app.post("/:id/token", limitBody, async (context) => {
+  app.post("/:id/token", deps.requireUser, limitBody, async (context) => {
     try {
       const id = context.req.param("id");
       const body = await readJsonBody(context);
@@ -605,7 +1259,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
   });
 
   // GET /api/background-agents/:id/grants
-  app.get("/:id/grants", async (context) => {
+  app.get("/:id/grants", deps.requireUser, async (context) => {
     try {
       const grants = await deps.store.listGrantsForAgent(
         context.var.actor,
@@ -618,7 +1272,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
   });
 
   // GET /api/background-agents/:id/grants/:botId
-  app.get("/:id/grants/:botId", async (context) => {
+  app.get("/:id/grants/:botId", deps.requireUser, async (context) => {
     try {
       const result = await deps.store.getGrant(
         context.var.actor,
@@ -632,7 +1286,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
   });
 
   // PUT /api/background-agents/:id/grants/:botId
-  app.put("/:id/grants/:botId", async (context) => {
+  app.put("/:id/grants/:botId", deps.requireUser, async (context) => {
     try {
       const grant = await deps.store.grantBot(
         context.var.actor,
@@ -646,7 +1300,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
   });
 
   // DELETE /api/background-agents/:id/grants/:botId
-  app.delete("/:id/grants/:botId", async (context) => {
+  app.delete("/:id/grants/:botId", deps.requireUser, async (context) => {
     try {
       const result = await deps.store.revokeBot(
         context.var.actor,

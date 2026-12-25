@@ -68,7 +68,7 @@ export function parseGoalJudgeVerdict(raw: string | null | undefined): {
   verdict: GoalVerdict;
   reason: string;
 } {
-  if (!raw || !raw.trim()) {
+  if (!raw?.trim()) {
     throw new Error("Goal judge returned an empty response.");
   }
   const match = raw.match(/\{[\s\S]*\}/);
@@ -134,23 +134,38 @@ export function createBotGoalController(deps: {
       assistantText: string;
       hasActiveSubagents?: boolean;
       hasPendingApprovals?: boolean;
+      hasActiveBackgroundAgents?: boolean;
+      activeBackgroundSessionId?: string | null;
       hasPreemptingUserMessage?: boolean;
     }): Promise<EvaluateBotGoalTurnResult> {
       const goal = await deps.goalsStore.getLatestForOwner(
         input.userId,
         input.botId,
       );
-      if (!goal || goal.status !== "active") {
+      if (goal?.status !== "active") {
         return { goal, shouldContinue: false };
       }
 
       const expectedTurnsUsed = goal.turns_used;
 
-      // 1. Sub-agent / approval wait barrier: park on `wait` WITHOUT consuming a turn or calling judge.
-      if (input.hasActiveSubagents || input.hasPendingApprovals) {
+      // 1. Sub-agent / approval / Background Agent wait barrier: park on `wait` WITHOUT consuming a turn or calling judge.
+      if (
+        input.hasActiveSubagents ||
+        input.hasPendingApprovals ||
+        input.hasActiveBackgroundAgents
+      ) {
         const reason = input.hasPendingApprovals
           ? "Waiting for your approval before continuing."
-          : "Waiting for running sub-agents to finish.";
+          : input.hasActiveSubagents
+            ? "Waiting for running sub-agents to finish."
+            : "Waiting for running Background Agents to finish.";
+        const target = input.hasPendingApprovals
+          ? "approval"
+          : input.hasActiveSubagents
+            ? "subagents"
+            : input.activeBackgroundSessionId
+              ? `bg-session:${input.activeBackgroundSessionId}`
+              : "background_agents";
         const updated = await deps.goalsStore.recordTurnOutcome(
           input.userId,
           goal.id,
@@ -162,7 +177,7 @@ export function createBotGoalController(deps: {
             lastReason: reason,
             waitBarrier: {
               type: "session",
-              target: input.hasPendingApprovals ? "approval" : "subagents",
+              target,
               reason,
             },
           },

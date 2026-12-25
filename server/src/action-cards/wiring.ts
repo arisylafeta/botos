@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { ActionCard } from "@openbot/shared/action-card";
+import type {
+  ActionCard,
+  ResolveActionCardInput,
+} from "@openbot/shared/action-card";
 import { sanitizeRunError } from "@openbot/shared/run-error";
 import type { TurnRunner } from "@openbot/toolkit/turn-types";
 import {
@@ -31,10 +34,41 @@ export type ApprovalBridge = {
   ): Promise<ApprovalRecord>;
 };
 
+export type BackgroundAgentActionCardBridge = {
+  findSessionForCard: (input: {
+    ownerUserId: string;
+    botId: string;
+    cardId: string;
+    sourceKind: ActionCard["sourceKind"];
+    sourceRef: string | null;
+  }) => Promise<{
+    sessionId: string;
+    status: string;
+    kind: "permission" | "session";
+    permissionRequestId?: string;
+  } | null>;
+  resolveCardAction: (input: {
+    ownerUserId: string;
+    botId: string;
+    sessionId: string;
+    card: ActionCard;
+    resolution: ResolveActionCardInput;
+    permissionRequestId?: string;
+  }) => Promise<void>;
+  steerRunningSession: (input: {
+    ownerUserId: string;
+    botId: string;
+    sessionId: string;
+    prompt: string;
+  }) => Promise<{ steered: boolean; replyText: string }>;
+};
+
 export type ActionCardWiringDeps = {
   store: ActionCardStore;
   events: ActionCardEventHub;
   approvals: ApprovalBridge;
+  /** Optional bridge syncing Background Agent permissions, loop resets, and live steers. */
+  backgroundAgents?: BackgroundAgentActionCardBridge;
   /** Resolve the threadId to steer on for an owner + card. */
   resolveSteerThread: (
     ownerUserId: string,
@@ -89,6 +123,39 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
     card,
     resolution,
   }) => {
+    if (
+      deps.backgroundAgents &&
+      (card.sourceKind === "background_agent" || card.sourceKind === "tool")
+    ) {
+      const matched = await deps.backgroundAgents.findSessionForCard({
+        ownerUserId,
+        botId: card.botId,
+        cardId: card.id,
+        sourceKind: card.sourceKind,
+        sourceRef: card.sourceRef ?? null,
+      });
+      if (matched) {
+        if (resolution.outcome === "undo" && matched.kind === "permission") {
+          throw new ActionCardConflictError(
+            "Background Agent permission decisions cannot be undone once dispatched.",
+          );
+        }
+        if (resolution.outcome !== "undo") {
+          await deps.backgroundAgents.resolveCardAction({
+            ownerUserId,
+            botId: card.botId,
+            sessionId: matched.sessionId,
+            card,
+            resolution,
+            ...(matched.permissionRequestId
+              ? { permissionRequestId: matched.permissionRequestId }
+              : {}),
+          });
+        }
+        return;
+      }
+    }
+
     if (card.sourceKind !== "approval") return;
 
     if (resolution.outcome === "undo") {
@@ -158,6 +225,31 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
     prompt,
     emitDelta,
   }) => {
+    if (deps.backgroundAgents && card.sourceKind === "background_agent") {
+      const matched = await deps.backgroundAgents.findSessionForCard({
+        ownerUserId,
+        botId: card.botId,
+        cardId: card.id,
+        sourceKind: card.sourceKind,
+        sourceRef: card.sourceRef ?? null,
+      });
+      if (
+        matched &&
+        (matched.status === "running" || matched.status === "active")
+      ) {
+        const steered = await deps.backgroundAgents.steerRunningSession({
+          ownerUserId,
+          botId: card.botId,
+          sessionId: matched.sessionId,
+          prompt,
+        });
+        if (steered.steered) {
+          emitDelta(steered.replyText);
+          return { text: steered.replyText };
+        }
+      }
+    }
+
     const threadId = await deps.resolveSteerThread(ownerUserId, card);
     const steerInstruction = [
       `Action Card ${card.ref} (cardId: ${card.id}, headline: "${card.headline}").`,
