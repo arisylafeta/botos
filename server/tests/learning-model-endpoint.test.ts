@@ -12,12 +12,13 @@ import { afterEach, expect, test } from "bun:test";
 import {
   type AssistantMessage,
   type Context,
-  complete,
+  createModels,
+  createProvider,
   type Model,
   Type,
-} from "@mariozechner/pi-ai";
+} from "@earendil-works/pi-ai";
+import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { Hono } from "hono";
-import { clearDesktopConnectionFailure } from "../src/desktop-connection-failure";
 import {
   createLearningModelCalls,
   LEARNING_MODEL_ROUTE,
@@ -26,6 +27,7 @@ import {
   mountLearningModelEndpoint,
 } from "../src/learning/model-endpoint";
 import { runFailure } from "../src/learning/review";
+import { clearDesktopConnectionFailure } from "../src/desktop-connection-failure";
 
 const LEARNING_SECRET = "per-install-learning-secret";
 const DEPLOYMENT_TOKEN = "deployment-agent-token";
@@ -110,21 +112,37 @@ function openBot(
   return `http://127.0.0.1:${server.port}/api/learning-model/v1`;
 }
 
-/** The Learning agent's model, talking to the OpenAI-compatible learning endpoint via Pi AI. */
+/** The Learning agent's model, registered the way Intelligence registers a compatible endpoint. */
 function learningAgent(baseUrl: string, apiKey: string, id: string) {
-  const model: Model<"openai-completions"> = {
-    id,
-    name: id,
-    provider: "openbot",
-    api: "openai-completions",
-    baseUrl,
-    reasoning: false,
-    input: ["text"],
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: 272_000,
-    maxTokens: 128_000,
-  };
-  return (ctx: Context) => complete(model, ctx, { apiKey });
+  const models = createModels();
+  models.setProvider(
+    createProvider<"openai-completions">({
+      id: "openbot",
+      auth: {
+        apiKey: {
+          name: "Learning endpoint credential",
+          resolve: async () => ({ auth: { apiKey } }),
+        },
+      },
+      models: [
+        {
+          id,
+          name: id,
+          provider: "openbot",
+          api: "openai-completions",
+          baseUrl,
+          reasoning: false,
+          input: ["text"],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          contextWindow: 272_000,
+          maxTokens: 128_000,
+        },
+      ],
+      api: { "openai-completions": openAICompletionsApi() },
+    }),
+  );
+  const model = models.getModel("openbot", id) as Model<"openai-completions">;
+  return (context: Context) => models.complete(model, context);
 }
 
 const submit = {
