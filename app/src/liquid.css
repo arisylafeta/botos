@@ -38,7 +38,7 @@
   ); /* 22: dialogs, sheets, command menu */
 
   /* Glass edges and depth. */
-  --glass-hairline: color-mix(in oklch, var(--foreground) 8%, transparent);
+  --glass-hairline: color-mix(in oklab, var(--foreground) 8%, transparent);
   /* Edge light: glass catches light along its top edge and, fainter, all the way round. */
   --glass-highlight:
     inset 0 1px 0 rgb(255 255 255 / 0.95),
@@ -46,28 +46,28 @@
   /* Shadows carry a little of the accent, as light through tinted glass does. */
   --glass-shade: color-mix(in oklch, var(--ring) 35%, rgb(15 23 42));
   --glass-shadow-1:
-    0 1px 2px color-mix(in oklch, var(--glass-shade) 6%, transparent),
-    0 6px 16px -6px color-mix(in oklch, var(--glass-shade) 10%, transparent);
+    0 1px 2px color-mix(in oklab, var(--glass-shade) 6%, transparent),
+    0 6px 16px -6px color-mix(in oklab, var(--glass-shade) 10%, transparent);
   --glass-shadow-2:
-    0 1px 2px color-mix(in oklch, var(--glass-shade) 5%, transparent),
-    0 12px 36px -8px color-mix(in oklch, var(--glass-shade) 14%, transparent);
+    0 1px 2px color-mix(in oklab, var(--glass-shade) 5%, transparent),
+    0 12px 36px -8px color-mix(in oklab, var(--glass-shade) 14%, transparent);
   --glass-shadow-3:
-    0 2px 6px color-mix(in oklch, var(--glass-shade) 8%, transparent),
-    0 24px 56px -8px color-mix(in oklch, var(--glass-shade) 26%, transparent);
+    0 2px 6px color-mix(in oklab, var(--glass-shade) 8%, transparent),
+    0 24px 56px -8px color-mix(in oklab, var(--glass-shade) 26%, transparent);
   /* The window's own two sheets (rail and panel): close to the backdrop, so a short shadow. */
   --glass-shadow-flat:
-    0 1px 2px color-mix(in oklch, var(--glass-shade) 6%, transparent),
-    0 4px 10px -4px color-mix(in oklch, var(--glass-shade) 12%, transparent);
+    0 1px 2px color-mix(in oklab, var(--glass-shade) 6%, transparent),
+    0 4px 10px -4px color-mix(in oklab, var(--glass-shade) 12%, transparent);
   /* A resting content surface (rows, forms, stat tiles, notices): a hairline of lift, no drop. */
   --glass-shadow-calm: 0 1px 2px
-    color-mix(in oklch, var(--glass-shade) 5%, transparent);
+    color-mix(in oklab, var(--glass-shade) 5%, transparent);
   --glass-blur-pane: 24px;
   --glass-blur-float: 28px;
   --glass-blur-bar: 20px;
 
   /* How much of each surface's own colour shows; the rest is what lies behind it. */
-  --glass-pane-fill: color-mix(in oklch, var(--background) 62%, transparent);
-  --glass-card-fill: color-mix(in oklch, var(--card) 66%, transparent);
+  --glass-pane-fill: color-mix(in oklab, var(--background) 62%, transparent);
+  --glass-card-fill: color-mix(in oklab, var(--card) 66%, transparent);
   /*
    * Frost: the composer, and chat surfaces while a backdrop moves behind them. Dense enough that an
    * animated scene blurs into an even tint and never reads through the text on top. In oklab: an
@@ -78,18 +78,18 @@
   /* A card is lit from above: more of its own colour at the top, more of the page at the foot. */
   --glass-card-surface: linear-gradient(
     to bottom,
-    color-mix(in oklch, var(--card) 78%, transparent),
-    color-mix(in oklch, var(--card) 54%, transparent)
+    color-mix(in oklab, var(--card) 78%, transparent),
+    color-mix(in oklab, var(--card) 54%, transparent)
   );
   --glass-card-surface-hover: linear-gradient(
     to bottom,
-    color-mix(in oklch, var(--card) 96%, transparent),
-    color-mix(in oklch, var(--card) 74%, transparent)
+    color-mix(in oklab, var(--card) 96%, transparent),
+    color-mix(in oklab, var(--card) 74%, transparent)
   );
   --glass-rail-fill: linear-gradient(
     to bottom,
-    color-mix(in oklch, var(--card) 46%, transparent),
-    color-mix(in oklch, var(--card) 26%, transparent)
+    color-mix(in oklab, var(--card) 46%, transparent),
+    color-mix(in oklab, var(--card) 26%, transparent)
   );
   --glass-float-fill: rgb(248 248 250 / 0.72);
   /* User-controllable ambient tint & shimmer strength (0 = calm Grok Bot default). */
@@ -97,15 +97,15 @@
   --glass-shimmer-opacity: 1;
   /* The accent, deep enough to carry a white knob or white text. */
   --glass-accent: color-mix(in oklch, var(--ring) 90%, black);
-  --glass-inset-fill: color-mix(in oklch, var(--foreground) 3.5%, transparent);
-  --glass-field-fill: color-mix(in oklch, var(--foreground) 4%, transparent);
-  --glass-chrome-fill: color-mix(in oklch, var(--sidebar) 55%, transparent);
-  --glass-scrim: color-mix(in oklch, var(--glass-shade) 24%, transparent);
+  --glass-inset-fill: color-mix(in oklab, var(--foreground) 3.5%, transparent);
+  --glass-field-fill: color-mix(in oklab, var(--foreground) 4%, transparent);
+  --glass-chrome-fill: color-mix(in oklab, var(--sidebar) 55%, transparent);
+  --glass-scrim: color-mix(in oklab, var(--glass-shade) 24%, transparent);
   --glass-blur-scrim: 10px;
 
   /* Interaction fills: hover, press, selected. */
-  --surface-hover: color-mix(in oklch, var(--foreground) 4%, transparent);
-  --surface-pressed: color-mix(in oklch, var(--foreground) 7%, transparent);
+  --surface-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
+  --surface-pressed: color-mix(in oklab, var(--foreground) 7%, transparent);
   --surface-selected: var(--sidebar-accent);
 
   /*
@@ -195,33 +195,33 @@
   --glass-shadow-flat:
     0 1px 2px rgb(0 0 0 / 0.24), 0 4px 10px -4px rgb(0 0 0 / 0.4);
   --glass-shadow-calm: 0 1px 2px rgb(0 0 0 / 0.18);
-  --glass-pane-fill: color-mix(in oklch, var(--background) 58%, transparent);
-  --glass-card-fill: color-mix(in oklch, var(--foreground) 5.5%, transparent);
+  --glass-pane-fill: color-mix(in oklab, var(--background) 58%, transparent);
+  --glass-card-fill: color-mix(in oklab, var(--foreground) 5.5%, transparent);
   --glass-frost-fill: color-mix(in oklab, var(--card) 80%, transparent);
   --glass-card-surface: linear-gradient(
     to bottom,
-    color-mix(in oklch, var(--foreground) 7.5%, transparent),
-    color-mix(in oklch, var(--foreground) 3.5%, transparent)
+    color-mix(in oklab, var(--foreground) 7.5%, transparent),
+    color-mix(in oklab, var(--foreground) 3.5%, transparent)
   );
   --glass-card-surface-hover: linear-gradient(
     to bottom,
-    color-mix(in oklch, var(--foreground) 11%, transparent),
-    color-mix(in oklch, var(--foreground) 6%, transparent)
+    color-mix(in oklab, var(--foreground) 11%, transparent),
+    color-mix(in oklab, var(--foreground) 6%, transparent)
   );
   --glass-rail-fill: linear-gradient(
     to bottom,
-    color-mix(in oklch, var(--foreground) 6%, transparent),
-    color-mix(in oklch, var(--foreground) 2.5%, transparent)
+    color-mix(in oklab, var(--foreground) 6%, transparent),
+    color-mix(in oklab, var(--foreground) 2.5%, transparent)
   );
   --glass-float-fill: rgb(36 36 42 / 0.66);
   --glass-accent: color-mix(in oklch, var(--ring) 82%, black);
-  --glass-inset-fill: color-mix(in oklch, var(--foreground) 5%, transparent);
-  --glass-field-fill: color-mix(in oklch, var(--foreground) 6%, transparent);
+  --glass-inset-fill: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --glass-field-fill: color-mix(in oklab, var(--foreground) 6%, transparent);
   --glass-scrim: rgb(0 0 0 / 0.5);
   /* The accent itself on dark surfaces: any see-through tint sinks into the glass (70% measured 3.1:1). */
   --focus-ring: var(--ring);
-  --surface-hover: color-mix(in oklch, var(--foreground) 6%, transparent);
-  --surface-pressed: color-mix(in oklch, var(--foreground) 9%, transparent);
+  --surface-hover: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --surface-pressed: color-mix(in oklab, var(--foreground) 9%, transparent);
   --wash-b: oklch(from var(--ring) calc(l - 0.12) c calc(h + 58));
   --wash-c: oklch(from var(--ring) calc(l - 0.1) calc(c * 0.9) calc(h - 62));
   --wash-d: oklch(from var(--ring) calc(l - 0.16) calc(c * 0.8) calc(h + 24));
@@ -516,7 +516,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.28),
       inset 0 -1px 0 rgb(0 0 0 / 0.18),
-      0 4px 12px -4px color-mix(in oklch, var(--primary) 32%, transparent),
+      0 4px 12px -4px color-mix(in oklab, var(--primary) 32%, transparent),
       0 1px 2px rgb(0 0 0 / 0.12);
   }
   .liquid-button-primary:hover {
@@ -575,7 +575,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   .liquid-btn-glass-primary[aria-disabled="true"],
   .dark .liquid-btn-glass-primary:disabled,
   .dark .liquid-btn-glass-primary[aria-disabled="true"] {
-    background: color-mix(in oklch, var(--foreground) 8%, transparent);
+    background: color-mix(in oklab, var(--foreground) 8%, transparent);
     border-color: transparent;
     box-shadow: none;
     color: var(--muted-foreground);
@@ -622,7 +622,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   }
   .liquid-button-glass {
     background: var(--card);
-    border-color: color-mix(in oklch, var(--foreground) 10%, transparent);
+    border-color: color-mix(in oklab, var(--foreground) 10%, transparent);
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.9),
       0 1px 2px rgb(15 23 42 / 0.06),
@@ -631,7 +631,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   .liquid-button-glass:hover,
   .liquid-button-glass[aria-expanded="true"] {
     background: color-mix(in oklch, var(--card) 92%, var(--foreground));
-    border-color: color-mix(in oklch, var(--foreground) 14%, transparent);
+    border-color: color-mix(in oklab, var(--foreground) 14%, transparent);
   }
   .dark .liquid-button-glass {
     background: var(--secondary);
@@ -734,11 +734,11 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
    * pressed in at its top edge, so the lit lens reads against it in the light theme too.
    */
   .liquid-track {
-    background: color-mix(in oklch, var(--foreground) 6%, transparent);
+    background: color-mix(in oklab, var(--foreground) 6%, transparent);
     box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.05);
   }
   .dark .liquid-track {
-    background: color-mix(in oklch, var(--foreground) 7%, transparent);
+    background: color-mix(in oklab, var(--foreground) 7%, transparent);
     box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.3);
   }
 
@@ -798,8 +798,8 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
    * placeholder read as a disabled one.
    */
   .liquid-field {
-    background: color-mix(in oklch, var(--card) 70%, transparent);
-    border: 1px solid color-mix(in oklch, var(--foreground) 14%, transparent);
+    background: color-mix(in oklab, var(--card) 70%, transparent);
+    border: 1px solid color-mix(in oklab, var(--foreground) 14%, transparent);
     border-radius: var(--radius-md);
     outline: none;
     transition:
@@ -814,28 +814,28 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   }
   .liquid-field:hover:not(:disabled, [data-disabled], :focus-within) {
     background: var(--card);
-    border-color: color-mix(in oklch, var(--foreground) 22%, transparent);
+    border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
   }
   .dark .liquid-field:hover:not(:disabled, [data-disabled], :focus-within) {
-    background: color-mix(in oklch, var(--foreground) 9%, transparent);
+    background: color-mix(in oklab, var(--foreground) 9%, transparent);
     border-color: rgb(255 255 255 / 0.18);
   }
   .liquid-field:focus-visible,
   .liquid-field:has(:focus-visible),
   .liquid-field:focus-within {
-    background: color-mix(in oklch, var(--card) 86%, transparent);
-    border-color: color-mix(in oklch, var(--foreground) 22%, transparent);
+    background: color-mix(in oklab, var(--card) 86%, transparent);
+    border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.95),
       inset 0 0 12px rgb(255 255 255 / 0.35),
-      0 0 0 3px color-mix(in oklch, var(--foreground) 5%, transparent),
+      0 0 0 3px color-mix(in oklab, var(--foreground) 5%, transparent),
       0 8px 20px -8px rgb(15 23 42 / 0.14);
     transform: translateY(-0.5px);
   }
   .dark .liquid-field:focus-visible,
   .dark .liquid-field:has(:focus-visible),
   .dark .liquid-field:focus-within {
-    background: color-mix(in oklch, var(--foreground) 10%, transparent);
+    background: color-mix(in oklab, var(--foreground) 10%, transparent);
     border-color: rgb(255 255 255 / 0.24);
     box-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.3),
@@ -916,7 +916,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
    * the float does not blur it a second time: it is a denser sheet with the same edge.
    */
   .liquid-float-solid {
-    background: color-mix(in oklch, var(--popover) 96%, transparent);
+    background: color-mix(in oklab, var(--popover) 96%, transparent);
     backdrop-filter: blur(28px) saturate(160%);
     -webkit-backdrop-filter: blur(28px) saturate(160%);
     border: 1px solid var(--glass-hairline);
@@ -926,7 +926,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
 
   /* A tooltip: a small capsule that takes the popover's colour, not an inverted black one. */
   .liquid-tooltip {
-    background: color-mix(in oklch, var(--popover) 85%, transparent);
+    background: color-mix(in oklab, var(--popover) 85%, transparent);
     backdrop-filter: blur(12px) saturate(160%);
     -webkit-backdrop-filter: blur(12px) saturate(160%);
     border: 1px solid var(--glass-hairline);
@@ -936,7 +936,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
 
   /* A sticky header or the mobile tab bar over a scroller. */
   .liquid-bar {
-    background: color-mix(in oklch, var(--background) 72%, transparent);
+    background: color-mix(in oklab, var(--background) 72%, transparent);
     backdrop-filter: blur(var(--glass-blur-bar)) saturate(180%);
     -webkit-backdrop-filter: blur(var(--glass-blur-bar)) saturate(180%);
   }
@@ -1051,10 +1051,10 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     position: relative;
     overflow: hidden;
     isolation: isolate;
-    background-color: color-mix(in oklch, var(--foreground) 5%, transparent);
+    background-color: color-mix(in oklab, var(--foreground) 5%, transparent);
   }
   .dark .glass-shimmer-bar {
-    background-color: color-mix(in oklch, var(--foreground) 7%, transparent);
+    background-color: color-mix(in oklab, var(--foreground) 7%, transparent);
   }
   .glass-shimmer-bar::after {
     content: "";
@@ -1181,7 +1181,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
       background: var(--popover);
     }
     .liquid-scrim::before {
-      background: color-mix(in oklch, var(--glass-shade) 55%, transparent);
+      background: color-mix(in oklab, var(--glass-shade) 55%, transparent);
     }
     .liquid-bar {
       background: var(--background);
@@ -1302,7 +1302,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   left: -10%;
   background: radial-gradient(
     circle,
-    color-mix(in oklch, var(--primary) 34%, transparent) 0%,
+    color-mix(in oklab, var(--primary) 34%, transparent) 0%,
     transparent 70%
   );
   animation: gen-img-orb-a 7.5s ease-in-out infinite;
@@ -1328,7 +1328,7 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   top: 24%;
   background: radial-gradient(
     circle,
-    color-mix(in oklch, var(--foreground) 11%, transparent) 0%,
+    color-mix(in oklab, var(--foreground) 11%, transparent) 0%,
     transparent 70%
   );
   animation: gen-img-orb-c 6.4s ease-in-out infinite;

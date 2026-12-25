@@ -95,8 +95,10 @@ import { ALWAYS_ON_APP } from "@/lib/connections/rows";
 import { storeMcpToken } from "@/lib/credentials/mutations";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { atStart, useManagePaths } from "@/lib/manage-paths";
+import { useConnectionEnding } from "@/lib/plugins/connection-ending";
 import {
   connectAccountMutationOptions,
+  disconnectBrokeredMutationOptions,
   grantPlugin,
   invalidatePlugins,
 } from "@/lib/plugins/mutations";
@@ -512,6 +514,13 @@ export function PluginPage({
       window.location.href = authorizationUrl;
     },
   });
+  const disconnectSelf = useMutation({
+    ...disconnectBrokeredMutationOptions(queryClient),
+    ...report,
+  });
+  const endingSelf = useConnectionEnding(key);
+  const disconnectingSelf = disconnectSelf.isPending || endingSelf;
+
   const entry = catalogue.data?.find((item) => item.key === key);
   const server = plugins.data?.find((item) => item.id === key);
   /*
@@ -1372,7 +1381,15 @@ export function PluginPage({
                       <IconUserCircle />
                     </ItemMedia>
                     <ItemContent>
-                      <ItemTitle>Your account</ItemTitle>
+                      <ItemTitle>
+                        {(
+                          connection as
+                            | (typeof connection & {
+                                accountLabel?: string | null;
+                              })
+                            | undefined
+                        )?.accountLabel?.trim() || "Your account"}
+                      </ItemTitle>
                       <ItemDescription className="line-clamp-none">
                         {personal
                           ? youConnected
@@ -1386,10 +1403,40 @@ export function PluginPage({
                     {/* On a phone its own line under the text: the standing at the start, Connect at the end. */}
                     <ItemActions className="max-sm:order-last max-sm:-mt-1 max-sm:basis-full max-sm:justify-between max-sm:pl-11">
                       {youConnected ? (
-                        /* The dot is decorative: the word beside it already says which. */
-                        <StatusPill dot tone="success">
-                          Connected
-                        </StatusPill>
+                        <div className="flex items-center gap-2">
+                          {/* The dot is decorative: the word beside it already says which. */}
+                          <StatusPill dot tone="success">
+                            Connected
+                          </StatusPill>
+                          {(
+                            connection as
+                              | (typeof connection & {
+                                  canDisconnect?: boolean;
+                                })
+                              | undefined
+                          )?.canDisconnect !== false && !connection?.revoked ? (
+                            <Button
+                              disabled={disconnectingSelf}
+                              onClick={() => {
+                                void confirm({
+                                  title: `Disconnect ${title}?`,
+                                  confirmLabel: "Disconnect",
+                                }).then((agreed) => {
+                                  if (!agreed) return;
+                                  setError(null);
+                                  disconnectSelf.mutate(key);
+                                });
+                              }}
+                              size="sm"
+                              type="button"
+                              variant="outline"
+                            >
+                              {disconnectingSelf
+                                ? "Disconnecting…"
+                                : "Disconnect"}
+                            </Button>
+                          ) : null}
+                        </div>
                       ) : (
                         <>
                           <NotConnected />
