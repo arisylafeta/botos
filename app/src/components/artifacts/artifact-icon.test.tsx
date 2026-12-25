@@ -157,7 +157,7 @@ describe("curated flat artifact icon registry", () => {
     const activeTab = view.getByRole("tab", { name: "Revenue" });
     const legacyTab = view.getByRole("tab", { name: "Legacy Tracker" });
     const kanbanTab = view.getByRole("tab", { name: "Board" });
-    const addTabButton = view.getByRole("button", { name: "Open tab" });
+    const addTabButton = view.getByRole("button", { name: "New tab" });
 
     // Active tab gets soft full-rounded pill; inactive tabs stay bare with no resting background fill.
     const browserTabPill = browserTab.closest(

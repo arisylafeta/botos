@@ -124,10 +124,10 @@ export function DeleteConversationDialog({
               Cancel
             </Button>
             <Button
-              className="liquid-button-danger text-white"
               data-tone="destructive"
               disabled={deleteChannel.isPending}
               onClick={confirm}
+              variant="danger"
             >
               {deleteChannel.isPending ? "Deleting…" : "Delete"}
             </Button>

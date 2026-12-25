@@ -2,7 +2,6 @@ import {
   type Icon,
   IconArrowsMaximize,
   IconArrowsMinimize,
-  IconCheck,
   IconChevronDown,
   IconHome,
   IconLock,
@@ -29,15 +28,6 @@ import {
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { IconWaveform } from "@/components/icons/waveform";
 import { ShimmerBar } from "@/components/liquid";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTitle } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
 import {
@@ -297,16 +287,18 @@ function ArtifactTabButton({
   item,
   selected,
   inspected,
-  canUnpin = false,
+  isPinned = true,
+  canClose = false,
   unpinning = false,
   onSelect,
   onInspect,
-  onUnpin,
+  onCloseOrUnpin,
 }: {
   item: ArtifactSummary;
   selected: boolean;
   inspected: boolean;
-  canUnpin?: boolean;
+  isPinned?: boolean;
+  canClose?: boolean;
   unpinning?: boolean;
   onSelect: (artifactId: string) => void;
   onInspect?: (
@@ -314,7 +306,7 @@ function ArtifactTabButton({
     anchor: HTMLElement,
     options?: { viaLongPress?: boolean },
   ) => void;
-  onUnpin?: (artifactId: string) => void;
+  onCloseOrUnpin?: (artifactId: string) => void;
 }) {
   const longPressTimerRef = useRef<number | null>(null);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -330,7 +322,8 @@ function ArtifactTabButton({
 
   useEffect(() => cancelLongPress, [cancelLongPress]);
 
-  const showUnpin = canUnpin && Boolean(onUnpin);
+  const showClose = canClose && Boolean(onCloseOrUnpin);
+  const closeLabel = isPinned ? `Unpin ${item.title}` : `Close ${item.title}`;
 
   return (
     <div
@@ -349,7 +342,7 @@ function ArtifactTabButton({
         className={cn(
           "inline-flex min-w-0 flex-1 cursor-pointer select-none items-center gap-1.5 rounded-full py-1 text-[13px] leading-5 outline-none transition-colors [-webkit-touch-callout:none] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset motion-reduce:transition-none",
           selected ? "pl-3 font-medium text-foreground" : "pl-2.5 font-normal",
-          showUnpin ? "pr-1.5" : selected ? "pr-3" : "pr-2.5",
+          showClose ? "pr-1.5" : selected ? "pr-3" : "pr-2.5",
         )}
         onClick={(event) => {
           if (suppressNextClickRef.current) {
@@ -415,19 +408,19 @@ function ArtifactTabButton({
         <span className="truncate">{item.title}</span>
       </button>
 
-      {showUnpin ? (
+      {showClose ? (
         <button
-          aria-label={`Unpin ${item.title}`}
+          aria-label={closeLabel}
           className={cn(
             "relative mr-1 inline-flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 outline-none transition-opacity hover:bg-foreground/[0.10] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-40 group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 max-md:size-6 max-md:after:absolute max-md:after:-inset-2.5 max-md:after:content-[''] motion-reduce:transition-none",
             selected
               ? "[@media(hover:none)]:opacity-70"
               : "[@media(hover:none)]:hidden",
           )}
-          data-slot="artifact-tab-unpin"
+          data-slot={isPinned ? "artifact-tab-unpin" : "artifact-tab-close"}
           disabled={unpinning}
-          onClick={() => onUnpin?.(item.id)}
-          title={`Unpin ${item.title}`}
+          onClick={() => onCloseOrUnpin?.(item.id)}
+          title={closeLabel}
           type="button"
         >
           <IconX aria-hidden="true" className="size-3" stroke={2} />
@@ -505,28 +498,30 @@ function ComputerTabButton({
 /**
  * Top tab strip for the unified Artifact Pane:
  * - Shows Browser (when the channel has a Bot and it has not been dismissed), plus Terminal once opened.
- * - Offers a `+` picker dropdown at the top of the bar to select Browser, Terminal, or any Artifact.
- * - Lists every artifact pinned to the current channel (plus the active unpinned artifact if open).
+ * - Lists every artifact pinned to the current channel plus any open unpinned artifacts.
+ * - Renders a real closable `New tab` pill whenever `showBlankTab` is true (active or inactive).
+ * - Offers a clean flat `+` button to open a blank launcher tab without clobbering existing open tabs.
  * - Close button sits cleanly on the right edge of the single header bar.
  */
 export function ArtifactPaneHeader({
   hasComputer,
   showBrowserTab = true,
   showTerminalTab,
+  showBlankTab,
   tabs,
   pinnedArtifactIds,
   unpinningArtifactId,
-  availableArtifacts,
-  loadingArtifacts = false,
-  addMenuOpen,
-  onAddMenuOpenChange,
   activeTab,
+  onNewTab,
+  onSelectBlankTab,
+  onCloseBlankTab,
   onSelectBrowser,
   onSelectTerminal,
   onSelectArtifact,
   onCloseBrowser,
   onCloseTerminal,
   onUnpinArtifact,
+  onCloseUnpinnedArtifact,
   onClose,
   maximized = false,
   onToggleMaximize,
@@ -536,20 +531,21 @@ export function ArtifactPaneHeader({
   hasComputer: boolean;
   showBrowserTab?: boolean;
   showTerminalTab?: boolean;
+  showBlankTab?: boolean;
   tabs: readonly ArtifactSummary[];
   pinnedArtifactIds?: ReadonlySet<string>;
   unpinningArtifactId?: string | null;
-  availableArtifacts?: readonly ArtifactSummary[];
-  loadingArtifacts?: boolean;
-  addMenuOpen?: boolean;
-  onAddMenuOpenChange?: (open: boolean) => void;
   activeTab: ArtifactPaneActiveTab;
+  onNewTab?: () => void;
+  onSelectBlankTab?: () => void;
+  onCloseBlankTab?: () => void;
   onSelectBrowser: () => void;
   onSelectTerminal: () => void;
   onSelectArtifact: (artifactId: string) => void;
   onCloseBrowser?: () => void;
   onCloseTerminal?: () => void;
   onUnpinArtifact?: (artifactId: string) => void;
+  onCloseUnpinnedArtifact?: (artifactId: string) => void;
   onClose: () => void;
   maximized?: boolean;
   onToggleMaximize?: () => void;
@@ -563,12 +559,8 @@ export function ArtifactPaneHeader({
   const showBrowser = hasComputer && showBrowserTab;
   const showTerminal =
     hasComputer && (showTerminalTab ?? activeTab.kind === "terminal");
-
-  // Merge workspace artifacts with currently open/pinned tabs (deduplicated) for the `+` picker.
-  const pickerArtifacts = useMemo(
-    () => mergeAvailableArtifacts(availableArtifacts, tabs),
-    [availableArtifacts, tabs],
-  );
+  const isLauncherSelected = activeTab.kind === "launcher";
+  const showBlank = showBlankTab ?? isLauncherSelected;
 
   return (
     <div
@@ -581,10 +573,7 @@ export function ArtifactPaneHeader({
         data-slot="detail-pane-title"
         role="tablist"
       >
-        {!showBrowser &&
-        !showTerminal &&
-        tabs.length === 0 &&
-        activeTab.kind !== "launcher" ? (
+        {!showBrowser && !showTerminal && tabs.length === 0 && !showBlank ? (
           <span className="px-2 font-medium text-[13px] text-muted-foreground">
             Artifacts
           </span>
@@ -624,33 +613,50 @@ export function ArtifactPaneHeader({
         {tabs.map((item) => {
           const selected =
             activeTab.kind === "artifact" && activeTab.artifactId === item.id;
-          const canUnpin = Boolean(
-            onUnpinArtifact &&
-              (!pinnedArtifactIds || pinnedArtifactIds.has(item.id)),
-          );
+          const isPinned = !pinnedArtifactIds || pinnedArtifactIds.has(item.id);
+          const closeHandler = isPinned
+            ? onUnpinArtifact
+            : onCloseUnpinnedArtifact;
           return (
             <ArtifactTabButton
-              canUnpin={canUnpin}
+              canClose={Boolean(closeHandler)}
               inspected={inspectedArtifactId === item.id}
+              isPinned={isPinned}
               item={item}
               key={item.id}
+              onCloseOrUnpin={closeHandler}
               onInspect={onInspectArtifact}
               onSelect={onSelectArtifact}
-              onUnpin={onUnpinArtifact}
               selected={selected}
-              unpinning={unpinningArtifactId === item.id}
+              unpinning={isPinned && unpinningArtifactId === item.id}
             />
           );
         })}
 
-        {activeTab.kind === "launcher" ? (
+        {showBlank ? (
           <div
-            className="relative inline-flex max-w-[12.5rem] shrink-0 items-center rounded-full bg-foreground/[0.11] text-foreground transition-colors motion-reduce:transition-none"
+            className={cn(
+              "group/tab relative inline-flex max-w-[12.5rem] shrink-0 items-center rounded-full transition-colors motion-reduce:transition-none",
+              isLauncherSelected
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground/90",
+            )}
             data-slot="launcher-tab-pill"
           >
             <button
-              aria-selected={true}
-              className="inline-flex min-w-0 flex-1 cursor-default select-none items-center gap-1.5 rounded-full px-3 py-1 font-medium text-[13px] text-foreground leading-5 outline-none focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset"
+              aria-selected={isLauncherSelected}
+              className={cn(
+                "inline-flex min-w-0 flex-1 cursor-pointer select-none items-center gap-1.5 rounded-full py-1 text-[13px] leading-5 outline-none transition-colors [-webkit-touch-callout:none] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset motion-reduce:transition-none",
+                isLauncherSelected
+                  ? "pl-3 font-medium text-primary-foreground"
+                  : "pl-2.5 font-normal",
+                onCloseBlankTab
+                  ? "pr-1.5"
+                  : isLauncherSelected
+                    ? "pr-3"
+                    : "pr-2.5",
+              )}
+              onClick={onSelectBlankTab}
               role="tab"
               type="button"
             >
@@ -661,102 +667,38 @@ export function ArtifactPaneHeader({
               />
               <span className="truncate">New tab</span>
             </button>
+
+            {onCloseBlankTab ? (
+              <button
+                aria-label="Close New tab"
+                className={cn(
+                  "relative mr-1 inline-flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full opacity-0 outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 max-md:size-6 max-md:after:absolute max-md:after:-inset-2.5 max-md:after:content-[''] motion-reduce:transition-none",
+                  isLauncherSelected
+                    ? "text-primary-foreground/80 hover:bg-primary-foreground/15 hover:text-primary-foreground [@media(hover:none)]:opacity-70"
+                    : "text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground [@media(hover:none)]:hidden",
+                )}
+                data-slot="launcher-tab-close"
+                onClick={onCloseBlankTab}
+                title="Close New tab"
+                type="button"
+              >
+                <IconX aria-hidden="true" className="size-3" stroke={2} />
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>
 
       <div className="flex shrink-0 items-center gap-0.5">
-        <DropdownMenu onOpenChange={onAddMenuOpenChange} open={addMenuOpen}>
-          <DropdownMenuTrigger
-            aria-label="Open tab"
-            className={QUIET_ICON_BUTTON_CLASS}
-            title="Open Browser, Terminal, or Artifact"
-            type="button"
-          >
-            <IconPlus aria-hidden="true" className="size-4" stroke={1.75} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56" sideOffset={6}>
-            {hasComputer ? (
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>Computer</DropdownMenuLabel>
-                <DropdownMenuItem onClick={onSelectBrowser}>
-                  <IconWorld
-                    aria-hidden="true"
-                    className="size-4 shrink-0"
-                    stroke={1.75}
-                  />
-                  <span className="min-w-0 flex-1 truncate">Browser</span>
-                  {activeTab.kind === "browser" ? (
-                    <IconCheck
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 text-foreground"
-                      stroke={2}
-                    />
-                  ) : null}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={onSelectTerminal}>
-                  <IconTerminal2
-                    aria-hidden="true"
-                    className="size-4 shrink-0"
-                    stroke={1.75}
-                  />
-                  <span className="min-w-0 flex-1 truncate">Terminal</span>
-                  {activeTab.kind === "terminal" ? (
-                    <IconCheck
-                      aria-hidden="true"
-                      className="size-3.5 shrink-0 text-foreground"
-                      stroke={2}
-                    />
-                  ) : null}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            ) : null}
-
-            {hasComputer ? <DropdownMenuSeparator /> : null}
-
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Artifacts</DropdownMenuLabel>
-              {loadingArtifacts && pickerArtifacts.length === 0 ? (
-                <div className="px-2 py-1.5 text-muted-foreground text-xs">
-                  Loading artifacts…
-                </div>
-              ) : pickerArtifacts.length === 0 ? (
-                <div className="px-2 py-1.5 text-muted-foreground text-xs">
-                  No artifacts yet
-                </div>
-              ) : (
-                pickerArtifacts.map((item) => {
-                  const selected =
-                    activeTab.kind === "artifact" &&
-                    activeTab.artifactId === item.id;
-                  return (
-                    <DropdownMenuItem
-                      key={item.id}
-                      onClick={() => onSelectArtifact(item.id)}
-                    >
-                      <ArtifactIcon
-                        className="size-4 shrink-0"
-                        icon={item.icon}
-                        kind={item.kind}
-                        stroke={1.75}
-                      />
-                      <span className="min-w-0 flex-1 truncate">
-                        {item.title}
-                      </span>
-                      {selected ? (
-                        <IconCheck
-                          aria-hidden="true"
-                          className="size-3.5 shrink-0 text-foreground"
-                          stroke={2}
-                        />
-                      ) : null}
-                    </DropdownMenuItem>
-                  );
-                })
-              )}
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <button
+          aria-label="New tab"
+          className={QUIET_ICON_BUTTON_CLASS}
+          onClick={onNewTab}
+          title="New tab"
+          type="button"
+        >
+          <IconPlus aria-hidden="true" className="size-4" stroke={1.75} />
+        </button>
 
         {onToggleMaximize ? (
           <button
@@ -1255,6 +1197,13 @@ function ArtifactTabInstance({
  * - Recently opened artifacts stay mounted in isolated `<ArtifactTabInstance>` containers
  *   (bounded MRU per channel) so switching tabs is instant with zero iframe reloads.
  */
+const openUnpinnedByChannel = new Map<string, ArtifactSummary[]>();
+
+/** Clear persisted unpinned tabs between isolated unit tests. */
+export function clearArtifactPaneTabCache() {
+  openUnpinnedByChannel.clear();
+}
+
 export function ArtifactPane({
   channelId,
   channelName,
@@ -1275,7 +1224,31 @@ export function ArtifactPane({
   const noComputers = useNoBotComputers() === true;
   const hasComputer = Boolean(agentId) && !noComputers;
 
-  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [blankTabState, setBlankTabState] = useState<{
+    channelId: string;
+    open: boolean;
+    localActive?: boolean;
+  }>(() => ({
+    channelId,
+    open: activeTab.kind === "launcher",
+  }));
+  const [openUnpinnedState, setOpenUnpinnedState] = useState<{
+    channelId: string;
+    items: ArtifactSummary[];
+  }>(() => ({
+    channelId,
+    items: openUnpinnedByChannel.get(channelId) ?? [],
+  }));
+  useEffect(() => {
+    if (openUnpinnedState.channelId === channelId) {
+      openUnpinnedByChannel.set(channelId, openUnpinnedState.items);
+    } else {
+      setOpenUnpinnedState({
+        channelId,
+        items: openUnpinnedByChannel.get(channelId) ?? [],
+      });
+    }
+  }, [channelId, openUnpinnedState.channelId, openUnpinnedState.items]);
   const [openedTerminalChannel, setOpenedTerminalChannel] = useState<
     string | null
   >(() => (activeTab.kind === "terminal" ? channelId : null));
@@ -1295,17 +1268,45 @@ export function ArtifactPane({
     [hiddenComputerTabsState, channelId],
   );
 
-  // Automatically un-hide Browser/Terminal when external navigation transitions into that tab.
+  const isBlankTabOpen =
+    blankTabState.channelId === channelId && blankTabState.open;
+  const isLocalBlankActive =
+    isBlankTabOpen && Boolean(blankTabState.localActive);
+  const isLauncherActive = activeTab.kind === "launcher" || isLocalBlankActive;
+  const showBlankTab = isLauncherActive || isBlankTabOpen;
+  const effectiveActiveTab: ArtifactPaneActiveTab = isLauncherActive
+    ? { kind: "launcher" }
+    : activeTab;
+
+  const activeArtifactId =
+    activeTab.kind === "artifact" ? activeTab.artifactId : null;
+  const effectiveActiveArtifactId =
+    effectiveActiveTab.kind === "artifact"
+      ? effectiveActiveTab.artifactId
+      : null;
+
+  // Automatically sync Computer tab visibility and blank launcher state on external tab transitions.
   const prevActiveTabRef = useRef<{
     channelId: string;
     kind: ArtifactPaneActiveTab["kind"];
-  }>({ channelId, kind: activeTab.kind });
+    artifactId: string | null;
+  }>({ channelId, kind: activeTab.kind, artifactId: activeArtifactId });
   useEffect(() => {
     const prev = prevActiveTabRef.current;
-    prevActiveTabRef.current = { channelId, kind: activeTab.kind };
+    prevActiveTabRef.current = {
+      channelId,
+      kind: activeTab.kind,
+      artifactId: activeArtifactId,
+    };
+    const channelChanged = prev.channelId !== channelId;
+    const tabChanged =
+      channelChanged ||
+      prev.kind !== activeTab.kind ||
+      prev.artifactId !== activeArtifactId;
+
     if (
       (activeTab.kind === "browser" || activeTab.kind === "terminal") &&
-      (prev.channelId !== channelId || prev.kind !== activeTab.kind)
+      (channelChanged || prev.kind !== activeTab.kind)
     ) {
       const target = activeTab.kind;
       setHiddenComputerTabsState((curr) => {
@@ -1318,7 +1319,32 @@ export function ArtifactPane({
         return { channelId, hidden: next };
       });
     }
-  }, [channelId, activeTab.kind]);
+
+    if (
+      activeTab.kind === "launcher" &&
+      (channelChanged || prev.kind !== "launcher")
+    ) {
+      setBlankTabState({ channelId, open: true });
+    } else if (tabChanged) {
+      setBlankTabState((curr) => {
+        if (curr.channelId !== channelId) {
+          return { channelId, open: false };
+        }
+        if (!curr.localActive) return curr;
+        return { channelId, open: curr.open, localActive: false };
+      });
+    }
+  }, [channelId, activeTab.kind, activeArtifactId]);
+
+  const clearLocalBlankActive = useCallback(() => {
+    setBlankTabState((prev) => {
+      if (prev.channelId !== channelId) {
+        return { channelId, open: false };
+      }
+      if (!prev.localActive) return prev;
+      return { channelId, open: prev.open, localActive: false };
+    });
+  }, [channelId]);
 
   const unhideComputerTab = useCallback(
     (kind: ComputerTabKind) => {
@@ -1335,73 +1361,48 @@ export function ArtifactPane({
     [channelId],
   );
 
+  const handleNewTab = useCallback(() => {
+    if (onSelectLauncher) {
+      setBlankTabState({ channelId, open: true });
+      onSelectLauncher();
+    } else {
+      setBlankTabState({ channelId, open: true, localActive: true });
+    }
+  }, [channelId, onSelectLauncher]);
+
   const handleSelectBrowser = useCallback(() => {
+    clearLocalBlankActive();
     unhideComputerTab("browser");
     onSelectBrowser();
-  }, [onSelectBrowser, unhideComputerTab]);
+  }, [clearLocalBlankActive, onSelectBrowser, unhideComputerTab]);
 
   const handleSelectTerminal = useCallback(() => {
+    clearLocalBlankActive();
+    setOpenedTerminalChannel(channelId);
+    unhideComputerTab("terminal");
+    onSelectTerminal();
+  }, [channelId, clearLocalBlankActive, onSelectTerminal, unhideComputerTab]);
+
+  const handleSelectArtifactTab = useCallback(
+    (artifactId: string) => {
+      clearLocalBlankActive();
+      onSelectArtifact(artifactId);
+    },
+    [clearLocalBlankActive, onSelectArtifact],
+  );
+
+  const handleLauncherSelectBrowser = useCallback(() => {
+    setBlankTabState({ channelId, open: false, localActive: false });
+    unhideComputerTab("browser");
+    onSelectBrowser();
+  }, [channelId, onSelectBrowser, unhideComputerTab]);
+
+  const handleLauncherSelectTerminal = useCallback(() => {
+    setBlankTabState({ channelId, open: false, localActive: false });
     setOpenedTerminalChannel(channelId);
     unhideComputerTab("terminal");
     onSelectTerminal();
   }, [channelId, onSelectTerminal, unhideComputerTab]);
-
-  const handleCloseComputerTab = useCallback(
-    (kind: ComputerTabKind) => {
-      setHiddenComputerTabsState((prev) => {
-        const base =
-          prev.channelId === channelId
-            ? prev.hidden
-            : new Set<ComputerTabKind>();
-        if (base.has(kind)) return prev;
-        const next = new Set(base);
-        next.add(kind);
-        return { channelId, hidden: next };
-      });
-
-      if (activeTab.kind !== kind) return;
-
-      if (kind === "browser") {
-        const nextArtifact = pinnedArtifacts[0];
-        if (nextArtifact) {
-          onSelectArtifact(nextArtifact.id);
-        } else if (
-          openedTerminalChannel === channelId &&
-          !effectiveHiddenComputerTabs.has("terminal")
-        ) {
-          onSelectTerminal();
-        } else if (onSelectLauncher) {
-          onSelectLauncher();
-        } else {
-          onClose();
-        }
-        return;
-      }
-
-      if (hasComputer && !effectiveHiddenComputerTabs.has("browser")) {
-        onSelectBrowser();
-      } else if (pinnedArtifacts[0]) {
-        onSelectArtifact(pinnedArtifacts[0].id);
-      } else if (onSelectLauncher) {
-        onSelectLauncher();
-      } else {
-        onClose();
-      }
-    },
-    [
-      activeTab.kind,
-      channelId,
-      effectiveHiddenComputerTabs,
-      hasComputer,
-      onClose,
-      onSelectArtifact,
-      onSelectBrowser,
-      onSelectLauncher,
-      onSelectTerminal,
-      openedTerminalChannel,
-      pinnedArtifacts,
-    ],
-  );
 
   const showBrowserTab = !effectiveHiddenComputerTabs.has("browser");
   const showTerminalTab =
@@ -1410,11 +1411,8 @@ export function ArtifactPane({
 
   const workspaceArtifactsQuery = useQuery({
     ...workspaceArtifactsQueryOptions(),
-    enabled: addMenuOpen || activeTab.kind === "launcher",
+    enabled: isLauncherActive,
   });
-
-  const activeArtifactId =
-    activeTab.kind === "artifact" ? activeTab.artifactId : null;
 
   // Per-channel keep-alive pool and per-artifact controls state (resets cleanly on channelId change).
   const [keptAlivePool, setKeptAlivePool] = useState<KeptAlivePool>(() =>
@@ -1519,11 +1517,14 @@ export function ArtifactPane({
     prevPinnedRef.current = { channelId, ids: currentPinnedIds };
   }, [channelId, pinnedArtifacts, activeArtifactId]);
 
+  const pinnedArtifactIds = useMemo(
+    () => new Set(pinnedArtifacts.map((item) => item.id)),
+    [pinnedArtifacts],
+  );
+
   const isActivePinned = useMemo(
-    () =>
-      activeArtifactId !== null &&
-      pinnedArtifacts.some((item) => item.id === activeArtifactId),
-    [activeArtifactId, pinnedArtifacts],
+    () => activeArtifactId !== null && pinnedArtifactIds.has(activeArtifactId),
+    [activeArtifactId, pinnedArtifactIds],
   );
 
   // Hydrate an active unpinned artifact's summary so it still appears in the tab strip.
@@ -1539,19 +1540,215 @@ export function ArtifactPane({
     enabled: Boolean(activeArtifactId && !isActivePinned),
   });
 
-  const tabs = useMemo(() => {
-    if (!activeArtifactId || isActivePinned) return pinnedArtifacts;
-    const unpinnedSnapshot = activeUnpinnedQuery.data;
-    if (!unpinnedSnapshot || unpinnedSnapshot.id !== activeArtifactId) {
-      return pinnedArtifacts;
+  const openUnpinnedItems = useMemo(
+    () =>
+      openUnpinnedState.channelId === channelId ? openUnpinnedState.items : [],
+    [openUnpinnedState, channelId],
+  );
+
+  const activeUnpinnedSnapshot = activeUnpinnedQuery.data;
+  useEffect(() => {
+    if (!activeArtifactId || isActivePinned || isActiveEvicted) return;
+    if (
+      !activeUnpinnedSnapshot ||
+      activeUnpinnedSnapshot.id !== activeArtifactId
+    ) {
+      return;
     }
-    return [...pinnedArtifacts, unpinnedSnapshot];
+    setOpenUnpinnedState((prev) => {
+      const base = prev.channelId === channelId ? prev.items : [];
+      const existingIdx = base.findIndex(
+        (item) => item.id === activeArtifactId,
+      );
+      if (existingIdx >= 0) {
+        const existing = base[existingIdx];
+        if (
+          existing &&
+          existing.title === activeUnpinnedSnapshot.title &&
+          existing.icon === activeUnpinnedSnapshot.icon &&
+          existing.latestVersion === activeUnpinnedSnapshot.latestVersion &&
+          existing.visibility === activeUnpinnedSnapshot.visibility
+        ) {
+          return prev.channelId === channelId
+            ? prev
+            : { channelId, items: base };
+        }
+        const next = base.map((item, idx) =>
+          idx === existingIdx ? activeUnpinnedSnapshot : item,
+        );
+        return { channelId, items: next };
+      }
+      return { channelId, items: [...base, activeUnpinnedSnapshot] };
+    });
   }, [
     activeArtifactId,
+    activeUnpinnedSnapshot,
+    channelId,
+    isActiveEvicted,
     isActivePinned,
-    pinnedArtifacts,
-    activeUnpinnedQuery.data,
   ]);
+
+  const tabs = useMemo(() => {
+    const list: ArtifactSummary[] = [...pinnedArtifacts];
+    const seen = new Set(pinnedArtifactIds);
+    for (const item of openUnpinnedItems) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      list.push(item);
+    }
+    if (activeArtifactId && !isActiveEvicted && !seen.has(activeArtifactId)) {
+      if (
+        activeUnpinnedSnapshot &&
+        activeUnpinnedSnapshot.id === activeArtifactId
+      ) {
+        list.push(activeUnpinnedSnapshot);
+      }
+    }
+    return list;
+  }, [
+    activeArtifactId,
+    activeUnpinnedSnapshot,
+    isActiveEvicted,
+    openUnpinnedItems,
+    pinnedArtifactIds,
+    pinnedArtifacts,
+  ]);
+
+  const handleCloseComputerTab = useCallback(
+    (kind: ComputerTabKind) => {
+      setHiddenComputerTabsState((prev) => {
+        const base =
+          prev.channelId === channelId
+            ? prev.hidden
+            : new Set<ComputerTabKind>();
+        if (base.has(kind)) return prev;
+        const next = new Set(base);
+        next.add(kind);
+        return { channelId, hidden: next };
+      });
+
+      if (effectiveActiveTab.kind !== kind) return;
+
+      if (kind === "browser") {
+        const nextArtifact = tabs[0];
+        if (nextArtifact) {
+          onSelectArtifact(nextArtifact.id);
+        } else if (
+          openedTerminalChannel === channelId &&
+          !effectiveHiddenComputerTabs.has("terminal")
+        ) {
+          onSelectTerminal();
+        } else if (isBlankTabOpen) {
+          handleNewTab();
+        } else if (onSelectLauncher) {
+          onSelectLauncher();
+        } else {
+          onClose();
+        }
+        return;
+      }
+
+      if (hasComputer && !effectiveHiddenComputerTabs.has("browser")) {
+        onSelectBrowser();
+      } else if (tabs[0]) {
+        onSelectArtifact(tabs[0].id);
+      } else if (isBlankTabOpen) {
+        handleNewTab();
+      } else if (onSelectLauncher) {
+        onSelectLauncher();
+      } else {
+        onClose();
+      }
+    },
+    [
+      channelId,
+      effectiveActiveTab.kind,
+      effectiveHiddenComputerTabs,
+      handleNewTab,
+      hasComputer,
+      isBlankTabOpen,
+      onClose,
+      onSelectArtifact,
+      onSelectBrowser,
+      onSelectLauncher,
+      onSelectTerminal,
+      openedTerminalChannel,
+      tabs,
+    ],
+  );
+
+  const handleCloseBlankTab = useCallback(() => {
+    setBlankTabState({ channelId, open: false, localActive: false });
+    if (!isLauncherActive) return;
+
+    const fallbackArtifact = tabs[0];
+    if (fallbackArtifact) {
+      onSelectArtifact(fallbackArtifact.id);
+    } else if (hasComputer && showBrowserTab) {
+      onSelectBrowser();
+    } else if (hasComputer && showTerminalTab) {
+      onSelectTerminal();
+    } else {
+      onClose();
+    }
+  }, [
+    channelId,
+    hasComputer,
+    isLauncherActive,
+    onClose,
+    onSelectArtifact,
+    onSelectBrowser,
+    onSelectTerminal,
+    showBrowserTab,
+    showTerminalTab,
+    tabs,
+  ]);
+
+  const handleCloseUnpinnedArtifact = useCallback(
+    (targetArtifactId: string) => {
+      setOpenUnpinnedState((prev) => {
+        if (prev.channelId !== channelId) return { channelId, items: [] };
+        const next = prev.items.filter((item) => item.id !== targetArtifactId);
+        if (next.length === prev.items.length) return prev;
+        return { channelId, items: next };
+      });
+      evictArtifact(targetArtifactId);
+
+      if (targetArtifactId !== effectiveActiveArtifactId) return;
+
+      const remaining = tabs.filter((item) => item.id !== targetArtifactId);
+      const fallback = remaining[0];
+      if (fallback) {
+        onSelectArtifact(fallback.id);
+      } else if (hasComputer && showBrowserTab) {
+        handleSelectBrowser();
+      } else if (hasComputer && showTerminalTab) {
+        handleSelectTerminal();
+      } else if (isBlankTabOpen) {
+        handleNewTab();
+      } else if (onSelectLauncher) {
+        onSelectLauncher();
+      } else {
+        onClose();
+      }
+    },
+    [
+      channelId,
+      effectiveActiveArtifactId,
+      evictArtifact,
+      handleNewTab,
+      handleSelectBrowser,
+      handleSelectTerminal,
+      hasComputer,
+      isBlankTabOpen,
+      onClose,
+      onSelectArtifact,
+      onSelectLauncher,
+      showBrowserTab,
+      showTerminalTab,
+      tabs,
+    ],
+  );
 
   const activeInspector =
     inspectorState?.channelId === channelId ? inspectorState : null;
@@ -1657,15 +1854,17 @@ export function ArtifactPane({
           queryKey: artifactKeys.channelPins(channelId),
         });
       }
-      if (targetArtifactId === activeArtifactId) {
-        const remaining = pinnedArtifacts.filter(
-          (item) => item.id !== targetArtifactId,
-        );
+      if (targetArtifactId === effectiveActiveArtifactId) {
+        const remaining = tabs.filter((item) => item.id !== targetArtifactId);
         const fallback = remaining[0];
         if (fallback) {
           onSelectArtifact(fallback.id);
-        } else if (hasComputer && !effectiveHiddenComputerTabs.has("browser")) {
+        } else if (hasComputer && showBrowserTab) {
           handleSelectBrowser();
+        } else if (hasComputer && showTerminalTab) {
+          handleSelectTerminal();
+        } else if (isBlankTabOpen) {
+          handleNewTab();
         } else if (onSelectLauncher) {
           onSelectLauncher();
         } else {
@@ -1747,21 +1946,30 @@ export function ArtifactPane({
 
   const handleDeleted = useCallback(
     (deletedArtifactId: string) => {
+      setOpenUnpinnedState((prev) => {
+        if (prev.channelId !== channelId) return prev;
+        const next = prev.items.filter((item) => item.id !== deletedArtifactId);
+        return next.length === prev.items.length
+          ? prev
+          : { channelId, items: next };
+      });
       evictArtifact(deletedArtifactId);
       if (channelId) {
         void queryClient.invalidateQueries({
           queryKey: artifactKeys.channelPins(channelId),
         });
       }
-      if (deletedArtifactId === activeArtifactId) {
-        const remaining = pinnedArtifacts.filter(
-          (item) => item.id !== deletedArtifactId,
-        );
+      if (deletedArtifactId === effectiveActiveArtifactId) {
+        const remaining = tabs.filter((item) => item.id !== deletedArtifactId);
         const fallback = remaining[0];
         if (fallback) {
           onSelectArtifact(fallback.id);
-        } else if (hasComputer && !effectiveHiddenComputerTabs.has("browser")) {
+        } else if (hasComputer && showBrowserTab) {
           handleSelectBrowser();
+        } else if (hasComputer && showTerminalTab) {
+          handleSelectTerminal();
+        } else if (isBlankTabOpen) {
+          handleNewTab();
         } else if (onSelectLauncher) {
           onSelectLauncher();
         } else {
@@ -1770,17 +1978,21 @@ export function ArtifactPane({
       }
     },
     [
-      activeArtifactId,
       channelId,
-      effectiveHiddenComputerTabs,
+      effectiveActiveArtifactId,
       evictArtifact,
+      handleNewTab,
       handleSelectBrowser,
+      handleSelectTerminal,
       hasComputer,
+      isBlankTabOpen,
       onClose,
       onSelectArtifact,
       onSelectLauncher,
-      pinnedArtifacts,
       queryClient,
+      showBrowserTab,
+      showTerminalTab,
+      tabs,
     ],
   );
 
@@ -1843,9 +2055,33 @@ export function ArtifactPane({
     [workspaceArtifactsQuery.data, tabs],
   );
 
-  const pinnedArtifactIds = useMemo(
-    () => new Set(pinnedArtifacts.map((item) => item.id)),
-    [pinnedArtifacts],
+  const handleLauncherSelectArtifact = useCallback(
+    (artifactId: string) => {
+      setBlankTabState({ channelId, open: false, localActive: false });
+      if (!pinnedArtifactIds.has(artifactId)) {
+        const summary = availableLauncherArtifacts.find(
+          (item) => item.id === artifactId,
+        );
+        if (summary) {
+          setOpenUnpinnedState((prev) => {
+            const base = prev.channelId === channelId ? prev.items : [];
+            if (base.some((item) => item.id === artifactId)) {
+              return prev.channelId === channelId
+                ? prev
+                : { channelId, items: base };
+            }
+            return { channelId, items: [...base, summary] };
+          });
+        }
+      }
+      onSelectArtifact(artifactId);
+    },
+    [
+      availableLauncherArtifacts,
+      channelId,
+      onSelectArtifact,
+      pinnedArtifactIds,
+    ],
   );
 
   return (
@@ -1854,24 +2090,25 @@ export function ArtifactPane({
       data-slot="artifact-pane"
     >
       <ArtifactPaneHeader
-        activeTab={activeTab}
-        addMenuOpen={addMenuOpen}
-        availableArtifacts={workspaceArtifactsQuery.data}
+        activeTab={effectiveActiveTab}
         hasComputer={hasComputer}
         inspectedArtifactId={inspectedArtifactId}
-        loadingArtifacts={workspaceArtifactsQuery.isPending}
-        onAddMenuOpenChange={setAddMenuOpen}
-        onClose={onClose}
         maximized={maximized}
-        onToggleMaximize={onToggleMaximize}
+        onClose={onClose}
+        onCloseBlankTab={handleCloseBlankTab}
         onCloseBrowser={() => handleCloseComputerTab("browser")}
         onCloseTerminal={() => handleCloseComputerTab("terminal")}
+        onCloseUnpinnedArtifact={handleCloseUnpinnedArtifact}
         onInspectArtifact={handleInspectArtifact}
-        onSelectArtifact={onSelectArtifact}
+        onNewTab={handleNewTab}
+        onSelectArtifact={handleSelectArtifactTab}
+        onSelectBlankTab={handleNewTab}
         onSelectBrowser={handleSelectBrowser}
         onSelectTerminal={handleSelectTerminal}
+        onToggleMaximize={onToggleMaximize}
         onUnpinArtifact={(artifactId) => unpinMutation.mutate(artifactId)}
         pinnedArtifactIds={pinnedArtifactIds}
+        showBlankTab={showBlankTab}
         showBrowserTab={showBrowserTab}
         showTerminalTab={showTerminalTab}
         tabs={tabs}
@@ -2091,36 +2328,37 @@ export function ArtifactPane({
         ) : null}
       </Popover>
 
-      {activeTab.kind === "launcher" ? (
+      {effectiveActiveTab.kind === "launcher" ? (
         <ArtifactPaneLauncher
           artifacts={availableLauncherArtifacts}
           artifactsError={workspaceArtifactsQuery.isError}
           hasComputer={hasComputer}
           loadingArtifacts={workspaceArtifactsQuery.isPending}
           onRetryArtifacts={() => void workspaceArtifactsQuery.refetch()}
-          onSelectArtifact={onSelectArtifact}
-          onSelectBrowser={handleSelectBrowser}
-          onSelectTerminal={handleSelectTerminal}
+          onSelectArtifact={handleLauncherSelectArtifact}
+          onSelectBrowser={handleLauncherSelectBrowser}
+          onSelectTerminal={handleLauncherSelectTerminal}
           retryingArtifacts={workspaceArtifactsQuery.isFetching}
         />
-      ) : activeTab.kind === "browser" || activeTab.kind === "terminal" ? (
+      ) : effectiveActiveTab.kind === "browser" ||
+        effectiveActiveTab.kind === "terminal" ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {agentId ? (
             <ComputerViewPanel
               agentId={agentId}
               name={channelName}
-              view={activeTab.kind}
+              view={effectiveActiveTab.kind}
             />
           ) : null}
         </div>
       ) : null}
 
-      <ArtifactLinkProvider onOpenArtifact={onSelectArtifact}>
+      <ArtifactLinkProvider onOpenArtifact={handleSelectArtifactTab}>
         {syncedPool.entries.map((entry) => (
           <ArtifactTabInstance
             artifactId={entry.id}
             channelId={channelId}
-            isActive={activeArtifactId === entry.id}
+            isActive={effectiveActiveArtifactId === entry.id}
             key={entry.id}
             onDeleted={handleDeleted}
             onMetadataUpdated={handleMetadataUpdated}

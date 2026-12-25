@@ -1,7 +1,7 @@
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 import { IconX } from "@tabler/icons-react";
 import type * as React from "react";
-import { GlassIconButton } from "@/components/liquid";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
@@ -64,7 +64,7 @@ function SheetContent({
         data-side={side}
         data-variant={variant}
         className={cn(
-          "liquid-float-solid fixed z-50 flex flex-col gap-4 bg-clip-padding text-sm transition-[opacity,translate] duration-[260ms] ease-out data-ending-style:opacity-0 data-ending-style:duration-[190ms] data-starting-style:opacity-0 motion-reduce:translate-none! motion-reduce:duration-[120ms]",
+          "fixed z-50 flex flex-col gap-4 border border-hairline bg-popover bg-clip-padding text-popover-foreground text-sm shadow-xl backdrop-blur-none transition-[opacity,translate] duration-[260ms] ease-out data-ending-style:opacity-0 data-ending-style:duration-[190ms] data-starting-style:opacity-0 motion-reduce:translate-none! motion-reduce:duration-[120ms]",
           "data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:max-h-[calc(100%-env(safe-area-inset-top,0px)-0.5rem)] data-[side=bottom]:data-ending-style:translate-y-10 data-[side=bottom]:data-starting-style:translate-y-10",
           "data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:data-ending-style:-translate-x-10 data-[side=left]:data-starting-style:-translate-x-10 data-[side=left]:sm:max-w-sm",
           "data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:data-ending-style:translate-x-10 data-[side=right]:data-starting-style:translate-x-10 data-[side=right]:sm:max-w-sm",
@@ -79,14 +79,17 @@ function SheetContent({
           <SheetPrimitive.Close
             data-slot="sheet-close"
             render={
-              <GlassIconButton
+              <Button
                 aria-label="Close"
-                className="absolute top-3 right-3"
-                icon={<IconX stroke={1.75} />}
-                size="sm"
+                className="absolute top-3 right-3 size-7 rounded-md text-muted-foreground hover:text-foreground"
+                size="icon-sm"
+                variant="ghost"
               />
             }
-          />
+          >
+            <IconX className="size-3.5" stroke={1.75} />
+            <span className="sr-only">Close</span>
+          </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Popup>
     </SheetPortal>
@@ -121,7 +124,7 @@ function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
     <SheetPrimitive.Title
       data-slot="sheet-title"
       className={cn(
-        "font-heading text-base font-medium text-foreground",
+        "font-heading text-[15px] font-semibold tracking-[-0.01em] text-foreground",
         className,
       )}
       {...props}
@@ -136,7 +139,7 @@ function SheetDescription({
   return (
     <SheetPrimitive.Description
       data-slot="sheet-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("text-[12px] text-muted-foreground", className)}
       {...props}
     />
   );

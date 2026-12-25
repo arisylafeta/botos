@@ -6,6 +6,7 @@ import {
   IconPlayerStopFilled,
   IconPlus,
 } from "@tabler/icons-react";
+import { motion, useReducedMotion } from "motion/react";
 import { PromptArea, type PromptAreaHandle } from "prompt-area";
 import {
   isSegmentsEmpty,
@@ -28,8 +29,6 @@ import {
 } from "react";
 import { attachmentModality } from "@/components/channels/chat-messages";
 import { IconWaveform } from "@/components/icons/waveform";
-import { ComposerAtmosphere } from "@/components/layout/composer-atmosphere";
-import { GlassIconButton } from "@/components/liquid";
 import { useMobileChatDock } from "@/components/navigation/mobile-tab-bar";
 import {
   DropdownMenu,
@@ -61,7 +60,6 @@ import type { ComposerAttachmentLimits } from "@/lib/deployment/queries";
 import { newId } from "@/lib/new-id";
 import { cn } from "@/lib/utils";
 import "../chat-liquid.css";
-import { GlassAction } from "../glass";
 import { AttachmentStrip } from "./attachment-strip";
 import {
   attachmentsConfigFor,
@@ -86,6 +84,14 @@ import {
   enforceSingleAgent,
   toDraft,
 } from "./draft";
+import {
+  COMPOSER_CONTROL_HIT,
+  COMPOSER_FROSTED_SHELL,
+  COMPOSER_ICON_BTN,
+  COMPOSER_PRIMARY_BTN,
+  COMPOSER_VOICE_BTN,
+  DOCK_MORPH_SPRING,
+} from "./frosted-shell";
 import { ModelPickerMenuProvider } from "./model-picker";
 import { screenPickedFiles } from "./picked-files";
 import { type RejectedFile, RejectedFiles } from "./rejected-files";
@@ -166,28 +172,7 @@ function stagedMimeType(attachment: Attachment): string {
 }
 
 const MAX_HEIGHT_PX = 220;
-
-/**
- * The box itself, the same in a conversation and on Home: a card floating in the column's own
- * padding (never docked behind a rule), a little more lift than a list card because it is the one
- * thing on the screen meant to be reached for, and its edge takes the accent while it has focus.
- * The look is `.chat-glass` (chat-liquid.css). No blur in a conversation, where only the panel is
- * behind it; Home lays a wash of colour under the box and frosts it there.
- */
-const COMPOSER_SURFACE =
-  "chat-glass chat-glass-focus rounded-[26px] [-webkit-tap-highlight-color:transparent] [&_button]:touch-manipulation";
-
-/**
- * 32px to look at, 44px to touch. Under 768px the control keeps its size and gains an invisible
- * margin of touch around it, so the row does not grow and a thumb still lands.
- */
-const CONTROL_HIT =
-  "relative max-md:after:absolute max-md:after:-inset-1.5 max-md:after:content-['']";
-/**
- * Two `text-base` lines: the compact composer's message box sits on its own row above the controls,
- * so it opens two lines tall and grows from there.
- */
-const COMPACT_MIN_HEIGHT_PX = 44;
+const COMPACT_MIN_HEIGHT_PX = 24;
 const COMPACT_MAX_HEIGHT_PX = 160;
 
 export type ComposerProps = {
@@ -464,6 +449,8 @@ export function Composer({
   );
   const isMobile = useIsMobile();
   const mobileDock = useMobileChatDock();
+  const reduceMotion = useReducedMotion();
+  const morphTransition = reduceMotion ? { duration: 0 } : DOCK_MORPH_SPRING;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileMenuPicked = useRef(false);
   const navMorphButtonRef = useRef<HTMLButtonElement>(null);
@@ -1757,49 +1744,59 @@ export function Composer({
    * lie told to exactly the people who cannot see the queue it lands in.
    */
   const sendLabel = parking ? "Queue message" : "Send message";
-  const callAction =
-    draft.isEmpty && draft.attachments.length === 0 ? voiceCall : undefined;
-  /*
-   * ONE BUTTON, THREE JOBS. Stop, call and send are the same round button in the same place, so it
-   * is one element whose icon changes: the new icon fades in, and the glass does not blink between
-   * a turn starting and the stop square appearing. It is the box's one tinted piece of glass (the
-   * primary colour, CSS glass); everything beside it is quiet. `GlassAction` keeps the `data-slot`
-   * the skins and tests name.
-   */
-  const actionClassName = cn(CONTROL_HIT, compact ? "self-end" : null);
-  const primaryAction = canStop ? (
-    <GlassAction
-      aria-label="Stop the Bot"
-      className={actionClassName}
-      data-slot="composer-stop"
-      data-testid="composer-stop"
-      icon={<IconPlayerStopFilled className="size-3.5" />}
-      onClick={onStop}
-    />
-  ) : callAction ? (
-    <GlassAction
-      aria-label={callAction.active ? "Show voice call" : "Start voice call"}
-      className={actionClassName}
-      disabled={disabled || dictation.busy || !callAction.supported}
-      icon={<IconWaveform className="size-4.5" stroke={1.75} />}
-      onClick={callAction.onStart}
+  const voiceAction = voiceCall ? (
+    <button
+      aria-label={voiceCall.active ? "Show voice call" : "Start voice call"}
+      className={cn(
+        COMPOSER_CONTROL_HIT,
+        "inline-flex shrink-0 cursor-pointer items-center justify-center transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50",
+        COMPOSER_VOICE_BTN,
+      )}
+      disabled={disabled || dictation.busy || !voiceCall.supported}
+      onClick={voiceCall.onStart}
       title={
-        callAction.supported
-          ? callAction.active
+        voiceCall.supported
+          ? voiceCall.active
             ? "Show voice call"
             : "Call this Bot"
           : "Voice calls need a microphone and a secure (HTTPS) connection"
       }
-    />
+      type="button"
+    >
+      <IconWaveform className="size-4" stroke={1.85} />
+    </button>
+  ) : null;
+
+  const primaryAction = canStop ? (
+    <button
+      aria-label="Stop the Bot"
+      className={cn(
+        COMPOSER_CONTROL_HIT,
+        "inline-flex shrink-0 cursor-pointer items-center justify-center transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)",
+        COMPOSER_PRIMARY_BTN,
+      )}
+      data-slot="composer-stop"
+      data-testid="composer-stop"
+      onClick={onStop}
+      type="button"
+    >
+      <IconPlayerStopFilled className="size-3.5" />
+    </button>
   ) : (
-    <GlassAction
+    <button
       aria-label={sendLabel}
-      className={actionClassName}
+      className={cn(
+        COMPOSER_CONTROL_HIT,
+        "inline-flex shrink-0 items-center justify-center transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)",
+        canSend ? "cursor-pointer" : "cursor-not-allowed",
+        COMPOSER_PRIMARY_BTN,
+      )}
       data-slot="composer-send"
       disabled={!canSend}
-      icon={<IconArrowUp className="size-4.5" stroke={2} />}
       type="submit"
-    />
+    >
+      <IconArrowUp className="size-4" stroke={2.2} />
+    </button>
   );
 
   /**
@@ -1877,14 +1874,19 @@ export function Composer({
       <DropdownMenuTrigger
         disabled={disabled}
         render={
-          <GlassIconButton
+          <button
             aria-label="Add attachment"
-            className={cn("-ml-1", CONTROL_HIT)}
+            className={cn(
+              COMPOSER_CONTROL_HIT,
+              "inline-flex shrink-0 cursor-pointer items-center justify-center transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50",
+              COMPOSER_ICON_BTN,
+            )}
             data-slot="composer-attach"
             disabled={disabled}
-            icon={<IconPlus className="size-4" stroke={1.9} />}
-            size="sm"
-          />
+            type="button"
+          >
+            <IconPlus className="size-4" stroke={1.9} />
+          </button>
         }
       />
       <DropdownMenuContent
@@ -1926,187 +1928,216 @@ export function Composer({
 
   if (compact) {
     if (isMobile) {
+      const morphActive = Boolean(mobileDock?.isComposerRoute);
+      const navExpanded = morphActive && Boolean(mobileDock?.navExpanded);
       return (
         <div
-          className={cn(
-            "flex flex-col transition-[opacity,transform,filter] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-            mobileDock?.navExpanded &&
-              "pointer-events-none -translate-y-1.5 scale-[0.92] opacity-0 blur-[4px]",
-          )}
-          inert={mobileDock?.navExpanded || undefined}
+          className={cn("flex flex-col", navExpanded && "pointer-events-none")}
+          inert={navExpanded || undefined}
           ref={containerRef}
           {...dropZone}
         >
           <RejectedFiles onDismiss={dismissRejections} rejected={rejected} />
           {tooManyStagedNotice}
           <LiveDictationNotice dictation={dictation} />
-          {/* `relative` for the atmosphere's rim accent and curved top PromptDock sleeve. */}
           <div className="relative">
             {dock}
             <form
               aria-busy={isBusy}
               className={cn(
-                COMPOSER_SURFACE,
-                "relative z-10 flex flex-col rounded-[24px] px-2 py-1.5",
+                morphActive
+                  ? "relative isolate rounded-[22px] [-webkit-tap-highlight-color:transparent] [&_button]:touch-manipulation"
+                  : COMPOSER_FROSTED_SHELL,
+                "z-10 flex flex-col",
                 className,
               )}
               data-slot="composer"
               onSubmit={handleFormSubmit}
-              onTouchEnd={
-                mobileDock?.isComposerRoute ? handleGrabberTouchEnd : undefined
-              }
-              onTouchStart={
-                mobileDock?.isComposerRoute
-                  ? handleGrabberTouchStart
-                  : undefined
-              }
+              onTouchEnd={morphActive ? handleGrabberTouchEnd : undefined}
+              onTouchStart={morphActive ? handleGrabberTouchStart : undefined}
             >
-              <DictationSurface
-                canSend={canSendRecording}
-                dictation={dictation}
-              >
-                {filePicker}
-                <AttachmentStrip
-                  files={files}
-                  images={images}
-                  onRemove={discardAttachment}
+              {morphActive && !navExpanded ? (
+                <motion.div
+                  aria-hidden="true"
+                  className="chat-glass pointer-events-none absolute inset-0 -z-10 border border-hairline shadow-lg"
+                  layoutId="mobile-dock-shell"
+                  style={{ borderRadius: 22 }}
+                  transition={morphTransition}
                 />
-                <div className="flex items-end gap-1">
-                  <div className="flex shrink-0 items-center gap-0.5">
-                    {mobileDock?.isComposerRoute ? (
-                      <button
-                        aria-expanded={mobileDock.navExpanded}
-                        aria-label="Open navigation"
-                        className="relative inline-flex size-8 shrink-0 touch-manipulation items-center justify-center rounded-full text-muted-foreground outline-none transition-[color,background-color,transform] duration-150 ease-out hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-95 disabled:pointer-events-none disabled:opacity-50 max-md:after:absolute max-md:after:-inset-y-1.5 max-md:after:inset-x-0 max-md:after:content-[''] [[data-keyboard-open]_&]:hidden"
-                        data-slot="composer-nav-morph"
-                        onClick={() => mobileDock.setNavExpanded(true)}
-                        ref={navMorphButtonRef}
-                        type="button"
-                      >
-                        <IconLayoutGrid className="size-[18px]" stroke={1.75} />
-                      </button>
-                    ) : null}
-                    {attachmentsEnabled || modelPicker ? (
-                      <Popover
-                        onOpenChange={handleMobileMenuOpenChange}
-                        open={mobileMenuOpen}
-                      >
-                        <PopoverTrigger
-                          disabled={disabled}
-                          render={
-                            <button
-                              aria-label="More options"
-                              className="relative inline-flex size-8 shrink-0 touch-manipulation items-center justify-center rounded-full text-muted-foreground outline-none transition-[color,background-color,transform] duration-150 ease-out hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-95 disabled:pointer-events-none disabled:opacity-50 data-[popup-open]:bg-foreground/[0.08] data-[popup-open]:text-foreground max-md:after:absolute max-md:after:-inset-y-1.5 max-md:after:inset-x-0 max-md:after:content-['']"
-                              data-slot="composer-attach"
-                              disabled={disabled}
-                              type="button"
-                            >
-                              <IconPlus className="size-[19px]" stroke={1.85} />
-                            </button>
-                          }
-                        />
-                        <PopoverContent
-                          align="start"
-                          className="w-64 gap-0.5 p-1.5"
-                          data-mobile-composer-menu=""
-                          finalFocus={() => {
-                            const picked = mobileMenuPicked.current;
-                            mobileMenuPicked.current = false;
-                            if (picked) {
-                              return (
-                                containerRef.current?.querySelector<HTMLElement>(
-                                  '[data-slot="composer-input"] [role="textbox"]',
-                                ) ?? true
-                              );
-                            }
-                            return true;
-                          }}
-                          side="top"
-                          sideOffset={10}
+              ) : null}
+              <div
+                className={cn(
+                  "min-w-0 transition-[opacity,transform] duration-[180ms] ease-out motion-reduce:transition-none",
+                  navExpanded && "pointer-events-none scale-[0.96] opacity-0",
+                )}
+              >
+                <DictationSurface
+                  canSend={canSendRecording}
+                  className="px-2.5 pt-2.5 pb-2"
+                  dictation={dictation}
+                >
+                  {filePicker}
+                  <div className="px-1 pb-1">
+                    <AttachmentStrip
+                      files={files}
+                      images={images}
+                      onRemove={discardAttachment}
+                    />
+                    <div
+                      className="min-w-0"
+                      data-slot="composer-input"
+                      onKeyDownCapture={handleEditorKeyDownCapture}
+                    >
+                      <PromptArea
+                        aria-label="Message"
+                        className={cn(
+                          "min-h-[24px] w-full border-0 bg-transparent px-0 py-0.5 text-[16px] leading-[1.45] shadow-none",
+                          editorClassName,
+                        )}
+                        disabled={disabled}
+                        maxHeight={COMPACT_MAX_HEIGHT_PX}
+                        minHeight={COMPACT_MIN_HEIGHT_PX}
+                        onChange={handleChange}
+                        onImagePaste={canAttach ? stagePastedImage : undefined}
+                        onSubmit={submitDraft}
+                        placeholder={placeholder}
+                        ref={promptAreaRef}
+                        triggers={triggers}
+                        value={value}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {morphActive && mobileDock ? (
+                        <button
+                          aria-expanded={mobileDock.navExpanded}
+                          aria-label="Open navigation"
+                          className={cn(
+                            COMPOSER_CONTROL_HIT,
+                            "inline-flex shrink-0 cursor-pointer items-center justify-center transition-[color,background-color,transform] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) active:scale-95 disabled:pointer-events-none disabled:opacity-50 [[data-keyboard-open]_&]:hidden",
+                            COMPOSER_ICON_BTN,
+                          )}
+                          data-slot="composer-nav-morph"
+                          onClick={() => mobileDock.setNavExpanded(true)}
+                          ref={navMorphButtonRef}
+                          type="button"
                         >
-                          {attachmentsEnabled ? (
-                            <>
+                          <IconLayoutGrid
+                            className="size-[18px]"
+                            stroke={1.75}
+                          />
+                        </button>
+                      ) : null}
+                      {attachmentsEnabled || modelPicker ? (
+                        <Popover
+                          onOpenChange={handleMobileMenuOpenChange}
+                          open={mobileMenuOpen}
+                        >
+                          <PopoverTrigger
+                            disabled={disabled}
+                            render={
                               <button
-                                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left font-medium text-[13px] text-foreground outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50"
+                                aria-label="More options"
+                                className={cn(
+                                  COMPOSER_CONTROL_HIT,
+                                  "inline-flex shrink-0 cursor-pointer items-center justify-center transition-[color,background-color,transform] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) active:scale-95 disabled:pointer-events-none disabled:opacity-50 data-[popup-open]:bg-foreground/[0.08] data-[popup-open]:text-foreground",
+                                  COMPOSER_ICON_BTN,
+                                )}
+                                data-slot="composer-attach"
                                 disabled={disabled}
-                                onClick={() => {
-                                  setMobileMenuOpen(false);
-                                  imageInputRef.current?.click();
-                                }}
                                 type="button"
                               >
-                                <IconPhoto
-                                  className="size-4 shrink-0 text-muted-foreground"
-                                  stroke={1.75}
+                                <IconPlus
+                                  className="size-[19px]"
+                                  stroke={1.85}
                                 />
-                                Add image
                               </button>
-                              <button
-                                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left font-medium text-[13px] text-foreground outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50"
-                                disabled={disabled}
-                                onClick={() => {
-                                  setMobileMenuOpen(false);
-                                  fileInputRef.current?.click();
-                                }}
-                                type="button"
+                            }
+                          />
+                          <PopoverContent
+                            align="start"
+                            className="w-64 gap-0.5 p-1.5"
+                            data-mobile-composer-menu=""
+                            finalFocus={() => {
+                              const picked = mobileMenuPicked.current;
+                              mobileMenuPicked.current = false;
+                              if (picked) {
+                                return (
+                                  containerRef.current?.querySelector<HTMLElement>(
+                                    '[data-slot="composer-input"] [role="textbox"]',
+                                  ) ?? true
+                                );
+                              }
+                              return true;
+                            }}
+                            side="top"
+                            sideOffset={10}
+                          >
+                            {attachmentsEnabled ? (
+                              <>
+                                <button
+                                  className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left font-medium text-[13px] text-foreground outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50"
+                                  disabled={disabled}
+                                  onClick={() => {
+                                    setMobileMenuOpen(false);
+                                    imageInputRef.current?.click();
+                                  }}
+                                  type="button"
+                                >
+                                  <IconPhoto
+                                    className="size-4 shrink-0 text-muted-foreground"
+                                    stroke={1.75}
+                                  />
+                                  Add image
+                                </button>
+                                <button
+                                  className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left font-medium text-[13px] text-foreground outline-none transition-colors hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50"
+                                  disabled={disabled}
+                                  onClick={() => {
+                                    setMobileMenuOpen(false);
+                                    fileInputRef.current?.click();
+                                  }}
+                                  type="button"
+                                >
+                                  <IconFileUpload
+                                    className="size-4 shrink-0 text-muted-foreground"
+                                    stroke={1.75}
+                                  />
+                                  Add file
+                                </button>
+                              </>
+                            ) : null}
+                            {attachmentsEnabled && modelPicker ? (
+                              <div className="my-1 h-px bg-border/60" />
+                            ) : null}
+                            {modelPicker ? (
+                              <ModelPickerMenuProvider
+                                onPicked={handleMobileModelPicked}
                               >
-                                <IconFileUpload
-                                  className="size-4 shrink-0 text-muted-foreground"
-                                  stroke={1.75}
-                                />
-                                Add file
-                              </button>
-                            </>
-                          ) : null}
-                          {attachmentsEnabled && modelPicker ? (
-                            <div className="my-1 h-px bg-border/60" />
-                          ) : null}
-                          {modelPicker ? (
-                            <ModelPickerMenuProvider
-                              onPicked={handleMobileModelPicked}
-                            >
-                              {modelPicker}
-                            </ModelPickerMenuProvider>
-                          ) : null}
-                        </PopoverContent>
-                      </Popover>
-                    ) : null}
+                                {modelPicker}
+                              </ModelPickerMenuProvider>
+                            ) : null}
+                          </PopoverContent>
+                        </Popover>
+                      ) : null}
+                    </div>
+                    <div
+                      className="flex shrink-0 items-center gap-1.5"
+                      data-composer-mic=""
+                    >
+                      <DictationButton
+                        dictation={dictation}
+                        disabled={disabled || voiceCall?.active === true}
+                        onStarted={focusForDictation}
+                      />
+                      {voiceAction}
+                      {primaryAction}
+                    </div>
                   </div>
-                  <div
-                    className="min-w-0 flex-1"
-                    data-slot="composer-input"
-                    onKeyDownCapture={handleEditorKeyDownCapture}
-                  >
-                    <PromptArea
-                      aria-label="Message"
-                      className={cn(
-                        "min-h-0 w-full border-0 bg-transparent px-1 py-[5px] text-[16px] leading-[22px] shadow-none",
-                        editorClassName,
-                      )}
-                      disabled={disabled}
-                      maxHeight={COMPACT_MAX_HEIGHT_PX}
-                      minHeight={22}
-                      onChange={handleChange}
-                      onImagePaste={canAttach ? stagePastedImage : undefined}
-                      onSubmit={submitDraft}
-                      placeholder={placeholder}
-                      ref={promptAreaRef}
-                      triggers={triggers}
-                      value={value}
-                    />
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <DictationButton
-                      dictation={dictation}
-                      disabled={disabled || voiceCall?.active === true}
-                      onStarted={focusForDictation}
-                    />
-                    {primaryAction}
-                  </div>
-                </div>
-              </DictationSurface>
+                </DictationSurface>
+              </div>
             </form>
-            <ComposerAtmosphere />
           </div>
         </div>
       );
@@ -2129,69 +2160,66 @@ export function Composer({
         <RejectedFiles onDismiss={dismissRejections} rejected={rejected} />
         {tooManyStagedNotice}
         <LiveDictationNotice dictation={dictation} />
-        {/* `relative` for the atmosphere's rim accent and curved top PromptDock sleeve. */}
         <div className="relative">
           {dock}
           <form
             aria-busy={isBusy}
             data-slot="composer"
             className={cn(
-              /*
-               * The padding goes on the form rather than on the editor because the editor scrolls
-               * internally at COMPACT_MAX_HEIGHT_PX: padding inside that box would scroll away with
-               * the text, so the first visible line would touch the top edge on a long message.
-               *
-               * A column: the attachment strip across the top, the message box under it, and the
-               * controls row at the bottom.
-               */
-              COMPOSER_SURFACE,
-              "relative z-10 flex flex-col px-3.5 pt-3 pb-2.5",
+              COMPOSER_FROSTED_SHELL,
+              "relative z-10 flex flex-col",
               className,
             )}
             onSubmit={handleFormSubmit}
           >
-            <DictationSurface dictation={dictation} canSend={canSendRecording}>
+            <DictationSurface
+              canSend={canSendRecording}
+              className="px-2.5 pt-2.5 pb-2"
+              dictation={dictation}
+            >
               {filePicker}
-              <AttachmentStrip
-                files={files}
-                images={images}
-                onRemove={discardAttachment}
-              />
-              {/*
-               * TWO ROWS: the message box across the full width, then the controls under it. Attach
-               * and the model on the left, the microphone and send on the right, so the controls
-               * keep their place however long the message grows.
-               */}
-              <div
-                className="min-w-0"
-                data-slot="composer-input"
-                onKeyDownCapture={handleEditorKeyDownCapture}
-              >
-                <PromptArea
-                  aria-label="Message"
-                  className={cn(
-                    "min-h-[44px] w-full border-0 bg-transparent px-0 py-1.5 text-sm shadow-none max-sm:text-[16px]",
-                    editorClassName,
-                  )}
-                  disabled={disabled}
-                  maxHeight={COMPACT_MAX_HEIGHT_PX}
-                  minHeight={COMPACT_MIN_HEIGHT_PX}
-                  onChange={handleChange}
-                  onImagePaste={canAttach ? stagePastedImage : undefined}
-                  onSubmit={submitDraft}
-                  placeholder={placeholder}
-                  ref={promptAreaRef}
-                  triggers={triggers}
-                  value={value}
+              <div className="px-1 pb-1">
+                <AttachmentStrip
+                  files={files}
+                  images={images}
+                  onRemove={discardAttachment}
                 />
+                {/*
+                 * TWO ROWS: the message box across the full width, then the controls under it. Attach
+                 * and the model on the left, the microphone, voice, and send on the right, so the
+                 * controls keep their place however long the message grows.
+                 */}
+                <div
+                  className="min-w-0"
+                  data-slot="composer-input"
+                  onKeyDownCapture={handleEditorKeyDownCapture}
+                >
+                  <PromptArea
+                    aria-label="Message"
+                    className={cn(
+                      "min-h-[24px] w-full border-0 bg-transparent px-0 py-0.5 text-[15px] leading-[1.45] shadow-none max-sm:text-[16px]",
+                      editorClassName,
+                    )}
+                    disabled={disabled}
+                    maxHeight={COMPACT_MAX_HEIGHT_PX}
+                    minHeight={COMPACT_MIN_HEIGHT_PX}
+                    onChange={handleChange}
+                    onImagePaste={canAttach ? stagePastedImage : undefined}
+                    onSubmit={submitDraft}
+                    placeholder={placeholder}
+                    ref={promptAreaRef}
+                    triggers={triggers}
+                    value={value}
+                  />
+                </div>
               </div>
-              <div className="mt-1.5 flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <div className="flex min-w-0 items-center gap-1.5">
                   {attachMenu}
                   {modelPicker}
                 </div>
                 <div
-                  className="flex shrink-0 items-center gap-2"
+                  className="flex shrink-0 items-center gap-1.5"
                   data-composer-mic=""
                 >
                   <DictationButton
@@ -2199,12 +2227,12 @@ export function Composer({
                     disabled={disabled || voiceCall?.active === true}
                     onStarted={focusForDictation}
                   />
+                  {voiceAction}
                   {primaryAction}
                 </div>
               </div>
             </DictationSurface>
           </form>
-          <ComposerAtmosphere />
         </div>
       </div>
     );
@@ -2229,25 +2257,21 @@ export function Composer({
        * greeting and the tasks move up to make room, and the box holds still.
        */}
       <LiveDictationNotice dictation={dictation} />
-      {/*
-       * The form clips its own corners (`overflow-hidden`), so the atmosphere's rim accent is its
-       * sibling on this `relative` wrapper: it can sit above the top edge without being cut off.
-       */}
       <div className="relative">
         <form
           aria-busy={isBusy}
-          className={cn(COMPOSER_SURFACE, "overflow-hidden")}
+          className={cn(COMPOSER_FROSTED_SHELL, "overflow-hidden")}
           data-slot="composer"
           onSubmit={handleFormSubmit}
         >
           <DictationSurface
             dictation={dictation}
             canSend={canSendRecording}
-            className="px-4 pt-3.5 pb-3"
+            className="px-2.5 pt-2.5 pb-2"
           >
             {filePicker}
 
-            <div className="grow pb-1.5">
+            <div className="grow px-1 pb-1">
               <AttachmentStrip
                 files={files}
                 images={images}
@@ -2258,7 +2282,7 @@ export function Composer({
                   aria-label="Message"
                   autoGrow
                   className={cn(
-                    "min-h-[44px] w-full border-0 bg-transparent px-0 py-1.5 text-sm shadow-none max-sm:text-[16px]",
+                    "min-h-[44px] w-full border-0 bg-transparent px-0 py-0.5 text-[15px] leading-[1.45] shadow-none max-sm:text-[16px]",
                     editorClassName,
                   )}
                   disabled={disabled}
@@ -2277,17 +2301,16 @@ export function Composer({
 
             {/*
              * The same two groups as the compact composer: attach and the model on the left, where
-             * the eye starts, the microphone and send on the right, where the thumb is. The model in
-             * the right group left a gap after attach and crowded the send end on a phone.
+             * the eye starts, the microphone, voice, and send on the right, where the thumb is.
              */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <div className="flex min-w-0 items-center gap-1.5">
                 {attachMenu}
                 {modelPicker}
               </div>
 
               <div
-                className="flex shrink-0 items-center gap-2"
+                className="flex shrink-0 items-center gap-1.5"
                 data-composer-mic=""
               >
                 <DictationButton
@@ -2295,12 +2318,12 @@ export function Composer({
                   disabled={disabled || voiceCall?.active === true}
                   onStarted={focusForDictation}
                 />
+                {voiceAction}
                 {primaryAction}
               </div>
             </div>
           </DictationSurface>
         </form>
-        <ComposerAtmosphere />
       </div>
       {/* The notice's invisible copy, below the box: see above. Hidden from everyone and inert. */}
       <div

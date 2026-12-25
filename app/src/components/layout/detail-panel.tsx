@@ -11,7 +11,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { GlassIconButton } from "@/components/liquid";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { panelClose, panelOpen } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -243,7 +242,7 @@ export function DetailPanel({
             {effectiveHideHeader ? (
               <SheetTitle className="sr-only">{accessibleTitle}</SheetTitle>
             ) : (
-              <SheetTitle className="flex h-12 shrink-0 items-center pr-12 pl-4 font-semibold text-sm">
+              <SheetTitle className="flex h-10 shrink-0 items-center border-border/50 border-b pr-12 pl-3.5 font-medium text-[13px]">
                 {title ?? "Details"}
               </SheetTitle>
             )}
@@ -462,20 +461,23 @@ function DetailDrawer({
         {pane.hideHeader ? null : (
           /* Rendered for the whole animation, so the way out is available immediately. */
           <div
-            className="flex h-12 shrink-0 flex-row items-center justify-between gap-2 pr-2 pl-4"
+            className="flex h-10 shrink-0 flex-row items-center justify-between gap-2 border-border/50 border-b px-3.5 font-medium text-[13px]"
             data-slot="detail-pane-header"
           >
             <div
-              className="flex w-full min-w-0 items-center gap-1.5 font-semibold text-sm"
+              className="flex w-full min-w-0 items-center gap-1.5"
               data-slot="detail-pane-title"
             >
               {pane.title}
             </div>
-            <GlassIconButton
+            <button
               aria-label="Close details"
-              icon={<IconX className="size-4" stroke={1.75} />}
+              className="liquid-focus -mr-1.5 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
               onClick={onClose}
-            />
+              type="button"
+            >
+              <IconX className="size-3.5" stroke={1.75} />
+            </button>
           </div>
         )}
         {/*

@@ -149,7 +149,7 @@ function DialogContent({
            * laptop must not push its own submit button off the bottom of the screen, which is exactly
            * where somebody looks for it.
            */
-          "liquid-float-solid liquid-dialog -translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 flex max-h-[85svh] w-[calc(100%-1.5rem)] max-w-lg flex-col gap-5 rounded-float p-6 text-sm max-sm:p-5",
+          "liquid-dialog -translate-x-1/2 -translate-y-1/2 fixed top-1/2 left-1/2 z-50 flex max-h-[85svh] w-[calc(100%-1.5rem)] max-w-lg flex-col gap-5 rounded-float border border-hairline bg-popover p-6 text-popover-foreground text-sm shadow-xl backdrop-blur-none max-sm:p-5",
           className,
         )}
         {...props}
@@ -166,13 +166,14 @@ function DialogContent({
             data-slot="dialog-close"
             render={
               <Button
-                variant="ghost"
-                className="absolute top-4 right-4 text-muted-foreground"
+                aria-label="Close"
+                className="absolute top-3.5 right-3.5 size-7 rounded-md text-muted-foreground hover:text-foreground"
                 size="icon-sm"
+                variant="ghost"
               />
             }
           >
-            <IconX />
+            <IconX className="size-3.5" stroke={1.75} />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>
         )}
@@ -230,7 +231,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading font-semibold text-lg text-foreground leading-snug tracking-[-0.01em]",
+        "font-heading font-semibold text-[15px] text-foreground leading-snug tracking-[-0.01em]",
         className,
       )}
       {...props}
@@ -246,7 +247,7 @@ function DialogDescription({
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        "text-muted-foreground text-sm text-pretty leading-relaxed",
+        "text-muted-foreground text-[12px] text-pretty leading-relaxed",
         className,
       )}
       {...props}
@@ -255,7 +256,6 @@ function DialogDescription({
 }
 
 export {
-  growFrom,
   Dialog,
   DialogBody,
   DialogCancel,
@@ -268,4 +268,5 @@ export {
   DialogPortal,
   DialogTitle,
   DialogTrigger,
+  growFrom,
 };

@@ -234,9 +234,9 @@ export function AuditTable({
            */}
           <Table
             className="max-sm:block"
-            containerClassName="min-h-0 flex-1 rounded-card"
+            containerClassName="min-h-0 flex-1 rounded-none border-0 bg-transparent shadow-none backdrop-blur-none"
           >
-            <TableHeader className="max-sm:sr-only">
+            <TableHeader className="border-border/40 border-b bg-background shadow-none backdrop-blur-none max-sm:sr-only">
               <TableRow className="border-0 hover:bg-transparent">
                 <TableHead className="h-9 w-8 pr-0 pl-4 font-medium text-xs">
                   <span className="sr-only">Outcome</span>
@@ -342,12 +342,8 @@ export function AuditTable({
   );
 }
 
-/**
- * A row's own separator: a hairline drawn as the row's background, 12px short of both edges, so no
- * rule runs the width of the card. The first row has the header above it and draws none.
- */
-const ROW =
-  "border-0 bg-[linear-gradient(var(--glass-hairline),var(--glass-hairline))] bg-[length:calc(100%-1.5rem)_1px] bg-[position:0.75rem_0] bg-no-repeat first:bg-none";
+/** Clean hairline divider between audit rows. */
+const ROW = "border-b border-border/40 last:border-b-0";
 
 /** Under 640px a row is a grid: what happened and the time; the Bot and the decision under. */
 const ROW_STACKED =
@@ -382,7 +378,15 @@ function Facet({
 }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button size="sm" variant="outline" />}>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            className="h-7 rounded-md px-2 text-[12px]"
+            size="sm"
+            variant="outline"
+          />
+        }
+      >
         <IconCirclePlus className="text-muted-foreground" />
         {title}
         {selected.length > 0 ? (

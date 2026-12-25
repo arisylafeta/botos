@@ -1,6 +1,16 @@
-import { IconMenu2, IconMessageCirclePlus } from "@tabler/icons-react";
-import { Link, useLocation } from "@tanstack/react-router";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import {
+  IconHome,
+  IconMenu2,
+  IconMessageCirclePlus,
+  IconStack2,
+} from "@tabler/icons-react";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import {
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useReducedMotion,
+} from "motion/react";
 import {
   type ComponentType,
   createContext,
@@ -13,43 +23,48 @@ import {
   useState,
 } from "react";
 import { useSidebar } from "@/components/ui/sidebar";
-import { useNavigationItems } from "@/lib/navigation";
 import "@/components/channels/chat-liquid.css";
 import { cn } from "@/lib/utils";
 
 /**
  * Where a thumb goes on a phone: one capsule floating over the foot of the page, holding the
- * places a person comes back to and the way into the conversation list.
+ * four primary controls a person reaches for (Sidebar, Chat, Home, Artifact Pane).
  *
- * Below 768px the sidebar is a sheet that starts closed, so before this the only navigation was a
- * lone toggle at the top of the screen, the far corner from the thumb.
- *
- * It stands down inside a conversation. The composer owns the foot of the screen there, and a bar
- * over it would cover the field somebody is typing in; the page's own bar keeps the way back.
- *
- * WHY THIS IS CSS AND NOT THE KIT'S GLASS. The plan drew it as a `GlassButtonGroup`, and it was
- * built that way first. Measured (tools/liquid/motion.ts, `mobile-nav`): with the WebGL group
- * fixed over the page, opening the sidebar sheet ran at 20fps with 14 long tasks of up to 210ms,
- * because the glass redraws itself whenever the page under it changes, and something always
- * changes under a bar that floats over a scroller. The same capsule as a `.liquid-float` runs at
- * 60fps with none. A bar that is on screen for the whole session is the wrong place to spend the
- * glass budget (PLAN §2), so the kit's glass stays on the things a hand presses once.
+ * On composer routes (including `/board` and conversations), the composer owns the foot of the
+ * screen and morphs in-place with this pill via shared `layoutId="mobile-dock-shell"`.
  */
 
-/** Routes whose foot belongs to a composer. */
-const COMPOSER_ROUTES = /^\/(channel|group|start|s|bot)(\/|$)/;
+/** Routes whose foot belongs to a composer (Mobile Home and Mobile Chat share morph dock behavior). */
+const COMPOSER_ROUTES = /^\/(board|channel|group|start|s|bot)(\/|$)/;
 
-/** The primary destinations the bar has room for, with Board centered. */
-const TAB_IDS = ["routines", "board", "connections", "skills"] as const;
+/** Routes that belong to the Chat surface. */
+const CHAT_ROUTES = /^\/(channel|group|start|s|bot)(\/|$)/;
+
+/** Routes that support toggling `?pane=artifacts` in place. */
+const ARTIFACT_PANE_ROUTES =
+  /^\/(board|bot)(\/|$)|^\/channel\/(?!new(\/|$))[^/]+(\/|$)/;
 
 type Tab = {
-  key: string;
+  key: "chat" | "home";
   label: string;
-  to: string;
+  to: "/" | "/board";
   icon: ComponentType<{ className?: string; stroke?: number }>;
-  /** Home is only the home page; the others also cover the pages under them. */
-  exact?: boolean;
 };
+
+const TABS: readonly Tab[] = [
+  {
+    key: "chat",
+    label: "Chat",
+    to: "/",
+    icon: IconMessageCirclePlus,
+  },
+  {
+    key: "home",
+    label: "Home",
+    to: "/board",
+    icon: IconHome,
+  },
+];
 
 /*
  * `isolate` so the sliding capsule (`-z-10`) sits behind the icon but inside the item. No background
@@ -67,15 +82,18 @@ const PILL_SPRING = {
   mass: 0.75,
 } as const;
 
-/** The composer <-> nav morph: tactile Apple spring with a subtle settle. */
-const MORPH_SPRING = {
+/** The shared-`layoutId` composer <-> nav morph spring. */
+export const DOCK_MORPH_SPRING = {
   type: "spring",
-  stiffness: 460,
-  damping: 32,
-  mass: 0.72,
+  stiffness: 440,
+  damping: 34,
+  mass: 0.78,
 } as const;
 
+export const MOBILE_DOCK_LAYOUT_ID = "mobile-dock-shell";
+
 const INSTANT = { duration: 0 } as const;
+const SCRIM_TRANSITION = { duration: 0.22, ease: [0.22, 1, 0.36, 1] } as const;
 
 const SCROLL_COLLAPSE_PX = 48;
 const SCROLL_EXPAND_PX = 24;
@@ -100,7 +118,7 @@ const MobileChatDockContext = createContext<MobileChatDockValue | null>(null);
 /**
  * Wraps the shell that draws {@link MobileTabBar} and works out, once, whether it is on screen: on
  * a phone, and not on a page whose foot belongs to a composer. Also coordinates the in-place
- * morphing dock state on mobile composer routes.
+ * morphing dock state on mobile composer routes inside a shared `LayoutGroup`.
  */
 export function MobileTabBarShell({ children }: { children: React.ReactNode }) {
   const { isMobile } = useSidebar();
@@ -164,14 +182,14 @@ export function MobileTabBarShell({ children }: { children: React.ReactNode }) {
   return (
     <TabBarVisible.Provider value={visible}>
       <MobileChatDockContext.Provider value={dockValue}>
-        {children}
+        <LayoutGroup id="mobile-dock">{children}</LayoutGroup>
       </MobileChatDockContext.Provider>
     </TabBarVisible.Provider>
   );
 }
 
 /**
- * Whether the tab bar is on screen right now. The sidebar toggle asks: the bar's last item opens
+ * Whether the tab bar is on screen right now. The sidebar toggle asks: the bar's menu item opens
  * the same sheet, so on a phone the toggle stands down wherever the bar is drawn and comes back
  * wherever it is not (a conversation). Reads context only, so it is safe to call from a component
  * drawn outside the router.
@@ -235,10 +253,21 @@ function focusActiveOrFirstNavItem(container: HTMLElement | null) {
   target?.focus();
 }
 
+function isHomePathname(pathname: string): boolean {
+  return pathname === "/board" || pathname.startsWith("/board/");
+}
+
+function isChatPathname(pathname: string): boolean {
+  return pathname === "/" || CHAT_ROUTES.test(pathname);
+}
+
 export function MobileTabBar() {
   const { isMobile, openMobile, setOpenMobile } = useSidebar();
   const pathname = useLocation({ select: (location) => location.pathname });
-  const navigation = useNavigationItems();
+  const search = useLocation({
+    select: (location) => location.search as Record<string, unknown>,
+  });
+  const navigate = useNavigate();
   const visible = useMobileTabBarVisible();
   const dock = useMobileChatDock();
   const reduceMotion = useReducedMotion();
@@ -355,82 +384,130 @@ export function MobileTabBar() {
     ? { short: "Settings", label: "Settings sections" }
     : { short: "Menu", label: "Conversations and menu" };
 
-  const tabs: Tab[] = [
-    {
-      key: "home",
-      label: "Chat",
-      to: "/",
-      icon: IconMessageCirclePlus,
-      exact: true,
-    },
-    ...TAB_IDS.flatMap((id) => {
-      const item = navigation.find((link) => link.id === id);
-      return item
-        ? [{ key: item.id, label: item.label, to: item.to, icon: item.icon }]
-        : [];
-    }),
-  ];
+  const current: Tab | undefined = isHomePathname(pathname)
+    ? TABS[1]
+    : isChatPathname(pathname)
+      ? TABS[0]
+      : undefined;
 
-  /*
-   * One item is always the place you are in. On composer routes the Chat tab represents the active
-   * conversation; otherwise a page none of the tabs covers lives behind the menu.
-   */
-  const current = isComposerRoute
-    ? tabs.find((tab) => tab.key === "home")
-    : tabs.find((tab) =>
-        tab.exact
-          ? pathname === tab.to
-          : pathname === tab.to || pathname.startsWith(`${tab.to}/`),
-      );
+  const artifactsPaneOpen =
+    search?.pane === "artifacts" ||
+    Boolean(search?.artifact) ||
+    Boolean(search?.watch);
   const pillTransition = reduceMotion ? INSTANT : PILL_SPRING;
+  const morphTransition = reduceMotion ? INSTANT : DOCK_MORPH_SPRING;
+
+  const handleArtifactPaneClick = (composerMorph: boolean) => {
+    if (ARTIFACT_PANE_ROUTES.test(pathname)) {
+      void navigate({
+        to: ".",
+        search: ((prev: Record<string, unknown>) => {
+          const isOpen =
+            prev.pane === "artifacts" ||
+            Boolean(prev.artifact) ||
+            Boolean(prev.watch);
+          return isOpen
+            ? {
+                ...prev,
+                pane: undefined,
+                artifact: undefined,
+                watch: undefined,
+              }
+            : { ...prev, pane: "artifacts" };
+        }) as never,
+      });
+    } else {
+      void navigate({
+        to: "/board",
+        search: { pane: "artifacts" },
+      });
+    }
+    if (composerMorph) {
+      dock?.setNavExpanded(false);
+    }
+  };
+
+  const renderStaggeredItem = (
+    key: string,
+    index: number,
+    composerMorph: boolean,
+    node: ReactNode,
+  ) => {
+    if (!composerMorph) return node;
+    return (
+      <motion.div
+        animate={{ opacity: 1, scale: 1 }}
+        className="inline-flex shrink-0 items-center"
+        exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
+        initial={reduceMotion ? false : { opacity: 0, scale: 0.92 }}
+        key={key}
+        transition={
+          reduceMotion
+            ? INSTANT
+            : {
+                duration: 0.16,
+                delay: index * 0.025,
+                ease: [0.22, 1, 0.36, 1],
+              }
+        }
+      >
+        {node}
+      </motion.div>
+    );
+  };
 
   const renderPillContents = (composerMorph: boolean) => (
     <>
-      {/*
-       * The menu leads, on the side its sheet slides in from, so the thumb and the sheet move the
-       * same way. It says where you are when the place is behind it ("Settings", "Menu").
-       */}
-      <button
-        aria-current={current ? undefined : "page"}
-        aria-expanded={openMobile}
-        // The name starts with the word on screen, when there is one.
-        aria-label={
-          current ? section.label : `${section.short}: ${section.label}`
-        }
-        className={ITEM}
-        data-active={current ? undefined : ""}
-        data-slot="mobile-tab-bar-menu"
-        onClick={() => {
-          setOpenMobile(true);
-          if (composerMorph) {
-            dock?.setNavExpanded(false);
+      {/* 1. Sidebar */}
+      {renderStaggeredItem(
+        "sidebar",
+        0,
+        composerMorph,
+        <button
+          aria-current={current ? undefined : "page"}
+          aria-expanded={openMobile}
+          aria-label={
+            current ? section.label : `${section.short}: ${section.label}`
           }
-        }}
-        type="button"
-      >
-        <TabFace
-          active={!current}
-          icon={<IconMenu2 className="size-5 shrink-0" stroke={1.75} />}
-          label={section.short}
-          reduceMotion={reduceMotion}
-          transition={pillTransition}
-        />
-      </button>
+          className={ITEM}
+          data-active={current ? undefined : ""}
+          data-slot="mobile-tab-bar-menu"
+          onClick={() => {
+            setOpenMobile(true);
+            if (composerMorph) {
+              dock?.setNavExpanded(false);
+            }
+          }}
+          type="button"
+        >
+          <TabFace
+            active={!current}
+            icon={<IconMenu2 className="size-5 shrink-0" stroke={1.75} />}
+            label={section.short}
+            reduceMotion={reduceMotion}
+            transition={pillTransition}
+          />
+        </button>,
+      )}
       <span
         aria-hidden="true"
         className="mx-0.5 h-5 w-px shrink-0 bg-foreground/[0.08] dark:bg-white/[0.10]"
       />
-      {tabs.map((tab) => {
+      {/* 2. Chat & 3. Home */}
+      {TABS.map((tab, tabIndex) => {
         const active = tab === current;
         const handleClick = composerMorph
           ? (event: MouseEvent<HTMLAnchorElement>) => {
-              if (tab.key === "home") {
+              if (active && navExpanded) {
                 event.preventDefault();
               }
               dock?.setNavExpanded(false);
             }
           : undefined;
-        return (
+        return renderStaggeredItem(
+          tab.key,
+          tabIndex + 1,
+          composerMorph,
           <Link
             aria-current={active ? "page" : undefined}
             aria-label={tab.label}
@@ -447,13 +524,33 @@ export function MobileTabBar() {
               reduceMotion={reduceMotion}
               transition={pillTransition}
             />
-          </Link>
+          </Link>,
         );
       })}
+      {/* 4. Artifact Pane */}
+      {renderStaggeredItem(
+        "artifacts",
+        3,
+        composerMorph,
+        <button
+          aria-label="Artifact pane"
+          aria-pressed={artifactsPaneOpen}
+          className={cn(
+            ITEM,
+            artifactsPaneOpen && "bg-surface-selected/75 text-foreground",
+          )}
+          data-active={artifactsPaneOpen ? "" : undefined}
+          data-slot="mobile-tab-bar-artifacts"
+          onClick={() => handleArtifactPaneClick(composerMorph)}
+          type="button"
+        >
+          <IconStack2 className="size-5 shrink-0" stroke={1.75} />
+        </button>,
+      )}
     </>
   );
 
-  // Composer routes: morph the centered nav pill in place when expanded from the composer.
+  // Composer routes (Home `/board` and Chat): morph the centered nav pill in place via shared layoutId.
   if (isMobile && isComposerRoute) {
     return (
       <>
@@ -470,29 +567,24 @@ export function MobileTabBar() {
         <AnimatePresence>
           {navExpanded ? (
             <motion.nav
-              animate={{ opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }}
+              animate={{ opacity: 1 }}
               aria-label="Main"
               className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center bg-gradient-to-t from-background/60 via-background/20 to-transparent px-4 pt-5 pb-[var(--safe-bottom-tab-bar)] [[data-keyboard-open]_&]:hidden"
               data-slot="mobile-tab-bar"
-              exit={
-                reduceMotion
-                  ? { opacity: 0 }
-                  : { opacity: 0, scale: 0.92, y: 8, filter: "blur(4px)" }
-              }
-              initial={
-                reduceMotion
-                  ? false
-                  : { opacity: 0, scale: 0.92, y: 8, filter: "blur(4px)" }
-              }
+              exit={{ opacity: 0 }}
+              initial={reduceMotion ? false : { opacity: 0 }}
               key="composer-morph-nav"
-              transition={reduceMotion ? INSTANT : MORPH_SPRING}
+              transition={reduceMotion ? INSTANT : SCRIM_TRANSITION}
             >
-              <div
-                className="chat-glass pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full p-1"
+              <motion.div
+                className="chat-glass pointer-events-auto flex max-w-full items-center gap-0.5 p-1"
+                layoutId={MOBILE_DOCK_LAYOUT_ID}
                 ref={pillRef}
+                style={{ borderRadius: 28 }}
+                transition={morphTransition}
               >
                 {renderPillContents(true)}
-              </div>
+              </motion.div>
             </motion.nav>
           ) : null}
         </AnimatePresence>
@@ -504,55 +596,70 @@ export function MobileTabBar() {
 
   return (
     /*
-     * The nav is the scrim: a fade from the page's own background up to nothing, so a card scrolling
-     * under the capsule dissolves into it instead of colliding with its edge. It never takes a tap;
-     * only the capsule (or collapsed orb) does. While the software keyboard is up
-     * (`html[data-keyboard-open]`, see lib/visual-viewport.ts) it stands down, so it never rides on
-     * top of the keyboard.
+     * Persistent bottom capsule that smoothly morphs between the centered 4-item pill and the
+     * bottom-left orb on scroll, with continuous scrim opacity interpolation rather than abrupt
+     * unmount/remount swapping.
      */
     <nav
       aria-label="Main"
       className={cn(
         "pointer-events-none fixed inset-x-0 bottom-0 z-30 flex px-4 pt-5 pb-[var(--safe-bottom-tab-bar)] [[data-keyboard-open]_&]:hidden",
-        collapsed
-          ? "justify-start"
-          : "justify-center bg-gradient-to-t from-background/60 via-background/20 to-transparent",
+        collapsed ? "justify-start" : "justify-center",
       )}
       data-collapsed={collapsed ? "" : undefined}
       data-slot="mobile-tab-bar"
     >
-      {collapsed ? (
-        <motion.button
-          animate={{ opacity: 1, scale: 1 }}
-          aria-expanded={false}
-          aria-label="Expand navigation"
-          className="chat-glass pointer-events-auto inline-flex size-12 shrink-0 touch-manipulation select-none items-center justify-center rounded-full text-foreground outline-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] transition-[scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.94] active:duration-instant motion-reduce:scale-100!"
-          data-slot="mobile-tab-bar-orb"
-          initial={reduceMotion ? false : { opacity: 0, scale: 0.85 }}
-          key="orb"
-          onClick={() => {
-            scrollStateRef.current.direction = null;
-            scrollStateRef.current.anchorTop = scrollStateRef.current.lastTop;
-            focusPillOnExpandRef.current = true;
-            setCollapsed(false);
-          }}
-          transition={pillTransition}
-          type="button"
-        >
-          <ActiveOrbIcon className="size-5 shrink-0" stroke={1.75} />
-        </motion.button>
-      ) : (
-        <motion.div
-          animate={{ opacity: 1, scale: 1 }}
-          className="chat-glass pointer-events-auto flex max-w-full items-center gap-0.5 rounded-full p-1"
-          initial={reduceMotion ? false : { opacity: 0, scale: 0.92 }}
-          key="pill"
-          ref={pillRef}
-          transition={pillTransition}
-        >
-          {renderPillContents(false)}
-        </motion.div>
-      )}
+      <motion.div
+        animate={{ opacity: collapsed ? 0 : 1 }}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-background/60 via-background/20 to-transparent"
+        initial={false}
+        transition={reduceMotion ? INSTANT : SCRIM_TRANSITION}
+      />
+      <motion.div
+        className="chat-glass pointer-events-auto flex max-w-full items-center p-1"
+        layout={!reduceMotion}
+        style={{ borderRadius: 9999 }}
+        transition={pillTransition}
+      >
+        <AnimatePresence initial={false} mode="popLayout">
+          {collapsed ? (
+            <motion.button
+              animate={{ opacity: 1, scale: 1 }}
+              aria-expanded={false}
+              aria-label="Expand navigation"
+              className="inline-flex size-11 shrink-0 touch-manipulation select-none items-center justify-center rounded-full text-foreground outline-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] transition-[scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.94] active:duration-instant motion-reduce:scale-100!"
+              data-slot="mobile-tab-bar-orb"
+              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.85 }}
+              initial={reduceMotion ? false : { opacity: 0, scale: 0.85 }}
+              key="orb"
+              onClick={() => {
+                scrollStateRef.current.direction = null;
+                scrollStateRef.current.anchorTop =
+                  scrollStateRef.current.lastTop;
+                focusPillOnExpandRef.current = true;
+                setCollapsed(false);
+              }}
+              transition={pillTransition}
+              type="button"
+            >
+              <ActiveOrbIcon className="size-5 shrink-0" stroke={1.75} />
+            </motion.button>
+          ) : (
+            <motion.div
+              animate={{ opacity: 1, scale: 1 }}
+              className="flex max-w-full items-center gap-0.5"
+              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
+              initial={reduceMotion ? false : { opacity: 0, scale: 0.94 }}
+              key="pill-items"
+              ref={pillRef}
+              transition={pillTransition}
+            >
+              {renderPillContents(false)}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </motion.div>
     </nav>
   );
 }

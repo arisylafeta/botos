@@ -1,9 +1,17 @@
-import { IconArrowUp, IconAt, IconLoader2, IconX } from "@tabler/icons-react";
+import {
+  IconArrowUp,
+  IconAt,
+  IconLayoutGrid,
+  IconLoader2,
+  IconX,
+} from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { motion, useReducedMotion } from "motion/react";
 import {
   type ChangeEvent,
   type FormEvent,
   type KeyboardEvent,
+  type TouchEvent,
   useCallback,
   useEffect,
   useId,
@@ -13,8 +21,18 @@ import {
 } from "react";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import "@/components/channels/chat-liquid.css";
+import {
+  COMPOSER_CONTROL_HIT,
+  COMPOSER_FROSTED_SHELL,
+  COMPOSER_ICON_BTN,
+  COMPOSER_PRIMARY_BTN,
+  COMPOSER_VOICE_BTN,
+  DOCK_MORPH_SPRING,
+} from "@/components/channels/composer/frosted-shell";
 import { IconWaveform } from "@/components/icons/waveform";
+import { useMobileChatDock } from "@/components/navigation/mobile-tab-bar";
 import { toast } from "@/components/ui/toast";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
 import { channelKeys } from "@/lib/channels/queries";
 import {
@@ -145,9 +163,76 @@ export function HomeComposer({
   const [activeIndex, setActiveIndex] = useState(0);
   const [sending, setSending] = useState(false);
 
+  const isMobile = useIsMobile();
+  const mobileDock = useMobileChatDock();
+  const reduceMotion = useReducedMotion();
+  const morphActive = isMobile && Boolean(mobileDock?.isComposerRoute);
+  const navExpanded = morphActive && Boolean(mobileDock?.navExpanded);
+  const morphTransition = reduceMotion ? { duration: 0 } : DOCK_MORPH_SPRING;
+
   const rootRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const navMorphButtonRef = useRef<HTMLButtonElement>(null);
+  const prevNavExpanded = useRef(false);
+  const grabberTouchStartY = useRef<number | null>(null);
   const submitInFlightRef = useRef(false);
+
+  useEffect(() => {
+    if (mobileDock?.navExpanded) {
+      setMentionTrigger(null);
+    }
+  }, [mobileDock?.navExpanded]);
+
+  useEffect(() => {
+    const expanded = Boolean(mobileDock?.navExpanded);
+    if (prevNavExpanded.current && !expanded) {
+      const keyboardOpen =
+        typeof document !== "undefined" &&
+        document.documentElement.hasAttribute("data-keyboard-open");
+      const activeInEditor =
+        typeof document !== "undefined" &&
+        document.activeElement === textareaRef.current;
+      if (!keyboardOpen && !activeInEditor) {
+        navMorphButtonRef.current?.focus();
+      }
+    }
+    prevNavExpanded.current = expanded;
+  }, [mobileDock?.navExpanded]);
+
+  const handleTouchStart = useCallback((event: TouchEvent<HTMLElement>) => {
+    if (document.documentElement.hasAttribute("data-keyboard-open")) {
+      grabberTouchStartY.current = null;
+      return;
+    }
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (
+      target instanceof HTMLTextAreaElement &&
+      target.scrollHeight > target.clientHeight
+    ) {
+      grabberTouchStartY.current = null;
+      return;
+    }
+    grabberTouchStartY.current = event.touches[0]?.clientY ?? null;
+  }, []);
+
+  const handleTouchEnd = useCallback(
+    (event: TouchEvent<HTMLElement>) => {
+      const startY = grabberTouchStartY.current;
+      grabberTouchStartY.current = null;
+      if (
+        startY === null ||
+        !mobileDock?.isComposerRoute ||
+        document.documentElement.hasAttribute("data-keyboard-open")
+      ) {
+        return;
+      }
+      const endY = event.changedTouches[0]?.clientY;
+      if (endY !== undefined && endY - startY < -28) {
+        mobileDock.setNavExpanded(true);
+      }
+    },
+    [mobileDock],
+  );
 
   const selectedBot = useMemo(
     () => bots.find((b) => b.id === selectedBotId) ?? null,
@@ -354,7 +439,12 @@ export function HomeComposer({
 
   return (
     <div
-      className={cn("relative mx-auto w-full max-w-2xl", className)}
+      className={cn(
+        "relative mx-auto w-full max-w-2xl",
+        navExpanded && "pointer-events-none",
+        className,
+      )}
+      inert={navExpanded || undefined}
       ref={rootRef}
     >
       {isMenuOpen ? (
@@ -409,115 +499,163 @@ export function HomeComposer({
       ) : null}
 
       <form
-        className="chat-glass chat-glass-focus rounded-[22px] border border-hairline shadow-lg"
+        className={cn(
+          morphActive
+            ? "relative isolate rounded-[22px] [-webkit-tap-highlight-color:transparent] [&_button]:touch-manipulation"
+            : COMPOSER_FROSTED_SHELL,
+        )}
         onSubmit={handleFormSubmit}
+        onTouchEnd={morphActive ? handleTouchEnd : undefined}
+        onTouchStart={morphActive ? handleTouchStart : undefined}
       >
-        <div className="px-3.5 pt-2.5 pb-1">
-          <textarea
-            aria-activedescendant={activeOptionId}
-            aria-autocomplete="list"
-            aria-controls={isMenuOpen ? listboxId : undefined}
-            aria-expanded={isMenuOpen}
-            aria-label="Ask anything, @ to invoke a Bot"
-            className="block max-h-[180px] min-h-[24px] w-full resize-none bg-transparent text-[15px] text-foreground leading-[1.45] placeholder:text-muted-foreground/75 focus:outline-none disabled:opacity-60 max-md:text-base"
-            disabled={sending}
-            onChange={handleChange}
-            onKeyDown={handleKeyDown}
-            placeholder="Ask anything, @ to invoke a Bot"
-            ref={textareaRef}
-            role="combobox"
-            rows={1}
-            value={value}
+        {morphActive && !navExpanded ? (
+          <motion.div
+            aria-hidden="true"
+            className="chat-glass pointer-events-none absolute inset-0 -z-10 border border-hairline shadow-lg"
+            layoutId="mobile-dock-shell"
+            style={{ borderRadius: 22 }}
+            transition={morphTransition}
           />
-        </div>
-
-        <div className="flex items-center justify-between gap-2 px-2.5 pt-0.5 pb-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <button
+        ) : null}
+        <div
+          className={cn(
+            "min-w-0 transition-[opacity,transform] duration-[180ms] ease-out motion-reduce:transition-none",
+            navExpanded && "pointer-events-none scale-[0.96] opacity-0",
+          )}
+        >
+          <div className="px-3.5 pt-2.5 pb-1">
+            <textarea
+              aria-activedescendant={activeOptionId}
+              aria-autocomplete="list"
               aria-controls={isMenuOpen ? listboxId : undefined}
               aria-expanded={isMenuOpen}
-              aria-haspopup="listbox"
-              aria-label="Mention a Bot"
-              className={cn(
-                "relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-fast hover:bg-foreground/[0.07] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-1.5 max-md:after:content-['']",
-                isMenuOpen && "bg-foreground/[0.09] text-foreground",
-              )}
-              onClick={() => {
-                if (isMenuOpen) {
-                  setMentionTrigger(null);
-                  textareaRef.current?.focus();
-                  return;
-                }
-                const el = textareaRef.current;
-                const start = el?.selectionStart ?? value.length;
-                const end = el?.selectionEnd ?? start;
-                const before = value.slice(0, start);
-                const after = value.slice(end);
-                const needsSpace = before.length > 0 && !/\s$/.test(before);
-                const inserted = needsSpace ? " @" : "@";
-                const nextValue = `${before}${inserted}${after}`;
-                const nextCursor = before.length + inserted.length;
-                setValue(nextValue);
-                setMentionTrigger(findAtMentionTrigger(nextValue, nextCursor));
-                setActiveIndex(0);
-                requestAnimationFrame(() => {
-                  const target = textareaRef.current;
-                  if (!target) return;
-                  target.focus();
-                  target.setSelectionRange(nextCursor, nextCursor);
-                  resizeTextarea(target);
-                });
-              }}
-              type="button"
-            >
-              <IconAt className="size-4" stroke={1.9} />
-            </button>
-
-            {selectedBot ? (
-              <span className="inline-flex max-w-[200px] items-center gap-1.5 rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] py-0.5 pr-1 pl-1.5 text-[12px] font-medium text-foreground">
-                <ChannelAvatar participantIds={[selectedBot.id]} size={18} />
-                <span className="truncate">{selectedBot.name}</span>
-                <button
-                  aria-label={`Remove ${selectedBot.name}`}
-                  className="relative inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-3.5 max-md:after:content-['']"
-                  onClick={() => setSelectedBotId(null)}
-                  type="button"
-                >
-                  <IconX className="size-3" stroke={2} />
-                </button>
-              </span>
-            ) : null}
+              aria-label="Ask anything, @ to invoke a Bot"
+              className="block max-h-[180px] min-h-[24px] w-full resize-none bg-transparent text-[15px] text-foreground leading-[1.45] placeholder:text-muted-foreground/75 focus:outline-none disabled:opacity-60 max-md:text-base"
+              disabled={sending}
+              onChange={handleChange}
+              onKeyDown={handleKeyDown}
+              placeholder="Ask anything, @ to invoke a Bot"
+              ref={textareaRef}
+              role="combobox"
+              rows={1}
+              value={value}
+            />
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            {onOpenVoice ? (
+          <div className="flex items-center justify-between gap-2 px-2.5 pt-0.5 pb-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {morphActive && mobileDock ? (
+                <button
+                  aria-expanded={mobileDock.navExpanded}
+                  aria-label="Open navigation"
+                  className={cn(
+                    COMPOSER_CONTROL_HIT,
+                    "inline-flex shrink-0 cursor-pointer items-center justify-center transition-[color,background-color,transform] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) active:scale-95 disabled:pointer-events-none disabled:opacity-50 [[data-keyboard-open]_&]:hidden",
+                    COMPOSER_ICON_BTN,
+                  )}
+                  data-slot="composer-nav-morph"
+                  onClick={() => mobileDock.setNavExpanded(true)}
+                  ref={navMorphButtonRef}
+                  type="button"
+                >
+                  <IconLayoutGrid className="size-[18px]" stroke={1.75} />
+                </button>
+              ) : null}
+
               <button
-                aria-label="Voice chat"
-                className="relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-foreground/[0.06] text-muted-foreground transition-colors duration-fast hover:bg-foreground/[0.1] hover:text-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-1.5 max-md:after:content-['']"
-                onClick={onOpenVoice}
+                aria-controls={isMenuOpen ? listboxId : undefined}
+                aria-expanded={isMenuOpen}
+                aria-haspopup="listbox"
+                aria-label="Mention a Bot"
+                className={cn(
+                  COMPOSER_CONTROL_HIT,
+                  "inline-flex shrink-0 cursor-pointer items-center justify-center transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)",
+                  COMPOSER_ICON_BTN,
+                  isMenuOpen && "bg-foreground/[0.09] text-foreground",
+                )}
+                onClick={() => {
+                  if (isMenuOpen) {
+                    setMentionTrigger(null);
+                    textareaRef.current?.focus();
+                    return;
+                  }
+                  const el = textareaRef.current;
+                  const start = el?.selectionStart ?? value.length;
+                  const end = el?.selectionEnd ?? start;
+                  const before = value.slice(0, start);
+                  const after = value.slice(end);
+                  const needsSpace = before.length > 0 && !/\s$/.test(before);
+                  const inserted = needsSpace ? " @" : "@";
+                  const nextValue = `${before}${inserted}${after}`;
+                  const nextCursor = before.length + inserted.length;
+                  setValue(nextValue);
+                  setMentionTrigger(
+                    findAtMentionTrigger(nextValue, nextCursor),
+                  );
+                  setActiveIndex(0);
+                  requestAnimationFrame(() => {
+                    const target = textareaRef.current;
+                    if (!target) return;
+                    target.focus();
+                    target.setSelectionRange(nextCursor, nextCursor);
+                    resizeTextarea(target);
+                  });
+                }}
                 type="button"
               >
-                <IconWaveform className="size-4" stroke={1.85} />
+                <IconAt className="size-4" stroke={1.9} />
               </button>
-            ) : null}
 
-            <button
-              aria-label={sending ? "Sending" : "Send message"}
-              className={cn(
-                "relative inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-1.5 max-md:after:content-['']",
-                canSend
-                  ? "cursor-pointer bg-foreground text-background hover:opacity-90 active:scale-[0.97]"
-                  : "cursor-not-allowed bg-foreground/10 text-muted-foreground/60",
-              )}
-              disabled={!canSend}
-              type="submit"
-            >
-              {sending ? (
-                <IconLoader2 className="size-4 animate-spin" stroke={2} />
-              ) : (
-                <IconArrowUp className="size-4" stroke={2.2} />
-              )}
-            </button>
+              {selectedBot ? (
+                <span className="inline-flex max-w-[200px] items-center gap-1.5 rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] py-0.5 pr-1 pl-1.5 text-[12px] font-medium text-foreground">
+                  <ChannelAvatar participantIds={[selectedBot.id]} size={18} />
+                  <span className="truncate">{selectedBot.name}</span>
+                  <button
+                    aria-label={`Remove ${selectedBot.name}`}
+                    className="relative inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-3.5 max-md:after:content-['']"
+                    onClick={() => setSelectedBotId(null)}
+                    type="button"
+                  >
+                    <IconX className="size-3" stroke={2} />
+                  </button>
+                </span>
+              ) : null}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              {onOpenVoice ? (
+                <button
+                  aria-label="Voice chat"
+                  className={cn(
+                    COMPOSER_CONTROL_HIT,
+                    "inline-flex shrink-0 cursor-pointer items-center justify-center transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)",
+                    COMPOSER_VOICE_BTN,
+                  )}
+                  onClick={onOpenVoice}
+                  type="button"
+                >
+                  <IconWaveform className="size-4" stroke={1.85} />
+                </button>
+              ) : null}
+
+              <button
+                aria-label={sending ? "Sending" : "Send message"}
+                className={cn(
+                  COMPOSER_CONTROL_HIT,
+                  "inline-flex shrink-0 items-center justify-center transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)",
+                  canSend ? "cursor-pointer" : "cursor-not-allowed",
+                  COMPOSER_PRIMARY_BTN,
+                )}
+                disabled={!canSend}
+                type="submit"
+              >
+                {sending ? (
+                  <IconLoader2 className="size-4 animate-spin" stroke={2} />
+                ) : (
+                  <IconArrowUp className="size-4" stroke={2.2} />
+                )}
+              </button>
+            </div>
           </div>
         </div>
       </form>

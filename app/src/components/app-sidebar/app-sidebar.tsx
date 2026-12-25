@@ -10,7 +10,6 @@ import {
   IconSettings,
   IconShieldCheck,
   IconTrash,
-  IconUsers,
   IconX,
 } from "@tabler/icons-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -31,7 +30,6 @@ import {
 } from "@/components/background-agents";
 import { SupabotsMark } from "@/components/brand/supabots-mark";
 import { DeleteBotDialog } from "@/components/channels/delete-bot-dialog";
-import { NewGroupDialog } from "@/components/channels/new-group-dialog";
 import { BrandName } from "@/components/edition/brand-name";
 import {
   GlassIconButton,
@@ -390,18 +388,18 @@ function ChannelRowSkeleton({
     <Loading className="flex flex-col gap-0.5" label={label}>
       {rows.map((row) => (
         <div
-          className="flex w-full flex-row items-center gap-2 rounded-[12px] border border-transparent px-2.5 py-2 max-md:min-h-[52px]"
+          className="flex w-full flex-row items-center gap-2.5 rounded-[10px] border-0 px-3 py-2 max-md:min-h-[52px]"
           key={row.id}
         >
-          {/* Mirrors ROSTER_ROW_CLASS + ChannelItemContent: gap-3, 32px avatar, 18px + 1px + 16px lines. */}
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <ShimmerBar h={32} round w={32} />
+          {/* Mirrors ROSTER_ROW_CLASS + ChannelItemContent: gap-2.5, 28px avatar, 18px + 1px + 14px lines. */}
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <ShimmerBar h={28} round w={28} />
             <div className="flex min-w-0 flex-1 flex-col gap-px">
               <span className="flex h-[18px] items-center">
                 <ShimmerText h={11} lineHeight={18} w={row.title} />
               </span>
-              <span className="flex h-4 items-center">
-                <ShimmerText h={9} lineHeight={16} w={row.preview} />
+              <span className="flex h-3.5 items-center">
+                <ShimmerText h={9} lineHeight={14} w={row.preview} />
               </span>
             </div>
           </div>
@@ -556,11 +554,14 @@ function useCollapsibleNavSection(
   return [open, toggle];
 }
 
+const TOP_LEVEL_NAV_ROW_CLASS =
+  "flex w-full items-center gap-2.5 rounded-[10px] px-3 py-1.5 text-left font-medium text-[13.5px] text-foreground/90 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[44px]";
+
 const COMPACT_NAV_ROW_CLASS =
-  "flex w-full items-center gap-2.5 rounded-[8px] px-2 py-1.5 text-[13px] text-foreground/80 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[40px]";
+  "flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-[13px] text-foreground/80 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[40px]";
 
 const COMPACT_NAV_ACTIVE_CLASS =
-  "bg-sidebar-accent/80 font-medium text-foreground hover:bg-sidebar-accent/80";
+  "bg-foreground/[0.08] font-medium text-foreground hover:bg-foreground/[0.08]";
 
 function isRouteMatch(pathname: string, to: string): boolean {
   return pathname === to || pathname.startsWith(`${to}/`);
@@ -658,7 +659,7 @@ function SectionAccordion({
       <div className="flex items-center gap-0.5 pr-1">
         <button
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full px-2 py-1 text-left font-medium text-[11px] text-muted-foreground/75 leading-[15px] transition-colors duration-fast ease-out hover:text-foreground"
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-full px-3 py-1 text-left font-medium text-[11px] text-muted-foreground/75 leading-[15px] transition-colors duration-fast ease-out hover:text-foreground"
           onClick={onToggle}
           type="button"
         >
@@ -704,14 +705,16 @@ function NavAccordion({
     <div className="flex flex-col">
       <button
         aria-expanded={open}
-        className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left font-medium text-[13.5px] text-foreground/90 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[44px]"
+        className={TOP_LEVEL_NAV_ROW_CLASS}
         onClick={onToggle}
         type="button"
       >
-        <IconComponent
-          className="size-4 shrink-0 text-muted-foreground"
-          stroke={1.75}
-        />
+        <span className="flex size-7 shrink-0 items-center justify-center">
+          <IconComponent
+            className="size-4 shrink-0 text-muted-foreground"
+            stroke={1.75}
+          />
+        </span>
         <span className="min-w-0 flex-1 truncate">{title}</span>
         {indicator}
         <IconChevronRight
@@ -723,7 +726,7 @@ function NavAccordion({
         />
       </button>
       {open ? (
-        <div className="mt-0.5 ml-[17px] flex flex-col gap-0.5 border-sidebar-border/60 border-l pl-2.5">
+        <div className="mt-0.5 ml-6 flex flex-col gap-0.5 border-sidebar-border/60 border-l pl-2">
           {children}
         </div>
       ) : null}
@@ -761,7 +764,6 @@ export function AppSidebar({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchOverflowVisible, setSearchOverflowVisible] = useState(false);
   const [creatingBot, setCreatingBot] = useState(false);
-  const [creatingGroup, setCreatingGroup] = useState(false);
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS);
   const scrollRoot = useRef<HTMLDivElement>(null);
@@ -835,9 +837,6 @@ export function AppSidebar({
   const botlessChannels = visibleChannels.filter(
     (channel) => !pinnedIds.has(channel.id) && channel.agentIds.length === 0,
   );
-  const groupChannels = visibleChannels.filter(
-    (channel) => !pinnedIds.has(channel.id) && isGroupChannel(channel),
-  );
 
   const animateOrder = (channels.data?.length ?? 0) <= MAX_ANIMATED_ROWS;
   const navigation = useNavigationItems();
@@ -887,11 +886,6 @@ export function AppSidebar({
     true,
   );
   const [botsOpen, toggleBots] = useCollapsibleNavSection("bots", false, true);
-  const [groupsOpen, toggleGroups] = useCollapsibleNavSection(
-    "groups",
-    false,
-    true,
-  );
   const [hiddenOpen, toggleHidden] = useCollapsibleNavSection(
     "hidden",
     false,
@@ -913,10 +907,12 @@ export function AppSidebar({
           <SidebarMenuItem className="flex h-14 shrink-0 flex-row items-center gap-1.5 py-0">
             {/* Compact top bar: quiet brand mark on the left, circular search & new actions on the right. */}
             <SidebarMenuButton
-              className="h-8 font-semibold text-sm leading-tight tracking-[-0.02em]"
+              className="h-9 gap-2.5 px-3 font-semibold text-sm leading-tight tracking-[-0.02em]"
               render={(props) => (
                 <Link {...appLinkOptions} {...props}>
-                  <SupabotsMark className="size-[22px]! shrink-0" size={22} />
+                  <span className="flex size-7 shrink-0 items-center justify-center">
+                    <SupabotsMark className="size-5! shrink-0" size={20} />
+                  </span>
                   <BrandName>{appConfig.brand.productName}</BrandName>
                 </Link>
               )}
@@ -953,13 +949,6 @@ export function AppSidebar({
                   >
                     <IconPlus className="size-4 shrink-0" stroke={1.75} />
                     New Bot
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className={userMenuItemClassName}
-                    onClick={() => setCreatingGroup(true)}
-                  >
-                    <IconUsers className="size-4 shrink-0" stroke={1.75} />
-                    New Group
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
               </DropdownMenuContent>
@@ -1029,11 +1018,6 @@ export function AppSidebar({
         }}
         open={creatingBot}
       />
-      <NewGroupDialog
-        onCreated={() => setOpenMobile(false)}
-        onOpenChange={setCreatingGroup}
-        open={creatingGroup}
-      />
       <SidebarContent
         /*
          * The list dissolves into the navigation under it instead of being cut by it. `contain`: the
@@ -1048,20 +1032,22 @@ export function AppSidebar({
             <Link
               aria-current={homeActive ? "page" : undefined}
               className={cn(
-                "flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 font-medium text-[13.5px] text-foreground/80 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[44px]",
+                TOP_LEVEL_NAV_ROW_CLASS,
                 homeActive && COMPACT_NAV_ACTIVE_CLASS,
                 searching && "hidden",
               )}
               onClick={() => setOpenMobile(false)}
               to="/board"
             >
-              <IconHome
-                className={cn(
-                  "size-4 shrink-0",
-                  homeActive ? "text-foreground" : "text-muted-foreground",
-                )}
-                stroke={1.75}
-              />
+              <span className="flex size-7 shrink-0 items-center justify-center">
+                <IconHome
+                  className={cn(
+                    "size-4 shrink-0",
+                    homeActive ? "text-foreground" : "text-muted-foreground",
+                  )}
+                  stroke={1.75}
+                />
+              </span>
               <span className="min-w-0 flex-1 truncate">Home</span>
               <BotsNavBadge />
             </Link>
@@ -1127,7 +1113,7 @@ export function AppSidebar({
                     >
                       {directBotEntries.length === 0 &&
                       botlessChannels.length === 0 ? (
-                        <div className="px-2.5 py-2">
+                        <div className="px-3 py-2">
                           <p className="font-medium text-sm">
                             {botList.length === 0
                               ? "No Bots yet"
@@ -1178,48 +1164,6 @@ export function AppSidebar({
                         </AnimatePresence>
                       )}
                     </SectionAccordion>
-
-                    {groupChannels.length > 0 || botList.length >= 2 ? (
-                      <SectionAccordion
-                        onToggle={toggleGroups}
-                        open={groupsOpen}
-                        title="Groups"
-                        trailing={
-                          <Button
-                            aria-label="New group"
-                            className="rounded-full text-muted-foreground/70 hover:bg-surface-hover hover:text-foreground"
-                            onClick={() => setCreatingGroup(true)}
-                            size="icon-xs"
-                            title="New group"
-                            type="button"
-                            variant="ghost"
-                          >
-                            <IconPlus className="size-3" stroke={2} />
-                          </Button>
-                        }
-                      >
-                        {groupChannels.length > 0 ? (
-                          <AnimatePresence initial={false}>
-                            {groupChannels.map((channel) => (
-                              <ChannelRow
-                                animateOrder={animateOrder}
-                                channel={channel}
-                                emphasis={emphasis}
-                                key={channel.id}
-                              />
-                            ))}
-                          </AnimatePresence>
-                        ) : (
-                          <button
-                            className="mx-1 rounded-full px-1.5 py-1 text-left text-muted-foreground/70 text-xs transition-colors duration-fast ease-out hover:text-foreground"
-                            onClick={() => setCreatingGroup(true)}
-                            type="button"
-                          >
-                            No groups yet. Start one…
-                          </button>
-                        )}
-                      </SectionAccordion>
-                    ) : null}
 
                     {hiddenChannels.length > 0 ? (
                       <div className="pt-1">
@@ -1319,19 +1263,21 @@ export function AppSidebar({
         <Link
           aria-current={settingsActive ? "page" : undefined}
           className={cn(
-            "flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 font-medium text-[13.5px] text-foreground/90 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[44px]",
+            TOP_LEVEL_NAV_ROW_CLASS,
             settingsActive && COMPACT_NAV_ACTIVE_CLASS,
           )}
           onClick={() => setOpenMobile(false)}
           to="/settings"
         >
-          <IconSettings
-            className={cn(
-              "size-4 shrink-0",
-              settingsActive ? "text-foreground" : "text-muted-foreground",
-            )}
-            stroke={1.75}
-          />
+          <span className="flex size-7 shrink-0 items-center justify-center">
+            <IconSettings
+              className={cn(
+                "size-4 shrink-0",
+                settingsActive ? "text-foreground" : "text-muted-foreground",
+              )}
+              stroke={1.75}
+            />
+          </span>
           <span className="min-w-0 flex-1 truncate">Settings</span>
         </Link>
       </nav>

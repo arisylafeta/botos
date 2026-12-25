@@ -199,7 +199,7 @@ function StackedChoices<T extends string>({
             className={cn(
               "inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg px-4 font-medium text-sm outline-none transition-[color,scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.98] motion-reduce:scale-100!",
               chosen
-                ? "text-foreground"
+                ? "text-primary-foreground"
                 : "text-[color-mix(in_oklab,var(--muted-foreground)_82%,var(--foreground))] hover:text-foreground",
             )}
             data-value={option.value}

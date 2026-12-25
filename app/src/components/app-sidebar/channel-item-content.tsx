@@ -34,12 +34,12 @@ export function ChannelItemContent({
   pinned?: boolean;
 }) {
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-3">
-      {/* Crisp 32px slot for free-floating avatars; toppers may rise above it. */}
-      <div className="flex size-8 shrink-0 items-center justify-center overflow-visible">
+    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      {/* Crisp 28px slot aligned to the sidebar's shared vertical keyline; toppers may rise above it. */}
+      <div className="flex size-7 shrink-0 items-center justify-center overflow-visible">
         <ChannelAvatar
           participantIds={participantIds}
-          size={32}
+          size={28}
           typing={busy}
         />
       </div>
@@ -74,12 +74,12 @@ export function ChannelItemContent({
         <div className="mt-px flex items-center gap-2">
           <span
             className={cn(
-              "min-w-0 flex-1 truncate text-[12px] leading-4",
+              "min-w-0 flex-1 truncate text-[11.5px] leading-tight",
               preview
                 ? unread
                   ? "text-foreground/80"
-                  : "text-muted-foreground"
-                : "text-muted-foreground/60",
+                  : "text-muted-foreground/80"
+                : "text-muted-foreground/55",
             )}
             title={preview ?? undefined}
           >

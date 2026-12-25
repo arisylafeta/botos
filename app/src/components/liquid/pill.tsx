@@ -13,6 +13,8 @@ export interface PillProps extends HTMLAttributes<HTMLSpanElement> {
   tone?: PillTone;
   /** A 6px dot before the words, in the tone's colour: a status rather than a count. */
   dot?: boolean;
+  /** Subtle live pulse ring on the dot (ignored when `dot` is false or reduced motion is on). */
+  pulse?: boolean;
   children?: ReactNode;
 }
 
@@ -40,6 +42,7 @@ const TONE: Record<PillTone, string> = {
 export function Pill({
   tone = "neutral",
   dot = false,
+  pulse = false,
   className,
   children,
   ...rest
@@ -57,7 +60,20 @@ export function Pill({
       {...rest}
     >
       {dot ? (
-        <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+        pulse ? (
+          <span
+            aria-hidden="true"
+            className="relative inline-flex size-1.5 shrink-0"
+          >
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-current opacity-60 motion-reduce:animate-none" />
+            <span className="relative inline-flex size-1.5 rounded-full bg-current" />
+          </span>
+        ) : (
+          <span
+            aria-hidden="true"
+            className="size-1.5 shrink-0 rounded-full bg-current"
+          />
+        )
       ) : null}
       {children}
     </span>

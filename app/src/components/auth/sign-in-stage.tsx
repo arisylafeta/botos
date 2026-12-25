@@ -49,11 +49,7 @@ export function SignInStage({
           />
 
           <section className="liquid-enter pt-10 lg:pt-[clamp(1rem,6svh,4rem)]">
-            <p className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-hairline bg-background/60 px-3 py-1 font-medium text-[12px] text-muted-foreground backdrop-blur-sm">
-              <span className="size-1.5 rounded-full bg-ring" />
-              Self-hosted, multi-agent workspace
-            </p>
-            <h1 className="mt-4 text-balance font-semibold text-[2.75rem] leading-[0.95] tracking-[-0.045em] sm:text-6xl lg:mt-6 lg:text-[clamp(4.5rem,8.2vw,7.75rem)] lg:leading-[0.88]">
+            <h1 className="text-balance font-semibold text-[2.75rem] leading-[0.95] tracking-[-0.045em] sm:text-6xl lg:text-[clamp(4.5rem,8.2vw,7.75rem)] lg:leading-[0.88]">
               Meet your
               <br className="max-lg:hidden" /> Bots.
             </h1>

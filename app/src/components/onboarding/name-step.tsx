@@ -77,9 +77,7 @@ export function useNameStep({
             ) : null}
           </form>
         }
-      >
-        <p>You can change your name later in Settings.</p>
-      </StepIntro>
+      />
     ),
     demo: () => <NameOrb finished={finished} size={128} />,
     demoFirst: true,

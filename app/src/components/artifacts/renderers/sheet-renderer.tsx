@@ -330,10 +330,10 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
             <div className="h-8 w-24 animate-pulse rounded-full bg-muted motion-reduce:animate-none" />
           </div>
         </div>
-        <div className="flex flex-1 flex-col gap-2 rounded-xl border border-border bg-card/40 p-3">
-          <div className="h-7 w-full animate-pulse rounded-lg bg-muted motion-reduce:animate-none" />
-          <div className="h-7 w-full animate-pulse rounded-lg bg-muted/70 motion-reduce:animate-none" />
-          <div className="h-7 w-5/6 animate-pulse rounded-lg bg-muted/50 motion-reduce:animate-none" />
+        <div className="flex flex-1 flex-col gap-2 rounded-xl border border-border/35 bg-card/40 p-2">
+          <div className="h-7 w-full animate-pulse rounded-[4px] bg-muted motion-reduce:animate-none" />
+          <div className="h-7 w-full animate-pulse rounded-[4px] bg-muted/70 motion-reduce:animate-none" />
+          <div className="h-7 w-5/6 animate-pulse rounded-[4px] bg-muted/50 motion-reduce:animate-none" />
         </div>
       </div>
     );
@@ -409,7 +409,7 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
       data-slot="sheet-renderer"
     >
       {/* Top toolbar: search input, row × col summary pill, Export CSV button */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-border border-b bg-card/40 px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-border/35 border-b bg-card/40 px-3 py-2">
         <div className="relative min-w-0 flex-1 sm:max-w-xs">
           <IconSearch
             aria-hidden="true"
@@ -483,7 +483,7 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
       {hasMultipleSheets ? (
         <div
           aria-label="Workbook sheets"
-          className="flex items-center gap-1 overflow-x-auto border-border border-b bg-card/20 px-3 py-1.5"
+          className="flex items-center gap-1 overflow-x-auto border-border/35 border-b bg-card/20 px-3 py-1.5"
           data-slot="sheet-tab-bar"
           role="tablist"
         >
@@ -541,7 +541,7 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
               <tr>
                 <th
                   aria-label="Row number"
-                  className="sticky top-0 left-0 z-20 w-11 min-w-11 border-border border-r border-b bg-card px-2 py-2 text-right font-medium text-muted-foreground tabular-nums"
+                  className="sticky top-0 left-0 z-20 w-11 min-w-11 border-border/35 border-r border-b bg-card px-2 py-1.5 text-right font-medium text-muted-foreground tabular-nums"
                   scope="col"
                 >
                   #
@@ -559,13 +559,13 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
                   return (
                     <th
                       aria-sort={ariaSort}
-                      className="sticky top-0 z-10 border-border border-r border-b bg-card p-0 last:border-r-0"
+                      className="sticky top-0 z-10 border-border/35 border-r border-b bg-card p-0 last:border-r-0"
                       key={col.id}
                       scope="col"
                     >
                       <button
                         className={cn(
-                          "flex min-h-11 w-full items-center gap-1.5 px-3 py-2 font-medium text-foreground transition-colors sm:min-h-9",
+                          "flex min-h-11 w-full items-center gap-1.5 px-2.5 font-medium text-[12px] text-foreground transition-colors sm:h-8 sm:min-h-8",
                           "hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-inset motion-reduce:transition-none",
                           col.isNumeric
                             ? "justify-end text-right"
@@ -603,7 +603,7 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
                   key={rowEntry.id}
                 >
                   <th
-                    className="sticky left-0 z-10 border-border border-r border-b bg-card px-2 py-1.5 text-right font-normal text-muted-foreground tabular-nums group-hover:bg-muted"
+                    className="sticky left-0 z-10 border-border/35 border-r border-b bg-card px-2 py-1.5 text-right font-normal text-muted-foreground tabular-nums group-hover:bg-muted"
                     scope="row"
                   >
                     {pageStart + displayIdx + 1}
@@ -617,7 +617,7 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
 
                     return (
                       <td
-                        className="max-w-72 border-border border-r border-b p-0 last:border-r-0"
+                        className="max-w-72 border-border/35 border-r border-b p-0 last:border-r-0"
                         key={col.id}
                       >
                         <button
@@ -659,7 +659,7 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
       {/* Pagination controls when row count exceeds SHEET_PAGE_SIZE */}
       {isPaginated ? (
         <div
-          className="flex flex-wrap items-center justify-between gap-2 border-border border-t bg-card/40 px-3 py-2 text-xs"
+          className="flex flex-wrap items-center justify-between gap-2 border-border/35 border-t bg-card/40 px-3 py-2 text-xs"
           data-slot="sheet-pagination"
         >
           <span className="text-muted-foreground tabular-nums">

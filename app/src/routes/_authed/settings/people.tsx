@@ -547,12 +547,12 @@ function RemovePersonDialog({
           </Button>
           {/* Drawn as every destructive answer in the app is (`liquid/confirm.tsx`). */}
           <Button
-            className="liquid-button-danger text-white"
             data-tone="destructive"
             disabled={remove.isPending}
             onClick={() => {
               void confirm();
             }}
+            variant="danger"
           >
             {remove.isPending ? "Removing…" : "Remove"}
           </Button>

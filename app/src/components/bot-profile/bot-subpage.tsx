@@ -33,6 +33,7 @@ export function BotSubpage({
         linkProps: { params: { agentId }, to: "/bots/$agentId" },
       }}
       description={description}
+      descriptionAsTooltip
       title={title}
     >
       {agent.isPending ? (

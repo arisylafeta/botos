@@ -19,7 +19,6 @@ export const Route = createFileRoute("/_authed/settings/models")({
 
 const MODELS_SHELL_CLASS = [
   "[&_section]:mt-5 md:[&_section]:mt-6",
-  "[&_section>p:not([role=status]):not([role=alert])]:hidden",
   "[&_[data-slot=page-rows]]:mt-2",
   "[&_[data-slot=item-media][data-variant=icon]]:size-5",
   "[&_[data-slot=item-media][data-variant=icon]]:bg-transparent",
@@ -27,13 +26,12 @@ const MODELS_SHELL_CLASS = [
 ].join(" ");
 
 /**
- * `AiModelSection` renders its own `PageSection` titled "AI & Models" for legacy hosts.
- * Hide that inner section heading so "AI & Models" appears once in `PageHeader`.
+ * `AiModelSection` renders its own `PageSection` titled "AI & Models" for legacy hosts
+ * and loading skeletons. Hide that inner section heading so "AI & Models" appears once in `PageHeader`.
  */
 const PRIMARY_MODEL_SECTION_CLASS = [
   "[&>section:first-child]:mt-0",
   "[&>section:first-child>div:first-child]:hidden",
-  "[&>section:first-child>p:not([role=status]):not([role=alert])]:hidden",
   "[&>section:first-child>div:nth-child(2)]:mt-0",
 ].join(" ");
 
