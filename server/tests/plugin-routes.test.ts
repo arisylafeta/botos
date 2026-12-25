@@ -3252,13 +3252,15 @@ describe("confirming and ending a brokered connection", () => {
   });
 
   test("an app that is not brokered is refused for what is actually wrong", async () => {
-    // `notion` is a row this deployment really has. What is wrong is not that it is missing but
-    // that its connection does not live at Composio, and the sentence says so rather than talking
-    // about a broker setting or an app nobody has heard of.
+    // `notion` is a user-oauth row (not brokered), so brokered confirm is refused.
+    // `firecrawl-authenticated` is a deployment-bearer row (neither brokered nor user-oauth), so
+    // disconnect is refused for what is actually wrong.
     const { confirmed, disconnected, confirm, disconnect } = brokeredApp();
 
     const confirmResponse = await confirm({ serverId: "notion" });
-    const disconnectResponse = await disconnect({ serverId: "notion" });
+    const disconnectResponse = await disconnect({
+      serverId: "firecrawl-authenticated",
+    });
 
     expect(confirmResponse.status).toBe(400);
     expect(disconnectResponse.status).toBe(400);

@@ -150,6 +150,10 @@ export type PluginConnection = {
   /** What the vendor actually granted, which is not always what was asked for. Empty for brokered. */
   scope: string;
   connectedAt: string;
+  /** Human-readable account label captured during OAuth sign-in (email, username, workspace, or sub), or null. */
+  accountLabel?: string | null;
+  /** Whether the signed-in person can disconnect this connection here. */
+  canDisconnect?: boolean;
   /**
    * Whose account this row is: the signed-in person's own (every row {@link connectionsQueryOptions}
    * lists), or the one standing account of a Shared app (see {@link PluginServer.accountMode}), read
@@ -263,6 +267,8 @@ function personalRow(connection: Connection): PluginConnection {
     serverId: connection.appId,
     scope: connection.scope ?? "",
     connectedAt: connection.connectedAt,
+    accountLabel: connection.accountLabel ?? null,
+    canDisconnect: connection.canDisconnect ?? !connection.revoked,
     holder: "person",
     ...(connection.check === null
       ? { revoked: connection.revoked }

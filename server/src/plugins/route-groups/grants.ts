@@ -172,18 +172,25 @@ export function mountGrantRoutes({
     if (kind === "mcp") {
       if (!actor.isAdmin) {
         /*
-         * A BOT'S OWNER MAY GIVE IT ONE OF THEIR OWN APPS, and nothing else changes for anybody who
-         * is not an administrator. The owner rule — their Bot, an app an administrator switched on
-         * and opened to owners, the `ownerApps` capability — is {@link ownerGrantRefusal}'s, the
-         * same one the card's one press asks. The grant this allows is written `granted_as = owner`
-         * by the route below, which is what keeps it on the asker's own account.
-         *
-         * TAKING AWAY IS NOT RELAXED HERE. An owner takes back what they gave through
-         * `DELETE /for/:agentId/apps/:app/give`, which removes only the owner's own grants; this
-         * route's revoke would remove an administrator's as readily, so it stays theirs.
+         * A BOT'S OWNER MAY GIVE IT ONE OF THEIR OWN APPS, and may take back an individual
+         * `granted_as = owner` action on a Bot they own. An administrator's grant stays
+         * protected: an owner cannot revoke a grant an administrator created (checked here AND
+         * enforced in SQL inside `revokeOwnerGrant`).
          */
-        if (intent === "revoke")
-          return "Only an admin can choose which Bots use a tool.";
+        if (intent === "revoke") {
+          if (
+            typeof store.agentIsRegistered !== "function" ||
+            typeof store.agentOwner !== "function" ||
+            typeof store.grantAuthority !== "function" ||
+            !(await store.agentIsRegistered(agentId)) ||
+            (await store.agentOwner(agentId)) !== actor.id
+          )
+            return "Only an admin can choose which Bots use a tool.";
+          const authority = await store.grantAuthority("mcp", ref, agentId);
+          if (authority === "admin")
+            return "An admin gave this Bot that action, so only an admin can take it off.";
+          return null;
+        }
         return ownerMcpRefusal(context, ref, agentId);
       }
       // Taking something away is always allowed: see the note on `intent`. It matters more here
@@ -427,7 +434,15 @@ export function mountGrantRoutes({
     );
     if (refusal) return context.json({ error: refusal }, 403);
 
-    await store.revoke(kind, trimmedRef, trimmedAgentId, actorEmail(context));
+    if (kind === "mcp" && !skillActor(context).isAdmin) {
+      await store.revokeOwnerGrant(
+        trimmedRef,
+        trimmedAgentId,
+        actorEmail(context),
+      );
+    } else {
+      await store.revoke(kind, trimmedRef, trimmedAgentId, actorEmail(context));
+    }
     return context.json({ ok: true });
   });
 
@@ -587,7 +602,13 @@ export function mountGrantRoutes({
           serverId: app,
           ownerId: context.var.actor.id,
         });
-      for (const ref of remove) await store.revoke("mcp", ref, agentId, by);
+      for (const ref of remove) {
+        if (asOwner) {
+          await store.revokeOwnerGrant(ref, agentId, by);
+        } else {
+          await store.revoke("mcp", ref, agentId, by);
+        }
+      }
       await store.recordGrantsChanged({
         app,
         agentId,

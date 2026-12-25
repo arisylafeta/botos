@@ -796,18 +796,30 @@ export function mountServerRoutes({
 
   /** Ask a server what it offers now. Reported rather than thrown, so the page can say what broke. */
   routes.post("/servers/:id/refresh", requireUser, async (context) => {
-    const forbidden = requireAdmin(context);
-    if (forbidden) return forbidden;
+    const serverId = context.req.param("id");
+    const isAdmin = context.var.actor.role === "admin";
+    if (!isAdmin) {
+      const isUserOAuth =
+        catalogueEntry(serverId)?.auth.kind === "user-oauth" ||
+        Boolean(await store.remoteSignIn?.(serverId));
+      const connected =
+        isUserOAuth &&
+        typeof store.connectionsFor === "function" &&
+        (await store.connectionsFor(context.var.actor.id)).some(
+          (row) => row.serverId === serverId && !row.revoked,
+        );
+      if (!connected) {
+        const forbidden = requireAdmin(context);
+        if (forbidden) return forbidden;
+      }
+    }
 
     try {
-      const result = await store.refreshTools(
-        context.req.param("id"),
-        context.var.actor.id,
-      );
+      const result = await store.refreshTools(serverId, context.var.actor.id);
       const servers = await store.listServers();
       return context.json({
         tools: result.tools,
-        server: servers.find((server) => server.id === context.req.param("id")),
+        server: servers.find((server) => server.id === serverId),
       });
     } catch (error) {
       if (error instanceof CatalogueEntryUnknownError) {
@@ -818,19 +830,19 @@ export function mountServerRoutes({
        *
        * CRITERION. A contradiction between this deployment's own columns comes back to an
        * administrator as itself: a body, naming the row and what to do about it.
-       *
-       * REASON. Unmapped, it reached the framework's default handler — a 500 with no JSON at all,
-       * which the admin page reads as "That did not work", the fallback it uses when a response
-       * carries no message. So the one refusal that names exactly which row is wrong and how to
-       * correct it was the one an operator could not see, while the same sentence WAS reaching a
-       * model on the tool-call path. This route is `requireAdmin`, which is what makes showing it
-       * here safe and showing it anywhere else not.
-       *
-       * 409 rather than 500: nothing broke, and nothing about the request was malformed. Two rows
-       * of ours disagree, and the request cannot be answered until one of them changes — which is
-       * what the sentence tells the reader to go and do.
+       * Non-admin callers refreshing their own connected `user-oauth` server receive a safe
+       * generic error instead of internal deployment-column diagnostics.
        */
       if (isDeploymentFault(error)) {
+        if (!isAdmin) {
+          return context.json(
+            {
+              error:
+                "Couldn't refresh tools for this app right now. Ask an admin to check the server.",
+            },
+            500,
+          );
+        }
         // `deploymentFaultSentence` rather than `error.message`: the shelf now includes a query
         // this database refused, and that one's message is the statement and every value bound to
         // it. An administrator is entitled to the reason, not to the dump.

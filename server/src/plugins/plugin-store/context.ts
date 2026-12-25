@@ -34,7 +34,11 @@ import {
 } from "../access";
 import { type Decides, type SchemeKind, schemeKind } from "../broker";
 import { type CatalogueEntry, catalogueEntry } from "../catalogue";
-import { registerDynamicClient } from "../oauth";
+import {
+  registerDynamicClient,
+  revokeOAuthToken,
+  sanitizeAccountLabel,
+} from "../oauth";
 import {
   accessTokenLive,
   parseTokenSet,
@@ -110,6 +114,7 @@ export function createStoreContext(options: PluginStoreOptions) {
   const exchangeRefreshToken =
     options.exchangeRefreshToken ?? exchangeRefreshTokenOverHttp;
   const registerClient = options.registerClient ?? registerDynamicClient;
+  const revokeToken = options.revokeOAuthToken ?? revokeOAuthToken;
   // No default, unlike the seams above: there is no real implementation in this tree to fall back
   // to, and a deployment with no Composio key is supposed to have no broker. See `./broker`.
   const broker = options.broker;
@@ -169,10 +174,19 @@ export function createStoreContext(options: PluginStoreOptions) {
    * `split_part` rather than a `LIKE` prefix, because a server id is text a person can choose for a
    * custom server and `%` in one would silently widen the match.
    */
-  async function mcpGrantsForServers(serverIds: string[]) {
-    if (serverIds.length === 0) return new Map<string, string[]>();
+  async function mcpGrantsWithAuthorityForServers(serverIds: string[]) {
+    if (serverIds.length === 0) {
+      return {
+        all: new Map<string, string[]>(),
+        owner: new Map<string, string[]>(),
+      };
+    }
     const rows = await database
-      .select({ ref: pluginGrants.ref, agentId: pluginGrants.agentId })
+      .select({
+        ref: pluginGrants.ref,
+        agentId: pluginGrants.agentId,
+        grantedAs: pluginGrants.grantedAs,
+      })
       .from(pluginGrants)
       .where(
         and(
@@ -180,11 +194,19 @@ export function createStoreContext(options: PluginStoreOptions) {
           inArray(sql`split_part(${pluginGrants.ref}, '/', 1)`, serverIds),
         ),
       );
-    const byRef = new Map<string, string[]>();
+    const all = new Map<string, string[]>();
+    const owner = new Map<string, string[]>();
     for (const row of rows) {
-      byRef.set(row.ref, [...(byRef.get(row.ref) ?? []), row.agentId]);
+      all.set(row.ref, [...(all.get(row.ref) ?? []), row.agentId]);
+      if (row.grantedAs === "owner") {
+        owner.set(row.ref, [...(owner.get(row.ref) ?? []), row.agentId]);
+      }
     }
-    return byRef;
+    return { all, owner };
+  }
+
+  async function mcpGrantsForServers(serverIds: string[]) {
+    return (await mcpGrantsWithAuthorityForServers(serverIds)).all;
   }
 
   /** The refs each of these skills declares, keyed by skill id. Skills with none are absent. */
@@ -1426,15 +1448,21 @@ export function createStoreContext(options: PluginStoreOptions) {
     userId: string;
     refreshToken: string;
     scope: string;
+    accountLabel?: string | null;
   }): Promise<{ replaced: boolean }> {
     const key = {
       kind: "mcp_user_token" as const,
       provider: input.serverId,
       keyId: input.userId,
     };
+    const label = sanitizeAccountLabel(input.accountLabel);
     const value = {
       ...key,
-      metadata: { server: input.serverId, scope: input.scope },
+      metadata: {
+        server: input.serverId,
+        scope: input.scope,
+        ...(label ? { accountLabel: label } : {}),
+      },
       // Encrypted before the transaction opens: it is arithmetic, and it has no business happening
       // while a pooled connection is held open behind row locks.
       encryptedValue: await encryptSecret(encryptionKey, input.refreshToken),
@@ -2336,11 +2364,13 @@ export function createStoreContext(options: PluginStoreOptions) {
     injectedVendor,
     exchangeRefreshToken,
     registerClient,
+    revokeToken,
     broker,
     exchangeChains,
     serialized,
     grantsFor,
     mcpGrantsForServers,
+    mcpGrantsWithAuthorityForServers,
     toolsDeclaredBy,
     knownToolRefs,
     secretFor,

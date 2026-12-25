@@ -9,7 +9,7 @@ import {
 } from "../oauth";
 import {
   issuerMatches,
-  type RemoteTokenSet,
+  type RedeemedRemoteCode,
   redeemRemoteCode,
 } from "../remote-oauth";
 import type { PluginRouteContext } from "./context";
@@ -176,7 +176,7 @@ export function mountOAuthCallbackRoute({
         }
         const remoteClient = await store.oauthClientFor(state.serverId);
         if (!remoteClient) return finishFailure();
-        let tokens: RemoteTokenSet;
+        let tokens: RedeemedRemoteCode;
         try {
           tokens = await redeemRemoteCode({
             config: remote.config,
@@ -202,6 +202,9 @@ export function mountOAuthCallbackRoute({
             userId: state.userId,
             tokens,
             scope: remote.config.scope ?? "",
+            ...(tokens.accountLabel
+              ? { accountLabel: tokens.accountLabel }
+              : {}),
           });
         } catch (error) {
           console.error(
@@ -242,6 +245,7 @@ export function mountOAuthCallbackRoute({
         code,
         redirectUri: redirectUriFor(connect.publicUrl),
         verifier: state.verifier,
+        userinfoUrl: entry.auth.userinfoUrl,
       });
       if (!grant) return finishFailure();
 
@@ -263,6 +267,7 @@ export function mountOAuthCallbackRoute({
           userId: state.userId,
           refreshToken: grant.refreshToken,
           scope: grant.scope,
+          ...(grant.accountLabel ? { accountLabel: grant.accountLabel } : {}),
         });
       } catch (error) {
         console.error(

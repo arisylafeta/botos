@@ -865,17 +865,20 @@ describe("answering a request", () => {
       { method: "POST" },
     );
     expect(response.status).toBe(200);
-    // The read only: sending is chosen on the Bot's page, never handed out by one press.
+    // Approving without explicit refs grants all of the app's actions by default.
     expect(await response.json()).toMatchObject({
       request: { status: "approved", resolvedBy: admin },
       enabled: false,
-      granted: [`${SLACK}/LIST`],
+      granted: [`${SLACK}/LIST`, `${SLACK}/SEND`],
     });
     const grants = await database
       .select({ ref: pluginGrants.ref })
       .from(pluginGrants)
       .where(eq(pluginGrants.agentId, bot));
-    expect(grants.map((grant) => grant.ref).sort()).toEqual([`${SLACK}/LIST`]);
+    expect(grants.map((grant) => grant.ref).sort()).toEqual([
+      `${SLACK}/LIST`,
+      `${SLACK}/SEND`,
+    ]);
     const [approval] = await database
       .select()
       .from(sharedUseApprovals)
@@ -884,7 +887,7 @@ describe("answering a request", () => {
     expect(eventsOf("app_access.approved")[0]?.payload).toMatchObject({
       request: request.id,
       kind: "grant",
-      granted: 1,
+      granted: 2,
     });
 
     // The person now sees the next step, which is not theirs to ask for.
@@ -1081,7 +1084,7 @@ describe("an administrator's one press on a card", () => {
     expect(app.state).toBe("not_connected");
   });
 
-  test("gives an app that is on to the Bot, and grants no send", async () => {
+  test("gives an app that is on to the Bot with all its actions", async () => {
     await seedApp({
       key: CALENDAR,
       title: "Google Calendar",
@@ -1094,7 +1097,7 @@ describe("an administrator's one press on a card", () => {
     expect(await response.json()).toMatchObject({
       request: { kind: "grant", status: "approved" },
       enabled: false,
-      granted: [`${CALENDAR}/LIST`],
+      granted: [`${CALENDAR}/LIST`, `${CALENDAR}/SEND`],
     });
   });
 
@@ -1375,7 +1378,7 @@ describe("what approving grants, and when it can be answered", () => {
         .where(eq(appAccessRequests.id, id))
     )[0]?.status;
 
-  test("without refs only the read-only actions are granted, never a send or a delete", async () => {
+  test("without refs all advertised actions are granted by default", async () => {
     await seedApp({
       key: GMAIL,
       title: "Gmail",
@@ -1391,17 +1394,27 @@ describe("what approving grants, and when it can be answered", () => {
       { method: "POST" },
     );
     expect(response.status).toBe(200);
-    expect((await json<{ granted: string[] }>(response)).granted).toEqual([
+    expect(
+      (await json<{ granted: string[] }>(response)).granted.sort(),
+    ).toEqual([
+      `${GMAIL}/DELETE_ALL`,
       `${GMAIL}/READ_MAIL`,
+      `${GMAIL}/SEND_MAIL`,
+      `${GMAIL}/UNLABELLED`,
     ]);
     const grants = await database
       .select({ ref: pluginGrants.ref })
       .from(pluginGrants)
       .where(eq(pluginGrants.agentId, bot));
-    expect(grants.map((grant) => grant.ref)).toEqual([`${GMAIL}/READ_MAIL`]);
+    expect(grants.map((grant) => grant.ref).sort()).toEqual([
+      `${GMAIL}/DELETE_ALL`,
+      `${GMAIL}/READ_MAIL`,
+      `${GMAIL}/SEND_MAIL`,
+      `${GMAIL}/UNLABELLED`,
+    ]);
   });
 
-  test("an app with no read-only action is refused with where to choose, and stays pending", async () => {
+  test("an app with only write actions succeeds by default, while explicit empty refs is refused and stays pending", async () => {
     await seedApp({
       key: GMAIL,
       title: "Gmail",
@@ -1410,14 +1423,11 @@ describe("what approving grants, and when it can be answered", () => {
       grant: false,
     });
     const request = await file("Gmail");
-    const response = await appAs(admin, "admin").request(
+    const empty = await appAs(admin, "admin").request(
       `/api/plugins/access-requests/${request.id}/approve`,
-      { method: "POST" },
+      post({ refs: [] }),
     );
-    expect(response.status).toBe(409);
-    expect((await json<{ error: string }>(response)).error).toContain(
-      "read-only",
-    );
+    expect(empty.status).toBe(400);
     expect(await statusOf(request.id)).toBe("pending");
     expect(
       await database
@@ -1425,12 +1435,14 @@ describe("what approving grants, and when it can be answered", () => {
         .from(pluginGrants)
         .where(eq(pluginGrants.agentId, bot)),
     ).toEqual([]);
-    // Naming the actions is how an administrator grants more than the reads.
-    const chosen = await appAs(admin, "admin").request(
+    const response = await appAs(admin, "admin").request(
       `/api/plugins/access-requests/${request.id}/approve`,
-      post({ refs: [`${GMAIL}/SEND_MAIL`] }),
+      { method: "POST" },
     );
-    expect(chosen.status).toBe(200);
+    expect(response.status).toBe(200);
+    expect((await json<{ granted: string[] }>(response)).granted).toEqual([
+      `${GMAIL}/SEND_MAIL`,
+    ]);
   });
 
   for (const [loser, answer] of [

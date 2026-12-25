@@ -213,6 +213,12 @@ export const ListAppsResponse = zod.object({
                   grantedTo: zod
                     .array(zod.string())
                     .describe("The ids of the Bots that may use the action."),
+                  ownerGrantedTo: zod
+                    .array(zod.string())
+                    .optional()
+                    .describe(
+                      "The ids of the Bots whose grant on this action was created by the Bot's owner rather than an administrator.",
+                    ),
                 })
                 .describe("One action an app offers."),
             )
@@ -531,6 +537,12 @@ export const CreateAppResponse = zod
             grantedTo: zod
               .array(zod.string())
               .describe("The ids of the Bots that may use the action."),
+            ownerGrantedTo: zod
+              .array(zod.string())
+              .optional()
+              .describe(
+                "The ids of the Bots whose grant on this action was created by the Bot's owner rather than an administrator.",
+              ),
           })
           .describe("One action an app offers."),
       )
@@ -751,6 +763,12 @@ export const GetAppResponse = zod
             grantedTo: zod
               .array(zod.string())
               .describe("The ids of the Bots that may use the action."),
+            ownerGrantedTo: zod
+              .array(zod.string())
+              .optional()
+              .describe(
+                "The ids of the Bots whose grant on this action was created by the Bot's owner rather than an administrator.",
+              ),
           })
           .describe("One action an app offers."),
       )
@@ -1031,6 +1049,12 @@ export const ReplaceAppResponse = zod
             grantedTo: zod
               .array(zod.string())
               .describe("The ids of the Bots that may use the action."),
+            ownerGrantedTo: zod
+              .array(zod.string())
+              .optional()
+              .describe(
+                "The ids of the Bots whose grant on this action was created by the Bot's owner rather than an administrator.",
+              ),
           })
           .describe("One action an app offers."),
       )
@@ -1281,6 +1305,12 @@ export const UpdateAppResponse = zod
             grantedTo: zod
               .array(zod.string())
               .describe("The ids of the Bots that may use the action."),
+            ownerGrantedTo: zod
+              .array(zod.string())
+              .optional()
+              .describe(
+                "The ids of the Bots whose grant on this action was created by the Bot's owner rather than an administrator.",
+              ),
           })
           .describe("One action an app offers."),
       )
@@ -1553,6 +1583,12 @@ export const RefreshAppResponse = zod
             grantedTo: zod
               .array(zod.string())
               .describe("The ids of the Bots that may use the action."),
+            ownerGrantedTo: zod
+              .array(zod.string())
+              .optional()
+              .describe(
+                "The ids of the Bots whose grant on this action was created by the Bot's owner rather than an administrator.",
+              ),
           })
           .describe("One action an app offers."),
       )
