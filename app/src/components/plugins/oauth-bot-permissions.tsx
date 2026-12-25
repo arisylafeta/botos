@@ -26,8 +26,12 @@ import {
   giveBotAppMutationOptions,
   takeBackBotAppMutationOptions,
 } from "@/lib/app-access/mutations";
+import { saveAppGrantsMutationOptions } from "@/lib/app-grants/mutations";
 import { refreshPluginServerMutationOptions } from "@/lib/apps/mutations";
-import { setPluginGrantMutationOptions } from "@/lib/plugins/mutations";
+import {
+  invalidatePlugins,
+  setPluginGrantMutationOptions,
+} from "@/lib/plugins/mutations";
 import type { PluginServer, PluginTool } from "@/lib/plugins/queries";
 import { cn } from "@/lib/utils";
 
@@ -35,13 +39,31 @@ type ToolWithOwnerGrants = PluginTool & {
   ownerGrantedTo?: string[];
 };
 
+function addKey(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
+  if (set.has(key)) return set;
+  const next = new Set(set);
+  next.add(key);
+  return next;
+}
+
+function removeKey(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
+  if (!set.has(key)) return set;
+  const next = new Set(set);
+  next.delete(key);
+  return next;
+}
+
+function toolKey(botId: string, ref: string): string {
+  return `${botId}:${ref}`;
+}
+
 /**
  * Per-app Bot & tool permission controls for direct `user-oauth` connections (Treg, Monid,
  * Firecrawl, etc.) right on `Connections -> <App>`.
  *
  * - Flipping a Bot ON gives it ALL tools on this app (including write/paid tools like Treg `call`).
  * - Expanding a Bot lets you toggle individual tools on or off cleanly.
- * - `Refresh tools` re-discovers tools directly from the connected MCP server.
+ * - `Refresh tools` (admins) re-discovers tools directly from the connected MCP server.
  */
 export function OAuthBotPermissions({
   appKey,
@@ -58,21 +80,64 @@ export function OAuthBotPermissions({
   const botsQuery = useQuery(agentListQueryOptions());
   const [expandedBotId, setExpandedBotId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pendingBots, setPendingBots] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const [pendingTools, setPendingTools] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
 
   const giveApp = useMutation({
     ...giveBotAppMutationOptions(queryClient),
     onError: (err) => setError(err.message),
-    onMutate: () => setError(null),
+    onMutate: (variables) => {
+      setError(null);
+      setPendingBots((prev) => addKey(prev, variables.agentId));
+    },
+    onSettled: (_data, _err, variables) => {
+      setPendingBots((prev) => removeKey(prev, variables.agentId));
+      return invalidatePlugins(queryClient);
+    },
   });
   const takeBackApp = useMutation({
     ...takeBackBotAppMutationOptions(queryClient),
     onError: (err) => setError(err.message),
-    onMutate: () => setError(null),
+    onMutate: (variables) => {
+      setError(null);
+      setPendingBots((prev) => addKey(prev, variables.agentId));
+    },
+    onSettled: (_data, _err, variables) => {
+      setPendingBots((prev) => removeKey(prev, variables.agentId));
+      return invalidatePlugins(queryClient);
+    },
+  });
+  const batchGrants = useMutation({
+    ...saveAppGrantsMutationOptions(queryClient),
+    onError: (err) => setError(err.message),
+    onMutate: (variables) => {
+      setError(null);
+      setPendingBots((prev) => addKey(prev, variables.agentId));
+    },
+    onSettled: (_data, _err, variables) => {
+      setPendingBots((prev) => removeKey(prev, variables.agentId));
+      return invalidatePlugins(queryClient);
+    },
   });
   const setGrant = useMutation({
     ...setPluginGrantMutationOptions(queryClient),
     onError: (err) => setError(err.message),
-    onMutate: () => setError(null),
+    onMutate: (variables) => {
+      setError(null);
+      setPendingTools((prev) =>
+        addKey(prev, toolKey(variables.agentId, variables.ref)),
+      );
+    },
+    onSettled: (_data, _err, variables) => {
+      setPendingTools((prev) =>
+        removeKey(prev, toolKey(variables.agentId, variables.ref)),
+      );
+      return invalidatePlugins(queryClient);
+    },
   });
   const refreshTools = useMutation({
     ...refreshPluginServerMutationOptions(queryClient),
@@ -89,25 +154,36 @@ export function OAuthBotPermissions({
   return (
     <PageSection
       action={
-        <Button
-          disabled={refreshTools.isPending}
-          onClick={() => refreshTools.mutate(appKey)}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          <IconRefresh
-            className={cn("size-3.5", refreshTools.isPending && "animate-spin")}
-            stroke={1.8}
-          />
-          {refreshTools.isPending ? "Refreshing…" : "Refresh tools"}
-        </Button>
+        isAdmin ? (
+          <Button
+            disabled={refreshTools.isPending}
+            onClick={() => refreshTools.mutate(appKey)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            <IconRefresh
+              className={cn(
+                "size-3.5",
+                refreshTools.isPending && "animate-spin",
+              )}
+              stroke={1.8}
+            />
+            {refreshTools.isPending ? "Refreshing…" : "Refresh tools"}
+          </Button>
+        ) : undefined
       }
       description={`Choose which Bots can use your ${appTitle} account and which actions they can run.`}
       title="Bots & permissions"
     >
       {error ? (
         <InlineNotice className="mb-3 break-words">{error}</InlineNotice>
+      ) : null}
+
+      {server.lastError ? (
+        <InlineNotice className="mb-3 break-words">
+          {server.lastError}
+        </InlineNotice>
       ) : null}
 
       {botsQuery.isPending ? (
@@ -118,6 +194,13 @@ export function OAuthBotPermissions({
             </ItemContent>
           </Item>
         </PageRows>
+      ) : botsQuery.isError ? (
+        <InlineNotice
+          onRetry={() => void botsQuery.refetch()}
+          retrying={botsQuery.isFetching}
+        >
+          Couldn't load your Bots. Try again in a moment.
+        </InlineNotice>
       ) : bots.length === 0 ? (
         <PageRows>
           <Item size="sm">
@@ -138,17 +221,27 @@ export function OAuthBotPermissions({
             const grantedCount = tools.filter((tool) =>
               tool.grantedTo.includes(bot.id),
             ).length;
+            const ownerGrantedCount = tools.filter(
+              (tool) =>
+                tool.grantedTo.includes(bot.id) &&
+                (tool.ownerGrantedTo?.includes(bot.id) ?? bot.mine === true),
+            ).length;
             const totalTools = tools.length;
             const allGranted = totalTools > 0 && grantedCount === totalTools;
             const anyGranted = grantedCount > 0;
+            const hasAdminOnlyGrants =
+              !isAdmin && grantedCount > ownerGrantedCount;
+            const allAdminManagedOnly =
+              anyGranted && !isAdmin && ownerGrantedCount === 0;
             const canManageBot = isAdmin || bot.mine === true;
             const expanded = expandedBotId === bot.id;
-            const botBusy =
-              (giveApp.isPending && giveApp.variables?.agentId === bot.id) ||
-              (takeBackApp.isPending &&
-                takeBackApp.variables?.agentId === bot.id);
+            const botMasterBusy = pendingBots.has(bot.id);
+            const botHasPendingTool = tools.some((tool) =>
+              pendingTools.has(toolKey(bot.id, tool.ref)),
+            );
+            const botBusy = botMasterBusy || botHasPendingTool;
 
-            const statusLabel =
+            const baseStatus =
               totalTools === 0
                 ? "No tools loaded"
                 : allGranted
@@ -156,6 +249,13 @@ export function OAuthBotPermissions({
                   : anyGranted
                     ? `${grantedCount} of ${totalTools} tools`
                     : "Off";
+            const statusLabel = !canManageBot
+              ? `${baseStatus} · Managed by owner`
+              : allAdminManagedOnly
+                ? `${baseStatus} · Admin-managed`
+                : hasAdminOnlyGrants
+                  ? `${baseStatus} · Includes admin grants`
+                  : baseStatus;
 
             return (
               <Fragment key={bot.id}>
@@ -167,43 +267,86 @@ export function OAuthBotPermissions({
                         avatarDesign={bot.avatarDesign ?? undefined}
                         botId={bot.id}
                         name={bot.name}
+                        seed={bot.id}
                         size={32}
                       />
                     </ItemMedia>
                     <ItemContent>
                       <button
                         aria-expanded={expanded}
-                        className="flex min-w-0 cursor-pointer items-center gap-1.5 text-left outline-none focus-visible:underline"
+                        className="flex w-full min-w-0 cursor-pointer flex-col items-start justify-center rounded-md text-left outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) max-md:min-h-11"
                         onClick={() =>
                           setExpandedBotId(expanded ? null : bot.id)
                         }
                         type="button"
                       >
-                        <ItemTitle className="truncate">{bot.name}</ItemTitle>
-                        <IconChevronDown
-                          aria-hidden="true"
-                          className={cn(
-                            "size-3.5 shrink-0 text-muted-foreground transition-transform duration-150",
-                            expanded && "rotate-180",
-                          )}
-                          stroke={2}
-                        />
+                        <span className="flex w-full min-w-0 items-center gap-1.5">
+                          <span className="truncate font-medium text-foreground text-sm leading-snug">
+                            {bot.name}
+                          </span>
+                          <IconChevronDown
+                            aria-hidden="true"
+                            className={cn(
+                              "size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none",
+                              expanded && "rotate-180",
+                            )}
+                            stroke={2}
+                          />
+                        </span>
+                        <span className="line-clamp-2 text-muted-foreground text-xs leading-normal">
+                          {statusLabel}
+                        </span>
                       </button>
-                      <ItemDescription>{statusLabel}</ItemDescription>
                     </ItemContent>
                     <ItemActions>
                       <Switch
                         aria-label={`Allow ${bot.name} to use ${appTitle}`}
                         checked={anyGranted}
-                        disabled={!canManageBot || botBusy}
+                        disabled={
+                          !canManageBot ||
+                          totalTools === 0 ||
+                          allAdminManagedOnly ||
+                          botBusy
+                        }
                         onCheckedChange={(checked) => {
+                          if (bot.mine === true) {
+                            if (checked) {
+                              giveApp.mutate({ agentId: bot.id, app: appKey });
+                            } else {
+                              takeBackApp.mutate({
+                                agentId: bot.id,
+                                app: appKey,
+                              });
+                            }
+                            return;
+                          }
+                          if (!isAdmin) return;
                           if (checked) {
-                            giveApp.mutate({ agentId: bot.id, app: appKey });
+                            const add = tools
+                              .filter(
+                                (tool) => !tool.grantedTo.includes(bot.id),
+                              )
+                              .map((tool) => tool.ref);
+                            if (add.length > 0) {
+                              batchGrants.mutate({
+                                add,
+                                agentId: bot.id,
+                                app: appKey,
+                                remove: [],
+                              });
+                            }
                           } else {
-                            takeBackApp.mutate({
-                              agentId: bot.id,
-                              app: appKey,
-                            });
+                            const remove = tools
+                              .filter((tool) => tool.grantedTo.includes(bot.id))
+                              .map((tool) => tool.ref);
+                            if (remove.length > 0) {
+                              batchGrants.mutate({
+                                add: [],
+                                agentId: bot.id,
+                                app: appKey,
+                                remove,
+                              });
+                            }
                           }
                         }}
                       />
@@ -215,18 +358,21 @@ export function OAuthBotPermissions({
                       {totalTools === 0 ? (
                         <div className="flex items-center justify-between gap-3 py-1.5 text-muted-foreground text-xs">
                           <span>
-                            No tools discovered yet for {appTitle}. Refresh to
-                            load them.
+                            {isAdmin
+                              ? `No tools discovered yet for ${appTitle}. Refresh to load them.`
+                              : `No tools discovered yet for ${appTitle}.`}
                           </span>
-                          <Button
-                            disabled={refreshTools.isPending}
-                            onClick={() => refreshTools.mutate(appKey)}
-                            size="sm"
-                            type="button"
-                            variant="outline"
-                          >
-                            Refresh
-                          </Button>
+                          {isAdmin ? (
+                            <Button
+                              disabled={refreshTools.isPending}
+                              onClick={() => refreshTools.mutate(appKey)}
+                              size="sm"
+                              type="button"
+                              variant="outline"
+                            >
+                              Refresh
+                            </Button>
+                          ) : null}
                         </div>
                       ) : (
                         <div className="divide-y divide-border/40">
@@ -238,9 +384,8 @@ export function OAuthBotPermissions({
                             const adminManagedOnly =
                               granted && !isAdmin && !ownerGranted;
                             const toolBusy =
-                              setGrant.isPending &&
-                              setGrant.variables?.agentId === bot.id &&
-                              setGrant.variables?.ref === tool.ref;
+                              botMasterBusy ||
+                              pendingTools.has(toolKey(bot.id, tool.ref));
 
                             return (
                               <div
@@ -284,7 +429,7 @@ export function OAuthBotPermissions({
                                     setGrant.mutate({
                                       agentId: bot.id,
                                       granted: checked,
-                                      kind: "action",
+                                      kind: "mcp",
                                       ref: tool.ref,
                                     })
                                   }

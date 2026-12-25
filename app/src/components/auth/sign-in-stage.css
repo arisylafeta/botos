@@ -8,8 +8,8 @@
  */
 
 .signin-stage {
-  --signin-dot: color-mix(in oklch, var(--foreground) 13%, transparent);
-  --signin-dot-lit: color-mix(in oklch, var(--foreground) 62%, transparent);
+  --signin-dot: color-mix(in oklab, var(--foreground) 13%, transparent);
+  --signin-dot-lit: color-mix(in oklab, var(--foreground) 62%, transparent);
   --signin-rim: color-mix(in oklch, var(--ring) 70%, var(--foreground));
   --signin-glow: color-mix(in oklch, var(--ring) 38%, transparent);
   --signin-planet-top: color-mix(
@@ -27,7 +27,7 @@
 }
 
 .dark .signin-stage {
-  --signin-dot: color-mix(in oklch, var(--foreground) 11%, transparent);
+  --signin-dot: color-mix(in oklab, var(--foreground) 11%, transparent);
   --signin-glow: color-mix(in oklch, var(--ring) 46%, transparent);
 }
 
@@ -353,8 +353,8 @@
   pointer-events: none;
   background: linear-gradient(
     to bottom,
-    color-mix(in oklch, white 75%, transparent) 0,
-    color-mix(in oklch, white 12%, transparent) 30%,
+    color-mix(in oklab, white 75%, transparent) 0,
+    color-mix(in oklab, white 12%, transparent) 30%,
     transparent 60%,
     color-mix(in oklch, var(--ring) 22%, transparent) 100%
   );
@@ -367,8 +367,8 @@
 .dark .signin-card::before {
   background: linear-gradient(
     to bottom,
-    color-mix(in oklch, white 34%, transparent) 0,
-    color-mix(in oklch, white 6%, transparent) 30%,
+    color-mix(in oklab, white 34%, transparent) 0,
+    color-mix(in oklab, white 6%, transparent) 30%,
     transparent 60%,
     color-mix(in oklch, var(--ring) 30%, transparent) 100%
   );

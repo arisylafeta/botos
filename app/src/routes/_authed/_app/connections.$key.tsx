@@ -21,7 +21,7 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { PrimaryButton, ShimmerBar } from "@/components/liquid";
+import { PrimaryButton, ShimmerBar, useConfirm } from "@/components/liquid";
 import { PluginPage } from "@/components/manage/plugin-page";
 import {
   BrokeredAccountRow,
@@ -248,6 +248,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
   const [notice, setNotice] = useState<string | null>(null);
 
   const queryClient = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const disconnect = useMutation({
     ...disconnectBrokeredMutationOptions(queryClient),
     onError: (thrown: Error) => setNotice(thrown.message),
@@ -334,11 +335,10 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
    * one state for the whole toolkit — so every Composio render is unchanged.
    */
   const perActionGrants = setup.data?.authorizesPerAction ?? false;
-  /* Who is asking only matters to a Shared app's Authorize, so it is not read for anything else. */
   const sharedHere = server?.accountMode === "shared";
   const me = useQuery({
     ...currentUserQueryOptions(),
-    enabled: perActionGrants && sharedHere,
+    enabled,
   }).data;
   const isAdmin = isOrganizationAdmin(me?.role);
   const appNames = [key, server?.title ?? key];
@@ -744,6 +744,8 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
     !connection?.revoked &&
     connectionMeta?.canDisconnect !== false;
 
+  const disconnecting = disconnect.isPending || ending;
+
   return (
     <PageShell
       backButton={back}
@@ -789,7 +791,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                         render={
                           <Button
                             aria-label="Account actions"
-                            disabled={disconnect.isPending}
+                            disabled={disconnecting}
                             size="icon-sm"
                             type="button"
                             variant="ghost"
@@ -808,11 +810,18 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                         <DropdownMenuGroup>
                           <DropdownMenuItem
                             className="whitespace-nowrap"
-                            disabled={disconnect.isPending}
-                            onClick={() => disconnect.mutate(key)}
+                            disabled={disconnecting}
+                            onClick={() => {
+                              void confirm({
+                                title: `Disconnect ${app.title}?`,
+                                confirmLabel: "Disconnect",
+                              }).then((agreed) => {
+                                if (agreed) disconnect.mutate(key);
+                              });
+                            }}
                             variant="destructive"
                           >
-                            {disconnect.isPending
+                            {disconnecting
                               ? "Disconnecting…"
                               : `Disconnect your ${app.title} account`}
                           </DropdownMenuItem>
@@ -852,7 +861,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
         <OAuthBotPermissions
           appKey={key}
           appTitle={app.title}
-          isAdmin={isOrganizationAdmin(me.data)}
+          isAdmin={isAdmin}
           server={server}
         />
       ) : null}
@@ -885,6 +894,8 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
           </PageRows>
         </PageSection>
       ) : null}
+
+      {confirmDialog}
     </PageShell>
   );
 }

@@ -95,6 +95,7 @@ import { ALWAYS_ON_APP } from "@/lib/connections/rows";
 import { storeMcpToken } from "@/lib/credentials/mutations";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { atStart, useManagePaths } from "@/lib/manage-paths";
+import { useConnectionEnding } from "@/lib/plugins/connection-ending";
 import {
   connectAccountMutationOptions,
   disconnectBrokeredMutationOptions,
@@ -517,6 +518,8 @@ export function PluginPage({
     ...disconnectBrokeredMutationOptions(queryClient),
     ...report,
   });
+  const endingSelf = useConnectionEnding(key);
+  const disconnectingSelf = disconnectSelf.isPending || endingSelf;
 
   const entry = catalogue.data?.find((item) => item.key === key);
   const server = plugins.data?.find((item) => item.id === key);
@@ -1413,16 +1416,22 @@ export function PluginPage({
                               | undefined
                           )?.canDisconnect !== false && !connection?.revoked ? (
                             <Button
-                              disabled={disconnectSelf.isPending}
+                              disabled={disconnectingSelf}
                               onClick={() => {
-                                setError(null);
-                                disconnectSelf.mutate(key);
+                                void confirm({
+                                  title: `Disconnect ${title}?`,
+                                  confirmLabel: "Disconnect",
+                                }).then((agreed) => {
+                                  if (!agreed) return;
+                                  setError(null);
+                                  disconnectSelf.mutate(key);
+                                });
                               }}
                               size="sm"
                               type="button"
                               variant="outline"
                             >
-                              {disconnectSelf.isPending
+                              {disconnectingSelf
                                 ? "Disconnecting…"
                                 : "Disconnect"}
                             </Button>
