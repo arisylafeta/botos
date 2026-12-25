@@ -166,7 +166,7 @@ function reopenedStateFor(card: Pick<ActionCard, "kind" | "sourceKind">): {
     return { status: "failed", stopReason: "failed" };
   }
   if (card.sourceKind === "background_agent") {
-    if (card.kind === "artifact") {
+    if (card.kind === "artifact" || card.kind === "briefing") {
       return { status: "ready", stopReason: "review" };
     }
     return { status: "needs_you", stopReason: "decision" };
@@ -248,13 +248,30 @@ function parseOrThrow<T>(
   );
 }
 
-function assertChoiceInvariant(
+function assertKindPreviewInvariant(
   kind: ActionCard["kind"],
   preview: ActionCard["preview"] | null | undefined,
 ): void {
-  if (kind === "choice" && preview?.type !== "choices") {
+  if (
+    (kind === "choice" || kind === "decision") &&
+    preview?.type !== "choices"
+  ) {
     throw new ActionCardValidationError(
-      'preview: Choice cards require preview.type === "choices"',
+      'preview: Decision/choice cards require preview.type === "choices" with 2–4 options.',
+    );
+  }
+  if (kind === "questions" && preview?.type !== "questions") {
+    throw new ActionCardValidationError(
+      'preview: Questions cards require preview.type === "questions" with 1–4 items.',
+    );
+  }
+  if (
+    kind === "approval" &&
+    preview?.type !== "draft" &&
+    preview?.type !== "command"
+  ) {
+    throw new ActionCardValidationError(
+      'preview: Approval cards require preview.type === "draft" or "command".',
     );
   }
 }
@@ -265,9 +282,10 @@ function assertValidChoiceSelection(
   choiceId?: string,
 ): void {
   if (outcome !== "approved") return;
+  const isChoiceCard = card.kind === "choice" || card.kind === "decision";
   if (card.preview?.type === "choices") {
     const validIds = new Set(card.preview.options.map((opt) => opt.id));
-    if (card.kind === "choice" && !choiceId) {
+    if (isChoiceCard && !choiceId) {
       throw new ActionCardValidationError(
         "choiceId: A choiceId matching one of the card options is required to approve a choice card.",
       );
@@ -277,7 +295,7 @@ function assertValidChoiceSelection(
         `choiceId: "${choiceId}" is not a valid option for this card.`,
       );
     }
-  } else if (card.kind === "choice") {
+  } else if (isChoiceCard) {
     throw new ActionCardValidationError(
       'Choice card is missing preview.type === "choices" options.',
     );
@@ -552,7 +570,7 @@ export function createActionCardStore(
           : validated.preview === null
             ? undefined
             : validated.preview;
-      assertChoiceInvariant(mergedKind, mergedPreview);
+      assertKindPreviewInvariant(mergedKind, mergedPreview);
 
       const timestamp = now();
 
@@ -649,10 +667,13 @@ export function createActionCardStore(
         validated.choiceId,
       );
 
+      const hasAnswers =
+        validated.answers && Object.keys(validated.answers).length > 0;
       const resolution: ActionCardResolution = {
         outcome: validated.outcome,
         verb: resolutionVerb(validated.outcome, existing.ctaLabel),
         ...(validated.choiceId ? { choiceId: validated.choiceId } : {}),
+        ...(hasAnswers ? { answers: validated.answers } : {}),
       };
 
       const [updated] = await database
@@ -890,7 +911,7 @@ export function createInMemoryActionCardStore(
           : validated.preview === null
             ? undefined
             : validated.preview;
-      assertChoiceInvariant(mergedKind, mergedPreview);
+      assertKindPreviewInvariant(mergedKind, mergedPreview);
 
       const next: ActionCard = {
         ...entry.card,
@@ -980,6 +1001,8 @@ export function createInMemoryActionCardStore(
         validated.choiceId,
       );
 
+      const hasAnswers =
+        validated.answers && Object.keys(validated.answers).length > 0;
       const next: ActionCard = {
         ...entry.card,
         status: "done",
@@ -988,6 +1011,7 @@ export function createInMemoryActionCardStore(
           outcome: validated.outcome,
           verb: resolutionVerb(validated.outcome, entry.card.ctaLabel),
           ...(validated.choiceId ? { choiceId: validated.choiceId } : {}),
+          ...(hasAnswers ? { answers: validated.answers } : {}),
         },
         resolvedAt: iso,
         updatedAt: iso,
