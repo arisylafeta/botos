@@ -125,16 +125,18 @@ function isCommandAllowlisted(
   return patterns.some((pattern) => pattern.test(trimmed));
 }
 
-function isFileInsideVerifiedWorktree(
+function resolveVerifiedWorktreeTarget(
   filePath: string,
   worktreePath: string,
-): boolean {
-  if (!existsSync(worktreePath)) return false;
+): { inside: boolean; resolvedTarget: string; relPath: string } | null {
+  if (!existsSync(worktreePath)) return null;
   const realWorktree = realpathSync(worktreePath);
   const resolvedTarget = path.isAbsolute(filePath)
     ? resolvePathPreservingSymlinks(filePath)
     : resolvePathPreservingSymlinks(path.join(realWorktree, filePath));
-  return isPathWithinRoot(resolvedTarget, realWorktree);
+  const inside = isPathWithinRoot(resolvedTarget, realWorktree);
+  const relPath = path.relative(realWorktree, resolvedTarget);
+  return { inside, resolvedTarget, relPath };
 }
 
 function escalate(
@@ -219,7 +221,9 @@ export function createBgPermissionPolicy(): BgPermissionPolicy {
         );
       }
 
-      // (a) File read/edit strictly inside `realpath(worktreePath)` and non-sensitive.
+      // (a) File read/edit strictly inside `realpath(worktreePath)` and non-sensitive
+      // (checking BOTH raw path AND symlink-resolved target so worktree-local symlinks
+      // like `safe.ts -> .env` or `.git/hooks/pre-commit` cannot bypass Tier-2 escalation).
       if (event.kind === "edit") {
         if (!event.filePath?.trim()) {
           return escalate(
@@ -233,10 +237,23 @@ export function createBgPermissionPolicy(): BgPermissionPolicy {
             "Secret, credential, or git-hook file edits always require human confirmation.",
           );
         }
-        if (!isFileInsideVerifiedWorktree(event.filePath, worktreePath)) {
+        const resolved = resolveVerifiedWorktreeTarget(
+          event.filePath,
+          worktreePath,
+        );
+        if (!resolved?.inside) {
           return escalate(
             `File path "${event.filePath}" escapes the isolated worktree boundary.`,
             "Out-of-worktree file modification requires human confirmation.",
+          );
+        }
+        if (
+          isSensitivePath(resolved.resolvedTarget) ||
+          isSensitivePath(resolved.relPath)
+        ) {
+          return escalate(
+            `Resolved target "${resolved.relPath}" for "${event.filePath}" is a sensitive file and cannot be auto-edited.`,
+            "Secret, credential, or git-hook file edits always require human confirmation.",
           );
         }
         return {
@@ -264,15 +281,29 @@ export function createBgPermissionPolicy(): BgPermissionPolicy {
         );
       }
 
-      // (c) `_meta.antigravity.autoReview` in `worktree_auto` mode (never for network/destructive).
+      // (c) `_meta.antigravity.autoReview` in `worktree_auto` mode (never for network/destructive/sensitive).
       if (
         autoReviewed &&
         event.kind !== "network" &&
-        (!event.command || !isDestructiveCommand(event.command)) &&
-        (!event.filePath ||
-          (!isSensitivePath(event.filePath) &&
-            isFileInsideVerifiedWorktree(event.filePath, worktreePath)))
+        (!event.command || !isDestructiveCommand(event.command))
       ) {
+        if (event.filePath) {
+          const resolved = resolveVerifiedWorktreeTarget(
+            event.filePath,
+            worktreePath,
+          );
+          if (
+            isSensitivePath(event.filePath) ||
+            !resolved?.inside ||
+            isSensitivePath(resolved.resolvedTarget) ||
+            isSensitivePath(resolved.relPath)
+          ) {
+            return escalate(
+              `Auto-reviewed file operation "${event.filePath}" touches a sensitive or out-of-worktree path.`,
+              "Secret, credential, git-hook, or out-of-worktree edits always require human confirmation.",
+            );
+          }
+        }
         return {
           tier: 0,
           decision: "allow_once",

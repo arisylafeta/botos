@@ -94,6 +94,7 @@ function buildCoalescedWakeupInstruction(input: {
   agentName: string;
   sessionId: string;
   sessionTitle: string;
+  externalTitle?: boolean;
   branch: string | null;
   status: string;
   diffSummary: {
@@ -108,8 +109,11 @@ function buildCoalescedWakeupInstruction(input: {
   messages: readonly BackgroundAgentMessageRow[];
 }): string {
   const sourceLabel = `background agent ${input.agentName}`;
+  const renderedTitle = input.externalTitle
+    ? markUntrusted(input.sessionTitle, sourceLabel)
+    : `"${input.sessionTitle}"`;
   const header = [
-    `[Background Agent Update] ${input.agentName} (session: ${input.sessionId}, title: "${input.sessionTitle}", status: ${input.status}${input.branch ? `, branch: ${input.branch}` : ""}).`,
+    `[Background Agent Update] ${input.agentName} (session: ${input.sessionId}, title: ${renderedTitle}, status: ${input.status}${input.branch ? `, branch: ${input.branch}` : ""}).`,
   ];
 
   if (input.diffSummary) {
@@ -415,22 +419,29 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
       return;
     }
 
+    const isExternalTitle =
+      Boolean(
+        (session.metadata as { externalTitle?: unknown } | undefined)
+          ?.externalTitle,
+      ) || session.originInitiator.kind === "background_agent";
+
     const instruction = buildCoalescedWakeupInstruction({
       agentName: agent.name,
       sessionId: session.id,
       sessionTitle: session.title,
+      externalTitle: isExternalTitle,
       branch: session.worktreeBranch,
       status: session.status,
       diffSummary: session.diffSummary ?? null,
       messages: unread,
     });
 
-    const baseOrigin =
-      session.originInitiator &&
-      session.originInitiator.kind !== "background_agent" &&
-      session.originInitiator.kind !== "handoff"
-        ? session.originInitiator
-        : undefined;
+    const baseOrigin = !session.originInitiator
+      ? undefined
+      : session.originInitiator.kind === "background_agent" ||
+          session.originInitiator.kind === "handoff"
+        ? session.originInitiator.origin
+        : session.originInitiator;
     const initiator: AuditInitiator = {
       kind: "background_agent",
       id: agent.id,

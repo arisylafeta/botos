@@ -80,6 +80,7 @@ import {
   BgAgentConflictError,
   BgAgentForbiddenError,
   BgAgentNotFoundError,
+  BgAgentValidationError,
 } from "./errors";
 import { type BgStreamBus, createBgStreamBus } from "./events";
 import {
@@ -126,6 +127,7 @@ export type BgSessionSummaryDto = {
   botId: string;
   originChannelId: string | null;
   originThreadId: string;
+  originInitiator?: AuditInitiator;
   handoffDepth: number;
   parentSessionId: string | null;
   externalSessionId: string | null;
@@ -258,6 +260,7 @@ export type CreateSessionInput = {
   callbackMode?: CallbackMode;
   permissionMode?: PermissionMode;
   botGoalId?: string | null;
+  metadata?: Record<string, unknown>;
 };
 
 export type StartRunInput = {
@@ -475,6 +478,7 @@ function toSessionSummaryDto(
     botId: session.botId,
     originChannelId: session.originChannelId,
     originThreadId: session.originThreadId,
+    originInitiator: session.originInitiator,
     handoffDepth: session.handoffDepth,
     parentSessionId: session.parentSessionId,
     externalSessionId: session.externalSessionId,
@@ -758,11 +762,40 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
       endpointUrl: agent.endpointUrl,
       commandConfig: agent.commandConfig ?? null,
       remoteConfig: agent.remoteConfig
-        ? {
-            profile: agent.remoteConfig.profile,
-            agentId: agent.remoteConfig.agentId,
-            allowTokenOnlyPush: agent.remoteConfig.allowTokenOnlyPush,
-          }
+        ? (() => {
+            const raw = agent.remoteConfig as Record<string, unknown>;
+            const a2aVersion =
+              raw.a2aVersion === "1.0" ||
+              raw.a2aVersion === "0.3" ||
+              raw.a2aVersion === "auto"
+                ? raw.a2aVersion
+                : undefined;
+            const httpFallbackOnly =
+              typeof raw.httpFallbackOnly === "boolean"
+                ? raw.httpFallbackOnly
+                : undefined;
+            const customHeaders =
+              raw.customHeaders &&
+              typeof raw.customHeaders === "object" &&
+              !Array.isArray(raw.customHeaders)
+                ? Object.fromEntries(
+                    Object.entries(
+                      raw.customHeaders as Record<string, unknown>,
+                    ).filter(([, v]) => typeof v === "string") as [
+                      string,
+                      string,
+                    ][],
+                  )
+                : undefined;
+            return {
+              profile: agent.remoteConfig.profile,
+              agentId: agent.remoteConfig.agentId,
+              allowTokenOnlyPush: agent.remoteConfig.allowTokenOnlyPush,
+              ...(a2aVersion !== undefined ? { a2aVersion } : {}),
+              ...(httpFallbackOnly !== undefined ? { httpFallbackOnly } : {}),
+              ...(customHeaders !== undefined ? { customHeaders } : {}),
+            };
+          })()
         : null,
       secrets: {
         outboundToken,
@@ -842,12 +875,12 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
     timeoutMs: number;
   }): DriverStartInput["callbacks"] {
     const ttlMs = backgroundRunAssertionTtlMs(input.timeoutMs);
-    const baseOrigin =
-      input.originInitiator &&
-      input.originInitiator.kind !== "background_agent" &&
-      input.originInitiator.kind !== "handoff"
-        ? input.originInitiator
-        : undefined;
+    const baseOrigin = !input.originInitiator
+      ? undefined
+      : input.originInitiator.kind === "background_agent" ||
+          input.originInitiator.kind === "handoff"
+        ? input.originInitiator.origin
+        : input.originInitiator;
     const runAssertion = mintBackgroundRunAssertion(
       {
         backgroundAgentId: input.backgroundAgentId,
@@ -1234,7 +1267,9 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
       return { woken: false, breakerTripped: true };
     }
 
-    const workKey = `cb:${input.session.id}:${incremented.wakeupCount}`;
+    // Strictly monotonic unique key so human resets (`wakeupCount = 0`) NEVER collide
+    // with retained finished `work_items` rows from prior wakeups.
+    const workKey = `cb:${input.session.id}:${randomUUID()}`;
     await queue.offer({
       kind: BG_AGENT_CALLBACK_KIND,
       key: workKey,
@@ -1731,6 +1766,7 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
         callbackMode,
         permissionMode,
         botGoalId,
+        ...(input.metadata ? { metadata: input.metadata } : {}),
       })
       .returning();
 
@@ -1974,7 +2010,7 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
             ? { forkFromExternalSessionId: input.forkFromExternalSessionId }
             : {}),
         } satisfies DispatchWorkPayload,
-        ...(input.originRunId && input.maxPerOriginRun
+        ...(input.originRunId && input.maxPerOriginRun !== undefined
           ? {
               atMost: {
                 keyPrefix: `disp:${input.originRunId}:`,
@@ -2068,6 +2104,7 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
     instruction: string;
     mode?: "auto" | "steer" | "follow_up";
     fromHuman?: boolean;
+    clearPendingQuestion?: boolean;
   }): Promise<{
     sessionId: string;
     runId: string;
@@ -2081,13 +2118,6 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
     const { session, agent } = loaded;
     assertCanAccessSession(input.actor, session);
 
-    if (input.fromHuman) {
-      await database
-        .update(backgroundAgentSessions)
-        .set({ wakeupCount: 0, updatedAt: now() })
-        .where(eq(backgroundAgentSessions.id, session.id));
-    }
-
     const [activeRun] = await database
       .select()
       .from(backgroundAgentRuns)
@@ -2099,6 +2129,29 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
       )
       .orderBy(desc(backgroundAgentRuns.runNumber))
       .limit(1);
+
+    const shouldClearQuestion = Boolean(
+      input.clearPendingQuestion ||
+        session.status === "waiting_bot" ||
+        session.pendingQuestionId,
+    );
+    if (input.fromHuman || shouldClearQuestion) {
+      await database
+        .update(backgroundAgentSessions)
+        .set({
+          ...(input.fromHuman ? { wakeupCount: 0 } : {}),
+          ...(shouldClearQuestion
+            ? {
+                pendingQuestionId: null,
+                ...(session.status === "waiting_bot"
+                  ? { status: activeRun ? "running" : "active" }
+                  : {}),
+              }
+            : {}),
+          updatedAt: now(),
+        })
+        .where(eq(backgroundAgentSessions.id, session.id));
+    }
 
     const mode = input.mode ?? "auto";
 
@@ -2321,6 +2374,7 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
       instruction: input.message,
       mode: input.mode ?? "auto",
       fromHuman,
+      clearPendingQuestion: Boolean(questionId || session.pendingQuestionId),
     });
     return {
       delivered: steered.startedNewRun ? "new_run" : "steer",
@@ -2458,6 +2512,7 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
       forkExternalSessionId = parent.session.externalSessionId ?? undefined;
     }
 
+    let createdSessionId: string | null = null;
     try {
       const created = await createSession({
         actor: input.actor,
@@ -2473,6 +2528,7 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
         workspace: input.workspace,
         callbackMode: input.callbackMode ?? "wake_bot",
       });
+      createdSessionId = created.id;
 
       const started = await startRun({
         actor: input.actor,
@@ -2498,6 +2554,41 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
         runAssertion: started.runAssertion,
       };
     } catch (error) {
+      // Never leak an orphan "active" session, git worktree, or stranded goal wait-barrier
+      // if `startRun` fails (fan-out cap, concurrency limit, or daily budget refusal).
+      if (createdSessionId) {
+        await (async () => {
+          const orphan = await loadSessionAndAgent(createdSessionId);
+          if (!orphan) return;
+          let cleaned = false;
+          if (
+            orphan.session.workspacePath &&
+            orphan.session.worktreePath &&
+            orphan.session.worktreeState !== "cleaned"
+          ) {
+            const res = await worktreeManager
+              .cleanupWorktree({
+                repoRoot: orphan.session.workspacePath,
+                worktreePath: orphan.session.worktreePath,
+                branch: orphan.session.worktreeBranch,
+                force: true,
+              })
+              .catch(() => ({ removed: false }));
+            cleaned = res.removed;
+          }
+          const ts = now();
+          await database
+            .update(backgroundAgentSessions)
+            .set({
+              status: "cancelled",
+              ...(cleaned ? { worktreeState: "cleaned" as const } : {}),
+              closedAt: ts,
+              updatedAt: ts,
+            })
+            .where(eq(backgroundAgentSessions.id, orphan.session.id));
+          await clearGoalWaitBarrierIfDone(orphan.session);
+        })().catch(() => {});
+      }
       return {
         ok: false,
         reason:
@@ -2663,6 +2754,8 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
     requestId: string;
     reply: PermissionReply;
     fromHuman: true;
+    /** Set true when invoked from `action-cards/wiring.ts` (`POST /api/action-cards/:id/resolve`) to avoid double-resolving & double-publishing `card.resolved`. */
+    skipActionCardReconcile?: boolean;
   }): Promise<{
     sessionId: string;
     requestId: string;
@@ -2741,8 +2834,8 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
       });
     }
 
-    // Reconcile matching `/board` Action Card if still open.
-    if (actionCards) {
+    // Reconcile matching `/board` Action Card if still open (skipped when already resolving via `/api/action-cards/:id/resolve`).
+    if (actionCards && !input.skipActionCardReconcile) {
       const card = await actionCards.store
         .findBySource(
           session.ownerUserId,
@@ -3359,6 +3452,30 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
         const deltaCached = Math.max(0, Math.round(event.cachedTokens ?? 0));
         const deltaReason = Math.max(0, Math.round(event.reasoningTokens ?? 0));
 
+        // Deduplicate signed webhook / replayable usage events BEFORE mutating spend counters!
+        if (input.externalEventId) {
+          const { inserted } = await appendMessage({
+            sessionId: session.id,
+            runId: run.id,
+            direction: "system",
+            kind: "usage_snapshot",
+            externalEventId: input.externalEventId,
+            contentText: `Usage snapshot: in=${deltaIn} out=${deltaOut} cost=${formatUsd(deltaCost)}`,
+            payload: {
+              inputTokens: deltaIn,
+              outputTokens: deltaOut,
+              cachedTokens: deltaCached,
+              reasoningTokens: deltaReason,
+              costUsdMicros: deltaCost,
+              ...(event.model ? { model: event.model } : {}),
+            },
+            ownerUserId: session.ownerUserId,
+          });
+          if (!inserted) {
+            return { handled: true, deduplicated: true };
+          }
+        }
+
         const [updatedRun] = await database
           .update(backgroundAgentRuns)
           .set({
@@ -3888,6 +4005,42 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
     runId?: string;
     event?: BgAgentEvent;
   }): Promise<{ ok: true }> {
+    // Strictly authorize cross-host event injection BEFORE mutating any state!
+    if (input.event !== undefined || input.sessionId || input.runId) {
+      if (!input.sessionId || !input.runId) {
+        throw new BgAgentValidationError(
+          "Desktop host events require both sessionId and runId.",
+        );
+      }
+      const loaded = await loadSessionAndAgent(input.sessionId);
+      if (!loaded) {
+        throw new BgAgentNotFoundError("Background agent session not found.");
+      }
+      if (
+        loaded.agent.executionLocality !== "desktop_bridge" ||
+        loaded.agent.hostId !== input.hostId
+      ) {
+        throw new BgAgentForbiddenError(
+          "Desktop host is not authorized to post events for this Background Agent session.",
+        );
+      }
+      const [runRow] = await database
+        .select({ id: backgroundAgentRuns.id })
+        .from(backgroundAgentRuns)
+        .where(
+          and(
+            eq(backgroundAgentRuns.id, input.runId),
+            eq(backgroundAgentRuns.sessionId, loaded.session.id),
+          ),
+        )
+        .limit(1);
+      if (!runRow) {
+        throw new BgAgentNotFoundError(
+          "Background agent run not found for this session.",
+        );
+      }
+    }
+
     await database
       .update(backgroundAgents)
       .set({ lastHeartbeatAt: sql`now()`, updatedAt: sql`now()` })
@@ -3928,9 +4081,10 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
 
   /**
    * Dual-ownership lookup for `action-cards/wiring.ts` (§6):
-   * Matches `background_agent_sessions.action_card_id = card.id` OR
-   * `(sourceRef starts with 'bg-perm:' / 'bg-session:' AND sourceKind IN ('background_agent', 'tool'))`
-   * strictly scoped to `(ownerUserId, botId)`.
+   * - `bg-perm:<sessionId>:<requestId>` matches EXCLUSIVELY when `sourceKind === "background_agent"`
+   *   (NEVER `"tool"` — blocks prompt-injected Bot card spoofing of Tier-2 approvals!).
+   * - `bg-session:<sessionId>` matches `sourceKind IN ("background_agent", "tool")` scoped to `(ownerUserId, botId)`.
+   * - `action_card_id = card.id` fallback applies only to `sourceKind === "background_agent"`.
    */
   async function findSessionForActionCard(input: {
     ownerUserId: string;
@@ -3955,7 +4109,10 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
     let kind: "permission" | "session" = "session";
     let permissionRequestId: string | undefined;
 
-    if (input.sourceRef?.startsWith("bg-perm:")) {
+    if (
+      input.sourceKind === "background_agent" &&
+      input.sourceRef?.startsWith("bg-perm:")
+    ) {
       const rest = input.sourceRef.slice("bg-perm:".length);
       const colonIdx = rest.indexOf(":");
       if (colonIdx > 0 && colonIdx < rest.length - 1) {
@@ -3991,6 +4148,10 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
       }
     }
 
+    if (input.sourceKind !== "background_agent") {
+      return null;
+    }
+
     // Fallback: match by `action_card_id = card.id` strictly scoped to `(ownerUserId, botId)`.
     const [byCardId] = await database
       .select()
@@ -4022,6 +4183,25 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
   }): Promise<void> {
     const actor: BgAgentActor = { id: input.ownerUserId, role: "user" };
 
+    if (input.permissionRequestId) {
+      if (input.card.sourceKind !== "background_agent") {
+        throw new BgAgentForbiddenError(
+          "Tier-2 Background Agent permissions can only be resolved from server-authored background_agent Action Cards.",
+        );
+      }
+      const decision: PermissionReply["decision"] =
+        input.resolution.outcome === "approved" ? "allow_once" : "deny";
+      await resolvePermission({
+        actor,
+        sessionId: input.sessionId,
+        requestId: input.permissionRequestId,
+        reply: { decision },
+        fromHuman: true,
+        skipActionCardReconcile: true,
+      });
+      return;
+    }
+
     // Always reset wakeup_count = 0 on human Action Card decision!
     await database
       .update(backgroundAgentSessions)
@@ -4032,19 +4212,6 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
           eq(backgroundAgentSessions.ownerUserId, input.ownerUserId),
         ),
       );
-
-    if (input.permissionRequestId) {
-      const decision: PermissionReply["decision"] =
-        input.resolution.outcome === "approved" ? "allow_once" : "deny";
-      await resolvePermission({
-        actor,
-        sessionId: input.sessionId,
-        requestId: input.permissionRequestId,
-        reply: { decision },
-        fromHuman: true,
-      });
-      return;
-    }
 
     if (input.resolution.outcome === "rejected") {
       await cancelSession({

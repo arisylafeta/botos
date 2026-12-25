@@ -311,6 +311,35 @@ describe("BgPermissionPolicy — 3-tier anti-rubber-stamp boundary", () => {
       expect(verdict.tier).toBe(2);
     }
 
+    // Worktree-local symlinks pointing at sensitive files (`.env`, `.git/hooks/pre-commit`) -> Tier 2!
+    writeFileSync(path.join(wt, ".env"), "SECRET=123\n");
+    mkdirSync(path.join(wt, ".git", "hooks"), { recursive: true });
+    writeFileSync(
+      path.join(wt, ".git", "hooks", "pre-commit"),
+      "#!/bin/sh\necho hi\n",
+    );
+    const localEnvLink = path.join(wt, "safe.ts");
+    const localHookLink = path.join(wt, "harmless.ts");
+    symlinkSync(path.join(wt, ".env"), localEnvLink);
+    symlinkSync(path.join(wt, ".git", "hooks", "pre-commit"), localHookLink);
+
+    for (const target of [
+      localEnvLink,
+      "safe.ts",
+      localHookLink,
+      "harmless.ts",
+    ]) {
+      const symVerdict = policy.evaluatePermission({
+        permissionMode: "worktree_auto",
+        worktreePath: wt,
+        event: permEvent({ kind: "edit", filePath: target }),
+      });
+      expect(symVerdict.tier).toBe(2);
+      if (symVerdict.tier === 2) {
+        expect(symVerdict.requiresSlideToConfirm).toBe(true);
+      }
+    }
+
     // Shell chaining & destructive commands -> Tier 2!
     for (const dangerous of [
       "bun test && rm -rf /",

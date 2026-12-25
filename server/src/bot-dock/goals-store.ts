@@ -10,7 +10,7 @@ import {
   type PatchBotGoalInput,
 } from "@openbot/shared/bot-dock";
 import { redactSecrets } from "@openbot/shared/run-error";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import type { Database } from "../db/client";
 import { type BotGoalRow, botGoals } from "../db/schema/bot-dock";
 
@@ -402,35 +402,18 @@ export function createBotGoalsStore(
     },
 
     async clearWaitBarrierIfMatches(userId, botId, target) {
-      const [current] = await database
-        .select()
-        .from(botGoals)
-        .where(
-          and(
-            eq(botGoals.userId, userId),
-            eq(botGoals.botId, botId),
-            eq(botGoals.status, "active"),
-          ),
-        )
-        .orderBy(desc(botGoals.updatedAt))
-        .limit(1);
-
-      if (!current?.waitBarrier) return null;
-      if (
-        current.waitBarrier.type !== "session" ||
-        current.waitBarrier.target !== target
-      ) {
-        return null;
-      }
-
+      // Single atomic UPDATE ... WHERE checking the exact JSONB barrier type & target
+      // to eliminate SELECT-then-UPDATE TOCTOU races against concurrent approval/until barriers.
       const [updated] = await database
         .update(botGoals)
         .set({ waitBarrier: null, updatedAt: now() })
         .where(
           and(
-            eq(botGoals.id, current.id),
             eq(botGoals.userId, userId),
+            eq(botGoals.botId, botId),
             eq(botGoals.status, "active"),
+            sql`${botGoals.waitBarrier}->>'type' = 'session'`,
+            sql`${botGoals.waitBarrier}->>'target' = ${target}`,
           ),
         )
         .returning();

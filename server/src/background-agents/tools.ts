@@ -255,8 +255,22 @@ export function buildBackgroundAgentsPromptSection(input: {
           ? [`pending_human_permission=${s.pendingPermissionId}`]
           : []),
       ];
+      const isExternalTitle =
+        Boolean(
+          (s.metadata as { externalTitle?: unknown } | undefined)
+            ?.externalTitle,
+        ) || s.originInitiator?.kind === "background_agent";
+      const safeTitle = isExternalTitle
+        ? markUntrusted(
+            s.title.replace(/[\r\n]+/g, " ").slice(0, 120),
+            `background agent ${s.agentName}`,
+          )
+        : s.title
+            .replace(/[<>]/g, "")
+            .replace(/[\r\n]+/g, " ")
+            .slice(0, 120);
       lines.push(
-        `- ${s.id} (${s.agentName}: "${s.title}") [${details.join(" · ")}]`,
+        `- ${s.id} (${s.agentName}: ${isExternalTitle ? safeTitle : `"${safeTitle}"`}) [${details.join(" · ")}]`,
       );
     }
   }
@@ -687,12 +701,20 @@ export async function createBackgroundAgentToolsForRun(
               }
             : null;
 
+        const isExternalTitle =
+          Boolean(
+            (detail.session.metadata as { externalTitle?: unknown } | undefined)
+              ?.externalTitle,
+          ) || detail.session.originInitiator?.kind === "background_agent";
+
         return JSON.stringify({
           ok: true,
           session: {
             sessionId: detail.session.id,
             agent: detail.session.agentName,
-            title: detail.session.title,
+            title: isExternalTitle
+              ? markUntrusted(detail.session.title, sourceLabel)
+              : detail.session.title,
             status: detail.session.status,
             branch: detail.session.worktreeBranch,
             spendUsd: Number(
@@ -711,15 +733,17 @@ export async function createBackgroundAgentToolsForRun(
             resultSummary: r.resultSummary
               ? markUntrusted(r.resultSummary, sourceLabel)
               : null,
-            error: r.error,
+            error: r.error ? markUntrusted(r.error, sourceLabel) : null,
           })),
           messages: detail.messages.map((m) => ({
             id: m.id,
             seq: m.seq,
             direction: m.direction,
             kind: m.kind,
+            // Wrap ALL non-Bot/non-human messages (both `agent_to_bot` AND worker-authored `system`
+            // progress/tool/notification/usage entries) so untrusted worker text can never escape fencing.
             content:
-              m.direction === "agent_to_bot"
+              m.direction !== "bot_to_agent" && m.direction !== "human_to_agent"
                 ? markUntrusted(m.contentText, sourceLabel)
                 : m.contentText,
             createdAt: m.createdAt,

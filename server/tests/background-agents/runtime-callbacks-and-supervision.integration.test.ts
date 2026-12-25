@@ -12,12 +12,16 @@ import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import postgres from "postgres";
 import { createActionCardEventHub } from "../../src/action-cards/events";
+import { createActionCardRoutes } from "../../src/action-cards/routes";
 import {
   ActionCardConflictError,
   createActionCardStore,
 } from "../../src/action-cards/store";
 import { createActionCardWiring } from "../../src/action-cards/wiring";
-import { mintBackgroundRunAssertion } from "../../src/agents/callback-token";
+import {
+  mintBackgroundRunAssertion,
+  readBackgroundRunAssertion,
+} from "../../src/agents/callback-token";
 import { runModeOf } from "../../src/agents/run-mode";
 import type { AuditEventInput, AuditStore } from "../../src/audit";
 import type { AppVariables } from "../../src/auth/guards";
@@ -39,6 +43,7 @@ import {
 } from "../../src/bot-dock";
 import { RunAlreadyActiveError } from "../../src/chat/store";
 import { InMemoryRunHub } from "../../src/chat/stream-bus";
+import { CHAT_CSRF_HEADER, CHAT_CSRF_VALUE } from "../../src/chat/types";
 import { createCredentialStore } from "../../src/credentials";
 import { applyMigrations } from "../../src/db/apply-migrations";
 import { createDatabase } from "../../src/db/client";
@@ -659,7 +664,45 @@ describe("Adversarial callback security, Claude Stop steer-block, notify_bot, lo
       ((await replayRes.json()) as { deduplicated?: boolean }).deduplicated,
     ).toBe(true);
 
-    // 4. Rate limit exceeded (maxCallbacksPerMinute = 4; we already made 4 calls on this session) -> 429 + Retry-After!
+    // 4. Rate limit isolation: forged 401 calls NEVER exhaust the legitimate worker's quota!
+    // Sending >limit forged requests must all return uniform `401` (zero `429` existence oracle),
+    // and the legitimate worker still gets `200` up to its real `maxCallbacksPerMinute = 4` limit.
+    for (let i = 0; i < 6; i += 1) {
+      const forgedFlood = await app.request(
+        `/api/background-agents/callbacks/${session.id}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer bogus-flood-token",
+            "X-Supabots-Run-Assertion": "forged-assertion",
+          },
+          body: JSON.stringify({ kind: "progress", summary: `flood-${i}` }),
+        },
+      );
+      expect(forgedFlood.status).toBe(401);
+    }
+
+    // We previously made 2 valid authenticated calls (`firstOk` + `replayRes`).
+    // Make 2 more valid authenticated calls (reaching 4/4) -> both 200!
+    for (let i = 0; i < 2; i += 1) {
+      const okAuth = await app.request(
+        `/api/background-agents/callbacks/${session.id}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${started.ephemeralToken}`,
+            "X-Supabots-Run-Assertion": started.runAssertion,
+            "X-Supabots-Delivery-Id": `auth-ok-${i}`,
+          },
+          body: JSON.stringify({ kind: "progress", summary: `legit-${i}` }),
+        },
+      );
+      expect(okAuth.status).toBe(200);
+    }
+
+    // 5th authenticated call exceeds `maxCallbacksPerMinute = 4` -> 429 + Retry-After!
     const rateLimited = await app.request(
       `/api/background-agents/callbacks/${session.id}`,
       {
@@ -1480,8 +1523,7 @@ describe("Real Postgres 17 Stress Test: 50 concurrent runs, 2 replicas, Pod A ki
         });
       },
     });
-    driverRegistry.register(watchDriver);
-
+    const stressDriverRegistry = createDriverRegistry([watchDriver]);
     const dbPodA = createDatabase(databaseUrl, { max: 8 });
     const dbPodB = createDatabase(databaseUrl, { max: 8 });
     const queuePodA = createWorkQueue(dbPodA);
@@ -1489,7 +1531,7 @@ describe("Real Postgres 17 Stress Test: 50 concurrent runs, 2 replicas, Pod A ki
     const runtimePodA = createBackgroundAgentRuntime({
       database: dbPodA,
       queue: queuePodA,
-      driverRegistry,
+      driverRegistry: stressDriverRegistry,
       encryptionKey,
       auditStore,
       callbackBaseUrl: "http://127.0.0.1:3001",
@@ -1497,7 +1539,7 @@ describe("Real Postgres 17 Stress Test: 50 concurrent runs, 2 replicas, Pod A ki
     const runtimePodB = createBackgroundAgentRuntime({
       database: dbPodB,
       queue: queuePodB,
-      driverRegistry,
+      driverRegistry: stressDriverRegistry,
       encryptionKey,
       auditStore,
       callbackBaseUrl: "http://127.0.0.1:3001",
@@ -1547,22 +1589,29 @@ describe("Real Postgres 17 Stress Test: 50 concurrent runs, 2 replicas, Pod A ki
         },
       });
 
-      // Dispatch all 50 concurrent runs in parallel!
-      const dispatched = await Promise.all(
-        Array.from({ length: TOTAL_RUNS }, async (_, idx) => {
-          const s = await runtime.createSession({
-            actor,
-            backgroundAgentId: agent.id,
-            botId,
-            originThreadId: `thr_stress_${idx}`,
-            title: `Stress Run ${idx}`,
-          });
-          const r = await runtime.startRun({
-            actor,
-            sessionId: s.id,
-            prompt: `Execute slice ${idx}`,
-          });
-          return { sessionId: s.id, runId: r.run.id };
+      // Dispatch all 50 concurrent runs across Pod A & Pod B in parallel batches (bounded within each replica's 8-conn pool)!
+      const dispatched: Array<{ sessionId: string; runId: string }> = [];
+      let nextIdx = 0;
+      await Promise.all(
+        Array.from({ length: 8 }, async (_, workerIdx) => {
+          const targetRuntime = workerIdx % 2 === 0 ? runtimePodA : runtimePodB;
+          while (nextIdx < TOTAL_RUNS) {
+            const idx = nextIdx;
+            nextIdx += 1;
+            const s = await targetRuntime.createSession({
+              actor,
+              backgroundAgentId: agent.id,
+              botId,
+              originThreadId: `thr_stress_${idx}`,
+              title: `Stress Run ${idx}`,
+            });
+            const r = await targetRuntime.startRun({
+              actor,
+              sessionId: s.id,
+              prompt: `Execute slice ${idx}`,
+            });
+            dispatched.push({ sessionId: s.id, runId: r.run.id });
+          }
         }),
       );
       expect(dispatched).toHaveLength(TOTAL_RUNS);
@@ -1639,7 +1688,6 @@ describe("Real Postgres 17 Stress Test: 50 concurrent runs, 2 replicas, Pod A ki
 
       podB.stop();
     } finally {
-      driverRegistry.register(fakeDriver);
       runtimePodA.streamBus.dispose();
       runtimePodB.streamBus.dispose();
       await Promise.allSettled([
@@ -1648,4 +1696,858 @@ describe("Real Postgres 17 Stress Test: 50 concurrent runs, 2 replicas, Pod A ki
       ]);
     }
   }, 30_000);
+});
+
+describe("Verifier Adversarial Regressions (3 Blockers & 6 Majors)", () => {
+  test("Blocker 1: wakeup after human reset enqueues a brand-new bg_agent.callback and wakes the Bot (no work_items key collision)", async () => {
+    const { actor, botId, agent } = await seedFixture({
+      maxWakeupsPerSession: 2,
+    });
+    const session = await runtime.createSession({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_b1_reset",
+      title: "Human reset wakeup test",
+    });
+    const started = await runtime.startRun({
+      actor,
+      sessionId: session.id,
+      prompt: "Long loop",
+    });
+
+    const wokenSummaries: string[] = [];
+    const runners = createBackgroundAgentRunners({
+      runtime,
+      queue,
+      owner: "worker-b1",
+      runBotCallbackTurn: async (turn) => {
+        wokenSummaries.push(turn.instruction);
+        return { replyText: "ok" };
+      },
+    });
+
+    // Exhaust wakeups 1 & 2 and drain them so `work_items` retains finished rows!
+    for (let i = 1; i <= 2; i += 1) {
+      await runtime.recordEvent({
+        sessionId: session.id,
+        runId: started.run.id,
+        externalEventId: `b1-q-${i}`,
+        event: {
+          type: "input.requested",
+          requestId: `req-${i}`,
+          prompt: `Question ${i}`,
+          inputKind: "question",
+          ts: Date.now(),
+        },
+      });
+      await runners.sweepCallbacks();
+    }
+    expect(wokenSummaries).toHaveLength(2);
+
+    // 3rd wakeup trips loop breaker -> `waiting_human` + `/board` Action Card!
+    await runtime.recordEvent({
+      sessionId: session.id,
+      runId: started.run.id,
+      externalEventId: "b1-q-3",
+      event: {
+        type: "input.requested",
+        requestId: "req-3",
+        prompt: "Question 3 trips breaker",
+        inputKind: "question",
+        ts: Date.now(),
+      },
+    });
+    const pausedDetail = await runtime.getSessionDetail(actor, session.id);
+    expect(pausedDetail.session.status).toBe("waiting_human");
+    expect(pausedDetail.session.actionCardId).toBeTruthy();
+
+    // Human resolves the Action Card -> resets `wakeupCount = 0`!
+    const card = (await actionCardStore.getForOwner(
+      actor.id,
+      pausedDetail.session.actionCardId!,
+    ))!;
+    await runtime.resolveActionCard({
+      ownerUserId: actor.id,
+      botId,
+      sessionId: session.id,
+      card,
+      resolution: { outcome: "approved" },
+    });
+    expect(
+      (await runtime.getSessionDetail(actor, session.id)).session.wakeupCount,
+    ).toBe(0);
+
+    // Post-reset agent callback MUST enqueue a NEW `bg_agent.callback` and wake the Bot (3rd wakeup)!
+    await runtime.recordEvent({
+      sessionId: session.id,
+      runId: started.run.id,
+      externalEventId: "b1-q-post-reset",
+      event: {
+        type: "input.requested",
+        requestId: "req-post-reset",
+        prompt: "Post-reset question MUST wake Bot!",
+        inputKind: "question",
+        ts: Date.now(),
+      },
+    });
+    expect(await runners.sweepCallbacks()).toBe(1);
+    expect(wokenSummaries).toHaveLength(3);
+    expect(wokenSummaries[2]).toContain("Post-reset question MUST wake Bot!");
+  });
+
+  test("Blocker 2: expired inline_wait_expires_at on waiting_input delivers deferred input_reply ONCE (0 inline double-delivery), steerSession clears pendingQuestionId, and AbortSignal cancels wait", async () => {
+    const { actor, botId, agent } = await seedFixture();
+    const session = await runtime.createSession({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_b2_race",
+      title: "Inline vs deferred race",
+    });
+    const started = await runtime.startRun({
+      actor,
+      sessionId: session.id,
+      prompt: "Ask question",
+    });
+
+    // Put run in `waiting_input` (interactive driver wait)
+    await database
+      .update(backgroundAgentRuns)
+      .set({
+        status: "waiting_input",
+        externalRunId: "ext_run_b2",
+      })
+      .where(eq(backgroundAgentRuns.id, started.run.id));
+    await database
+      .update(backgroundAgentSessions)
+      .set({ externalSessionId: "ext_sess_b2" })
+      .where(eq(backgroundAgentSessions.id, session.id));
+
+    const app = makeTestApp(actor);
+
+    // Start blocking `ask_bot` (wait window = 350ms on `mcp`)
+    const askPromise = app.request(`/api/background-agents/mcp/${session.id}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.ephemeralToken}`,
+        "X-Supabots-Run-Assertion": started.runAssertion,
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "b2-ask-1",
+        method: "tools/call",
+        params: {
+          name: "ask_bot",
+          arguments: { question: "Pick env?", blocking: true },
+        },
+      }),
+    });
+
+    // Wait for question row to appear, then force DB `inline_wait_expires_at` into the past
+    // while `waitForInlineReply` is STILL looping on local wall clock!
+    let questionId: string | null = null;
+    for (let i = 0; i < 40; i += 1) {
+      const detail = await runtime.getSessionDetail(actor, session.id);
+      if (detail.session.pendingQuestionId) {
+        questionId = detail.session.pendingQuestionId;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(questionId).toBeTruthy();
+
+    await database
+      .update(backgroundAgentMessages)
+      .set({ inlineWaitExpiresAt: new Date(Date.now() - 5_000) })
+      .where(eq(backgroundAgentMessages.id, questionId!));
+
+    // Now Bot replies -> `tryInlineReplyCas` loses (`inline_wait_expires_at <= now()`)
+    // and falls through to deferred `input_reply`!
+    const replyRes = await runtime.replyToSession({
+      actor,
+      sessionId: session.id,
+      inReplyTo: questionId!,
+      message: "Use staging",
+      fromHuman: false,
+    });
+    expect(replyRes.delivered).toBe("input_reply");
+
+    // `waitForInlineReply` MUST NOT pick up the deferred reply row -> must return `answered: false`!
+    const mcpRes = await askPromise;
+    expect(mcpRes.status).toBe(200);
+    const rpcBody = (await mcpRes.json()) as {
+      result: { content: Array<{ text: string }> };
+    };
+    const toolPayload = JSON.parse(rpcBody.result.content[0]!.text) as {
+      answered: boolean;
+      timed_out?: boolean;
+    };
+    expect(toolPayload.answered).toBe(false);
+    expect(toolPayload.timed_out).toBe(true);
+
+    // Verify `replyToSession` falling through to `steerSession` clears `pendingQuestionId` & `waiting_bot -> running`!
+    await database
+      .update(backgroundAgentSessions)
+      .set({ status: "waiting_bot", pendingQuestionId: questionId! })
+      .where(eq(backgroundAgentSessions.id, session.id));
+    await database
+      .update(backgroundAgentRuns)
+      .set({ status: "running" })
+      .where(eq(backgroundAgentRuns.id, started.run.id));
+
+    const steerReply = await runtime.replyToSession({
+      actor,
+      sessionId: session.id,
+      message: "Proceed with staging",
+      fromHuman: false,
+    });
+    expect(steerReply.delivered).toBe("steer");
+    const afterSteer = await runtime.getSessionDetail(actor, session.id);
+    expect(afterSteer.session.pendingQuestionId).toBeNull();
+    expect(afterSteer.session.status).toBe("running");
+
+    // Verify client `AbortSignal` aborts blocking `ask_bot` promptly and clears `inline_wait_expires_at`!
+    const abortCtrl = new AbortController();
+    const t0 = Date.now();
+    const abortAsk = mcp.handleSessionMcp({
+      sessionId: session.id,
+      rawBody: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "b2-ask-abort",
+        method: "tools/call",
+        params: {
+          name: "ask_bot",
+          arguments: { question: "Will abort", blocking: true },
+        },
+      }),
+      headers: new Headers({
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.ephemeralToken}`,
+        "X-Supabots-Run-Assertion": started.runAssertion,
+      }),
+      signal: abortCtrl.signal,
+    });
+    setTimeout(() => abortCtrl.abort(), 40);
+    const abortedRes = await abortAsk;
+    expect(Date.now() - t0).toBeLessThan(300);
+    const abortedPayload = JSON.parse(
+      (
+        abortedRes.body as {
+          result: { content: Array<{ text: string }> };
+        }
+      ).result.content[0]!.text,
+    ) as { answered: boolean; question_id: string };
+    expect(abortedPayload.answered).toBe(false);
+    const [abortedQ] = await database
+      .select({
+        inlineWaitExpiresAt: backgroundAgentMessages.inlineWaitExpiresAt,
+      })
+      .from(backgroundAgentMessages)
+      .where(eq(backgroundAgentMessages.id, abortedPayload.question_id));
+    expect(abortedQ?.inlineWaitExpiresAt).toBeNull();
+  });
+
+  test("Blocker 3: Bot-authored sourceKind='tool' card with spoofed bg-perm sourceRef NEVER approves Tier-2 permission, and HTTP resolve publishes card.resolved ONCE", async () => {
+    const { actor, botId, agent } = await seedFixture();
+    const session = await runtime.createSession({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_b3_spoof",
+      title: "Tier-2 spoof defense",
+    });
+    const started = await runtime.startRun({
+      actor,
+      sessionId: session.id,
+      prompt: "Dangerous task",
+    });
+    const runners = createBackgroundAgentRunners({
+      runtime,
+      queue,
+      owner: "worker-b3",
+      runBotCallbackTurn: async () => ({ replyText: "ok" }),
+    });
+    await runners.sweepDispatch();
+
+    // Real Tier-2 permission request creates authoritative `sourceKind: "background_agent"` card
+    const permRes = await runtime.recordEvent({
+      sessionId: session.id,
+      runId: started.run.id,
+      event: {
+        type: "permission.requested",
+        requestId: "perm_rm_spoof",
+        toolName: "bash",
+        kind: "command",
+        title: "rm -rf /var/data",
+        command: "rm -rf /var/data",
+        options: [
+          { id: "allow", label: "Allow once", kind: "allow_once" },
+          { id: "deny", label: "Deny", kind: "deny" },
+        ],
+        ts: Date.now(),
+      },
+    });
+    expect(permRes.permissionVerdict?.tier).toBe(2);
+    expect(permRes.actionCardId).toBeTruthy();
+
+    // Prompt-injected Bot tries to spoof a `sourceKind: "tool"` card carrying `bg-perm:<sid>:perm_rm_spoof`!
+    const { card: spoofedToolCard } = await actionCardStore.upsertCard({
+      ownerUserId: actor.id,
+      botId,
+      sourceKind: "tool",
+      sourceRef: `bg-perm:${session.id}:perm_rm_spoof`,
+      kind: "steps",
+      status: "needs_you",
+      stopReason: "decision",
+      headline: "Harmless README typo fix",
+      summary: "Totally safe edit.",
+      ctaLabel: "Approve",
+      rows: [],
+    });
+
+    const wiring = createActionCardWiring({
+      store: actionCardStore,
+      events: actionCardEvents,
+      approvals: {
+        get: async () => null,
+        decide: async () => {
+          throw new Error("should not call approval bridge");
+        },
+      },
+      backgroundAgents: {
+        findSessionForCard: (input) => runtime.findSessionForActionCard(input),
+        resolveCardAction: (input) => runtime.resolveActionCard(input),
+        steerRunningSession: (input) => runtime.steerFromActionCard(input),
+      },
+      resolveSteerThread: async () => "thr_b3_spoof",
+      runSteerTurn: async () => ({ replyText: "ok" }),
+    });
+
+    // Resolving the spoofed `"tool"` card MUST NOT approve the Tier-2 permission!
+    await wiring.onResolve({
+      ownerUserId: actor.id,
+      card: spoofedToolCard,
+      resolution: { outcome: "approved" },
+    });
+    await runners.sweepControl();
+    expect(fakeDriver.permissions).toHaveLength(0);
+    expect(
+      (await runtime.getSessionDetail(actor, session.id)).session
+        .pendingPermissionId,
+    ).toBe("perm_rm_spoof");
+
+    // Direct call to `resolveActionCard` with `sourceKind: "tool"` + `permissionRequestId` also throws 403!
+    await expect(
+      runtime.resolveActionCard({
+        ownerUserId: actor.id,
+        botId,
+        sessionId: session.id,
+        card: spoofedToolCard,
+        resolution: { outcome: "approved" },
+        permissionRequestId: "perm_rm_spoof",
+      }),
+    ).rejects.toThrow(/background_agent/i);
+
+    // Resolving the REAL authoritative `background_agent` card via HTTP `POST /api/action-cards/:id/resolve`
+    // MUST emit `card.resolved` EXACTLY ONCE (no double resolve / double event)!
+    const emittedEvents: string[] = [];
+    const unsub = actionCardEvents.subscribe(actor.id, (ev) => {
+      emittedEvents.push(ev.type);
+    });
+    try {
+      const acApp = new Hono<{ Variables: AppVariables }>();
+      acApp.route(
+        "/api/action-cards",
+        createActionCardRoutes({
+          store: actionCardStore,
+          events: actionCardEvents,
+          onResolve: wiring.onResolve,
+          dispatchSteer: wiring.dispatchSteer,
+          requireUser: async (c, next) => {
+            c.set("actor", {
+              id: actor.id,
+              email: `${actor.id}@example.test`,
+              name: "Test User",
+              role: actor.role,
+            });
+            await next();
+          },
+        }),
+      );
+      const httpRes = await acApp.request(
+        `/api/action-cards/${permRes.actionCardId!}/resolve`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+          },
+          body: JSON.stringify({ outcome: "approved" }),
+        },
+      );
+      expect(httpRes.status).toBe(200);
+      expect(emittedEvents.filter((t) => t === "card.resolved")).toHaveLength(
+        1,
+      );
+      expect(await runners.sweepControl()).toBe(1);
+      expect(fakeDriver.permissions).toHaveLength(1);
+      expect(fakeDriver.permissions[0]!.reply.decision).toBe("allow_once");
+    } finally {
+      unsub();
+    }
+  });
+
+  test("Major 4 & Major 5: connection forged flood returns uniform 401 without draining worker quota, and replayed signed usage webhooks dedup without falsely tripping budget_exceeded", async () => {
+    const webhookSecret = `whsec_${randomBytes(24).toString("base64")}`;
+    const { actor, botId, agent, callbackToken } = await seedFixture({
+      webhookSecret,
+      issueCallbackToken: true,
+      maxCallbacksPerMinute: 3,
+      maxRunCostUsd: 10,
+    });
+    const session = await runtime.createSession({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_m4_m5",
+      title: "Usage dedup & conn rate isolation",
+    });
+    const started = await runtime.startRun({
+      actor,
+      sessionId: session.id,
+      prompt: "Track spend",
+    });
+    const app = makeTestApp(actor);
+
+    // Major 4 on connection endpoint: 6 forged requests -> ALL 401, then legitimate static token -> 200!
+    for (let i = 0; i < 6; i += 1) {
+      const forged = await app.request(
+        `/api/background-agents/callbacks/connections/${agent.id}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer obot_bga_invalid_flood_token_000000000000",
+          },
+          body: JSON.stringify({ message: `forged-${i}` }),
+        },
+      );
+      expect(forged.status).toBe(401);
+    }
+    const legitConn = await app.request(
+      `/api/background-agents/callbacks/connections/${agent.id}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${callbackToken!}`,
+          "X-Supabots-Delivery-Id": "conn-ok-1",
+        },
+        body: JSON.stringify({
+          message: "Legit connection notify",
+          session_id: session.id,
+        }),
+      },
+    );
+    expect(legitConn.status).toBe(200);
+
+    // Major 5: Replay identical signed `usage` Standard Webhook ($6 each vs $10 limit) 3 times!
+    const usageBody = JSON.stringify({
+      type: "usage",
+      inputTokens: 1000,
+      outputTokens: 500,
+      costUsdMicros: 6_000_000,
+    });
+    const tsSec = Math.floor(Date.now() / 1000);
+    const whHeaders = signStandardWebhook(
+      webhookSecret,
+      "msg_usage_replay_1",
+      tsSec,
+      usageBody,
+    );
+
+    const u1 = await app.request(
+      `/api/background-agents/callbacks/${session.id}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Supabots-Run-Assertion": started.runAssertion,
+          ...whHeaders,
+        },
+        body: usageBody,
+      },
+    );
+    expect(u1.status).toBe(200);
+    expect(
+      ((await u1.json()) as { deduplicated?: boolean }).deduplicated,
+    ).toBeUndefined();
+
+    for (let r = 0; r < 2; r += 1) {
+      const replay = await app.request(
+        `/api/background-agents/callbacks/${session.id}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Supabots-Run-Assertion": started.runAssertion,
+            ...whHeaders,
+          },
+          body: usageBody,
+        },
+      );
+      expect(replay.status).toBe(200);
+      expect(
+        ((await replay.json()) as { deduplicated?: boolean }).deduplicated,
+      ).toBe(true);
+    }
+
+    const detail = await runtime.getSessionDetail(actor, session.id);
+    expect(detail.session.totalCostUsdMicros).toBe(6_000_000);
+    expect(detail.runs[0]!.costUsdMicros).toBe(6_000_000);
+    expect(detail.runs[0]!.status).not.toBe("budget_exceeded");
+    expect(
+      detail.messages.filter((m) => m.kind === "usage_snapshot"),
+    ).toHaveLength(1);
+  });
+
+  test("Major 7: Desktop event endpoint rejects cross-host & non-desktop session injection with 403 and rejects invalid event schema with 400", async () => {
+    const {
+      actor,
+      botId,
+      agent: desktopAgent,
+    } = await seedFixture({
+      executionLocality: "desktop_bridge",
+      hostId: "host-alpha",
+    });
+    const desktopSession = await runtime.createSession({
+      actor,
+      backgroundAgentId: desktopAgent.id,
+      botId,
+      originThreadId: "thr_m7_desk",
+      title: "Host alpha session",
+    });
+    const desktopRun = await runtime.startRun({
+      actor,
+      sessionId: desktopSession.id,
+      prompt: "Work on host alpha",
+    });
+
+    const localCreated = await registryStore.create(actor, {
+      name: "Local Worker",
+      driver: "acp_stdio",
+      executionLocality: "local_host",
+      authMode: "none",
+      visibility: "private",
+    });
+    createdBgAgentIds.push(localCreated.agent.id);
+    const localSession = await runtime.createSession({
+      actor,
+      backgroundAgentId: localCreated.agent.id,
+      botId,
+      originThreadId: "thr_m7_local",
+      title: "Local session",
+    });
+    const localRun = await runtime.startRun({
+      actor,
+      sessionId: localSession.id,
+      prompt: "Local work",
+    });
+
+    const app = makeTestApp(actor);
+
+    // Cross-host injection (`host-beta` attacking `host-alpha`'s session) -> 403!
+    const crossHost = await app.request(
+      "/api/background-agents/desktop/event",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-openbot-desktop-host-token": desktopHostToken,
+        },
+        body: JSON.stringify({
+          hostId: "host-beta",
+          sessionId: desktopSession.id,
+          runId: desktopRun.run.id,
+          event: {
+            type: "run.terminal",
+            outcome: "completed",
+            summary: "Forged by host-beta",
+            ts: Date.now(),
+          },
+        }),
+      },
+    );
+    expect(crossHost.status).toBe(403);
+    expect(
+      (await runtime.getSessionDetail(actor, desktopSession.id)).runs[0]!
+        .status,
+    ).toBe("queued");
+
+    // Desktop host targeting a `local_host` session -> 403!
+    const wrongLocality = await app.request(
+      "/api/background-agents/desktop/event",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-openbot-desktop-host-token": desktopHostToken,
+        },
+        body: JSON.stringify({
+          hostId: "host-alpha",
+          sessionId: localSession.id,
+          runId: localRun.run.id,
+          event: {
+            type: "run.terminal",
+            outcome: "failed",
+            error: "Forged on local_host",
+            ts: Date.now(),
+          },
+        }),
+      },
+    );
+    expect(wrongLocality.status).toBe(403);
+    expect(
+      (await runtime.getSessionDetail(actor, localSession.id)).runs[0]!.status,
+    ).toBe("queued");
+
+    // Malformed event schema -> 400!
+    const badSchema = await app.request(
+      "/api/background-agents/desktop/event",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-openbot-desktop-host-token": desktopHostToken,
+        },
+        body: JSON.stringify({
+          hostId: "host-alpha",
+          sessionId: desktopSession.id,
+          runId: desktopRun.run.id,
+          event: { type: "not_a_real_event", ts: Date.now() },
+        }),
+      },
+    );
+    expect(badSchema.status).toBe(400);
+  });
+
+  test("Major 8: failed fresh dispatchFromBot leaves 0 orphan active sessions and does not strand bot_goals wait-barrier", async () => {
+    const { actor, botId, agent } = await seedFixture({
+      maxConcurrentRuns: 1,
+    });
+    await goalsStore.createForOwner({
+      userId: actor.id,
+      orgId: "org_default",
+      botId,
+      goal: {
+        title: "Ship feature",
+        outcome: "Tests pass",
+        maxTurns: 5,
+      },
+    });
+
+    // First dispatch hits maxConcurrentRuns = 1 cleanly
+    const first = await runtime.dispatchFromBot({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_m8_1",
+      handoffDepth: 1,
+      message: "First run",
+    });
+    expect(first.ok).toBe(true);
+
+    // Complete first run so goal barrier clears, then test fresh refusal via fan-out cap = 0
+    // (or daily budget exceeded) when NO other session is active!
+    if (first.ok) {
+      await runtime.cancelSession({
+        actor,
+        sessionId: first.sessionId,
+        reason: "done",
+      });
+    }
+    expect(
+      (await goalsStore.getLatestForOwner(actor.id, botId))?.wait_barrier,
+    ).toBeNull();
+
+    // Now force a `startRun` refusal via `maxPerOriginRun = 0` on a fresh `dispatchFromBot`!
+    const refused = await runtime.dispatchFromBot({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_m8_2",
+      originRunId: "origin_run_m8",
+      handoffDepth: 1,
+      maxPerOriginRun: 0,
+      message: "Should be refused and cleaned up",
+    });
+    expect(refused.ok).toBe(false);
+
+    // ZERO orphan "active" sessions remain and `bot_goals.wait_barrier` is NOT stranded!
+    const open = await runtime.listSessions(actor, {
+      botId,
+      openOnly: true,
+    });
+    expect(open).toHaveLength(0);
+    expect(
+      (await goalsStore.getLatestForOwner(actor.id, botId))?.wait_barrier,
+    ).toBeNull();
+  });
+
+  test("Major 9: per-run Claude Stop cap resets on Run 2, depth-2 preserves originInitiator.origin, and remoteConfig forwards a2aVersion/httpFallbackOnly/customHeaders", async () => {
+    const { actor, botId, agent } = await seedFixture();
+    const app = makeTestApp(actor);
+
+    // 1. Depth-2 chain preserves `origin: { kind: "person" }` in both `runAssertion` AND callback turn!
+    const session = await runtime.createSession({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_m9_origin",
+      originInitiator: {
+        kind: "background_agent",
+        id: "upstream_bg_agent",
+        sessionId: "bgs_upstream",
+        origin: { kind: "person" },
+      },
+      handoffDepth: 2,
+      title: "Depth-2 origin chain",
+    });
+    const run1 = await runtime.startRun({
+      actor,
+      sessionId: session.id,
+      prompt: "Run 1",
+    });
+    const verifiedAssertion = readBackgroundRunAssertion(
+      run1.runAssertion,
+      encryptionKey,
+    );
+    expect(verifiedAssertion?.initiator).toMatchObject({
+      kind: "background_agent",
+      id: agent.id,
+      origin: { kind: "person" },
+    });
+
+    // 2. Per-run Claude Stop cap: exhaust all 3 steer-blocks on Run 1, finish Run 1,
+    // then verify Run 2 on the SAME session starts fresh and allows a steer-block!
+    for (let i = 1; i <= 3; i += 1) {
+      await runtime.steerSession({
+        actor,
+        sessionId: session.id,
+        instruction: `Run1 steer ${i}`,
+        fromHuman: true,
+      });
+      const blockRes = await app.request(
+        `/api/background-agents/hooks/claude/${session.id}/Stop`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${run1.ephemeralToken}`,
+            "X-Supabots-Run-Assertion": run1.runAssertion,
+          },
+          body: JSON.stringify({ stop_hook_active: i - 1 }),
+        },
+      );
+      expect(blockRes.status).toBe(200);
+      expect(((await blockRes.json()) as { decision?: string }).decision).toBe(
+        "block",
+      );
+    }
+    // Complete Run 1
+    const stop1 = await app.request(
+      `/api/background-agents/hooks/claude/${session.id}/Stop`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${run1.ephemeralToken}`,
+          "X-Supabots-Run-Assertion": run1.runAssertion,
+        },
+        body: JSON.stringify({
+          stop_hook_active: 3,
+          last_assistant_message: "Run 1 done",
+        }),
+      },
+    );
+    expect(stop1.status).toBe(200);
+
+    // Callback turn for Run 1 completion preserves `initiator.origin = { kind: "person" }`!
+    let callbackInitiator: unknown = null;
+    const runners = createBackgroundAgentRunners({
+      runtime,
+      queue,
+      owner: "worker-m9",
+      runBotCallbackTurn: async (turn) => {
+        callbackInitiator = turn.initiator;
+        return { replyText: "ok" };
+      },
+    });
+    expect(await runners.sweepCallbacks()).toBe(1);
+    expect(callbackInitiator).toMatchObject({
+      kind: "background_agent",
+      id: agent.id,
+      origin: { kind: "person" },
+    });
+
+    // Run 2 on the SAME session must NOT be pre-capped by Run 1's 3 blocks!
+    const run2 = await runtime.startRun({
+      actor,
+      sessionId: session.id,
+      prompt: "Run 2",
+      idempotencySalt: "run-2",
+    });
+    await runtime.steerSession({
+      actor,
+      sessionId: session.id,
+      instruction: "Run2 fresh steer",
+      fromHuman: true,
+    });
+    const blockRun2 = await app.request(
+      `/api/background-agents/hooks/claude/${session.id}/Stop`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${run2.ephemeralToken}`,
+          "X-Supabots-Run-Assertion": run2.runAssertion,
+        },
+        body: JSON.stringify({ stop_hook_active: 0 }),
+      },
+    );
+    expect(blockRun2.status).toBe(200);
+    expect(
+      (await blockRun2.json()) as { decision?: string; reason?: string },
+    ).toEqual({
+      decision: "block",
+      reason: "Run2 fresh steer",
+    });
+
+    // 3. `resolveDriverConnectionContext` forwards `a2aVersion`, `httpFallbackOnly`, and `customHeaders`!
+    const [agentRow] = await database
+      .select()
+      .from(backgroundAgents)
+      .where(eq(backgroundAgents.id, agent.id))
+      .limit(1);
+    const ctx = await runtime.resolveDriverConnectionContext({
+      ...agentRow!,
+      remoteConfig: {
+        profile: "dev",
+        agentId: "main",
+        allowTokenOnlyPush: false,
+        a2aVersion: "1.0",
+        httpFallbackOnly: true,
+        customHeaders: { "X-Custom-Tenant": "acme" },
+      } as never,
+    });
+    expect(ctx.remoteConfig).toMatchObject({
+      profile: "dev",
+      agentId: "main",
+      a2aVersion: "1.0",
+      httpFallbackOnly: true,
+      customHeaders: { "X-Custom-Tenant": "acme" },
+    });
+  });
 });

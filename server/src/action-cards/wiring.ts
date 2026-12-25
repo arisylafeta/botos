@@ -135,7 +135,11 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
         sourceRef: card.sourceRef ?? null,
       });
       if (matched) {
-        if (resolution.outcome === "undo" && matched.kind === "permission") {
+        const isAuthoritativePermission =
+          card.sourceKind === "background_agent" &&
+          matched.kind === "permission" &&
+          Boolean(matched.permissionRequestId);
+        if (resolution.outcome === "undo" && isAuthoritativePermission) {
           throw new ActionCardConflictError(
             "Background Agent permission decisions cannot be undone once dispatched.",
           );
@@ -147,7 +151,7 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
             sessionId: matched.sessionId,
             card,
             resolution,
-            ...(matched.permissionRequestId
+            ...(isAuthoritativePermission && matched.permissionRequestId
               ? { permissionRequestId: matched.permissionRequestId }
               : {}),
           });

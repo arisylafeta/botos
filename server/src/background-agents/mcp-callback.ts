@@ -226,6 +226,9 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
             "bot_to_agent",
             "human_to_agent",
           ]),
+          // STRICT inline-only filter: deferred replies (from `replyToSession` after CAS expiry)
+          // carry `payload.inline !== true` and MUST NEVER also be returned inline!
+          sql`(${backgroundAgentMessages.payload}->>'inline') = 'true'`,
         ),
       )
       .orderBy(asc(backgroundAgentMessages.seq))
@@ -244,6 +247,7 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
     sessionId: string;
     questionId: string;
     timeoutMs: number;
+    signal?: AbortSignal;
   }): Promise<
     | { answered: true; inline: true; answer: string; replyId: string }
     | { answered: false; timedOut: true }
@@ -255,6 +259,27 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
       wakeResolve = null;
       fn?.();
     };
+    const onAbort = () => {
+      triggerWake();
+    };
+    if (input.signal) {
+      if (input.signal.aborted) {
+        // Already aborted: clear inline wait CAS immediately so any future reply goes deferred.
+        await runtime.database
+          .update(backgroundAgentMessages)
+          .set({ inlineWaitExpiresAt: null })
+          .where(
+            and(
+              eq(backgroundAgentMessages.id, input.questionId),
+              eq(backgroundAgentMessages.sessionId, input.sessionId),
+              sql`${backgroundAgentMessages.inlineWaitExpiresAt} IS NOT NULL`,
+            ),
+          )
+          .catch(() => {});
+        return { answered: false, timedOut: true };
+      }
+      input.signal.addEventListener("abort", onAbort, { once: true });
+    }
 
     let listenClient: ReturnType<typeof postgres> | null = null;
     if (deps.databaseUrl) {
@@ -303,6 +328,7 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
           };
         }
 
+        if (input.signal?.aborted) break;
         const remaining = deadline - Date.now();
         if (remaining <= 0) break;
 
@@ -319,7 +345,7 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
         });
       }
 
-      // Timeout reached: atomically claim timeout via DB CAS on `inline_wait_expires_at`!
+      // Timeout or abort reached: atomically claim timeout via DB CAS on `inline_wait_expires_at`!
       const [claimedTimeout] = await runtime.database
         .update(backgroundAgentMessages)
         .set({ inlineWaitExpiresAt: null })
@@ -332,13 +358,13 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
         )
         .returning({ id: backgroundAgentMessages.id });
 
-      if (claimedTimeout) {
-        // WE won the CAS: no Bot reply can now deliver inline; return timeout cleanly.
+      if (claimedTimeout || input.signal?.aborted) {
+        // WE won the CAS (or caller disconnected): return timeout cleanly.
         return { answered: false, timedOut: true };
       }
 
       // CAS returned 0 rows -> a Bot/human reply cleared `inline_wait_expires_at` milliseconds ago!
-      // Wait briefly for that transaction's reply insert to commit and return it inline.
+      // Wait briefly for that transaction's inline reply insert to commit and return it inline.
       const settleDeadline = Date.now() + CAS_WIN_SETTLE_MAX_MS;
       while (Date.now() < settleDeadline) {
         const wonReply = await findReplyForQuestion(
@@ -360,6 +386,7 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
 
       return { answered: false, timedOut: true };
     } finally {
+      input.signal?.removeEventListener("abort", onAbort);
       if (listenClient) {
         await listenClient.end({ timeout: 2 }).catch(() => {});
       }
@@ -373,6 +400,7 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
     sessionId: string;
     rawBody: string;
     headers: Headers;
+    signal?: AbortSignal;
   }): Promise<{
     status: number;
     body: Record<string, unknown>;
@@ -625,6 +653,7 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
           sessionId: auth.session.id,
           questionId: message.id,
           timeoutMs: inlineWaitMs,
+          signal: input.signal,
         });
 
         if (waited.answered) {

@@ -197,6 +197,126 @@ const SessionActionSchema = z.discriminatedUnion("action", [
   }),
 ]);
 
+const BgAgentEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("session.bound"),
+    externalSessionId: z.string().min(1),
+    externalRunId: z.string().min(1),
+    model: z.string().optional(),
+    sessionFilePath: z.string().optional(),
+    ts: z.number(),
+  }),
+  z.object({
+    type: z.literal("status"),
+    status: z.enum([
+      "running",
+      "waiting_permission",
+      "waiting_input",
+      "completed",
+      "failed",
+      "cancelled",
+    ]),
+    label: z.string().optional(),
+    ts: z.number(),
+  }),
+  z.object({
+    type: z.literal("text.delta"),
+    channel: z.enum(["output", "thought"]),
+    delta: z.string(),
+    ts: z.number(),
+  }),
+  z.object({
+    type: z.literal("tool.activity"),
+    callId: z.string().min(1),
+    name: z.string().min(1),
+    kind: z.string().optional(),
+    phase: z.enum(["started", "updated", "completed", "failed"]),
+    input: z.unknown().optional(),
+    output: z.string().optional(),
+    diff: z
+      .object({
+        path: z.string(),
+        oldText: z.string().optional(),
+        newText: z.string().optional(),
+        unified: z.string().optional(),
+      })
+      .optional(),
+    autoReviewed: z.boolean().optional(),
+    ts: z.number(),
+  }),
+  z.object({
+    type: z.literal("plan.updated"),
+    steps: z.array(
+      z.object({
+        id: z.string(),
+        title: z.string(),
+        status: z.enum(["pending", "in_progress", "completed", "failed"]),
+      }),
+    ),
+    ts: z.number(),
+  }),
+  z.object({
+    type: z.literal("permission.requested"),
+    requestId: z.string().min(1),
+    toolName: z.string().min(1),
+    kind: z.enum(["command", "edit", "network", "mcp", "other"]),
+    title: z.string().min(1),
+    command: z.string().optional(),
+    filePath: z.string().optional(),
+    diff: z.string().optional(),
+    rawInput: z.unknown().optional(),
+    options: z.array(
+      z.object({
+        id: z.string(),
+        label: z.string(),
+        kind: z.enum(["allow_once", "allow_always", "deny"]),
+      }),
+    ),
+    ts: z.number(),
+  }),
+  z.object({
+    type: z.literal("input.requested"),
+    requestId: z.string().min(1),
+    prompt: z.string().min(1),
+    choices: z.array(z.string()).optional(),
+    inputKind: z.enum(["question", "select", "confirm", "text", "auth"]),
+    ts: z.number(),
+  }),
+  z.object({
+    type: z.literal("artifact"),
+    kind: z.enum(["pr", "commit", "diff", "file", "url"]),
+    title: z.string().min(1),
+    uri: z.string().optional(),
+    meta: z.record(z.string(), z.unknown()).optional(),
+    ts: z.number(),
+  }),
+  z.object({
+    type: z.literal("usage"),
+    inputTokens: z.number().optional(),
+    outputTokens: z.number().optional(),
+    cachedTokens: z.number().optional(),
+    reasoningTokens: z.number().optional(),
+    costUsdMicros: z.number().optional(),
+    contextWindow: z.number().optional(),
+    model: z.string().optional(),
+    ts: z.number(),
+  }),
+  z.object({
+    type: z.literal("cursor"),
+    cursor: z.string(),
+    ts: z.number(),
+  }),
+  z.object({
+    type: z.literal("run.terminal"),
+    outcome: z.enum(["completed", "failed", "cancelled"]),
+    summary: z.string().optional(),
+    error: z.string().optional(),
+    exitCode: z.number().optional(),
+    structuredOutput: z.unknown().optional(),
+    ts: z.number(),
+  }),
+]);
+
 const DesktopEventSchema = z.object({
   hostId: z.string().trim().min(1).max(128),
   commandId: z.string().trim().min(1).optional(),
@@ -204,7 +324,13 @@ const DesktopEventSchema = z.object({
   result: z.record(z.string(), z.unknown()).optional(),
   sessionId: z.string().trim().min(1).optional(),
   runId: z.string().trim().min(1).optional(),
-  event: z.record(z.string(), z.unknown()).optional(),
+  event: BgAgentEventSchema.optional(),
+});
+
+const PreSaveRemoteConfigSchema = BackgroundAgentRemoteConfigSchema.extend({
+  a2aVersion: z.enum(["1.0", "0.3", "auto"]).optional(),
+  httpFallbackOnly: z.boolean().optional(),
+  customHeaders: z.record(z.string(), z.string()).optional(),
 });
 
 const PreSaveProbeSchema = z.object({
@@ -223,7 +349,7 @@ const PreSaveProbeSchema = z.object({
     .default("api_key"),
   endpointUrl: z.string().trim().min(1).max(2048).nullable().optional(),
   commandConfig: BackgroundAgentCommandConfigSchema.nullable().optional(),
-  remoteConfig: BackgroundAgentRemoteConfigSchema.nullable().optional(),
+  remoteConfig: PreSaveRemoteConfigSchema.nullable().optional(),
   outboundSecret: z.string().min(1).max(8192).optional(),
   webhookSecret: z.string().min(1).max(8192).optional(),
   deviceKey: z.string().min(1).max(16_384).optional(),
@@ -379,6 +505,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
       sessionId: context.req.param("sessionId"),
       rawBody,
       headers: context.req.raw.headers,
+      signal: context.req.raw.signal,
     });
     if (res.retryAfterSec) {
       context.header("Retry-After", String(res.retryAfterSec));
@@ -510,16 +637,20 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
         400,
       );
     }
-    const result = await deps.runtime.recordHostEvent({
-      hostId: parsed.data.hostId,
-      commandId: parsed.data.commandId,
-      commandStatus: parsed.data.commandStatus,
-      result: parsed.data.result,
-      sessionId: parsed.data.sessionId,
-      runId: parsed.data.runId,
-      event: parsed.data.event as BgAgentEvent | undefined,
-    });
-    return context.json(result);
+    try {
+      const result = await deps.runtime.recordHostEvent({
+        hostId: parsed.data.hostId,
+        commandId: parsed.data.commandId,
+        commandStatus: parsed.data.commandStatus,
+        result: parsed.data.result,
+        sessionId: parsed.data.sessionId,
+        runId: parsed.data.runId,
+        event: parsed.data.event as BgAgentEvent | undefined,
+      });
+      return context.json(result);
+    } catch (error) {
+      return handleError(context, error);
+    }
   });
 
   // ===========================================================================
@@ -1127,6 +1258,15 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
               profile: data.remoteConfig.profile,
               agentId: data.remoteConfig.agentId,
               allowTokenOnlyPush: data.remoteConfig.allowTokenOnlyPush,
+              ...(data.remoteConfig.a2aVersion !== undefined
+                ? { a2aVersion: data.remoteConfig.a2aVersion }
+                : {}),
+              ...(data.remoteConfig.httpFallbackOnly !== undefined
+                ? { httpFallbackOnly: data.remoteConfig.httpFallbackOnly }
+                : {}),
+              ...(data.remoteConfig.customHeaders !== undefined
+                ? { customHeaders: data.remoteConfig.customHeaders }
+                : {}),
             }
           : null,
         secrets: {

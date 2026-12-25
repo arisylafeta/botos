@@ -194,25 +194,32 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
     const { session, agent } = loaded;
     const limits = parseLimits(agent.limitsConfig);
 
-    // Rate limit per session BEFORE heavy crypto or DB writes.
-    const rate = rateLimiter.check(
-      `session:${session.id}`,
-      limits.maxCallbacksPerMinute,
-    );
-    if (!rate.allowed) {
-      await auditRefused({
-        targetId: session.id,
-        channel: input.channel,
-        actorUserId: session.ownerUserId,
-        reason: "rate_limited",
-      });
-      return {
-        ok: false,
-        status: 429,
-        error: "Too many callback requests for this session.",
-        retryAfterSec: rate.retryAfterSec,
-      };
-    }
+    // Helper applied ONLY after both authentication factors succeed so unauthenticated forged
+    // traffic always gets uniform `401` and can never exhaust the legitimate worker's quota.
+    const checkSessionRateLimit = async (): Promise<
+      | { ok: true }
+      | { ok: false; status: 429; error: string; retryAfterSec: number }
+    > => {
+      const rate = rateLimiter.check(
+        `session:${session.id}`,
+        limits.maxCallbacksPerMinute,
+      );
+      if (!rate.allowed) {
+        await auditRefused({
+          targetId: session.id,
+          channel: input.channel,
+          actorUserId: session.ownerUserId,
+          reason: "rate_limited",
+        });
+        return {
+          ok: false,
+          status: 429,
+          error: "Too many callback requests for this session.",
+          retryAfterSec: rate.retryAfterSec,
+        };
+      }
+      return { ok: true };
+    };
 
     if (deps.isOwnerActive) {
       const ownerActive = await deps
@@ -292,6 +299,8 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
 
     // 1a. Per-run ephemeral Bearer nonce (matches `callback_nonce_hash`).
     if (bearer && sameToken(hashCallbackToken(bearer), run.callbackNonceHash)) {
+      const rate = await checkSessionRateLimit();
+      if (!rate.ok) return rate;
       const deliveryId =
         input.headers.get("x-supabots-delivery-id")?.trim() ||
         input.headers.get("x-request-id")?.trim();
@@ -338,6 +347,8 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
           Math.floor(runtime.now().getTime() / 1000),
         )
       ) {
+        const rate = await checkSessionRateLimit();
+        if (!rate.ok) return rate;
         // Under Standard Webhooks, dedup key MUST be the signed `webhook-id`!
         return {
           ok: true,
@@ -365,6 +376,8 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
       agent.callbackTokenHash &&
       sameToken(hashCallbackToken(bearer), agent.callbackTokenHash)
     ) {
+      const rate = await checkSessionRateLimit();
+      if (!rate.ok) return rate;
       const deliveryId = input.headers.get("x-supabots-delivery-id")?.trim();
       return {
         ok: true,
@@ -385,6 +398,8 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
         .verifyA2aJwt({ token: bearer, agent, session })
         .catch(() => false);
       if (jwtValid) {
+        const rate = await checkSessionRateLimit();
+        if (!rate.ok) return rate;
         return {
           ok: true,
           session,
@@ -462,24 +477,30 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
     }
 
     const limits = parseLimits(agent.limitsConfig);
-    const rate = rateLimiter.check(
-      `conn:${agent.id}`,
-      limits.maxCallbacksPerMinute,
-    );
-    if (!rate.allowed) {
-      await auditRefused({
-        targetId: agent.id,
-        channel: input.channel,
-        ...(agent.ownerUserId ? { actorUserId: agent.ownerUserId } : {}),
-        reason: "rate_limited",
-      });
-      return {
-        ok: false,
-        status: 429,
-        error: "Too many callback requests for this connection.",
-        retryAfterSec: rate.retryAfterSec,
-      };
-    }
+    const checkConnRateLimit = async (): Promise<
+      | { ok: true }
+      | { ok: false; status: 429; error: string; retryAfterSec: number }
+    > => {
+      const rate = rateLimiter.check(
+        `conn:${agent.id}`,
+        limits.maxCallbacksPerMinute,
+      );
+      if (!rate.allowed) {
+        await auditRefused({
+          targetId: agent.id,
+          channel: input.channel,
+          ...(agent.ownerUserId ? { actorUserId: agent.ownerUserId } : {}),
+          reason: "rate_limited",
+        });
+        return {
+          ok: false,
+          status: 429,
+          error: "Too many callback requests for this connection.",
+          retryAfterSec: rate.retryAfterSec,
+        };
+      }
+      return { ok: true };
+    };
 
     const hermesProfile =
       input.headers.get("x-hermes-profile")?.trim() || undefined;
@@ -491,6 +512,8 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
       agent.callbackTokenHash &&
       sameToken(hashCallbackToken(bearer), agent.callbackTokenHash)
     ) {
+      const rate = await checkConnRateLimit();
+      if (!rate.ok) return rate;
       const deliveryId = input.headers.get("x-supabots-delivery-id")?.trim();
       return {
         ok: true,
@@ -525,6 +548,8 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
             Math.floor(runtime.now().getTime() / 1000),
           )
         ) {
+          const rate = await checkConnRateLimit();
+          if (!rate.ok) return rate;
           return {
             ok: true,
             agent,
@@ -614,13 +639,15 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
             : rawActive === true
               ? 1
               : 0;
-        const prevHookBlocks = Number(
-          ((auth.session.metadata ?? {}) as { claudeStopBlocks?: unknown })
-            .claudeStopBlocks ?? 0,
-        );
+        const existingByRun = ((
+          auth.session.metadata as
+            | { claudeStopBlocksByRun?: Record<string, unknown> }
+            | undefined
+        )?.claudeStopBlocksByRun ?? {}) as Record<string, unknown>;
+        const prevHookBlocks = Number(existingByRun[auth.run.id] ?? 0);
         const effectiveCount = Math.max(activeCount, prevHookBlocks);
 
-        // Enforce `stop_hook_active <= 3`: if we have a pending steer AND haven't hit cap, block Stop to inject steer!
+        // Enforce `stop_hook_active <= 3` scoped per-run so Run 2 isn't pre-capped by Run 1!
         if (effectiveCount < MAX_CLAUDE_STOP_HOOK_ACTIVE) {
           const pendingSteer = await runtime.findStalePendingSteers(
             auth.session.id,
@@ -631,10 +658,14 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
               .update(backgroundAgentRuns)
               .set({ heartbeatAt: runtime.now(), updatedAt: runtime.now() })
               .where(eq(backgroundAgentRuns.id, auth.run.id));
+            const nextByRun = {
+              ...existingByRun,
+              [auth.run.id]: effectiveCount + 1,
+            };
             await runtime.database
               .update(backgroundAgentSessions)
               .set({
-                metadata: sql`${backgroundAgentSessions.metadata} || ${JSON.stringify({ claudeStopBlocks: effectiveCount + 1 })}::jsonb`,
+                metadata: sql`${backgroundAgentSessions.metadata} || ${JSON.stringify({ claudeStopBlocksByRun: nextByRun })}::jsonb`,
                 updatedAt: runtime.now(),
               })
               .where(eq(backgroundAgentSessions.id, auth.session.id));
@@ -902,7 +933,7 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
     // Generic webhook / A2A push normalization
     const ts = runtime.now().getTime();
     const kind = String(
-      parsed.type ?? parsed.event ?? parsed.status ?? "progress",
+      parsed.type ?? parsed.event ?? parsed.kind ?? parsed.status ?? "progress",
     );
     const summary =
       typeof parsed.summary === "string"
@@ -993,9 +1024,10 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
     }
 
     if (kind === "usage") {
-      await runtime.recordEvent({
+      const outcome = await runtime.recordEvent({
         sessionId: auth.session.id,
         runId: auth.run.id,
+        externalEventId: auth.dedupKey,
         event: {
           type: "usage",
           inputTokens:
@@ -1013,7 +1045,13 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
           ts,
         },
       });
-      return { status: 200, body: { ok: true } };
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          ...(outcome.deduplicated ? { deduplicated: true } : {}),
+        },
+      };
     }
 
     // Default: progress update (deduped via `external_event_id`, zero Bot wakeup!)
@@ -1158,6 +1196,7 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
         handoffDepth: 1,
         title: input.title?.trim() || `${input.agent.name} notification`,
         callbackMode: "wake_bot",
+        ...(input.title?.trim() ? { metadata: { externalTitle: true } } : {}),
       });
       targetSessionId = created.id;
     }
