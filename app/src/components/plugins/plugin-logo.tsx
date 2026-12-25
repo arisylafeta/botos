@@ -6,6 +6,7 @@ import {
 import type * as React from "react";
 import { useState } from "react";
 import { keyedLookup } from "@/lib/lookup";
+import { markFor } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 
 /**
@@ -47,7 +48,9 @@ export function AppMark({
 }) {
   const Glyph = logo ? undefined : catalogueMark(appKey);
   if (Glyph) return <Glyph className="size-4" />;
-  return <PluginLogo logo={logo} name={name} />;
+  const vendored =
+    logo || markFor(appKey) || markFor(appKey.replace(/-authenticated$/, ""));
+  return <PluginLogo logo={vendored} name={name} />;
 }
 
 /**
