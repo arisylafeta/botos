@@ -121,7 +121,7 @@ export function SlidesRenderer({ snapshot }: ArtifactRendererProps) {
     setActiveIndex((prev) => Math.min(slides.length - 1, prev + 1));
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === "ArrowLeft") {
       event.preventDefault();
       goPrev();
@@ -138,30 +138,29 @@ export function SlidesRenderer({ snapshot }: ArtifactRendererProps) {
   };
 
   return (
-    <div
+    <section
       aria-label={snapshot.title || "Slide presentation"}
       aria-roledescription="carousel"
       className="flex h-full min-h-0 flex-col gap-3 p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       data-slot="slides-renderer"
       onKeyDown={handleKeyDown}
-      role="application"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: presentation stage captures ArrowLeft/ArrowRight navigation when focused
       tabIndex={0}
     >
-      {/* 16:9 Liquid Glass stage */}
+      {/* 16:9 presentation stage */}
       <div className="flex min-h-0 flex-1 items-center justify-center">
         <section
           aria-label={`Slide ${safeIndex + 1} of ${slides.length}${currentSlide.title ? `: ${currentSlide.title}` : ""}`}
           aria-roledescription="slide"
           className={cn(
             "relative flex aspect-video max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-2xl",
-            "border border-border/60 bg-card/80 shadow-lg backdrop-blur-md",
+            "border border-border/60 bg-card shadow-lg",
             "ring-1 ring-inset ring-foreground/10 dark:ring-foreground/5",
           )}
           data-slot="slides-stage"
         >
-          <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto px-7 py-6 sm:px-10 sm:py-8">
-            <div className="prose-sm sm:prose-base max-w-none space-y-3 text-foreground [&_h1]:text-2xl [&_h1]:font-semibold [&_h1]:tracking-tight sm:[&_h1]:text-3xl [&_h2]:text-lg [&_h2]:font-medium [&_h2]:text-muted-foreground sm:[&_h2]:text-xl [&_li]:leading-relaxed [&_p]:leading-relaxed [&_ul]:space-y-1.5">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-7 py-6 sm:px-10 sm:py-8">
+            <div className="my-auto prose-sm sm:prose-base max-w-none space-y-3 text-foreground [&_h1]:text-2xl [&_h1]:font-semibold [&_h1]:tracking-tight sm:[&_h1]:text-3xl [&_h2]:text-lg [&_h2]:font-medium [&_h2]:text-muted-foreground sm:[&_h2]:text-xl [&_li]:leading-relaxed [&_p]:leading-relaxed [&_ul]:space-y-1.5">
               <BotMarkdown
                 components={markdownComponents}
                 plugins={markdownPlugins}
@@ -175,7 +174,7 @@ export function SlidesRenderer({ snapshot }: ArtifactRendererProps) {
             <div className="border-t border-border/50 bg-muted/30 px-4 py-2">
               <button
                 aria-expanded={notesOpen}
-                className="inline-flex max-md:min-h-11 items-center gap-1.5 rounded-md px-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) motion-reduce:transition-none"
+                className="inline-flex max-md:min-h-11 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) motion-reduce:transition-none"
                 onClick={() => setNotesOpen((prev) => !prev)}
                 type="button"
               >
@@ -202,7 +201,7 @@ export function SlidesRenderer({ snapshot }: ArtifactRendererProps) {
         <button
           aria-label="Previous slide"
           className={cn(
-            "inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-medium",
+            "inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-3 text-xs font-medium",
             "text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none",
           )}
           disabled={isFirst}
@@ -224,7 +223,7 @@ export function SlidesRenderer({ snapshot }: ArtifactRendererProps) {
         <button
           aria-label="Next slide"
           className={cn(
-            "inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-medium",
+            "inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-3 text-xs font-medium",
             "text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none",
           )}
           disabled={isLast}
@@ -267,6 +266,6 @@ export function SlidesRenderer({ snapshot }: ArtifactRendererProps) {
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }

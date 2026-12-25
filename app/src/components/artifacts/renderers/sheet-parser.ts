@@ -14,6 +14,19 @@ export interface ParsedWorkbook {
 
 const XLSX_MIME =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const XLS_MIME = "application/vnd.ms-excel";
+
+export const MAX_XLSX_COL_INDEX = 16_383; // Excel max column XFD (16,384 cols)
+export const MAX_TOTAL_CELLS = 250_000;
+
+const BUILTIN_DATE_NUM_FMT_IDS = new Set([
+  14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47,
+]);
+
+const CSV_FORMULA_PREFIX_RE = /^[\t\r ]*[=+\-@]/;
+const NUMERIC_CELL_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const DELIMITED_DATA_URL_RE =
+  /^data:(text\/csv|text\/tab-separated-values)(;[^,]*)?,([\s\S]*)$/i;
 
 function getDefaultSheetName(snapshot: ArtifactSnapshot): string {
   const title = snapshot.title.trim();
@@ -38,6 +51,70 @@ function hasZipMagic(bytes: Uint8Array): boolean {
     ((bytes[2] === 0x03 && bytes[3] === 0x04) ||
       (bytes[2] === 0x05 && bytes[3] === 0x06))
   );
+}
+
+function hasOle2Magic(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 8 &&
+    bytes[0] === 0xd0 &&
+    bytes[1] === 0xcf &&
+    bytes[2] === 0x11 &&
+    bytes[3] === 0xe0 &&
+    bytes[4] === 0xa1 &&
+    bytes[5] === 0xb1 &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0xe1
+  );
+}
+
+function isLegacyXls(
+  snapshot: ArtifactSnapshot,
+  dataUrl: string | undefined,
+  rawSource: string,
+): boolean {
+  const format = getStringProp(snapshot.state, "format")?.toLowerCase();
+  if (format === "xls") return true;
+  const mimeType = getStringProp(snapshot.state, "mimeType")?.toLowerCase();
+  if (mimeType === XLS_MIME) return true;
+  if (/\.xls$/i.test(snapshot.title.trim())) return true;
+  if (dataUrl?.toLowerCase().startsWith(`data:${XLS_MIME}`)) return true;
+  if (rawSource.trimStart().toLowerCase().startsWith(`data:${XLS_MIME}`)) {
+    return true;
+  }
+  const candidate = dataUrl ?? rawSource;
+  if (candidate) {
+    const decoded = extractBase64Bytes(candidate);
+    if (decoded && hasOle2Magic(decoded)) return true;
+  }
+  return false;
+}
+
+function tryDecodeDelimitedDataUrl(
+  raw: string,
+): { text: string; format: "csv" | "tsv" } | null {
+  const trimmed = raw.trim();
+  const match = trimmed.match(DELIMITED_DATA_URL_RE);
+  if (!match) return null;
+
+  const mime = match[1].toLowerCase();
+  const params = (match[2] ?? "").toLowerCase();
+  const payload = match[3] ?? "";
+  const format: "csv" | "tsv" =
+    mime === "text/tab-separated-values" ? "tsv" : "csv";
+
+  if (params.includes(";base64")) {
+    const bytes = extractBase64Bytes(trimmed);
+    if (!bytes) {
+      throw new Error(`Invalid base64 ${format.toUpperCase()} data URL`);
+    }
+    return { text: decodeXmlText(bytes), format };
+  }
+
+  try {
+    return { text: decodeURIComponent(payload), format };
+  } catch {
+    return { text: payload, format };
+  }
 }
 
 function isExplicitXlsx(snapshot: ArtifactSnapshot): boolean {
@@ -107,13 +184,90 @@ function getXmlAttr(attrs: string, name: string): string | undefined {
 }
 
 function columnLettersToIndex(letters: string): number {
+  if (letters.length === 0 || letters.length > 4) return -1;
   let index = 0;
   for (let i = 0; i < letters.length; i += 1) {
     const code = letters.charCodeAt(i) - 64; // 'A' = 65 -> 1
     if (code < 1 || code > 26) return -1;
     index = index * 26 + code;
   }
-  return index - 1;
+  const zeroBased = index - 1;
+  if (zeroBased > MAX_XLSX_COL_INDEX) return -1;
+  return zeroBased;
+}
+
+function isDateFormatCode(formatCode: string): boolean {
+  // Strip quoted string literals, escaped chars, and bracketed locale/color tokens
+  const stripped = formatCode
+    .replace(/"[^"]*"/g, "")
+    .replace(/\\./g, "")
+    .replace(/\[[^\]]*\]/g, "");
+  return /[ymd]/i.test(stripped);
+}
+
+function parseStylesDateIndices(stylesXml: string): Set<number> {
+  const customDateFmtIds = new Set<number>();
+  const numFmtPattern = /<numFmt\b([^>]*)\/?>/g;
+  let fmtMatch = numFmtPattern.exec(stylesXml);
+  while (fmtMatch !== null) {
+    const attrs = fmtMatch[1];
+    const idRaw = getXmlAttr(attrs, "numFmtId");
+    const code = getXmlAttr(attrs, "formatCode");
+    if (idRaw && code) {
+      const id = Number.parseInt(idRaw, 10);
+      if (Number.isFinite(id) && isDateFormatCode(code)) {
+        customDateFmtIds.add(id);
+      }
+    }
+    fmtMatch = numFmtPattern.exec(stylesXml);
+  }
+
+  const dateStyleIndices = new Set<number>();
+  const cellXfsMatch = stylesXml.match(/<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/);
+  if (!cellXfsMatch) return dateStyleIndices;
+
+  const xfPattern = /<xf\b([^>]*?)(?:\/>|>[\s\S]*?<\/xf>)/g;
+  let xfIndex = 0;
+  let xfMatch = xfPattern.exec(cellXfsMatch[1]);
+  while (xfMatch !== null) {
+    const numFmtIdRaw = getXmlAttr(xfMatch[1], "numFmtId");
+    if (numFmtIdRaw) {
+      const numFmtId = Number.parseInt(numFmtIdRaw, 10);
+      if (
+        Number.isFinite(numFmtId) &&
+        (BUILTIN_DATE_NUM_FMT_IDS.has(numFmtId) ||
+          customDateFmtIds.has(numFmtId))
+      ) {
+        dateStyleIndices.add(xfIndex);
+      }
+    }
+    xfIndex += 1;
+    xfMatch = xfPattern.exec(cellXfsMatch[1]);
+  }
+  return dateStyleIndices;
+}
+
+function parseWorkbookDate1904(workbookXml: string): boolean {
+  const prMatch = workbookXml.match(/<workbookPr\b([^>]*)\/?>/);
+  if (!prMatch) return false;
+  const val = getXmlAttr(prMatch[1], "date1904")?.toLowerCase();
+  return val === "1" || val === "true";
+}
+
+function formatXlsxDateSerial(serial: number, date1904: boolean): string {
+  const wholeDays = Math.floor(serial);
+  // 1900 system has the Lotus 1-2-3 leap-year bug (serial 60 = 1900-02-29)
+  const utcDays = date1904
+    ? wholeDays - 24_107
+    : wholeDays >= 60
+      ? wholeDays - 25_569
+      : wholeDays - 25_568;
+  const date = new Date(utcDays * 86_400_000);
+  if (Number.isNaN(date.getTime())) return String(serial);
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  return `${String(year).padStart(4, "0")}-${month}-${day}`;
 }
 
 function parseSharedStringsXml(xml: string): string[] {
@@ -195,6 +349,8 @@ function extractCellValue(
   cellType: string | undefined,
   cellBody: string,
   sharedStrings: string[],
+  isDateStyle: boolean,
+  date1904: boolean,
 ): string {
   if (cellType === "inlineStr") {
     return extractInlineString(cellBody);
@@ -210,19 +366,35 @@ function extractCellValue(
   if (cellType === "b") {
     return raw === "1" ? "TRUE" : raw === "0" ? "FALSE" : raw;
   }
+  if (isDateStyle && (!cellType || cellType === "n") && raw.trim().length > 0) {
+    const serial = Number(raw);
+    if (Number.isFinite(serial) && serial >= 0 && serial < 2_958_466) {
+      return formatXlsxDateSerial(serial, date1904);
+    }
+  }
   return raw;
 }
 
-function normalizeGrid(grid: string[][]): {
+function normalizeGrid(
+  grid: string[][],
+  cellBudgetRemaining = MAX_TOTAL_CELLS,
+): {
   headers: string[];
   rows: string[][];
+  cellCount: number;
 } {
   if (grid.length === 0) {
-    return { headers: [], rows: [] };
+    return { headers: [], rows: [], cellCount: 0 };
   }
   let maxCols = 0;
   for (const row of grid) {
     if (row.length > maxCols) maxCols = row.length;
+  }
+  const cellCount = grid.length * maxCols;
+  if (cellCount > cellBudgetRemaining) {
+    throw new Error(
+      `Spreadsheet exceeds maximum cell budget (${MAX_TOTAL_CELLS.toLocaleString("en-US")} cells)`,
+    );
   }
   const padRow = (row: string[]): string[] => {
     if (row.length === maxCols) return row;
@@ -232,17 +404,21 @@ function normalizeGrid(grid: string[][]): {
   };
   const headers = padRow(grid[0]);
   const rows = grid.slice(1).map(padRow);
-  return { headers, rows };
+  return { headers, rows, cellCount };
 }
 
 function parseWorksheetXml(
   xml: string,
   name: string,
   sharedStrings: string[],
+  dateStyleIndices: Set<number>,
+  date1904: boolean,
+  budget: { remaining: number },
 ): ParsedSheet {
   const rawRows: string[][] = [];
   const rowPattern = /<row\b[^>]*>([\s\S]*?)<\/row>/g;
   const cellPattern = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+  let maxColSeen = 0;
 
   let rowMatch = rowPattern.exec(xml);
   while (rowMatch !== null) {
@@ -261,28 +437,59 @@ function parseWorksheetXml(
         const colLetters = ref.match(/^([A-Z]+)/i)?.[1];
         if (colLetters) {
           const parsedCol = columnLettersToIndex(colLetters.toUpperCase());
-          if (parsedCol >= 0) {
-            colIdx = parsedCol;
+          if (parsedCol < 0) {
+            throw new Error(
+              `XLSX cell column "${colLetters}" exceeds maximum allowed limit (${MAX_XLSX_COL_INDEX + 1} columns)`,
+            );
           }
+          colIdx = parsedCol;
         }
       }
+      if (colIdx > MAX_XLSX_COL_INDEX) {
+        throw new Error(
+          `XLSX column index exceeds maximum allowed limit (${MAX_XLSX_COL_INDEX + 1} columns)`,
+        );
+      }
+
+      const prospectiveCols = Math.max(maxColSeen, colIdx + 1);
+      if ((rawRows.length + 1) * prospectiveCols > budget.remaining) {
+        throw new Error(
+          `Spreadsheet exceeds maximum cell budget (${MAX_TOTAL_CELLS.toLocaleString("en-US")} cells)`,
+        );
+      }
+
       while (rowCells.length < colIdx) {
         rowCells.push("");
       }
       const cellType = getXmlAttr(attrs, "t");
-      rowCells[colIdx] = extractCellValue(cellType, body, sharedStrings);
+      const styleRaw = getXmlAttr(attrs, "s");
+      const styleIdx = styleRaw ? Number.parseInt(styleRaw, 10) : -1;
+      const isDateStyle =
+        Number.isFinite(styleIdx) && dateStyleIndices.has(styleIdx);
+
+      rowCells[colIdx] = extractCellValue(
+        cellType,
+        body,
+        sharedStrings,
+        isDateStyle,
+        date1904,
+      );
       nextCol = colIdx + 1;
 
       cellMatch = cellPattern.exec(rowBody);
     }
 
     if (rowCells.some((cell) => cell.length > 0)) {
+      if (rowCells.length > maxColSeen) {
+        maxColSeen = rowCells.length;
+      }
       rawRows.push(rowCells);
     }
     rowMatch = rowPattern.exec(xml);
   }
 
-  const { headers, rows } = normalizeGrid(rawRows);
+  const { headers, rows, cellCount } = normalizeGrid(rawRows, budget.remaining);
+  budget.remaining -= cellCount;
   return { name, headers, rows };
 }
 
@@ -294,15 +501,20 @@ async function parseXlsxBytes(bytes: Uint8Array): Promise<ParsedWorkbook> {
     ? parseSharedStringsXml(decodeXmlText(sharedStringsBytes))
     : [];
 
+  const stylesBytes = entries.get("xl/styles.xml");
+  const dateStyleIndices = stylesBytes
+    ? parseStylesDateIndices(decodeXmlText(stylesBytes))
+    : new Set<number>();
+
   const relsBytes = entries.get("xl/_rels/workbook.xml.rels");
   const rels = relsBytes
     ? parseWorkbookRels(decodeXmlText(relsBytes))
     : new Map<string, string>();
 
   const workbookBytes = entries.get("xl/workbook.xml");
-  let sheetSpecs = workbookBytes
-    ? parseWorkbookSheets(decodeXmlText(workbookBytes), rels)
-    : [];
+  const workbookXml = workbookBytes ? decodeXmlText(workbookBytes) : "";
+  const date1904 = workbookXml ? parseWorkbookDate1904(workbookXml) : false;
+  let sheetSpecs = workbookXml ? parseWorkbookSheets(workbookXml, rels) : [];
 
   // Filter to sheets that actually exist in the archive
   sheetSpecs = sheetSpecs.filter((spec) => entries.has(spec.path));
@@ -331,6 +543,7 @@ async function parseXlsxBytes(bytes: Uint8Array): Promise<ParsedWorkbook> {
     throw new Error("XLSX archive contains no worksheets");
   }
 
+  const budget = { remaining: MAX_TOTAL_CELLS };
   const sheets: ParsedSheet[] = sheetSpecs.map((spec) => {
     const sheetBytes = entries.get(spec.path);
     if (!sheetBytes) {
@@ -340,6 +553,9 @@ async function parseXlsxBytes(bytes: Uint8Array): Promise<ParsedWorkbook> {
       decodeXmlText(sheetBytes),
       spec.name,
       sharedStrings,
+      dateStyleIndices,
+      date1904,
+      budget,
     );
   });
 
@@ -639,7 +855,34 @@ export async function parseSpreadsheet(
   const dataUrl = getStringProp(snapshot.state, "dataUrl");
   const rawSource = snapshot.sourceText ?? "";
 
-  // 1. XLSX (base64 data URL, raw base64 ZIP, or PK\x03\x04 bytes)
+  // 0. Reject legacy .xls (BIFF/OLE2) cleanly with a descriptive message
+  if (isLegacyXls(snapshot, dataUrl, rawSource)) {
+    throw new Error(
+      "Legacy .xls (BIFF) spreadsheets are not supported. Please convert the file to .xlsx or .csv.",
+    );
+  }
+
+  // 1. Decoded CSV / TSV data URLs (e.g. data:text/csv;base64,... or percent-encoded)
+  const decodedDelimited =
+    (dataUrl ? tryDecodeDelimitedDataUrl(dataUrl) : null) ??
+    tryDecodeDelimitedDataUrl(rawSource);
+  if (decodedDelimited) {
+    const delimiter = decodedDelimited.format === "tsv" ? "\t" : ",";
+    if (decodedDelimited.text.trim().length === 0) {
+      return {
+        sheets: [{ name: defaultSheetName, headers: [], rows: [] }],
+        sourceFormat: decodedDelimited.format,
+      };
+    }
+    const grid = parseDelimitedText(decodedDelimited.text, delimiter);
+    const { headers, rows } = normalizeGrid(grid);
+    return {
+      sheets: [{ name: defaultSheetName, headers, rows }],
+      sourceFormat: decodedDelimited.format,
+    };
+  }
+
+  // 2. XLSX (base64 data URL, raw base64 ZIP, or PK\x03\x04 bytes)
   const explicitXlsx = isExplicitXlsx(snapshot);
   const xlsxBytes =
     (dataUrl ? tryExtractXlsxBytes(dataUrl) : null) ??
@@ -652,7 +895,7 @@ export async function parseSpreadsheet(
     throw new Error("Invalid XLSX file: unable to decode ZIP archive");
   }
 
-  // 2. JSON (sourceText JSON or snapshot.state.rows)
+  // 3. JSON (sourceText JSON or snapshot.state.rows)
   const trimmedSource = rawSource.trim();
   if (trimmedSource.startsWith("[") || trimmedSource.startsWith("{")) {
     try {
@@ -682,7 +925,15 @@ export async function parseSpreadsheet(
     };
   }
 
-  // 3. CSV / TSV
+  // 4. URL-only spreadsheet (no embedded sourceText, dataUrl, or state.rows)
+  const remoteUrl = getStringProp(snapshot.state, "url")?.trim();
+  if (trimmedSource.length === 0 && !dataUrl && remoteUrl) {
+    throw new Error(
+      "Remote spreadsheet URLs cannot be fetched directly in preview. Embed or download the spreadsheet content to view it.",
+    );
+  }
+
+  // 5. CSV / TSV
   const delimiter = detectDelimiter(rawSource, snapshot);
   const sourceFormat = delimiter === "\t" ? "tsv" : "csv";
 
@@ -703,15 +954,21 @@ export async function parseSpreadsheet(
 }
 
 function escapeCsvField(value: string): string {
+  // Neutralize CSV formula injection (DDE / spreadsheet formulas) on non-numeric cells
+  const safeValue =
+    CSV_FORMULA_PREFIX_RE.test(value) && !NUMERIC_CELL_RE.test(value.trim())
+      ? `'${value}`
+      : value;
+
   if (
-    value.includes(",") ||
-    value.includes('"') ||
-    value.includes("\n") ||
-    value.includes("\r")
+    safeValue.includes(",") ||
+    safeValue.includes('"') ||
+    safeValue.includes("\n") ||
+    safeValue.includes("\r")
   ) {
-    return `"${value.replaceAll('"', '""')}"`;
+    return `"${safeValue.replaceAll('"', '""')}"`;
   }
-  return value;
+  return safeValue;
 }
 
 export function sheetToCsv(sheet: ParsedSheet): string {

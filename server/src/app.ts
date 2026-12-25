@@ -2548,9 +2548,9 @@ export function createApp(
     const isStaging =
       process.env.SUPABOTS_ENV?.trim().toLowerCase() === "staging";
     const appendFrameSrcSelf = (existing: string | null): string => {
-      if (!existing?.trim()) return "frame-src 'self'";
+      if (!existing?.trim()) return "frame-src 'self' blob:";
       if (/\bframe-src\b/i.test(existing)) return existing;
-      return `${existing.trim().replace(/;\s*$/, "")}; frame-src 'self'`;
+      return `${existing.trim().replace(/;\s*$/, "")}; frame-src 'self' blob:`;
     };
     const serveIndexHtml = async () => {
       const index = Bun.file(`${root}/index.html`);
@@ -2558,7 +2558,7 @@ export function createApp(
       const headers = {
         "content-type": "text/html; charset=utf-8",
         "cache-control": "no-cache, no-store, must-revalidate",
-        "content-security-policy": "frame-src 'self'",
+        "content-security-policy": "frame-src 'self' blob:",
       };
       if (!isStaging) {
         return new Response(index, { headers });

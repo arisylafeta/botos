@@ -105,6 +105,23 @@ describe("detectArtifactFormat", () => {
       ["pitch-deck.pptx", "slides"],
       ["contract.docx", "docx"],
       ["invoice.pdf", "pdf"],
+      ["script.py", "source"],
+      ["index.ts", "source"],
+      ["App.tsx", "source"],
+      ["bundle.js", "source"],
+      ["Component.jsx", "source"],
+      ["package.json", "source"],
+      ["config.yaml", "source"],
+      ["docker-compose.yml", "source"],
+      ["deploy.sh", "source"],
+      ["schema.sql", "source"],
+      ["styles.css", "source"],
+      ["main.rs", "source"],
+      ["server.go", "source"],
+      ["Main.java", "source"],
+      ["Rakefile.rb", "source"],
+      ["Cargo.toml", "source"],
+      ["sitemap.xml", "source"],
     ];
 
     for (const [title, expected] of cases) {
@@ -145,6 +162,25 @@ describe("detectArtifactFormat", () => {
         }),
       ),
     ).toBe("html");
+
+    // Markdown containing HTML/CSS/JS inside fenced code blocks must stay markdown.
+    const markdownWithHtmlFence = [
+      "# Frontend Snippet",
+      "",
+      "```html",
+      "<div id='app'>Hi</div>",
+      "<style>#app { color: red; }</style>",
+      "<script>console.log(1);</script>",
+      "```",
+    ].join("\n");
+    expect(
+      detectArtifactFormat(
+        makeSnapshot({
+          title: "Frontend Guide",
+          sourceText: markdownWithHtmlFence,
+        }),
+      ),
+    ).toBe("markdown");
   });
 
   test("sniffs PDF and OOXML data URLs from sourceText", () => {

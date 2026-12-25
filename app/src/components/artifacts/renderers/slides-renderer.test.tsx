@@ -221,6 +221,39 @@ describe("parseSlides", () => {
     expect(slides[1].markdown).toContain("- Bullet One");
     expect(slides[2].title).toBe("Tenth Slide");
   });
+
+  test("orders .pptx slides via presentation.xml sldIdLst and maps notesSlide via slide .rels", async () => {
+    const zipBytes = buildStoredZip({
+      "ppt/presentation.xml":
+        '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId3"/><p:sldId id="257" r:id="rId1"/><p:sldId id="258" r:id="rId2"/></p:sldIdLst></p:presentation>',
+      "ppt/_rels/presentation.xml.rels":
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide3.xml"/></Relationships>',
+      "ppt/slides/slide1.xml":
+        '<p:sld><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Middle Slide</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>',
+      "ppt/slides/slide2.xml":
+        '<p:sld><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>Last Slide</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>',
+      "ppt/slides/slide3.xml":
+        '<p:sld><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>First By Presentation Order</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>',
+      "ppt/slides/_rels/slide3.xml.rels":
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdNotes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide99.xml"/></Relationships>',
+      "ppt/notesSlides/notesSlide99.xml":
+        "<p:notes><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Mapped via slide3 rels.</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>",
+    });
+
+    const base64 = Buffer.from(zipBytes).toString("base64");
+    const dataUrl = `data:application/vnd.openxmlformats-officedocument.presentationml.presentation;base64,${base64}`;
+
+    const slides = await parseSlides(
+      makeSnapshot({ title: "reordered.pptx", sourceText: dataUrl }),
+    );
+
+    expect(slides.map((s) => s.title)).toEqual([
+      "First By Presentation Order",
+      "Middle Slide",
+      "Last Slide",
+    ]);
+    expect(slides[0].notes).toBe("Mapped via slide3 rels.");
+  });
 });
 
 describe("SlidesRenderer", () => {

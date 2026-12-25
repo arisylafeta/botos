@@ -22,6 +22,7 @@ import { detectArtifactFormat, formatBadgeLabel } from "./detect-format";
 import { DocPdfRenderer } from "./doc-pdf-renderer";
 import { HtmlSandboxRenderer } from "./html-sandbox-renderer";
 import { MarkdownRenderer } from "./markdown-renderer";
+import { decodeXmlText, extractBase64Bytes } from "./ooxml-zip";
 import { SheetRenderer } from "./sheet-renderer";
 import { SlidesRenderer } from "./slides-renderer";
 import type {
@@ -30,65 +31,197 @@ import type {
   ArtifactViewMode,
 } from "./types";
 
-const SAFE_BASE64_DATA_URL_RE =
-  /^data:((?:application|text|image)\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i;
+const BASE64_DATA_URL_HEADER_RE = /^data:([a-z0-9.+-]+\/[a-z0-9.+-]+);base64,/i;
+const TEXT_DATA_URL_RE =
+  /^data:(text\/(?:html|markdown|x-markdown|plain))(?:;charset=[^;,]+)?(?:;(base64))?,([\s\S]*)$/i;
+
+const SAFE_DOWNLOAD_BINARY_MIMES = new Set([
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/csv",
+  "text/tab-separated-values",
+  "text/markdown",
+  "text/x-markdown",
+  "text/plain",
+  "application/json",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+]);
+
+const MIME_TO_SAFE_EXT: Record<string, string> = {
+  "application/pdf": ".pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+    ".docx",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation":
+    ".pptx",
+  "text/csv": ".csv",
+  "text/tab-separated-values": ".tsv",
+  "text/markdown": ".md",
+  "text/x-markdown": ".md",
+  "text/plain": ".txt",
+  "application/json": ".json",
+};
 
 const FORMAT_DOWNLOAD_META: Record<
   ArtifactFormat,
-  { ext: string; mime: string }
+  { ext: string; mime: string; allowedExts: readonly string[] }
 > = {
-  markdown: { ext: ".md", mime: "text/markdown;charset=utf-8" },
-  html: { ext: ".html", mime: "text/html;charset=utf-8" },
-  sheet: { ext: ".csv", mime: "text/csv;charset=utf-8" },
-  slides: { ext: ".md", mime: "text/markdown;charset=utf-8" },
+  markdown: {
+    ext: ".md",
+    mime: "text/markdown;charset=utf-8",
+    allowedExts: [".md", ".txt"],
+  },
+  html: {
+    ext: ".html",
+    mime: "text/html;charset=utf-8",
+    allowedExts: [".html"],
+  },
+  sheet: {
+    ext: ".csv",
+    mime: "text/csv;charset=utf-8",
+    allowedExts: [".csv", ".tsv", ".xlsx", ".json"],
+  },
+  slides: {
+    ext: ".md",
+    mime: "text/markdown;charset=utf-8",
+    allowedExts: [".md", ".pptx"],
+  },
   docx: {
     ext: ".docx",
     mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    allowedExts: [".docx"],
   },
-  pdf: { ext: ".pdf", mime: "application/pdf" },
-  source: { ext: ".txt", mime: "text/plain;charset=utf-8" },
+  pdf: {
+    ext: ".pdf",
+    mime: "application/pdf",
+    allowedExts: [".pdf"],
+  },
+  source: {
+    ext: ".txt",
+    mime: "text/plain;charset=utf-8",
+    allowedExts: [".txt", ".json", ".md", ".csv", ".tsv"],
+  },
 };
 
-function buildDownloadFilename(title: string, format: ArtifactFormat): string {
+export function decodeTextDataUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  const match = TEXT_DATA_URL_RE.exec(trimmed);
+  if (!match) {
+    return null;
+  }
+  const isBase64 = Boolean(match[2]);
+  const payload = match[3] ?? "";
+  if (isBase64) {
+    const bytes = extractBase64Bytes(trimmed);
+    return bytes ? decodeXmlText(bytes) : null;
+  }
+  try {
+    return decodeURIComponent(payload);
+  } catch {
+    return payload;
+  }
+}
+
+export function resolveSafePdfDownloadUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.includes("\\")) {
+    return null;
+  }
+  if (/^https:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === "https:" ? parsed.toString() : null;
+    } catch {
+      return null;
+    }
+  }
+  if (trimmed.startsWith("/api/") && !trimmed.startsWith("//")) {
+    if (trimmed.split("/").some((segment) => segment === "..")) {
+      return null;
+    }
+    try {
+      const origin =
+        typeof window !== "undefined" &&
+        window.location?.origin &&
+        window.location.origin !== "null"
+          ? window.location.origin
+          : "https://localhost";
+      const parsed = new URL(trimmed, origin);
+      if (
+        parsed.origin !== origin ||
+        !parsed.pathname.startsWith("/api/") ||
+        parsed.pathname.includes("..")
+      ) {
+        return null;
+      }
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export function buildDownloadFilename(
+  title: string,
+  format: ArtifactFormat,
+  resolvedMime?: string,
+): string {
   const cleaned = title
     .trim()
     .replace(/[^a-zA-Z0-9._-]+/g, "-")
     .replace(/^-+|-+$/g, "");
   const base = cleaned || "artifact";
-  const { ext } = FORMAT_DOWNLOAD_META[format];
-  if (/\.[a-z0-9]{1,8}$/i.test(base)) {
-    return base;
+  const meta = FORMAT_DOWNLOAD_META[format];
+  const normalizedMime = resolvedMime?.split(";")[0]?.trim().toLowerCase();
+  const mimeExt = normalizedMime ? MIME_TO_SAFE_EXT[normalizedMime] : undefined;
+  const defaultExt = mimeExt ?? meta.ext;
+  const extMatch = /(\.[a-z0-9]{1,10})$/i.exec(base);
+  if (extMatch?.[1]) {
+    const existingExt = extMatch[1].toLowerCase();
+    if (meta.allowedExts.includes(existingExt) || existingExt === mimeExt) {
+      return base;
+    }
+    const stem = base.slice(0, -extMatch[0].length).replace(/\.+$/, "");
+    return `${stem || "artifact"}${defaultExt}`;
   }
-  return `${base}${ext}`;
+  return `${base}${defaultExt}`;
 }
 
-function buildDownloadBlob(
+function buildDownloadPayload(
   snapshot: ArtifactSnapshot,
   format: ArtifactFormat,
-): Blob {
+): { blob: Blob; mime: string } {
   const stateDataUrl =
     typeof snapshot.state?.dataUrl === "string"
       ? snapshot.state.dataUrl.trim()
       : "";
   const candidate = stateDataUrl || snapshot.sourceText.trim();
-  const dataUrlMatch = SAFE_BASE64_DATA_URL_RE.exec(candidate);
-  if (dataUrlMatch) {
-    const mime = dataUrlMatch[1] ?? FORMAT_DOWNLOAD_META[format].mime;
-    const base64 = (dataUrlMatch[2] ?? "").replace(/\s+/g, "");
-    try {
-      const binary = atob(base64);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i += 1) {
-        bytes[i] = binary.charCodeAt(i);
+  const headerMatch = BASE64_DATA_URL_HEADER_RE.exec(candidate);
+  if (headerMatch) {
+    const mime = (headerMatch[1] ?? "").toLowerCase();
+    if (SAFE_DOWNLOAD_BINARY_MIMES.has(mime)) {
+      const bytes = extractBase64Bytes(candidate);
+      if (bytes) {
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        return { blob: new Blob([copy], { type: mime }), mime };
       }
-      return new Blob([bytes], { type: mime });
-    } catch {
-      // Fall through to plain text blob if base64 decoding fails.
     }
   }
-  return new Blob([snapshot.sourceText], {
-    type: FORMAT_DOWNLOAD_META[format].mime,
-  });
+  const fallbackMime = FORMAT_DOWNLOAD_META[format].mime;
+  return {
+    blob: new Blob([snapshot.sourceText], { type: fallbackMime }),
+    mime: fallbackMime,
+  };
 }
 
 interface ErrorBoundaryProps {
@@ -191,6 +324,25 @@ export function ArtifactRendererHost({
   const format = useMemo(() => detectArtifactFormat(snapshot), [snapshot]);
   const badgeLabel = formatBadgeLabel(format);
 
+  const effectiveSnapshot = useMemo(() => {
+    if (format !== "html" && format !== "markdown" && format !== "source") {
+      return snapshot;
+    }
+    const rawCandidate =
+      snapshot.sourceText.trim() ||
+      (typeof snapshot.state?.dataUrl === "string"
+        ? snapshot.state.dataUrl.trim()
+        : "");
+    const decoded = rawCandidate ? decodeTextDataUrl(rawCandidate) : null;
+    if (decoded === null) {
+      return snapshot;
+    }
+    return {
+      ...snapshot,
+      sourceText: decoded,
+    };
+  }, [format, snapshot]);
+
   const [viewModeState, setViewModeState] = useState<{
     artifactId: string;
     mode: ArtifactViewMode;
@@ -224,7 +376,7 @@ export function ArtifactRendererHost({
 
   const handleCopySource = useCallback(async () => {
     try {
-      await navigator.clipboard?.writeText(snapshot.sourceText);
+      await navigator.clipboard?.writeText(effectiveSnapshot.sourceText);
       setCopied(true);
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current);
@@ -236,20 +388,40 @@ export function ArtifactRendererHost({
     } catch {
       // Clipboard API unavailable in this context.
     }
-  }, [snapshot.sourceText]);
+  }, [effectiveSnapshot.sourceText]);
 
   const handleDownload = useCallback(() => {
+    if (
+      format === "pdf" &&
+      !effectiveSnapshot.sourceText.trim() &&
+      !(
+        typeof effectiveSnapshot.state?.dataUrl === "string" &&
+        effectiveSnapshot.state.dataUrl.trim()
+      )
+    ) {
+      const safePdfUrl = resolveSafePdfDownloadUrl(
+        effectiveSnapshot.state?.url,
+      );
+      if (safePdfUrl) {
+        window.open(safePdfUrl, "_blank", "noopener,noreferrer");
+        return;
+      }
+    }
     if (
       typeof URL === "undefined" ||
       typeof URL.createObjectURL !== "function"
     ) {
       return;
     }
-    const blob = buildDownloadBlob(snapshot, format);
+    const { blob, mime } = buildDownloadPayload(effectiveSnapshot, format);
     const objectUrl = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = objectUrl;
-    anchor.download = buildDownloadFilename(snapshot.title, format);
+    anchor.download = buildDownloadFilename(
+      effectiveSnapshot.title,
+      format,
+      mime,
+    );
     anchor.rel = "noopener";
     document.body.appendChild(anchor);
     anchor.click();
@@ -257,25 +429,32 @@ export function ArtifactRendererHost({
     setTimeout(() => {
       URL.revokeObjectURL(objectUrl);
     }, 1000);
-  }, [format, snapshot]);
+  }, [effectiveSnapshot, format]);
 
   const renderPreview = () => {
     switch (format) {
       case "markdown":
-        return <MarkdownRenderer snapshot={snapshot} />;
+        return <MarkdownRenderer snapshot={effectiveSnapshot} />;
       case "html":
         return (
-          <HtmlSandboxRenderer reloadKey={reloadKey} snapshot={snapshot} />
+          <HtmlSandboxRenderer
+            reloadKey={reloadKey}
+            snapshot={effectiveSnapshot}
+          />
         );
       case "sheet":
-        return <SheetRenderer snapshot={snapshot} />;
+        return <SheetRenderer snapshot={effectiveSnapshot} />;
       case "slides":
-        return <SlidesRenderer snapshot={snapshot} />;
+        return <SlidesRenderer snapshot={effectiveSnapshot} />;
       case "docx":
       case "pdf":
-        return <DocPdfRenderer reloadKey={reloadKey} snapshot={snapshot} />;
+        return (
+          <DocPdfRenderer reloadKey={reloadKey} snapshot={effectiveSnapshot} />
+        );
       case "source":
-        return <ArtifactSourcePreview sourceText={snapshot.sourceText} />;
+        return (
+          <ArtifactSourcePreview sourceText={effectiveSnapshot.sourceText} />
+        );
     }
   };
 
@@ -373,7 +552,7 @@ export function ArtifactRendererHost({
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {viewMode === "source" ? (
-          <ArtifactSourcePreview sourceText={snapshot.sourceText} />
+          <ArtifactSourcePreview sourceText={effectiveSnapshot.sourceText} />
         ) : (
           <ArtifactRendererErrorBoundary
             key={`${snapshot.id}:${snapshot.version}:${reloadKey}:${format}`}

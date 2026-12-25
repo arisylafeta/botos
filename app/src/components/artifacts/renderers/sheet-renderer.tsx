@@ -4,6 +4,8 @@ import {
   IconArrowsSort,
   IconArrowUp,
   IconCheck,
+  IconChevronLeft,
+  IconChevronRight,
   IconDownload,
   IconSearch,
   IconTable,
@@ -37,6 +39,8 @@ interface IndexedColumn {
   label: string;
   isNumeric: boolean;
 }
+
+export const SHEET_PAGE_SIZE = 200;
 
 const NUMERIC_PATTERN =
   /^[+-]?[$€£¥]?[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?$/;
@@ -84,6 +88,7 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
   const [activeSheetIndex, setActiveSheetIndex] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortState, setSortState] = useState<SortState | null>(null);
+  const [pageIndex, setPageIndex] = useState<number>(0);
   const [copiedCellKey, setCopiedCellKey] = useState<string | null>(null);
 
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -96,6 +101,7 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
       setActiveSheetIndex(0);
       setSearchQuery("");
       setSortState(null);
+      setPageIndex(0);
       setCopiedCellKey(null);
     }
   }, [snapshot.id]);
@@ -159,11 +165,12 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
 
   const columns: IndexedColumn[] = useMemo(() => {
     if (!activeSheet) return [];
-    const maxCols = Math.max(
-      activeSheet.headers.length,
-      ...activeSheet.rows.map((r) => r.length),
-      0,
-    );
+    let maxCols = activeSheet.headers.length;
+    for (const row of activeSheet.rows) {
+      if (row.length > maxCols) {
+        maxCols = row.length;
+      }
+    }
     const result: IndexedColumn[] = [];
     for (let i = 0; i < maxCols; i++) {
       const label = activeSheet.headers[i] ?? `Column ${i + 1}`;
@@ -245,6 +252,7 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
   }, [indexedRows, normalizedQuery, sortState]);
 
   const handleToggleSort = useCallback((columnIndex: number) => {
+    setPageIndex(0);
     setSortState((prev) => {
       if (!prev || prev.columnIndex !== columnIndex) {
         return { columnIndex, direction: "asc" };
@@ -259,7 +267,13 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
   const handleSelectSheet = useCallback((index: number) => {
     setActiveSheetIndex(index);
     setSortState(null);
+    setPageIndex(0);
     setCopiedCellKey(null);
+  }, []);
+
+  const handleSearchChange = useCallback((value: string) => {
+    setSearchQuery(value);
+    setPageIndex(0);
   }, []);
 
   const handleCopyCell = useCallback((cellKey: string, value: string) => {
@@ -374,6 +388,15 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
     isFiltered,
   );
   const hasMultipleSheets = sheetTabs.length > 1;
+  const totalPages = Math.max(
+    1,
+    Math.ceil(displayedRows.length / SHEET_PAGE_SIZE),
+  );
+  const clampedPageIndex = Math.min(pageIndex, totalPages - 1);
+  const pageStart = clampedPageIndex * SHEET_PAGE_SIZE;
+  const pageEnd = Math.min(pageStart + SHEET_PAGE_SIZE, displayedRows.length);
+  const pageRows = displayedRows.slice(pageStart, pageEnd);
+  const isPaginated = displayedRows.length > SHEET_PAGE_SIZE;
 
   return (
     <div
@@ -390,12 +413,12 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
           <input
             aria-label="Search rows"
             className={cn(
-              "h-11 w-full rounded-full border border-input bg-background pr-11 pl-8 text-foreground text-xs sm:h-8 sm:pr-8",
+              "liquid-field h-11 w-full rounded-full border border-input bg-background pr-11 pl-8 text-base text-foreground sm:h-8 sm:pr-8 sm:text-xs",
               "placeholder:text-muted-foreground",
               "transition-colors motion-reduce:transition-none",
               "focus-visible:border-ring/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/20",
             )}
-            onChange={(event) => setSearchQuery(event.target.value)}
+            onChange={(event) => handleSearchChange(event.target.value)}
             placeholder="Search rows…"
             type="text"
             value={searchQuery}
@@ -404,7 +427,7 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
             <button
               aria-label="Clear search"
               className="absolute top-1/2 right-0 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 motion-reduce:transition-none sm:right-1.5 sm:size-6"
-              onClick={() => setSearchQuery("")}
+              onClick={() => handleSearchChange("")}
               type="button"
             >
               <IconX aria-hidden="true" className="size-3.5" />
@@ -489,7 +512,7 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
             </p>
             <button
               className="inline-flex min-h-11 items-center rounded-full border border-border bg-secondary px-3.5 font-medium text-foreground text-xs transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 motion-reduce:transition-none sm:min-h-8"
-              onClick={() => setSearchQuery("")}
+              onClick={() => handleSearchChange("")}
               type="button"
             >
               Clear search
@@ -560,16 +583,16 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
               </tr>
             </thead>
             <tbody>
-              {displayedRows.map((rowEntry, displayIdx) => (
+              {pageRows.map((rowEntry, displayIdx) => (
                 <tr
                   className="group transition-colors hover:bg-muted/40 motion-reduce:transition-none"
                   key={rowEntry.id}
                 >
                   <th
-                    className="sticky left-0 z-10 border-border border-r border-b bg-card/80 px-2 py-1.5 text-right font-normal text-muted-foreground tabular-nums group-hover:bg-muted/80"
+                    className="sticky left-0 z-10 border-border border-r border-b bg-card px-2 py-1.5 text-right font-normal text-muted-foreground tabular-nums group-hover:bg-muted"
                     scope="row"
                   >
-                    {displayIdx + 1}
+                    {pageStart + displayIdx + 1}
                   </th>
                   {columns.map((col) => {
                     const value = rowEntry.cells[col.index] ?? "";
@@ -590,7 +613,7 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
                               : `Empty cell in ${col.label}`
                           }
                           className={cn(
-                            "flex w-full items-center gap-1.5 px-3 py-1.5 text-foreground transition-colors",
+                            "flex w-full items-center gap-1.5 px-3 py-1.5 text-foreground transition-colors max-md:min-h-11",
                             "hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-inset motion-reduce:transition-none",
                             isNumericCell
                               ? "justify-end text-right tabular-nums"
@@ -618,6 +641,59 @@ export function SheetRenderer({ snapshot }: ArtifactRendererProps) {
           </table>
         )}
       </div>
+
+      {/* Pagination controls when row count exceeds SHEET_PAGE_SIZE */}
+      {isPaginated ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 border-border border-t bg-card/40 px-3 py-2 text-xs"
+          data-slot="sheet-pagination"
+        >
+          <span className="text-muted-foreground tabular-nums">
+            Showing {pageStart + 1}–{pageEnd} of {displayedRows.length} rows
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              aria-label="Previous page"
+              className={cn(
+                "inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-secondary px-3 font-medium text-foreground text-xs sm:min-h-8",
+                "transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 motion-reduce:transition-none",
+                "disabled:pointer-events-none disabled:opacity-45",
+              )}
+              disabled={clampedPageIndex === 0}
+              onClick={() =>
+                setPageIndex((prev) =>
+                  Math.max(0, Math.min(prev, totalPages - 1) - 1),
+                )
+              }
+              type="button"
+            >
+              <IconChevronLeft aria-hidden="true" className="size-3.5" />
+              <span>Prev</span>
+            </button>
+            <span className="px-1.5 font-medium text-muted-foreground tabular-nums">
+              Page {clampedPageIndex + 1} of {totalPages}
+            </span>
+            <button
+              aria-label="Next page"
+              className={cn(
+                "inline-flex min-h-11 items-center gap-1 rounded-full border border-border bg-secondary px-3 font-medium text-foreground text-xs sm:min-h-8",
+                "transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 motion-reduce:transition-none",
+                "disabled:pointer-events-none disabled:opacity-45",
+              )}
+              disabled={clampedPageIndex >= totalPages - 1}
+              onClick={() =>
+                setPageIndex((prev) =>
+                  Math.min(totalPages - 1, Math.min(prev, totalPages - 1) + 1),
+                )
+              }
+              type="button"
+            >
+              <span>Next</span>
+              <IconChevronRight aria-hidden="true" className="size-3.5" />
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

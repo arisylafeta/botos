@@ -160,6 +160,9 @@ describe("isSafeDocumentUrl", () => {
       false,
     );
     expect(isSafeDocumentUrl("//evil.example.com/report.pdf")).toBe(false);
+    expect(isSafeDocumentUrl("/api/../settings")).toBe(false);
+    expect(isSafeDocumentUrl("/api/artifacts/../../settings")).toBe(false);
+    expect(isSafeDocumentUrl("/api/artifacts\\..\\settings")).toBe(false);
   });
 });
 
@@ -208,6 +211,35 @@ describe("docxXmlToMarkdown", () => {
       "| Metric | Value |\n| --- | --- |\n| Revenue | $4.2M |",
     );
   });
+
+  test("recurses into w:sdt / w:sdtContent and escapes HTML/Markdown chars like <Company Name>", () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+      <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        <w:body>
+          <w:sdt>
+            <w:sdtContent>
+              <w:p>
+                <w:pPr><w:pStyle w:val="Heading1"/></w:pPr>
+                <w:r><w:t>Master Services Agreement</w:t></w:r>
+              </w:p>
+              <w:p>
+                <w:r><w:t>Prepared for </w:t></w:r>
+                <w:sdt>
+                  <w:sdtContent>
+                    <w:r><w:t>&lt;Company Name&gt;</w:t></w:r>
+                  </w:sdtContent>
+                </w:sdt>
+                <w:r><w:t> &amp; Partners.</w:t></w:r>
+              </w:p>
+            </w:sdtContent>
+          </w:sdt>
+        </w:body>
+      </w:document>`;
+
+    const md = docxXmlToMarkdown(xml);
+    expect(md).toContain("# Master Services Agreement");
+    expect(md).toContain("Prepared for \\<Company Name\\> \\& Partners.");
+  });
 });
 
 describe("<DocPdfRenderer>", () => {
@@ -239,6 +271,7 @@ describe("<DocPdfRenderer>", () => {
         "blob:https://localhost/mock-pdf-url-1",
       );
       expect(iframe?.getAttribute("title")).toBe("Architecture.pdf");
+      expect(iframe?.getAttribute("referrerpolicy")).toBe("no-referrer");
     });
 
     expect(createdBlobs.length).toBe(1);
@@ -265,17 +298,59 @@ describe("<DocPdfRenderer>", () => {
     expect(view.container.querySelector("iframe")).toBeNull();
   });
 
-  test("renders parsed DOCX Markdown and Download .docx button", async () => {
+  test("rejects /api/../settings traversal URLs and never renders an iframe", async () => {
+    const snapshot = makeSnapshot({
+      title: "Traversal.pdf",
+      state: { format: "pdf", url: "/api/../settings" },
+    });
+
+    const view = render(<DocPdfRenderer snapshot={snapshot} />);
+
+    await waitFor(() => {
+      expect(view.getByRole("alert")).toBeTruthy();
+      expect(view.container.textContent).toContain("Blocked unsafe PDF URL");
+    });
+
+    expect(view.container.querySelector("iframe")).toBeNull();
+  });
+
+  test("renders external https: PDF URLs as an Open PDF in new tab card instead of an iframe", async () => {
+    const snapshot = makeSnapshot({
+      title: "External Spec.pdf",
+      state: { format: "pdf", url: "https://files.example.com/spec.pdf" },
+    });
+
+    const view = render(<DocPdfRenderer snapshot={snapshot} />);
+
+    await waitFor(() => {
+      const link = view.container.querySelector("a");
+      expect(link).not.toBeNull();
+      expect(link?.getAttribute("href")).toBe(
+        "https://files.example.com/spec.pdf",
+      );
+      expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(link?.getAttribute("target")).toBe("_blank");
+      expect(view.getByText("Open PDF in new tab")).toBeTruthy();
+    });
+
+    expect(view.container.querySelector("iframe")).toBeNull();
+  });
+
+  test("renders parsed DOCX Markdown (including w:sdt and <Company Name>) and Download .docx button", async () => {
     const docXml = `<?xml version="1.0" encoding="UTF-8"?>
       <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
         <w:body>
-          <w:p>
-            <w:pPr><w:pStyle w:val="Heading2"/></w:pPr>
-            <w:r><w:t>Executive Summary</w:t></w:r>
-          </w:p>
-          <w:p>
-            <w:r><w:t>All milestones completed on schedule.</w:t></w:r>
-          </w:p>
+          <w:sdt>
+            <w:sdtContent>
+              <w:p>
+                <w:pPr><w:pStyle w:val="Heading2"/></w:pPr>
+                <w:r><w:t>Executive Summary</w:t></w:r>
+              </w:p>
+              <w:p>
+                <w:r><w:t>Prepared for &lt;Company Name&gt;: all milestones completed on schedule.</w:t></w:r>
+              </w:p>
+            </w:sdtContent>
+          </w:sdt>
         </w:body>
       </w:document>`;
 
@@ -294,7 +369,7 @@ describe("<DocPdfRenderer>", () => {
     await waitFor(() => {
       expect(view.container.textContent).toContain("Executive Summary");
       expect(view.container.textContent).toContain(
-        "All milestones completed on schedule.",
+        "Prepared for <Company Name>: all milestones completed on schedule.",
       );
     });
 

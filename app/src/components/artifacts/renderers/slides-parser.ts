@@ -427,6 +427,175 @@ function isZipHeader(bytes: Uint8Array): boolean {
   return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
 }
 
+function normalizeZipPath(path: string): string {
+  return path.replace(/\\/g, "/").replace(/^\/+/, "");
+}
+
+function resolveOoxmlTarget(baseDir: string, target: string): string {
+  const cleaned = target.replace(/\\/g, "/");
+  if (cleaned.startsWith("/")) {
+    return normalizeZipPath(cleaned);
+  }
+  const parts = [...baseDir.split("/").filter(Boolean), ...cleaned.split("/")];
+  const resolved: string[] = [];
+  for (const part of parts) {
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      resolved.pop();
+    } else {
+      resolved.push(part);
+    }
+  }
+  return resolved.join("/");
+}
+
+function getZipEntry(
+  entries: Map<string, Uint8Array>,
+  targetPath: string,
+): Uint8Array | undefined {
+  const normalized = normalizeZipPath(targetPath);
+  const exact = entries.get(normalized);
+  if (exact) return exact;
+  const lower = normalized.toLowerCase();
+  for (const [key, value] of entries.entries()) {
+    if (normalizeZipPath(key).toLowerCase() === lower) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+interface OoxmlRelationship {
+  id: string;
+  type: string;
+  target: string;
+}
+
+function parseOoxmlRelationships(xml: string): OoxmlRelationship[] {
+  const rels: OoxmlRelationship[] = [];
+  const relTagRegex = /<Relationship\b([^>]*?)\/?>/gi;
+  for (const match of xml.matchAll(relTagRegex)) {
+    const attrs = match[1];
+    const idMatch = attrs.match(/\bId="([^"]+)"/i);
+    const targetMatch = attrs.match(/\bTarget="([^"]+)"/i);
+    const typeMatch = attrs.match(/\bType="([^"]+)"/i);
+    if (!idMatch || !targetMatch) continue;
+    rels.push({
+      id: decodeXmlEntities(idMatch[1]),
+      type: typeMatch ? decodeXmlEntities(typeMatch[1]) : "",
+      target: decodeXmlEntities(targetMatch[1]),
+    });
+  }
+  return rels;
+}
+
+function getOrderedPptxSlides(
+  entries: Map<string, Uint8Array>,
+): Array<{ path: string; fallbackNum: number; bytes: Uint8Array }> {
+  const ordered: Array<{
+    path: string;
+    fallbackNum: number;
+    bytes: Uint8Array;
+  }> = [];
+  const seen = new Set<string>();
+
+  const presentationBytes = getZipEntry(entries, "ppt/presentation.xml");
+  const presentationRelsBytes = getZipEntry(
+    entries,
+    "ppt/_rels/presentation.xml.rels",
+  );
+
+  if (presentationBytes && presentationRelsBytes) {
+    const presentationXml = decodeXmlText(presentationBytes);
+    const rels = parseOoxmlRelationships(decodeXmlText(presentationRelsBytes));
+    const relTargetById = new Map<string, string>();
+    for (const rel of rels) {
+      relTargetById.set(rel.id, resolveOoxmlTarget("ppt", rel.target));
+    }
+
+    const sldIdLstMatch = presentationXml.match(
+      /<(?:p:)?sldIdLst\b[^>]*>([\s\S]*?)<\/(?:p:)?sldIdLst>/i,
+    );
+    const sldIdSource = sldIdLstMatch ? sldIdLstMatch[1] : presentationXml;
+    const sldIdRegex = /<(?:p:)?sldId\b([^>]*?)\/?>/gi;
+
+    for (const match of sldIdSource.matchAll(sldIdRegex)) {
+      const attrs = match[1];
+      const ridMatch = attrs.match(/\br:id="([^"]+)"/i);
+      if (!ridMatch) continue;
+      const targetPath = relTargetById.get(decodeXmlEntities(ridMatch[1]));
+      if (!targetPath) continue;
+      const key = targetPath.toLowerCase();
+      if (seen.has(key)) continue;
+      const bytes = getZipEntry(entries, targetPath);
+      if (!bytes) continue;
+      seen.add(key);
+      const numMatch = targetPath.match(/slide(\d+)\.xml$/i);
+      ordered.push({
+        path: targetPath,
+        fallbackNum: numMatch
+          ? Number.parseInt(numMatch[1], 10)
+          : ordered.length + 1,
+        bytes,
+      });
+    }
+  }
+
+  if (ordered.length > 0) {
+    return ordered;
+  }
+
+  // Fallback: numeric filename order for minimal .pptx archives without presentation.xml/.rels.
+  const fallback: Array<{
+    path: string;
+    fallbackNum: number;
+    bytes: Uint8Array;
+  }> = [];
+  for (const [name, content] of entries.entries()) {
+    const normalized = normalizeZipPath(name);
+    const match = normalized.match(/^ppt\/slides\/slide(\d+)\.xml$/i);
+    if (!match) continue;
+    fallback.push({
+      path: normalized,
+      fallbackNum: Number.parseInt(match[1], 10),
+      bytes: content,
+    });
+  }
+  fallback.sort((a, b) => a.fallbackNum - b.fallbackNum);
+  return fallback;
+}
+
+function getNotesBytesForSlide(
+  entries: Map<string, Uint8Array>,
+  slidePath: string,
+  fallbackNum: number,
+): Uint8Array | undefined {
+  const normalized = normalizeZipPath(slidePath);
+  const slashIdx = normalized.lastIndexOf("/");
+  const dir = slashIdx >= 0 ? normalized.slice(0, slashIdx) : "";
+  const filename = slashIdx >= 0 ? normalized.slice(slashIdx + 1) : normalized;
+  const relsPath = dir
+    ? `${dir}/_rels/${filename}.rels`
+    : `_rels/${filename}.rels`;
+
+  const slideRelsBytes = getZipEntry(entries, relsPath);
+  if (slideRelsBytes) {
+    const rels = parseOoxmlRelationships(decodeXmlText(slideRelsBytes));
+    const notesRel = rels.find(
+      (rel) =>
+        rel.type.toLowerCase().includes("notesslide") ||
+        /notesSlide\d*\.xml$/i.test(rel.target),
+    );
+    if (notesRel) {
+      const notesPath = resolveOoxmlTarget(dir, notesRel.target);
+      const bytes = getZipEntry(entries, notesPath);
+      if (bytes) return bytes;
+    }
+  }
+
+  return getZipEntry(entries, `ppt/notesSlides/notesSlide${fallbackNum}.xml`);
+}
+
 async function parsePptxSlides(candidate: string): Promise<ParsedSlide[]> {
   const bytes = extractBase64Bytes(candidate);
   if (!bytes || !isZipHeader(bytes)) {
@@ -434,27 +603,18 @@ async function parsePptxSlides(candidate: string): Promise<ParsedSlide[]> {
   }
 
   const entries = await readZipEntries(bytes);
-  const slideEntries: Array<{ num: number; bytes: Uint8Array }> = [];
-
-  for (const [name, content] of entries.entries()) {
-    const match = name.match(/^ppt\/slides\/slide(\d+)\.xml$/i);
-    if (!match) continue;
-    slideEntries.push({
-      num: Number.parseInt(match[1], 10),
-      bytes: content,
-    });
-  }
-
-  slideEntries.sort((a, b) => a.num - b.num);
+  const slideEntries = getOrderedPptxSlides(entries);
 
   const slides: ParsedSlide[] = [];
   for (const entry of slideEntries) {
     const xml = decodeXmlText(entry.bytes);
     const { title, markdown } = parsePptxSlideXml(xml);
 
-    const notesKey = `ppt/notesSlides/notesSlide${entry.num}.xml`;
-    const notesBytes =
-      entries.get(notesKey) ?? entries.get(notesKey.toLowerCase());
+    const notesBytes = getNotesBytesForSlide(
+      entries,
+      entry.path,
+      entry.fallbackNum,
+    );
     const notes = notesBytes
       ? parsePptxNotesXml(decodeXmlText(notesBytes))
       : undefined;
@@ -462,7 +622,7 @@ async function parsePptxSlides(candidate: string): Promise<ParsedSlide[]> {
     slides.push({
       index: slides.length,
       title,
-      markdown: markdown || `*Slide ${entry.num}*`,
+      markdown: markdown || `*Slide ${slides.length + 1}*`,
       notes,
     });
   }

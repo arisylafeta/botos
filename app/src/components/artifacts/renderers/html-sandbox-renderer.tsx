@@ -8,41 +8,24 @@ import { cn } from "@/lib/utils";
 import type { ArtifactRendererProps } from "./types";
 
 export const HTML_SANDBOX_CSP_CONTENT =
-  "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob: https:; font-src data: https:; connect-src 'none'; frame-ancestors 'none';";
+  "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none';";
 
 export const HTML_SANDBOX_CSP_META = `<meta http-equiv="Content-Security-Policy" content="${HTML_SANDBOX_CSP_CONTENT}" />`;
 
 type ViewportMode = "desktop" | "mobile";
 
-const HEAD_OPEN_RE = /<head\b[^>]*>/i;
-const HTML_OPEN_RE = /<html\b[^>]*>/i;
-const DOCTYPE_RE = /<!doctype\b[^>]*>/i;
+const LEADING_DOCTYPE_RE = /^[\uFEFF\s]*<!doctype\b[^>]*>/i;
 
 /**
- * Injects the strict sandbox Content-Security-Policy `<meta>` tag at the start of `<head>`
- * (or creates a `<head>` if absent) so interactive HTML/CSS/JS runs safely while blocking
- * network exfiltration and parent-frame access.
+ * Unconditionally prepends `<!doctype html>` and the strict sandbox
+ * Content-Security-Policy `<meta>` tag before any user HTML (after stripping an
+ * optional leading doctype) so comments or crafted tags can never bypass CSP.
  */
 export function injectHtmlCsp(sourceHtml: string): string {
-  if (HEAD_OPEN_RE.test(sourceHtml)) {
-    return sourceHtml.replace(
-      HEAD_OPEN_RE,
-      (match) => `${match}\n${HTML_SANDBOX_CSP_META}`,
-    );
-  }
-  if (HTML_OPEN_RE.test(sourceHtml)) {
-    return sourceHtml.replace(
-      HTML_OPEN_RE,
-      (match) => `${match}\n<head>${HTML_SANDBOX_CSP_META}</head>`,
-    );
-  }
-  if (DOCTYPE_RE.test(sourceHtml)) {
-    return sourceHtml.replace(
-      DOCTYPE_RE,
-      (match) => `${match}\n<head>${HTML_SANDBOX_CSP_META}</head>`,
-    );
-  }
-  return `<head>${HTML_SANDBOX_CSP_META}</head>\n${sourceHtml}`;
+  const withoutLeadingDoctype = sourceHtml
+    .replace(LEADING_DOCTYPE_RE, "")
+    .trimStart();
+  return `<!doctype html>\n${HTML_SANDBOX_CSP_META}\n${withoutLeadingDoctype}`;
 }
 
 const VIEWPORT_SEGMENT_CLASS =
@@ -56,7 +39,7 @@ const RELOAD_BUTTON_CLASS =
  *
  * Security invariants:
  * - Strictly `sandbox="allow-scripts"` (NEVER `allow-same-origin`, NEVER `allow-top-navigation`).
- * - Always injects a strict CSP `<meta>` tag (`connect-src 'none'`, `frame-ancestors 'none'`).
+ * - Always prepends a strict CSP `<meta>` tag (`connect-src 'none'`, `base-uri 'none'`, `form-action 'none'`).
  * - Always sets `referrerPolicy="no-referrer"`.
  */
 export function HtmlSandboxRenderer({

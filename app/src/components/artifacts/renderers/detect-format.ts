@@ -12,6 +12,23 @@ const EXTENSION_MAP: Record<string, ArtifactFormat> = {
   pptx: "slides",
   docx: "docx",
   pdf: "pdf",
+  py: "source",
+  ts: "source",
+  tsx: "source",
+  js: "source",
+  jsx: "source",
+  json: "source",
+  yaml: "source",
+  yml: "source",
+  sh: "source",
+  sql: "source",
+  css: "source",
+  rs: "source",
+  go: "source",
+  java: "source",
+  rb: "source",
+  toml: "source",
+  xml: "source",
 };
 
 const FORMAT_ALIASES: Record<string, ArtifactFormat> = {
@@ -151,13 +168,16 @@ function countSlideBreaks(sourceText: string): number {
 
 function looksLikeHtml(sourceText: string): boolean {
   const trimmed = sourceText.trimStart();
+  if (!trimmed.startsWith("<")) {
+    return false;
+  }
   if (/^<!doctype\s+html\b/i.test(trimmed) || /^<html[\s>]/i.test(trimmed)) {
     return true;
   }
   return (
-    /<div[\s>]/i.test(sourceText) &&
-    /<style[\s>]/i.test(sourceText) &&
-    /<script[\s>]/i.test(sourceText)
+    /<div[\s>]/i.test(trimmed) &&
+    /<style[\s>]/i.test(trimmed) &&
+    /<script[\s>]/i.test(trimmed)
   );
 }
 

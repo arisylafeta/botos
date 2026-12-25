@@ -25,14 +25,41 @@ const DOCX_DATA_URL_PREFIX =
 const SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 
 /**
- * Only allow `https:` URLs or same-origin `/api/` paths (never protocol-relative `//`,
- * `javascript:`, `vbscript:`, `data:text/html`, `file:`, `blob:`, or plain `http:`).
+ * Normalize and validate a same-origin `/api/` relative URL, rejecting path
+ * traversal (`..`), backslashes (`\`), and protocol-relative (`//`) bypasses.
+ */
+export function normalizeSafeRelativeApiUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("/api/") || trimmed.startsWith("//")) return null;
+  if (trimmed.includes("\\")) return null;
+  const rawPath = trimmed.split(/[?#]/, 1)[0] ?? "";
+  if (rawPath.split("/").some((segment) => segment === "..")) return null;
+  try {
+    const baseOrigin =
+      typeof window !== "undefined" &&
+      window.location?.origin &&
+      window.location.origin !== "null"
+        ? window.location.origin
+        : "https://localhost";
+    const parsed = new URL(trimmed, baseOrigin);
+    if (parsed.origin !== baseOrigin) return null;
+    if (!parsed.pathname.startsWith("/api/")) return null;
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Only allow `https:` URLs or validated same-origin `/api/` paths (never protocol-relative `//`,
+ * path traversal `..`, backslashes `\`, `javascript:`, `vbscript:`, `data:text/html`, `file:`,
+ * `blob:`, or plain `http:`).
  */
 export function isSafeDocumentUrl(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return false;
-  if (trimmed.startsWith("/api/") && !trimmed.startsWith("//")) {
-    return true;
+  if (trimmed.startsWith("/api/")) {
+    return normalizeSafeRelativeApiUrl(trimmed) !== null;
   }
   try {
     const parsed = new URL(trimmed);
@@ -255,6 +282,10 @@ function collectText(node: XmlNode): string {
   return out;
 }
 
+function escapeMarkdownText(text: string): string {
+  return text.replace(/\\/g, "\\\\").replace(/([<>`*_[\]~&])/g, "\\$1");
+}
+
 function formatRunMarkdown(run: XmlNode, inTableCell: boolean): string {
   const rPr = firstChild(run, "rPr");
   const isBold = isToggleEnabled(rPr ? firstChild(rPr, "b") : undefined);
@@ -265,7 +296,7 @@ function formatRunMarkdown(run: XmlNode, inTableCell: boolean): string {
     if (typeof child === "string") continue;
     const name = localTag(child.tag);
     if (name === "t") {
-      raw += collectText(child);
+      raw += escapeMarkdownText(collectText(child));
     } else if (name === "tab") {
       raw += inTableCell ? " " : "    ";
     } else if (name === "br" || name === "cr") {
@@ -295,7 +326,13 @@ function extractInlineMarkdown(
     const name = localTag(child.tag);
     if (name === "r") {
       out += formatRunMarkdown(child, inTableCell);
-    } else if (name === "hyperlink" || name === "ins" || name === "smartTag") {
+    } else if (
+      name === "hyperlink" ||
+      name === "ins" ||
+      name === "smartTag" ||
+      name === "sdt" ||
+      name === "sdtContent"
+    ) {
       out += extractInlineMarkdown(child, inTableCell);
     }
   }
@@ -355,16 +392,26 @@ function renderParagraph(p: XmlNode): RenderedBlock | null {
   return { kind: "block", markdown: text };
 }
 
+function collectCellParagraphs(node: XmlNode, parts: string[]): void {
+  for (const child of node.children) {
+    if (typeof child === "string") continue;
+    const name = localTag(child.tag);
+    if (name === "p") {
+      const cellText = extractInlineMarkdown(child, true).trim();
+      if (cellText) parts.push(cellText);
+    } else if (name === "sdt" || name === "sdtContent") {
+      collectCellParagraphs(child, parts);
+    }
+  }
+}
+
 function renderTable(tbl: XmlNode): RenderedBlock | null {
   const rows: string[][] = [];
   for (const tr of childElements(tbl, "tr")) {
     const cells: string[] = [];
     for (const tc of childElements(tr, "tc")) {
       const parts: string[] = [];
-      for (const p of childElements(tc, "p")) {
-        const cellText = extractInlineMarkdown(p, true).trim();
-        if (cellText) parts.push(cellText);
-      }
+      collectCellParagraphs(tc, parts);
       const joined = parts
         .join(" ")
         .replace(/\|/g, "\\|")
@@ -409,15 +456,8 @@ function findBody(root: XmlNode): XmlNode | null {
   return null;
 }
 
-export function docxXmlToMarkdown(xml: string): string {
-  const tree = parseXmlTree(xml);
-  const body = findBody(tree);
-  if (!body) {
-    throw new Error("Invalid Word document: missing document body.");
-  }
-
-  const blocks: RenderedBlock[] = [];
-  for (const child of body.children) {
+function collectBodyBlocks(container: XmlNode, blocks: RenderedBlock[]): void {
+  for (const child of container.children) {
     if (typeof child === "string") continue;
     const name = localTag(child.tag);
     if (name === "p") {
@@ -426,8 +466,21 @@ export function docxXmlToMarkdown(xml: string): string {
     } else if (name === "tbl") {
       const rendered = renderTable(child);
       if (rendered) blocks.push(rendered);
+    } else if (name === "sdt" || name === "sdtContent") {
+      collectBodyBlocks(child, blocks);
     }
   }
+}
+
+export function docxXmlToMarkdown(xml: string): string {
+  const tree = parseXmlTree(xml);
+  const body = findBody(tree);
+  if (!body) {
+    throw new Error("Invalid Word document: missing document body.");
+  }
+
+  const blocks: RenderedBlock[] = [];
+  collectBodyBlocks(body, blocks);
 
   const parts: string[] = [];
   for (let i = 0; i < blocks.length; i++) {
@@ -454,7 +507,8 @@ type PdfState =
   | { status: "loading" }
   | { status: "empty" }
   | { status: "error"; message: string }
-  | { status: "ready"; url: string; isBlob: boolean };
+  | { status: "ready"; url: string; mode: "iframe"; isBlob: boolean }
+  | { status: "ready"; url: string; mode: "external" };
 
 type DocxState =
   | { status: "loading" }
@@ -495,20 +549,41 @@ function PdfDocumentView({ snapshot }: ArtifactRendererProps) {
       copy.set(bytes);
       const blob = new Blob([copy], { type: PDF_MIME });
       createdBlobUrl = URL.createObjectURL(blob);
-      setState({ status: "ready", url: createdBlobUrl, isBlob: true });
+      setState({
+        status: "ready",
+        url: createdBlobUrl,
+        mode: "iframe",
+        isBlob: true,
+      });
+    };
+
+    const finishWithUrl = (rawUrl: string) => {
+      const normalizedApi = normalizeSafeRelativeApiUrl(rawUrl);
+      if (normalizedApi) {
+        setState({
+          status: "ready",
+          url: normalizedApi,
+          mode: "iframe",
+          isBlob: false,
+        });
+        return;
+      }
+      if (isSafeDocumentUrl(rawUrl)) {
+        setState({ status: "ready", url: rawUrl.trim(), mode: "external" });
+        return;
+      }
+      setState({
+        status: "error",
+        message:
+          "Blocked unsafe PDF URL. Only HTTPS, relative /api/ paths, or embedded PDF data are allowed.",
+      });
     };
 
     if (stateUrl) {
       if (PDF_DATA_URL_PREFIX.test(stateUrl)) {
         finishWithBytes(stateUrl);
-      } else if (isSafeDocumentUrl(stateUrl)) {
-        setState({ status: "ready", url: stateUrl, isBlob: false });
       } else {
-        setState({
-          status: "error",
-          message:
-            "Blocked unsafe PDF URL. Only HTTPS, relative /api/ paths, or embedded PDF data are allowed.",
-        });
+        finishWithUrl(stateUrl);
       }
     } else if (stateDataUrl) {
       if (
@@ -525,18 +600,12 @@ function PdfDocumentView({ snapshot }: ArtifactRendererProps) {
     } else if (sourceText) {
       if (PDF_DATA_URL_PREFIX.test(sourceText)) {
         finishWithBytes(sourceText);
-      } else if (SCHEME_RE.test(sourceText) || sourceText.startsWith("//")) {
-        if (isSafeDocumentUrl(sourceText)) {
-          setState({ status: "ready", url: sourceText, isBlob: false });
-        } else {
-          setState({
-            status: "error",
-            message:
-              "Blocked unsafe PDF URL. Only HTTPS, relative /api/ paths, or embedded PDF data are allowed.",
-          });
-        }
-      } else if (sourceText.startsWith("/api/")) {
-        setState({ status: "ready", url: sourceText, isBlob: false });
+      } else if (
+        SCHEME_RE.test(sourceText) ||
+        sourceText.startsWith("//") ||
+        sourceText.startsWith("/api/")
+      ) {
+        finishWithUrl(sourceText);
       } else {
         finishWithBytes(sourceText);
       }
@@ -602,12 +671,41 @@ function PdfDocumentView({ snapshot }: ArtifactRendererProps) {
     );
   }
 
+  if (state.mode === "external") {
+    return (
+      <div
+        className="flex flex-1 flex-col items-center justify-center gap-4 bg-background p-6 text-center"
+        data-slot="doc-pdf-external-card"
+      >
+        <div className="flex size-12 items-center justify-center rounded-2xl border border-border bg-card text-foreground">
+          <IconFileText className="size-6" />
+        </div>
+        <div className="space-y-1">
+          <p className="font-medium text-foreground text-sm">{filename}</p>
+          <p className="max-w-sm text-muted-foreground text-xs">
+            External PDFs open in a new tab instead of an embedded frame.
+          </p>
+        </div>
+        <Button
+          className="min-h-11 md:min-h-9"
+          render={
+            <a href={state.url} rel="noopener noreferrer" target="_blank" />
+          }
+          variant="secondary"
+        >
+          <IconExternalLink className="size-4" />
+          Open PDF in new tab
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div
       className="flex min-h-0 flex-1 flex-col bg-background"
       data-slot="doc-pdf-viewer"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-border border-b bg-card/60 px-3 py-1.5 backdrop-blur-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-border border-b bg-card px-3 py-1.5">
         <span className="truncate text-muted-foreground text-xs">
           {filename}
         </span>
@@ -617,7 +715,7 @@ function PdfDocumentView({ snapshot }: ArtifactRendererProps) {
             <a
               download={filename}
               href={state.url}
-              rel="noreferrer noopener"
+              rel="noopener noreferrer"
               target="_blank"
             />
           }
@@ -635,6 +733,7 @@ function PdfDocumentView({ snapshot }: ArtifactRendererProps) {
       <div className="min-h-0 flex-1 bg-muted/20">
         <iframe
           className="h-full w-full border-0"
+          referrerPolicy="no-referrer"
           src={state.url}
           title={snapshot.title}
         />
@@ -839,7 +938,7 @@ function DocxDocumentView({ snapshot }: ArtifactRendererProps) {
       className="flex min-h-0 flex-1 flex-col bg-background"
       data-slot="doc-docx-viewer"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-border border-b bg-card/60 px-3 py-1.5 backdrop-blur-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-border border-b bg-card px-3 py-1.5">
         <span className="truncate text-muted-foreground text-xs">
           {filename}
         </span>

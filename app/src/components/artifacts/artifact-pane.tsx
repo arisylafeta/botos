@@ -363,8 +363,10 @@ function ArtifactTabButton({
         <button
           aria-label={`Unpin ${item.title}`}
           className={cn(
-            "mr-1 inline-flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 outline-none transition-opacity hover:bg-foreground/[0.10] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-40 group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 max-md:size-6 motion-reduce:transition-none",
-            selected && "[@media(hover:none)]:opacity-70",
+            "relative mr-1 inline-flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 outline-none transition-opacity hover:bg-foreground/[0.10] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-40 group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 max-md:size-6 max-md:after:absolute max-md:after:-inset-2.5 max-md:after:content-[''] motion-reduce:transition-none",
+            selected
+              ? "[@media(hover:none)]:opacity-70"
+              : "[@media(hover:none)]:hidden",
           )}
           data-slot="artifact-tab-unpin"
           disabled={unpinning}
@@ -1178,7 +1180,7 @@ export function ArtifactPane({
         const fallback = remaining[0];
         if (fallback) {
           onSelectArtifact(fallback.id);
-        } else if (agentId) {
+        } else if (hasComputer) {
           onSelectBrowser();
         } else {
           onClose();
@@ -1272,7 +1274,7 @@ export function ArtifactPane({
         const fallback = remaining[0];
         if (fallback) {
           onSelectArtifact(fallback.id);
-        } else if (agentId) {
+        } else if (hasComputer) {
           onSelectBrowser();
         } else {
           onClose();
@@ -1281,9 +1283,9 @@ export function ArtifactPane({
     },
     [
       activeArtifactId,
-      agentId,
       channelId,
       evictArtifact,
+      hasComputer,
       onClose,
       onSelectArtifact,
       onSelectBrowser,

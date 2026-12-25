@@ -278,6 +278,170 @@ describe("parseSpreadsheet", () => {
     expect(wb.sourceFormat).toBe("csv");
     expect(wb.sheets).toEqual([{ name: "Sales Data", headers: [], rows: [] }]);
   });
+
+  test("rejects malicious XLSX column refs exceeding 16,384 columns (B3)", async () => {
+    const zipBytes = buildStoredZip({
+      "xl/worksheets/sheet1.xml": `<?xml version="1.0" encoding="UTF-8"?>
+        <worksheet><sheetData>
+          <row r="1">
+            <c r="ZZZZZ1"><v>1</v></c>
+          </row>
+        </sheetData></worksheet>`,
+    });
+    const base64 = Buffer.from(zipBytes).toString("base64");
+    await expect(
+      parseSpreadsheet(
+        makeSnapshot({
+          title: "Evil.xlsx",
+          sourceText: `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${base64}`,
+        }),
+      ),
+    ).rejects.toThrow(/exceeds maximum allowed limit/i);
+  });
+
+  test("enforces total cell budget (250,000 cells) on wide XLSX sheets (B3)", async () => {
+    const rowsXml = Array.from(
+      { length: 20 },
+      (_, idx) => `<row r="${idx + 1}"><c r="XFD${idx + 1}"><v>1</v></c></row>`,
+    ).join("");
+    const zipBytes = buildStoredZip({
+      "xl/worksheets/sheet1.xml": `<?xml version="1.0" encoding="UTF-8"?>
+        <worksheet><sheetData>${rowsXml}</sheetData></worksheet>`,
+    });
+    const base64 = Buffer.from(zipBytes).toString("base64");
+    await expect(
+      parseSpreadsheet(
+        makeSnapshot({
+          title: "Huge.xlsx",
+          sourceText: `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${base64}`,
+        }),
+      ),
+    ).rejects.toThrow(/maximum cell budget/i);
+  });
+
+  test("decodes data:text/csv and data:text/tab-separated-values data URLs (M3)", async () => {
+    const csvBase64 = Buffer.from(
+      "Name,Score\nAda,100\nGrace,98",
+      "utf-8",
+    ).toString("base64");
+    const csvWb = await parseSpreadsheet(
+      makeSnapshot({
+        title: "Scores",
+        sourceText: "",
+        state: { dataUrl: `data:text/csv;charset=utf-8;base64,${csvBase64}` },
+      }),
+    );
+    expect(csvWb.sourceFormat).toBe("csv");
+    expect(csvWb.sheets[0].headers).toEqual(["Name", "Score"]);
+    expect(csvWb.sheets[0].rows).toEqual([
+      ["Ada", "100"],
+      ["Grace", "98"],
+    ]);
+
+    const tsvEncoded = encodeURIComponent("Key\tVal\nA\t1\nB\t2");
+    const tsvWb = await parseSpreadsheet(
+      makeSnapshot({
+        title: "Pairs",
+        sourceText: `data:text/tab-separated-values,${tsvEncoded}`,
+      }),
+    );
+    expect(tsvWb.sourceFormat).toBe("tsv");
+    expect(tsvWb.sheets[0].headers).toEqual(["Key", "Val"]);
+    expect(tsvWb.sheets[0].rows).toEqual([
+      ["A", "1"],
+      ["B", "2"],
+    ]);
+  });
+
+  test("returns descriptive error for legacy .xls and URL-only CSV (M3)", async () => {
+    await expect(
+      parseSpreadsheet(
+        makeSnapshot({
+          title: "Legacy.xls",
+          sourceText: "",
+        }),
+      ),
+    ).rejects.toThrow(/Legacy \.xls/i);
+
+    await expect(
+      parseSpreadsheet(
+        makeSnapshot({
+          title: "Remote.csv",
+          sourceText: "",
+          state: { url: "https://example.com/data.csv" },
+        }),
+      ),
+    ).rejects.toThrow(/Remote spreadsheet URLs/i);
+  });
+
+  test("formats XLSX date serials using xl/styles.xml (built-in, custom, and date1904) (M6)", async () => {
+    const zip1900 = buildStoredZip({
+      "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8"?>
+        <workbook><sheets><sheet name="Dates" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8"?>
+        <Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>`,
+      "xl/styles.xml": `<?xml version="1.0" encoding="UTF-8"?>
+        <styleSheet>
+          <numFmts count="1">
+            <numFmt numFmtId="164" formatCode="yyyy-mm-dd"/>
+          </numFmts>
+          <cellXfs count="3">
+            <xf numFmtId="0"/>
+            <xf numFmtId="14"/>
+            <xf numFmtId="164"/>
+          </cellXfs>
+        </styleSheet>`,
+      "xl/worksheets/sheet1.xml": `<?xml version="1.0" encoding="UTF-8"?>
+        <worksheet><sheetData>
+          <row r="1">
+            <c r="A1" t="inlineStr"><is><t>BuiltIn</t></is></c>
+            <c r="B1" t="inlineStr"><is><t>Custom</t></is></c>
+            <c r="C1" t="inlineStr"><is><t>Number</t></is></c>
+          </row>
+          <row r="2">
+            <c r="A2" s="1"><v>44927</v></c>
+            <c r="B2" s="2"><v>45658.5</v></c>
+            <c r="C2" s="0"><v>44927</v></c>
+          </row>
+        </sheetData></worksheet>`,
+    });
+
+    const wb1900 = await parseSpreadsheet(
+      makeSnapshot({
+        title: "Dates1900.xlsx",
+        state: {
+          dataUrl: `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${Buffer.from(zip1900).toString("base64")}`,
+        },
+      }),
+    );
+    expect(wb1900.sheets[0].rows).toEqual([
+      ["2023-01-01", "2025-01-01", "44927"],
+    ]);
+
+    const zip1904 = buildStoredZip({
+      "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8"?>
+        <workbook><workbookPr date1904="1"/><sheets><sheet name="MacDates" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8"?>
+        <Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>`,
+      "xl/styles.xml": `<?xml version="1.0" encoding="UTF-8"?>
+        <styleSheet><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>`,
+      "xl/worksheets/sheet1.xml": `<?xml version="1.0" encoding="UTF-8"?>
+        <worksheet><sheetData>
+          <row r="1"><c r="A1" t="inlineStr"><is><t>Date</t></is></c></row>
+          <row r="2"><c r="A2" s="1"><v>43465</v></c></row>
+        </sheetData></worksheet>`,
+    });
+
+    const wb1904 = await parseSpreadsheet(
+      makeSnapshot({
+        title: "Dates1904.xlsx",
+        state: {
+          dataUrl: `data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,${Buffer.from(zip1904).toString("base64")}`,
+        },
+      }),
+    );
+    expect(wb1904.sheets[0].rows).toEqual([["2023-01-01"]]);
+  });
 });
 
 describe("sheetToCsv", () => {
@@ -299,6 +463,24 @@ describe("sheetToCsv", () => {
       makeSnapshot({ title: "Export.csv", sourceText: csv }),
     );
     expect(reparsed.sheets[0]).toEqual(sheet);
+  });
+
+  test("neutralizes CSV formula injection while preserving signed numeric values (M1)", () => {
+    const csv = sheetToCsv({
+      name: "Formulas",
+      headers: ["Formula", "Number", "LeadingSpace"],
+      rows: [
+        ["=SUM(A1:A2)", "-42.5", " +cmd|' /C calc'!A0"],
+        ["@SUM(1,2)", "+100", "\t-2+3"],
+      ],
+    });
+    expect(csv).toBe(
+      [
+        "Formula,Number,LeadingSpace",
+        "'=SUM(A1:A2),-42.5,' +cmd|' /C calc'!A0",
+        "\"'@SUM(1,2)\",+100,'\t-2+3",
+      ].join("\n"),
+    );
   });
 
   test("returns empty string for empty sheet", () => {

@@ -10,7 +10,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ArtifactSnapshot } from "@/lib/artifacts";
-import { SheetRenderer } from "./sheet-renderer";
+import { SHEET_PAGE_SIZE, SheetRenderer } from "./sheet-renderer";
 
 function makeSheetSnapshot(
   overrides: Partial<ArtifactSnapshot> = {},
@@ -332,5 +332,49 @@ describe("SheetRenderer", () => {
     await waitFor(() => {
       expect(getByText("This spreadsheet is empty")).toBeTruthy();
     });
+  });
+
+  test("paginates sheets exceeding SHEET_PAGE_SIZE with Prev/Next controls", async () => {
+    const totalRows = SHEET_PAGE_SIZE + 5;
+    const lines = ["Name,Index"];
+    for (let i = 1; i <= totalRows; i++) {
+      lines.push(`Row ${i},${i}`);
+    }
+
+    const snapshot = makeSheetSnapshot({ sourceText: lines.join("\n") });
+    const { getByRole, getByText, queryByText, container } = render(
+      <SheetRenderer snapshot={snapshot} />,
+    );
+
+    await waitFor(() => {
+      expect(getByText("Row 1")).toBeTruthy();
+    });
+
+    // Page 1 shows first SHEET_PAGE_SIZE rows only
+    expect(container.querySelectorAll("tbody tr").length).toBe(SHEET_PAGE_SIZE);
+    expect(queryByText(`Row ${SHEET_PAGE_SIZE + 1}`)).toBeNull();
+    expect(getByText("Page 1 of 2")).toBeTruthy();
+
+    const prevBtn = getByRole("button", { name: "Previous page" });
+    const nextBtn = getByRole("button", { name: "Next page" });
+    expect((prevBtn as HTMLButtonElement).disabled).toBe(true);
+    expect((nextBtn as HTMLButtonElement).disabled).toBe(false);
+
+    // Navigate to page 2
+    fireEvent.click(nextBtn);
+    expect(container.querySelectorAll("tbody tr").length).toBe(5);
+    expect(getByText(`Row ${SHEET_PAGE_SIZE + 1}`)).toBeTruthy();
+    expect(queryByText("Row 1")).toBeNull();
+    expect(getByText("Page 2 of 2")).toBeTruthy();
+    expect(container.querySelector("tbody th")?.textContent?.trim()).toBe(
+      String(SHEET_PAGE_SIZE + 1),
+    );
+    expect((nextBtn as HTMLButtonElement).disabled).toBe(true);
+    expect((prevBtn as HTMLButtonElement).disabled).toBe(false);
+
+    // Navigate back to page 1
+    fireEvent.click(prevBtn);
+    expect(getByText("Row 1")).toBeTruthy();
+    expect(getByText("Page 1 of 2")).toBeTruthy();
   });
 });
