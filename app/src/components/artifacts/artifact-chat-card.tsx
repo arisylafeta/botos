@@ -1,5 +1,6 @@
 import { IconAlertCircle } from "@tabler/icons-react";
 import type { ArtifactKind } from "@/lib/artifacts";
+import { artifactKindLabel } from "@/lib/artifacts/kind-label";
 import { ArtifactIcon } from "./artifact-icon";
 
 export type ArtifactToolPartLike = {
@@ -95,11 +96,7 @@ function normalizeKind(value: unknown): ArtifactKind {
   return "widget";
 }
 
-export function artifactKindLabel(kind: ArtifactKind): string {
-  if (kind === "doc") return "Doc";
-  if (kind === "sheet") return "Sheet";
-  return "Widget";
-}
+export { artifactKindLabel } from "@/lib/artifacts/kind-label";
 
 export function ArtifactKindIcon({
   kind,

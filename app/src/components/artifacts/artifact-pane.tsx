@@ -51,6 +51,7 @@ import {
   updateArtifactMetadata,
   workspaceArtifactsQueryOptions,
 } from "@/lib/artifacts";
+import { artifactKindLabel } from "@/lib/artifacts/kind-label";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { useNoBotComputers } from "@/lib/deployment/queries";
 import { ArtifactLinkProvider } from "@/lib/markdown";
@@ -181,13 +182,6 @@ function mergeAvailableArtifacts(
     list.push(item);
   }
   return list;
-}
-
-function artifactKindLabel(kind: ArtifactSummary["kind"]): string {
-  if (kind === "widget") return "Widget";
-  if (kind === "doc") return "Document";
-  if (kind === "sheet") return "Sheet";
-  return "Artifact";
 }
 
 type KeptAliveEntry = {

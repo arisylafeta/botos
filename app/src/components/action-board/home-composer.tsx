@@ -146,7 +146,6 @@ export function HomeComposer({
 
   const [value, setValue] = useState("");
   const [selectedBotId, setSelectedBotId] = useState<string | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [mentionTrigger, setMentionTrigger] = useState<MentionTrigger | null>(
     null,
   );
@@ -167,7 +166,7 @@ export function HomeComposer({
     [bots, mentionTrigger?.query],
   );
 
-  const isMenuOpen = pickerOpen || mentionTrigger !== null;
+  const isMenuOpen = mentionTrigger !== null;
   const activeOptionId =
     isMenuOpen && filteredBots[activeIndex]
       ? `${listboxId}-option-${filteredBots[activeIndex].id}`
@@ -196,7 +195,6 @@ export function HomeComposer({
         rootRef.current &&
         !rootRef.current.contains(event.target as Node | null)
       ) {
-        setPickerOpen(false);
         setMentionTrigger(null);
       }
     };
@@ -209,7 +207,6 @@ export function HomeComposer({
   const handleSelectBot = useCallback(
     (bot: AgentProfile) => {
       setSelectedBotId(bot.id);
-      setPickerOpen(false);
       if (mentionTrigger) {
         const before = value.slice(0, mentionTrigger.start);
         const after = value.slice(mentionTrigger.end);
@@ -257,7 +254,6 @@ export function HomeComposer({
 
     const { bot, prompt } = resolveBotForSubmission(trimmed, selectedBot, bots);
     if (!bot) {
-      setPickerOpen(true);
       toast.add({
         title: "No Bot available",
         description: "Create or pick a Bot before sending.",
@@ -268,7 +264,6 @@ export function HomeComposer({
 
     submitInFlightRef.current = true;
     setSending(true);
-    setPickerOpen(false);
     setMentionTrigger(null);
 
     try {
@@ -361,7 +356,6 @@ export function HomeComposer({
 
     if (event.key === "Escape" && isMenuOpen) {
       event.preventDefault();
-      setPickerOpen(false);
       setMentionTrigger(null);
       return;
     }
@@ -465,11 +459,29 @@ export function HomeComposer({
                 isMenuOpen && "bg-foreground/[0.09] text-foreground",
               )}
               onClick={() => {
-                setPickerOpen((prev) => !prev);
-                setMentionTrigger(null);
+                if (isMenuOpen) {
+                  setMentionTrigger(null);
+                  textareaRef.current?.focus();
+                  return;
+                }
+                const el = textareaRef.current;
+                const start = el?.selectionStart ?? value.length;
+                const end = el?.selectionEnd ?? start;
+                const before = value.slice(0, start);
+                const after = value.slice(end);
+                const needsSpace = before.length > 0 && !/\s$/.test(before);
+                const inserted = needsSpace ? " @" : "@";
+                const nextValue = `${before}${inserted}${after}`;
+                const nextCursor = before.length + inserted.length;
+                setValue(nextValue);
+                setMentionTrigger(findAtMentionTrigger(nextValue, nextCursor));
                 setActiveIndex(0);
                 requestAnimationFrame(() => {
-                  textareaRef.current?.focus();
+                  const target = textareaRef.current;
+                  if (!target) return;
+                  target.focus();
+                  target.setSelectionRange(nextCursor, nextCursor);
+                  resizeTextarea(target);
                 });
               }}
               type="button"

@@ -812,7 +812,7 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     expect(launcher.textContent).toContain("Q4 Budget");
     expect(launcher.textContent).toContain("Sheet · v2");
     expect(launcher.textContent).toContain("Launch Plan");
-    expect(launcher.textContent).toContain("Document · v1");
+    expect(launcher.textContent).toContain("Doc · v1");
 
     // More section shows all workspace destinations as links.
     const moreSection = launcher.querySelector(

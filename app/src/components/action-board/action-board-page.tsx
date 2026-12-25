@@ -3,7 +3,7 @@ import type {
   ResolveActionCardInput,
 } from "@openbot/shared/action-card";
 import { IconCheck, IconChevronRight, IconStack2 } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ArtifactIcon } from "@/components/artifacts/artifact-icon";
@@ -26,6 +26,7 @@ import {
   workspaceArtifactsQueryOptions,
 } from "@/lib/artifacts";
 import { artifactKindLabel } from "@/lib/artifacts/kind-label";
+import { channelListQueryOptions } from "@/lib/channels/queries";
 import { cn } from "@/lib/utils";
 import { ActionCard, type ActionCardBotMeta } from "./action-card";
 import { HomeComposer } from "./home-composer";
@@ -98,6 +99,7 @@ export interface ActionBoardViewProps {
   initialCardId?: string;
   isLoading?: boolean;
   errorMessage?: string | null;
+  onRetryCards?: () => void;
   resolvingCardId?: string | null;
   showSidebarToggle?: boolean;
   isPagesOpen?: boolean;
@@ -129,6 +131,7 @@ export function ActionBoardView({
   initialCardId,
   isLoading = false,
   errorMessage = null,
+  onRetryCards,
   resolvingCardId = null,
   showSidebarToggle = false,
   isPagesOpen = false,
@@ -287,10 +290,19 @@ export function ActionBoardView({
 
             {errorMessage ? (
               <div
-                className="liquid-surface rounded-[16px] border-destructive/30 px-4 py-3.5 text-[13px] text-destructive backdrop-blur-md"
+                className="liquid-surface flex items-center justify-between gap-3 rounded-[16px] border-destructive/30 px-4 py-3.5 text-[13px] text-destructive backdrop-blur-md"
                 role="alert"
               >
-                {errorMessage}
+                <span className="min-w-0">{errorMessage}</span>
+                {onRetryCards ? (
+                  <button
+                    className="shrink-0 cursor-pointer rounded-full border border-destructive/30 px-3 py-1 font-medium text-[12px] text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)"
+                    onClick={onRetryCards}
+                    type="button"
+                  >
+                    Retry
+                  </button>
+                ) : null}
               </div>
             ) : isLoading ? (
               <div className="flex flex-col gap-3">
@@ -615,6 +627,7 @@ export function ActionBoardPage({
   );
   const agentsQuery = useQuery(agentListQueryOptions());
   const artifactsQuery = useQuery(workspaceArtifactsQueryOptions());
+  const channelsQuery = useInfiniteQuery(channelListQueryOptions());
   const { liveSteers, setOptimisticSteer } = useActionCardStream(true);
   const resolveMutation = useResolveActionCard();
   const steerMutation = useSteerActionCard();
@@ -640,6 +653,21 @@ export function ActionBoardPage({
     }
     return map;
   }, [agentsQuery.data]);
+
+  const busyBotIds = useMemo(() => {
+    const busy = new Set<string>();
+    for (const ch of channelsQuery.data ?? []) {
+      if (
+        ch.active &&
+        ch.agentIds.length === 1 &&
+        ch.task !== true &&
+        ((ch.busy ?? false) || (ch.work?.length ?? 0) > 0)
+      ) {
+        busy.add(ch.agentIds[0]);
+      }
+    }
+    return busy;
+  }, [channelsQuery.data]);
 
   const handleResolve = (cardId: string, input: ResolveActionCardInput) => {
     resolveMutation.mutate(
@@ -695,7 +723,7 @@ export function ActionBoardPage({
     <ActionBoardView
       artifacts={artifactsQuery.data ?? []}
       artifactsError={
-        artifactsQuery.isError
+        artifactsQuery.isError && artifactsQuery.data === undefined
           ? artifactsQuery.error instanceof Error
             ? artifactsQuery.error.message
             : "Couldn't load recent pages."
@@ -705,21 +733,23 @@ export function ActionBoardPage({
       bots={agentsQuery.data}
       botsById={botsById}
       botsError={
-        agentsQuery.isError
+        agentsQuery.isError && agentsQuery.data === undefined
           ? agentsQuery.error instanceof Error
             ? agentsQuery.error.message
             : "Couldn't load workspace Bots."
           : null
       }
       botsLoading={agentsQuery.isPending}
+      busyBotIds={busyBotIds}
       cards={cardsQuery.data?.cards ?? []}
       errorMessage={
-        cardsQuery.isError
+        cardsQuery.isError && cardsQuery.data === undefined
           ? cardsQuery.error instanceof Error
             ? cardsQuery.error.message
             : "Couldn't load your Action Board."
           : null
       }
+      onRetryCards={() => void cardsQuery.refetch()}
       initialCardId={initialCardId}
       isLoading={cardsQuery.isPending}
       isPagesOpen={isPagesOpen}
