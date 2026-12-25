@@ -674,7 +674,7 @@ export function ArtifactPaneHeader({
                 className={cn(
                   "relative mr-1 inline-flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full opacity-0 outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 max-md:size-6 max-md:after:absolute max-md:after:-inset-2.5 max-md:after:content-[''] motion-reduce:transition-none",
                   isLauncherSelected
-                    ? "text-primary/80 hover:bg-primary/15 hover:text-primary [@media(hover:none)]:opacity-70"
+                    ? "text-primary-foreground/80 hover:bg-primary-foreground/15 hover:text-primary-foreground [@media(hover:none)]:opacity-70"
                     : "text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground [@media(hover:none)]:hidden",
                 )}
                 data-slot="launcher-tab-close"

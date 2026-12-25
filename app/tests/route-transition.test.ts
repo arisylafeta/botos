@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import {
   classifyRouteTransition,
   resolveViewTransitionTypes,
-  supportsViewTransitions,
 } from "@/lib/route-transition";
 
 describe("route-transition", () => {
@@ -17,13 +16,22 @@ describe("route-transition", () => {
     expect(classifyRouteTransition("/routines", "/board")).toBe("pop");
   });
 
-  it("returns fade for identical or missing source paths and guards View Transitions support", () => {
+  it("returns fade for identical or missing source paths and resolves transition types", () => {
     expect(classifyRouteTransition("/board", "/board")).toBe("fade");
     expect(classifyRouteTransition(undefined, "/board")).toBe("fade");
-    const types = resolveViewTransitionTypes({
-      fromLocation: { pathname: "/board" },
-      toLocation: { pathname: "/settings/general" },
-    });
-    expect(types).toEqual(supportsViewTransitions() ? ["push"] : false);
+    expect(
+      resolveViewTransitionTypes({
+        fromLocation: { pathname: "/board" },
+        toLocation: { pathname: "/settings/general" },
+        pathChanged: true,
+      }),
+    ).toEqual(["push"]);
+    expect(
+      resolveViewTransitionTypes({
+        fromLocation: { pathname: "/board" },
+        toLocation: { pathname: "/board" },
+        pathChanged: false,
+      }),
+    ).toBe(false);
   });
 });

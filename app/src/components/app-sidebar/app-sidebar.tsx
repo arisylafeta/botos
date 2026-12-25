@@ -10,7 +10,6 @@ import {
   IconSettings,
   IconShieldCheck,
   IconTrash,
-  IconUsers,
   IconX,
 } from "@tabler/icons-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -31,7 +30,6 @@ import {
 } from "@/components/background-agents";
 import { SupabotsMark } from "@/components/brand/supabots-mark";
 import { DeleteBotDialog } from "@/components/channels/delete-bot-dialog";
-import { NewGroupDialog } from "@/components/channels/new-group-dialog";
 import { BrandName } from "@/components/edition/brand-name";
 import {
   GlassIconButton,
@@ -766,7 +764,6 @@ export function AppSidebar({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchOverflowVisible, setSearchOverflowVisible] = useState(false);
   const [creatingBot, setCreatingBot] = useState(false);
-  const [creatingGroup, setCreatingGroup] = useState(false);
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS);
   const scrollRoot = useRef<HTMLDivElement>(null);
@@ -1020,11 +1017,6 @@ export function AppSidebar({
           void navigate({ to: "/bot", search: { agent: agentId } });
         }}
         open={creatingBot}
-      />
-      <NewGroupDialog
-        onCreated={() => setOpenMobile(false)}
-        onOpenChange={setCreatingGroup}
-        open={creatingGroup}
       />
       <SidebarContent
         /*

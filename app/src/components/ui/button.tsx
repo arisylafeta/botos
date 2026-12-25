@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 const buttonVariants = cva(
   // Flat Surface B controls on the 4px grid: crisp rounded-md, subtle press feedback, one focus ring.
   // Surface A scenic glass buttons live in `components/liquid` (`PrimaryButton`, `SecondaryGlassButton`, `GlassIconButton`).
-  "group/button relative inline-flex shrink-0 items-center justify-center rounded-md border bg-clip-padding text-[12px] font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,opacity,scale] duration-fast ease-out outline-none select-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:not-aria-[haspopup]:scale-[0.97] active:duration-instant motion-reduce:scale-100! disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 max-md:after:absolute max-md:after:-inset-y-2 max-md:after:-inset-x-1 max-md:after:content-[''] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+  "group/button relative inline-flex shrink-0 items-center justify-center rounded-md border bg-clip-padding text-[12px] font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,opacity,scale] duration-fast ease-out outline-none select-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:not-aria-[haspopup]:scale-[0.97] active:duration-instant motion-reduce:scale-100! disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 max-md:after:absolute max-md:after:content-[''] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
   {
     variants: {
       variant: {
@@ -21,19 +21,21 @@ const buttonVariants = cva(
         destructive:
           "border-destructive/25 text-destructive hover:bg-destructive/10 active:bg-destructive/15 focus-visible:ring-destructive/25",
         danger:
-          "border-transparent bg-destructive text-white hover:bg-destructive/90 dark:bg-[#c5221f] dark:hover:bg-[#b31b18]",
+          "border-transparent bg-destructive text-white hover:bg-destructive/90 dark:bg-[color-mix(in_oklab,var(--destructive)_58%,black)] dark:hover:bg-[color-mix(in_oklab,var(--destructive)_50%,black)]",
         link: "rounded-xs border-transparent text-foreground underline underline-offset-4 decoration-foreground/30 hover:decoration-foreground active:scale-100!",
       },
       size: {
         default:
-          "h-8 gap-1.5 px-3 text-[12px] has-data-[icon=inline-end]:pr-2.5 has-data-[icon=inline-start]:pl-2.5",
-        xs: "h-6 gap-1 px-2 text-[11px] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-7 gap-1.5 px-2.5 text-[12px] has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        lg: "h-9 gap-2 rounded-md px-3.5 text-[13px] has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3 [&_svg:not([class*='size-'])]:size-4",
-        icon: "size-8",
-        "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-7",
-        "icon-lg": "size-9 [&_svg:not([class*='size-'])]:size-4",
+          "h-8 gap-1.5 px-3 text-[12px] max-md:after:-inset-y-[7px] max-md:after:-inset-x-1 has-data-[icon=inline-end]:pr-2.5 has-data-[icon=inline-start]:pl-2.5",
+        xs: "h-6 gap-1 px-2 text-[11px] max-md:after:-inset-[10px] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
+        sm: "h-7 gap-1.5 px-2.5 text-[12px] max-md:after:-inset-y-[9px] max-md:after:-inset-x-1 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
+        lg: "h-9 gap-2 rounded-md px-3.5 text-[13px] max-md:after:-inset-y-1 max-md:after:-inset-x-1 has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3 [&_svg:not([class*='size-'])]:size-4",
+        icon: "size-8 max-md:after:-inset-[7px]",
+        "icon-xs":
+          "size-6 max-md:after:-inset-[10px] [&_svg:not([class*='size-'])]:size-3",
+        "icon-sm": "size-7 max-md:after:-inset-[9px]",
+        "icon-lg":
+          "size-9 max-md:after:-inset-1 [&_svg:not([class*='size-'])]:size-4",
       },
     },
     defaultVariants: {
