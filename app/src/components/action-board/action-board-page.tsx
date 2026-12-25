@@ -1,6 +1,5 @@
 import type {
   ActionCard as ActionCardModel,
-  AwaySummaryCounts,
   ResolveActionCardInput,
 } from "@openbot/shared/action-card";
 import { IconCheck, IconChevronRight, IconStack2 } from "@tabler/icons-react";
@@ -23,10 +22,10 @@ import {
 } from "@/lib/action-cards";
 import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
 import {
-  type ArtifactKind,
   type ArtifactSummary,
   workspaceArtifactsQueryOptions,
 } from "@/lib/artifacts";
+import { artifactKindLabel } from "@/lib/artifacts/kind-label";
 import { cn } from "@/lib/utils";
 import { ActionCard, type ActionCardBotMeta } from "./action-card";
 import { HomeComposer } from "./home-composer";
@@ -83,23 +82,18 @@ function formatStatusDate(date: Date): string {
   }
 }
 
-function formatArtifactKind(kind: ArtifactKind): string {
-  switch (kind) {
-    case "doc":
-      return "Doc";
-    case "sheet":
-      return "Sheet";
-    default:
-      return "Widget";
-  }
-}
-
 export interface ActionBoardViewProps {
   cards: ActionCardModel[];
-  summary: AwaySummaryCounts;
   bots?: readonly AgentProfile[];
   botsById: Record<string, ActionCardBotMeta>;
+  botsLoading?: boolean;
+  botsError?: string | null;
+  onRetryBots?: () => void;
+  busyBotIds?: ReadonlySet<string>;
   artifacts?: readonly ArtifactSummary[];
+  artifactsLoading?: boolean;
+  artifactsError?: string | null;
+  onRetryArtifacts?: () => void;
   liveSteers: Record<string, LiveSteerState>;
   initialCardId?: string;
   isLoading?: boolean;
@@ -123,7 +117,14 @@ export function ActionBoardView({
   cards,
   bots,
   botsById,
+  botsLoading = false,
+  botsError = null,
+  onRetryBots,
+  busyBotIds,
   artifacts = [],
+  artifactsLoading = false,
+  artifactsError = null,
+  onRetryArtifacts,
   liveSteers,
   initialCardId,
   isLoading = false,
@@ -193,11 +194,11 @@ export function ActionBoardView({
     [cards, filter],
   );
 
-  const pinnedArtifacts = useMemo(() => artifacts.slice(0, 4), [artifacts]);
+  const recentArtifacts = useMemo(() => artifacts.slice(0, 4), [artifacts]);
   const liveBots = useMemo(() => (bots ?? []).slice(0, 4), [bots]);
   const dateLabel = useMemo(() => formatStatusDate(now ?? new Date()), [now]);
   const botCountLabel =
-    bots === undefined
+    botsLoading || botsError || bots === undefined
       ? null
       : `${bots.length} ${bots.length === 1 ? "Bot" : "Bots"}`;
 
@@ -216,10 +217,6 @@ export function ActionBoardView({
         <div className="flex min-w-0 items-center gap-2">
           {showSidebarToggle ? <SidebarToggle /> : null}
           <div className="liquid-surface inline-flex h-8 max-w-full items-center gap-2 rounded-full px-3 text-[12px] font-medium text-foreground/85 backdrop-blur-md">
-            <span
-              aria-hidden="true"
-              className="size-1.5 shrink-0 rounded-full bg-emerald-500/80"
-            />
             <span className="truncate">{dateLabel}</span>
             {botCountLabel ? (
               <>
@@ -267,7 +264,7 @@ export function ActionBoardView({
                   <button
                     aria-selected={active}
                     className={cn(
-                      "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]",
+                      "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11",
                       active
                         ? "liquid-surface text-foreground backdrop-blur-md"
                         : "text-foreground/70 hover:bg-foreground/[0.06] hover:text-foreground",
@@ -289,14 +286,17 @@ export function ActionBoardView({
             </div>
 
             {errorMessage ? (
-              <div className="liquid-surface rounded-[16px] border-destructive/30 px-4 py-3.5 text-[13px] text-destructive backdrop-blur-md">
+              <div
+                className="liquid-surface rounded-[16px] border-destructive/30 px-4 py-3.5 text-[13px] text-destructive backdrop-blur-md"
+                role="alert"
+              >
                 {errorMessage}
               </div>
             ) : isLoading ? (
               <div className="flex flex-col gap-3">
                 {[1, 2].map((n) => (
                   <div
-                    className="ab-action-card h-[132px] animate-pulse rounded-[16px] p-4"
+                    className="ab-action-card h-[132px] animate-pulse rounded-[16px] p-4 motion-reduce:animate-none"
                     key={n}
                   />
                 ))}
@@ -325,7 +325,7 @@ export function ActionBoardView({
 
                 {filter !== "all" ? (
                   <button
-                    className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
+                    className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
                     onClick={() => setFilter("all")}
                     type="button"
                   >
@@ -333,7 +333,7 @@ export function ActionBoardView({
                   </button>
                 ) : filterCounts.done > 0 ? (
                   <button
-                    className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
+                    className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
                     onClick={() => setFilter("done")}
                     type="button"
                   >
@@ -373,15 +373,18 @@ export function ActionBoardView({
             aria-label="Workspace widgets"
             className="flex min-w-0 flex-col gap-4"
           >
-            {/* Pinned Pages (2x2 tempered tiles) */}
-            <section aria-label="Pinned Pages" className="flex flex-col gap-2">
+            {/* Recent Pages (2x2 tempered tiles) */}
+            <section aria-label="Recent Pages" className="flex flex-col gap-2">
               <div className="flex items-center justify-between px-1">
                 <h2 className="text-[11px] font-semibold tracking-[0.06em] text-foreground/65 uppercase">
-                  Pinned Pages
+                  Recent Pages
                 </h2>
-                {pinnedArtifacts.length > 0 && onTogglePages ? (
+                {!artifactsLoading &&
+                !artifactsError &&
+                recentArtifacts.length > 0 &&
+                onTogglePages ? (
                   <button
-                    className="cursor-pointer text-[11.5px] font-medium text-foreground/65 transition-colors hover:text-foreground"
+                    className="cursor-pointer rounded-md px-1 text-[11.5px] font-medium text-foreground/65 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)"
                     onClick={onTogglePages}
                     type="button"
                   >
@@ -390,9 +393,38 @@ export function ActionBoardView({
                 ) : null}
               </div>
 
-              {pinnedArtifacts.length > 0 ? (
+              {artifactsError ? (
+                <div
+                  className="liquid-surface flex items-center justify-between gap-3 rounded-[16px] border-destructive/30 px-3.5 py-3 text-[12.5px] text-destructive backdrop-blur-md"
+                  role="alert"
+                >
+                  <span className="min-w-0 truncate">{artifactsError}</span>
+                  {onRetryArtifacts ? (
+                    <button
+                      className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
+                      onClick={onRetryArtifacts}
+                      type="button"
+                    >
+                      Retry
+                    </button>
+                  ) : null}
+                </div>
+              ) : artifactsLoading ? (
+                <div
+                  aria-label="Loading recent pages"
+                  className="grid grid-cols-2 gap-2.5"
+                  role="status"
+                >
+                  {[1, 2, 3, 4].map((n) => (
+                    <div
+                      className="liquid-surface h-[104px] animate-pulse rounded-[16px] motion-reduce:animate-none"
+                      key={n}
+                    />
+                  ))}
+                </div>
+              ) : recentArtifacts.length > 0 ? (
                 <div className="grid grid-cols-2 gap-2.5">
-                  {pinnedArtifacts.map((artifact) => (
+                  {recentArtifacts.map((artifact) => (
                     <button
                       className="liquid-card liquid-card-interactive flex min-h-[104px] cursor-pointer flex-col items-start justify-between gap-2.5 rounded-[16px] p-3.5 text-left backdrop-blur-md"
                       key={artifact.id}
@@ -411,7 +443,7 @@ export function ActionBoardView({
                           {artifact.title}
                         </div>
                         <div className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
-                          {formatArtifactKind(artifact.kind)} · v
+                          {artifactKindLabel(artifact.kind)} · v
                           {artifact.latestVersion}
                         </div>
                       </div>
@@ -456,54 +488,94 @@ export function ActionBoardView({
                 <h2 className="text-[11px] font-semibold tracking-[0.06em] text-foreground/65 uppercase">
                   Bots
                 </h2>
-                {bots && bots.length > 0 ? (
+                {!botsLoading && !botsError && bots && bots.length > 0 ? (
                   <span className="font-mono text-[11px] text-foreground/55 tabular-nums">
                     {bots.length}
                   </span>
                 ) : null}
               </div>
 
-              <div className="liquid-surface rounded-[16px] p-1.5 backdrop-blur-md">
-                {liveBots.length === 0 ? (
-                  <div className="px-3 py-2.5 text-[12px] text-muted-foreground">
-                    No Bots in this workspace yet.
-                  </div>
-                ) : (
-                  <div className="flex flex-col gap-0.5">
-                    {liveBots.map((bot) => (
-                      <button
-                        className="flex w-full cursor-pointer items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-left transition-colors duration-fast hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
-                        key={bot.id}
-                        onClick={() => onOpenBotChat?.(bot.id)}
-                        type="button"
-                      >
-                        <ChannelAvatar participantIds={[bot.id]} size={28} />
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-[13px] font-medium text-foreground leading-tight">
-                            {bot.name}
-                          </div>
-                          <div className="truncate text-[11px] text-muted-foreground leading-snug">
-                            {bot.title?.trim() ||
-                              bot.roleDescription?.trim() ||
-                              "Ready"}
-                          </div>
-                        </div>
-                        <span
-                          aria-hidden="true"
-                          className="size-1.5 shrink-0 rounded-full bg-emerald-500/75"
-                        />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              {botsError ? (
+                <div
+                  className="liquid-surface flex items-center justify-between gap-3 rounded-[16px] border-destructive/30 px-3.5 py-3 text-[12.5px] text-destructive backdrop-blur-md"
+                  role="alert"
+                >
+                  <span className="min-w-0 truncate">{botsError}</span>
+                  {onRetryBots ? (
+                    <button
+                      className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
+                      onClick={onRetryBots}
+                      type="button"
+                    >
+                      Retry
+                    </button>
+                  ) : null}
+                </div>
+              ) : botsLoading ? (
+                <div
+                  aria-label="Loading Bots"
+                  className="liquid-surface flex flex-col gap-1.5 rounded-[16px] p-2 backdrop-blur-md"
+                  role="status"
+                >
+                  {[1, 2, 3].map((n) => (
+                    <div
+                      className="h-11 animate-pulse rounded-[12px] bg-foreground/[0.06] motion-reduce:animate-none"
+                      key={n}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="liquid-surface rounded-[16px] p-1.5 backdrop-blur-md">
+                  {liveBots.length === 0 ? (
+                    <div className="px-3 py-2.5 text-[12px] text-muted-foreground">
+                      No Bots in this workspace yet.
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-0.5">
+                      {liveBots.map((bot) => {
+                        const isBusy = Boolean(busyBotIds?.has(bot.id));
+                        return (
+                          <button
+                            className="flex w-full cursor-pointer items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-left transition-colors duration-fast hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
+                            key={bot.id}
+                            onClick={() => onOpenBotChat?.(bot.id)}
+                            type="button"
+                          >
+                            <ChannelAvatar
+                              participantIds={[bot.id]}
+                              size={28}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-[13px] font-medium text-foreground leading-tight">
+                                {bot.name}
+                              </div>
+                              <div className="truncate text-[11px] text-muted-foreground leading-snug">
+                                {bot.title?.trim() ||
+                                  bot.roleDescription?.trim() ||
+                                  "Ready"}
+                              </div>
+                            </div>
+                            {isBusy ? (
+                              <span
+                                aria-label="Running"
+                                className="size-1.5 shrink-0 rounded-full bg-emerald-500"
+                                role="status"
+                              />
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
           </aside>
         </div>
       </div>
 
       {/* Bottom Floating Tempered Composer Dock */}
-      <div className="shrink-0 px-4 pt-2 pb-4 max-md:pb-[calc(var(--safe-bottom-tab-bar)+0.75rem)] max-md:[[data-keyboard-open]_&]:pb-3 sm:px-6">
+      <div className="shrink-0 px-4 pt-2 pb-4 max-md:pb-[calc(var(--safe-bottom-tab-bar)+4.75rem)] max-md:[[data-keyboard-open]_&]:pb-2 sm:px-6">
         {composer}
       </div>
 
@@ -521,14 +593,6 @@ export function ActionBoardView({
     </div>
   );
 }
-
-const EMPTY_SUMMARY: AwaySummaryCounts = {
-  needsYou: 0,
-  ready: 0,
-  failed: 0,
-  working: 0,
-  doneToday: 0,
-};
 
 export function ActionBoardPage({
   initialCardId,
@@ -630,8 +694,24 @@ export function ActionBoardPage({
   return (
     <ActionBoardView
       artifacts={artifactsQuery.data ?? []}
+      artifactsError={
+        artifactsQuery.isError
+          ? artifactsQuery.error instanceof Error
+            ? artifactsQuery.error.message
+            : "Couldn't load recent pages."
+          : null
+      }
+      artifactsLoading={artifactsQuery.isPending}
       bots={agentsQuery.data}
       botsById={botsById}
+      botsError={
+        agentsQuery.isError
+          ? agentsQuery.error instanceof Error
+            ? agentsQuery.error.message
+            : "Couldn't load workspace Bots."
+          : null
+      }
+      botsLoading={agentsQuery.isPending}
       cards={cardsQuery.data?.cards ?? []}
       errorMessage={
         cardsQuery.isError
@@ -649,6 +729,8 @@ export function ActionBoardPage({
       onOpenChat={handleOpenChat}
       onOpenVoice={handleOpenVoice}
       onResolve={handleResolve}
+      onRetryArtifacts={() => void artifactsQuery.refetch()}
+      onRetryBots={() => void agentsQuery.refetch()}
       onSteer={handleSteer}
       onTogglePages={onTogglePages}
       resolvingCardId={
@@ -657,7 +739,6 @@ export function ActionBoardPage({
           : null
       }
       showSidebarToggle={showSidebarToggle}
-      summary={cardsQuery.data?.summary ?? EMPTY_SUMMARY}
       toast={toast}
     />
   );

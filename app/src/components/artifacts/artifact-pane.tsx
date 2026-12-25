@@ -109,10 +109,10 @@ const POPOVER_ROW_CLASS =
   "flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-[13px] font-normal text-foreground outline-none transition-colors hover:bg-foreground/[0.07] active:bg-foreground/[0.10] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50";
 
 const LAUNCHER_QUICK_ACTION_CLASS =
-  "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-[13px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) max-md:min-h-[40px] motion-reduce:transition-none";
+  "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-[13px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11 motion-reduce:transition-none";
 
 const LAUNCHER_SECTION_BAR_CLASS =
-  "flex w-full cursor-pointer items-center gap-1.5 rounded-lg bg-foreground/[0.04] px-2.5 py-1.5 font-medium text-[12px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) motion-reduce:transition-none";
+  "flex w-full cursor-pointer items-center gap-1.5 rounded-lg bg-foreground/[0.04] px-2.5 py-1.5 font-medium text-[12px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11 motion-reduce:transition-none";
 
 const LAUNCHER_LIST_ROW_CLASS =
   "flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-foreground/[0.05] active:bg-foreground/[0.08] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) max-md:min-h-[44px] motion-reduce:transition-none";
@@ -839,6 +839,9 @@ function ArtifactPaneLauncher({
   useEffect(() => {
     const container = launcherRef.current;
     if (!container) return;
+    if (window.matchMedia?.("(pointer: fine)")?.matches) {
+      container.focus({ preventScroll: true });
+    }
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
         event.key === "/" &&
@@ -893,7 +896,7 @@ function ArtifactPaneLauncher({
     >
       <div className="mx-auto flex w-full max-w-lg flex-col gap-3">
         {/* Search bar */}
-        <div className="flex h-9 w-full items-center gap-2 rounded-lg border border-hairline bg-foreground/[0.04] px-2.5 transition-colors focus-within:bg-foreground/[0.06] focus-within:ring-[2px] focus-within:ring-(--focus-ring) motion-reduce:transition-none">
+        <div className="liquid-field flex h-9 w-full items-center gap-2 rounded-lg border border-hairline bg-foreground/[0.04] px-2.5 transition-colors focus-within:bg-foreground/[0.06] focus-within:ring-2 focus-within:ring-(--focus-ring) max-md:h-11 motion-reduce:transition-none">
           <IconSearch
             aria-hidden="true"
             className="size-4 shrink-0 text-muted-foreground"
@@ -901,7 +904,7 @@ function ArtifactPaneLauncher({
           />
           <input
             aria-label="Search pages, tools, and tabs"
-            className="min-w-0 flex-1 bg-transparent text-[13.5px] text-foreground outline-none placeholder:text-muted-foreground/75"
+            className="min-w-0 flex-1 bg-transparent text-[13.5px] text-foreground outline-none placeholder:text-muted-foreground/75 max-md:text-base"
             onChange={(event) => setSearchQuery(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Escape" && searchQuery) {
@@ -917,7 +920,7 @@ function ArtifactPaneLauncher({
           {searchQuery ? (
             <button
               aria-label="Clear search"
-              className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-[2px] focus-visible:ring-(--focus-ring)"
+              className="relative inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-2 max-md:after:content-['']"
               onClick={() => {
                 setSearchQuery("");
                 searchInputRef.current?.focus();

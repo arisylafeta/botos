@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -15,22 +16,12 @@ import "@/components/channels/chat-liquid.css";
 import { IconWaveform } from "@/components/icons/waveform";
 import { toast } from "@/components/ui/toast";
 import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
+import { channelKeys } from "@/lib/channels/queries";
 import {
-  createConversation,
-  getConversation,
-} from "@/lib/api/generated/conversations/conversations";
-import { idempotencyKey, organizationId } from "@/lib/api/request";
-import { setChannelBusy } from "@/lib/channels/mutations";
-import { channelKeys, channelOf } from "@/lib/channels/queries";
-import { chatBasePath, steerChatRun } from "@/lib/chat/transport";
-import { CHAT_CSRF_HEADER, CHAT_CSRF_VALUE } from "@/lib/chat/types";
-import { ClientError, tryClient } from "@/lib/client";
-import {
-  botThreadKey,
-  parseRememberedBotChannel,
-  type RememberedBotChannel,
-} from "@/lib/copilot/bot-thread";
-import { newId } from "@/lib/new-id";
+  dispatchPromptToThread,
+  resolveOrCreateDirectChannel,
+} from "@/lib/chat/dispatch-prompt";
+import { isComposing } from "@/lib/composing";
 import { cn } from "@/lib/utils";
 
 const TEXTAREA_MIN_HEIGHT = 48;
@@ -116,132 +107,6 @@ export function resolveBotForSubmission(
   return { bot: bots[0] ?? null, prompt: trimmed };
 }
 
-function readRememberedChannel(agentId: string): RememberedBotChannel | null {
-  try {
-    return parseRememberedBotChannel(
-      window.localStorage.getItem(botThreadKey(agentId)),
-    );
-  } catch {
-    return null;
-  }
-}
-
-function writeRememberedChannel(
-  agentId: string,
-  record: RememberedBotChannel,
-): void {
-  try {
-    window.localStorage.setItem(botThreadKey(agentId), JSON.stringify(record));
-  } catch {
-    // Storage may be unavailable or full.
-  }
-}
-
-async function resolveOrCreateDirectChannel(
-  agentId: string,
-): Promise<{ channelId: string; threadId: string; created: boolean }> {
-  const remembered = readRememberedChannel(agentId);
-  if (remembered) {
-    try {
-      const response = await getConversation(
-        organizationId(),
-        remembered.channelId,
-      );
-      if (response?.conversation) {
-        const channel = channelOf(response.conversation);
-        if (
-          channel.id &&
-          channel.threadId &&
-          channel.active &&
-          channel.agentIds.length === 1 &&
-          channel.agentIds[0] === agentId
-        ) {
-          return {
-            channelId: channel.id,
-            threadId: channel.threadId,
-            created: false,
-          };
-        }
-      }
-    } catch (error) {
-      // Keep going and create a fresh direct channel on 400/403/404; rethrow transient errors
-      // only if we cannot use the remembered channel.
-      const invalid =
-        error instanceof ClientError &&
-        (error.status === 400 || error.status === 403 || error.status === 404);
-      if (!invalid) {
-        return {
-          channelId: remembered.channelId,
-          threadId: remembered.threadId,
-          created: false,
-        };
-      }
-    }
-  }
-
-  const made = await createConversation(
-    organizationId(),
-    { botIds: [agentId] },
-    { "Idempotency-Key": idempotencyKey() },
-    { fallback: "Couldn't start a conversation." },
-  );
-  if (!made?.conversation) {
-    throw new Error("Couldn't start a conversation.");
-  }
-  const channel = channelOf(made.conversation);
-  if (!channel.id || !channel.threadId) {
-    throw new Error("Couldn't start a conversation.");
-  }
-  writeRememberedChannel(agentId, {
-    channelId: channel.id,
-    threadId: channel.threadId,
-  });
-  return {
-    channelId: channel.id,
-    threadId: channel.threadId,
-    created: true,
-  };
-}
-
-async function dispatchPromptToThread(
-  threadId: string,
-  prompt: string,
-): Promise<void> {
-  const response = await tryClient(chatBasePath(threadId), {
-    method: "POST",
-    headers: {
-      [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
-    },
-    body: {
-      message: {
-        id: newId(),
-        parts: [{ type: "text", text: prompt }],
-      },
-    },
-  });
-
-  if (response.ok) {
-    // The server runs the Bot turn detached from the HTTP response stream; release the SSE body
-    // immediately so the user stays on Home without holding an open stream.
-    void response.body?.cancel().catch(() => {});
-    return;
-  }
-
-  if (response.status === 409) {
-    const steered = await steerChatRun(threadId, prompt);
-    if (steered.steered) return;
-  }
-
-  const payload = (await response.json().catch(() => null)) as {
-    error?: unknown;
-  } | null;
-  throw new Error(
-    typeof payload?.error === "string"
-      ? payload.error
-      : "Couldn't send message to this Bot.",
-  );
-}
-
 function truncatePreview(text: string, max = 72): string {
   const singleLine = text.replace(/\s+/g, " ").trim();
   if (singleLine.length <= max) return singleLine;
@@ -271,6 +136,7 @@ export function HomeComposer({
   className,
 }: HomeComposerProps) {
   const queryClient = useQueryClient();
+  const listboxId = useId();
   const agentsQuery = useQuery({
     ...agentListQueryOptions(),
     enabled: botsProp === undefined,
@@ -289,6 +155,7 @@ export function HomeComposer({
 
   const rootRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const submitInFlightRef = useRef(false);
 
   const selectedBot = useMemo(
     () => bots.find((b) => b.id === selectedBotId) ?? null,
@@ -301,6 +168,10 @@ export function HomeComposer({
   );
 
   const isMenuOpen = pickerOpen || mentionTrigger !== null;
+  const activeOptionId =
+    isMenuOpen && filteredBots[activeIndex]
+      ? `${listboxId}-option-${filteredBots[activeIndex].id}`
+      : undefined;
 
   const resizeTextarea = useCallback((el: HTMLTextAreaElement | null) => {
     if (!el) return;
@@ -382,7 +253,7 @@ export function HomeComposer({
 
   const handleSubmit = useCallback(async () => {
     const trimmed = value.trim();
-    if (!trimmed || sending) return;
+    if (!trimmed || sending || submitInFlightRef.current) return;
 
     const { bot, prompt } = resolveBotForSubmission(trimmed, selectedBot, bots);
     if (!bot) {
@@ -395,6 +266,7 @@ export function HomeComposer({
       return;
     }
 
+    submitInFlightRef.current = true;
     setSending(true);
     setPickerOpen(false);
     setMentionTrigger(null);
@@ -403,18 +275,14 @@ export function HomeComposer({
       if (onDispatch) {
         await onDispatch(bot, prompt);
       } else {
-        const { channelId, threadId, created } =
-          await resolveOrCreateDirectChannel(bot.id);
+        const { threadId, created } = await resolveOrCreateDirectChannel(
+          bot.id,
+          { queryClient },
+        );
         if (created) {
           void queryClient.invalidateQueries({ queryKey: channelKeys.all });
         }
         await dispatchPromptToThread(threadId, prompt);
-        void setChannelBusy({
-          channelId,
-          busy: true,
-          queryClient,
-          agentId: bot.id,
-        });
       }
 
       setValue("");
@@ -448,6 +316,7 @@ export function HomeComposer({
         type: "error",
       });
     } finally {
+      submitInFlightRef.current = false;
       setSending(false);
     }
   }, [
@@ -467,6 +336,8 @@ export function HomeComposer({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isComposing(event)) return;
+
     if (isMenuOpen && filteredBots.length > 0) {
       if (event.key === "ArrowDown") {
         event.preventDefault();
@@ -512,6 +383,7 @@ export function HomeComposer({
         <div
           aria-label="Choose a Bot"
           className="liquid-float absolute bottom-full left-0 z-30 mb-2 max-h-[264px] w-full max-w-[320px] overflow-y-auto rounded-[16px] p-1.5"
+          id={listboxId}
           role="listbox"
         >
           {filteredBots.length === 0 ? (
@@ -527,11 +399,12 @@ export function HomeComposer({
                 <button
                   aria-selected={isActive}
                   className={cn(
-                    "flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors duration-fast",
+                    "flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)",
                     isActive
                       ? "bg-foreground/[0.08] text-foreground"
                       : "text-foreground/90 hover:bg-foreground/[0.05]",
                   )}
+                  id={`${listboxId}-option-${bot.id}`}
                   key={bot.id}
                   onClick={() => handleSelectBot(bot)}
                   onMouseDown={(event) => event.preventDefault()}
@@ -563,13 +436,18 @@ export function HomeComposer({
       >
         <div className="px-4 pt-3.5 pb-1.5">
           <textarea
+            aria-activedescendant={activeOptionId}
+            aria-autocomplete="list"
+            aria-controls={isMenuOpen ? listboxId : undefined}
+            aria-expanded={isMenuOpen}
             aria-label="Ask anything, @ to invoke a Bot"
-            className="block max-h-[180px] min-h-[48px] w-full resize-none bg-transparent text-[15px] text-foreground leading-[1.45] placeholder:text-muted-foreground/75 focus:outline-none disabled:opacity-60"
+            className="block max-h-[180px] min-h-[48px] w-full resize-none bg-transparent text-[15px] text-foreground leading-[1.45] placeholder:text-muted-foreground/75 focus:outline-none disabled:opacity-60 max-md:text-base"
             disabled={sending}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
             placeholder="Ask anything, @ to invoke a Bot"
             ref={textareaRef}
+            role="combobox"
             rows={1}
             value={value}
           />
@@ -578,17 +456,21 @@ export function HomeComposer({
         <div className="flex items-center justify-between gap-2 px-3 pt-1 pb-2.5">
           <div className="flex min-w-0 items-center gap-1.5">
             <button
+              aria-controls={isMenuOpen ? listboxId : undefined}
               aria-expanded={isMenuOpen}
               aria-haspopup="listbox"
               aria-label="Mention a Bot"
               className={cn(
-                "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-fast hover:bg-foreground/[0.07] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)",
+                "relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-fast hover:bg-foreground/[0.07] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-1.5 max-md:after:content-['']",
                 isMenuOpen && "bg-foreground/[0.09] text-foreground",
               )}
               onClick={() => {
                 setPickerOpen((prev) => !prev);
                 setMentionTrigger(null);
                 setActiveIndex(0);
+                requestAnimationFrame(() => {
+                  textareaRef.current?.focus();
+                });
               }}
               type="button"
             >
@@ -601,7 +483,7 @@ export function HomeComposer({
                 <span className="truncate">{selectedBot.name}</span>
                 <button
                   aria-label={`Remove ${selectedBot.name}`}
-                  className="inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+                  className="relative inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-3.5 max-md:after:content-['']"
                   onClick={() => setSelectedBotId(null)}
                   type="button"
                 >
@@ -615,7 +497,7 @@ export function HomeComposer({
             {onOpenVoice ? (
               <button
                 aria-label="Voice chat"
-                className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-foreground/[0.06] text-muted-foreground transition-colors duration-fast hover:bg-foreground/[0.1] hover:text-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)"
+                className="relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-foreground/[0.06] text-muted-foreground transition-colors duration-fast hover:bg-foreground/[0.1] hover:text-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-1.5 max-md:after:content-['']"
                 onClick={onOpenVoice}
                 type="button"
               >
@@ -626,7 +508,7 @@ export function HomeComposer({
             <button
               aria-label={sending ? "Sending" : "Send message"}
               className={cn(
-                "inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)",
+                "relative inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-1.5 max-md:after:content-['']",
                 canSend
                   ? "cursor-pointer bg-foreground text-background hover:opacity-90 active:scale-[0.97]"
                   : "cursor-not-allowed bg-foreground/10 text-muted-foreground/60",

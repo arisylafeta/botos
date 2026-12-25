@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { isChatRoute } from "../src/components/layout/ambient-backdrop";
+import {
+  isChatRoute,
+  isProseScrimRoute,
+} from "../src/components/layout/ambient-backdrop";
 import {
   alpineDither,
   BUILT_IN_IDS,
@@ -424,6 +427,16 @@ describe("custom packs", () => {
     expect(isChatRoute("/bots")).toBe(false);
     expect(isChatRoute("/bots/alpha/setup")).toBe(false);
     expect(isChatRoute("/settings/appearance")).toBe(false);
+  });
+
+  test("isProseScrimRoute applies readability scrim on chat and settings while keeping Home unmasked", () => {
+    expect(isProseScrimRoute("/channel/general")).toBe(true);
+    expect(isProseScrimRoute("/bot")).toBe(true);
+    expect(isProseScrimRoute("/group/team")).toBe(true);
+    expect(isProseScrimRoute("/settings")).toBe(true);
+    expect(isProseScrimRoute("/settings/appearance")).toBe(true);
+    expect(isProseScrimRoute("/board")).toBe(false);
+    expect(isProseScrimRoute("/bots")).toBe(false);
   });
 });
 

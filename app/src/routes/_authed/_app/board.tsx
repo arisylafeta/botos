@@ -10,11 +10,27 @@ import {
 } from "@/components/artifacts/artifact-pane";
 import { DetailPanel } from "@/components/layout/detail-panel";
 
-type BoardRouteSearch = {
+export type BoardRouteSearch = {
   card?: string;
   artifact?: string;
   pane?: "artifacts";
 };
+
+export function parseBoardSearch(
+  search: Record<string, unknown>,
+): BoardRouteSearch {
+  return {
+    card:
+      typeof search.card === "string" && search.card.trim()
+        ? search.card.trim()
+        : undefined,
+    artifact:
+      typeof search.artifact === "string" && search.artifact.trim()
+        ? search.artifact.trim()
+        : undefined,
+    pane: search.pane === "artifacts" ? "artifacts" : undefined,
+  };
+}
 
 function BoardRouteComponent() {
   const { card, artifact, pane } = Route.useSearch();
@@ -111,16 +127,6 @@ function BoardRouteComponent() {
 }
 
 export const Route = createFileRoute("/_authed/_app/board")({
-  validateSearch: (search: Record<string, unknown>): BoardRouteSearch => ({
-    card:
-      typeof search.card === "string" && search.card.trim()
-        ? search.card.trim()
-        : undefined,
-    artifact:
-      typeof search.artifact === "string" && search.artifact.trim()
-        ? search.artifact.trim()
-        : undefined,
-    pane: search.pane === "artifacts" ? "artifacts" : undefined,
-  }),
+  validateSearch: parseBoardSearch,
   component: BoardRouteComponent,
 });

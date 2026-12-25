@@ -23,7 +23,7 @@ A spatial desktop layered cleanly over the full-bleed Bayer-dithered / pixelated
 ## Pages / Artifact Pane
 - **Docking:** Docked flush to the right edge on desktop; slides in as a right-edge sheet on mobile.
 - **Launcher:** Capy `+ New tab / Pages` launcher featuring `/` search, an inline quick strip, and collapsible `Pages` & `More` groups.
-- **Header controls:** Right-side header controls are strictly minimal — **Maximize** and **Close** only.
+- **Header controls:** Right-side header controls stay strictly minimal — `+` picker, optional **Maximize** (when provided), and `×` **Close**.
 
 ## Settings Surface Rule (Settings v2.1)
 Settings screens are utility workspaces, **NOT frosted glass**:
@@ -52,7 +52,7 @@ Settings screens are utility workspaces, **NOT frosted glass**:
 - **No colorful rainbow icon circles** in Settings or Sidebar rows.
 - **No card-in-card nesting** or bloated `py-4` settings rows with multi-line helper essays.
 - **No decorative random dots** or thick borders on sidebar active states.
-- **No extra chrome in the Pages/Artifact pane header** beyond Maximize + Close.
+- **No extra chrome in the Pages/Artifact pane header** beyond `+` picker, optional Maximize, and `×` Close.
 - **No `OpenBot` or `BotOS` strings** in user-facing UI (always **Supabots**).
 
 ## Verification Gates

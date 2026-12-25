@@ -8,16 +8,14 @@ import {
   test,
 } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import type {
-  ActionCard as ActionCardModel,
-  AwaySummaryCounts,
-} from "@openbot/shared/action-card";
+import type { ActionCard as ActionCardModel } from "@openbot/shared/action-card";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import type { AgentProfile } from "@/lib/agents/queries";
 import type { ArtifactSummary } from "@/lib/artifacts";
+import { parseBoardSearch } from "@/routes/_authed/_app/board";
 import { ActionBoardView } from "./action-board-page";
 import {
   filterBotsByQuery,
@@ -37,14 +35,6 @@ afterAll(() => {
 afterEach(() => {
   cleanup();
 });
-
-const EMPTY_SUMMARY: AwaySummaryCounts = {
-  needsYou: 0,
-  ready: 0,
-  failed: 0,
-  working: 0,
-  doneToday: 0,
-};
 
 function makeBot(
   id: string,
@@ -118,6 +108,34 @@ function renderWithQuery(ui: ReactNode) {
   );
 }
 
+describe("board route validateSearch (parseBoardSearch)", () => {
+  test("parses card, artifact, and pane params cleanly", () => {
+    expect(
+      parseBoardSearch({
+        card: " card-1 ",
+        artifact: " art-42 ",
+        pane: "artifacts",
+      }),
+    ).toEqual({
+      card: "card-1",
+      artifact: "art-42",
+      pane: "artifacts",
+    });
+
+    expect(
+      parseBoardSearch({
+        card: "   ",
+        artifact: 123,
+        pane: "other",
+      }),
+    ).toEqual({
+      card: undefined,
+      artifact: undefined,
+      pane: undefined,
+    });
+  });
+});
+
 describe("home-composer mention helpers", () => {
   const bots = [
     makeBot("bot-1", "Atlas", "Research"),
@@ -165,28 +183,28 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     makeBot("bot-2", "Nova", "Engineering"),
   ];
 
-  test("renders quiet top OS status strip, compact All clear slab, Open Pages quick tile, and Live Bots widget when 0 cards and 0 artifacts exist", () => {
+  test("renders quiet top OS status strip, compact All clear slab, Open Pages quick tile, and Live Bots widget without fake green dots", () => {
     const onTogglePages = mock(() => {});
     const onOpenBotChat = mock((_botId: string) => {});
     const onOpenVoice = mock(() => {});
 
-    const { queryByText, getByRole, getByText } = renderWithQuery(
-      <ActionBoardView
-        artifacts={[]}
-        bots={bots}
-        botsById={{}}
-        cards={[]}
-        isPagesOpen={false}
-        liveSteers={{}}
-        now={new Date(2026, 11, 25, 12, 0, 0)}
-        onOpenBotChat={onOpenBotChat}
-        onOpenVoice={onOpenVoice}
-        onResolve={() => {}}
-        onSteer={() => {}}
-        onTogglePages={onTogglePages}
-        summary={EMPTY_SUMMARY}
-      />,
-    );
+    const { queryByText, queryByLabelText, getByRole, getByText } =
+      renderWithQuery(
+        <ActionBoardView
+          artifacts={[]}
+          bots={bots}
+          botsById={{}}
+          cards={[]}
+          isPagesOpen={false}
+          liveSteers={{}}
+          now={new Date(2026, 11, 25, 12, 0, 0)}
+          onOpenBotChat={onOpenBotChat}
+          onOpenVoice={onOpenVoice}
+          onResolve={() => {}}
+          onSteer={() => {}}
+          onTogglePages={onTogglePages}
+        />,
+      );
 
     // Ugly Action Board header box is gone.
     expect(queryByText("Action Board")).toBeNull();
@@ -201,29 +219,87 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     // Flat micro-filter tabs are present.
     expect(getByRole("tablist", { name: "Filter action cards" })).toBeTruthy();
 
+    // Recent Pages heading is used instead of Pinned Pages.
+    expect(getByText("Recent Pages")).toBeTruthy();
+    expect(queryByText("Pinned Pages")).toBeNull();
+
     // Pages toggle is present and interactive.
     const pagesButton = getByRole("button", { name: "Open Pages" });
     expect(pagesButton.textContent).toContain("Pages");
     fireEvent.click(pagesButton);
     expect(onTogglePages).toHaveBeenCalledTimes(1);
 
-    // Empty Pinned Pages shows clean "Open Pages" quick tile.
+    // Empty Recent Pages shows clean "Open Pages" quick tile.
     fireEvent.click(getByText("Open Pages"));
     expect(onTogglePages).toHaveBeenCalledTimes(2);
 
-    // Live Bots widget lists workspace Bots and opens bot chat on click.
+    // Live Bots widget lists workspace Bots without fake running indicators.
+    expect(queryByLabelText("Running")).toBeNull();
     fireEvent.click(getByText("Atlas"));
     expect(onOpenBotChat).toHaveBeenCalledWith("bot-1");
 
-    // Bottom floating composer dock has textbox and circular Voice button.
+    // Bottom floating composer dock has combobox and circular Voice button.
     expect(
-      getByRole("textbox", { name: "Ask anything, @ to invoke a Bot" }),
+      getByRole("combobox", { name: "Ask anything, @ to invoke a Bot" }),
     ).toBeTruthy();
     fireEvent.click(getByRole("button", { name: "Voice chat" }));
     expect(onOpenVoice).toHaveBeenCalledTimes(1);
   });
 
-  test("renders 2x2 Pinned Pages tiles and opens artifact directly on click", () => {
+  test("renders shimmer skeletons while loading and role=alert with Retry on error", () => {
+    const onRetryBots = mock(() => {});
+    const onRetryArtifacts = mock(() => {});
+
+    const loadingRender = renderWithQuery(
+      <ActionBoardView
+        artifacts={[]}
+        artifactsLoading
+        bots={[]}
+        botsById={{}}
+        botsLoading
+        cards={[]}
+        liveSteers={{}}
+        onResolve={() => {}}
+        onSteer={() => {}}
+      />,
+    );
+
+    expect(loadingRender.getByLabelText("Loading recent pages")).toBeTruthy();
+    expect(loadingRender.getByLabelText("Loading Bots")).toBeTruthy();
+    expect(
+      loadingRender.queryByText("No Bots in this workspace yet."),
+    ).toBeNull();
+    expect(loadingRender.queryByText("Open Pages")).toBeNull();
+    loadingRender.unmount();
+
+    const errorRender = renderWithQuery(
+      <ActionBoardView
+        artifacts={[]}
+        artifactsError="Pages offline"
+        bots={[]}
+        botsById={{}}
+        botsError="Bots offline"
+        cards={[]}
+        errorMessage="Cards offline"
+        liveSteers={{}}
+        onResolve={() => {}}
+        onRetryArtifacts={onRetryArtifacts}
+        onRetryBots={onRetryBots}
+        onSteer={() => {}}
+      />,
+    );
+
+    const alerts = errorRender.getAllByRole("alert");
+    expect(alerts).toHaveLength(3);
+    const retryButtons = errorRender.getAllByRole("button", { name: "Retry" });
+    expect(retryButtons).toHaveLength(2);
+    fireEvent.click(retryButtons[0]!);
+    fireEvent.click(retryButtons[1]!);
+    expect(onRetryArtifacts).toHaveBeenCalledTimes(1);
+    expect(onRetryBots).toHaveBeenCalledTimes(1);
+  });
+
+  test("renders 2x2 Recent Pages tiles and opens artifact directly on click", () => {
     const onOpenArtifact = mock((_id: string) => {});
     const artifacts = [
       makeArtifact("art-1", "Q2 Revenue", "sheet", 3),
@@ -243,7 +319,6 @@ describe("ActionBoardView Spatial OS Home layout", () => {
         onOpenArtifact={onOpenArtifact}
         onResolve={() => {}}
         onSteer={() => {}}
-        summary={EMPTY_SUMMARY}
       />,
     );
 
@@ -272,7 +347,6 @@ describe("ActionBoardView Spatial OS Home layout", () => {
         liveSteers={{}}
         onResolve={() => {}}
         onSteer={() => {}}
-        summary={{ ...EMPTY_SUMMARY, needsYou: 1 }}
       />,
     );
 
@@ -281,9 +355,15 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     expect(getByText("ACT-1")).toBeTruthy();
   });
 
-  test("HomeComposer opens @ bot popover, selects a bot, and dispatches in-place without navigating", async () => {
+  test("HomeComposer wires combobox ARIA, prevents double-Enter duplicate dispatch, and dispatches in-place", async () => {
     const user = userEvent.setup({ document: globalThis.document });
-    const onDispatch = mock(async (_bot: AgentProfile, _prompt: string) => {});
+    let resolveDispatch: (() => void) | null = null;
+    const onDispatch = mock(
+      (_bot: AgentProfile, _prompt: string) =>
+        new Promise<void>((resolve) => {
+          resolveDispatch = resolve;
+        }),
+    );
     const onDispatched = mock((_bot: AgentProfile, _prompt: string) => {});
     const onOpenVoice = mock(() => {});
 
@@ -296,7 +376,7 @@ describe("ActionBoardView Spatial OS Home layout", () => {
       />,
     );
 
-    const textarea = getByRole("textbox", {
+    const textarea = getByRole("combobox", {
       name: "Ask anything, @ to invoke a Bot",
     }) as HTMLTextAreaElement;
 
@@ -304,10 +384,15 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     await user.click(getByRole("button", { name: "Voice chat" }));
     expect(onOpenVoice).toHaveBeenCalledTimes(1);
 
-    // Typing "@" opens the Bot picker popover.
+    // Typing "@" opens the Bot picker popover and wires combobox ARIA.
     await user.type(textarea, "@no");
     await waitFor(() => {
-      expect(getByRole("listbox", { name: "Choose a Bot" })).toBeTruthy();
+      const listbox = getByRole("listbox", { name: "Choose a Bot" });
+      expect(textarea.getAttribute("aria-expanded")).toBe("true");
+      expect(textarea.getAttribute("aria-controls")).toBe(listbox.id);
+      expect(textarea.getAttribute("aria-activedescendant")).toBe(
+        `${listbox.id}-option-bot-2`,
+      );
     });
 
     // Clicking Nova selects her pill and strips the @ trigger text.
@@ -315,16 +400,19 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     expect(queryByRole("listbox", { name: "Choose a Bot" })).toBeNull();
     expect(textarea.value).toBe("");
 
-    // Typing a prompt and pressing Enter dispatches to Nova in place and clears input.
-    await user.type(textarea, "Ship the release notes{Enter}");
+    // Rapid double Enter only dispatches once while in-flight.
+    await user.type(textarea, "Ship the release notes");
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    fireEvent.keyDown(textarea, { key: "Enter" });
 
-    await waitFor(() => {
-      expect(onDispatch).toHaveBeenCalledTimes(1);
-    });
-
+    expect(onDispatch).toHaveBeenCalledTimes(1);
     expect(onDispatch.mock.calls[0]?.[0]?.id).toBe("bot-2");
     expect(onDispatch.mock.calls[0]?.[1]).toBe("Ship the release notes");
-    expect(onDispatched).toHaveBeenCalledTimes(1);
-    expect(textarea.value).toBe("");
+
+    resolveDispatch?.();
+    await waitFor(() => {
+      expect(onDispatched).toHaveBeenCalledTimes(1);
+      expect(textarea.value).toBe("");
+    });
   });
 });

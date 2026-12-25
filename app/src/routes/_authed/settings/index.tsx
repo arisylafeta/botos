@@ -53,7 +53,11 @@ function RouteComponent() {
           <StandingInstructionsRow />
         </PageRows>
       </PageSection>
-      <PageSection className="mt-5 md:mt-6" title="Appearance">
+      <PageSection
+        className="mt-5 scroll-mt-4 md:mt-6"
+        id="theme"
+        title="Appearance"
+      >
         <PageRows className={SETTINGS_ROWS_CLASS}>
           <Item size="sm">
             <ItemMedia className="size-5 bg-transparent text-muted-foreground">

@@ -788,21 +788,6 @@ function isRouteMatch(pathname: string, to: string): boolean {
   return pathname === to || pathname.startsWith(`${to}/`);
 }
 
-function isSettingsItemActive(
-  item: SidebarSettingsItem,
-  pathname: string,
-  hash: string,
-): boolean {
-  const normalizedHash = hash.replace(/^#/, "");
-  if (item.id === "theme") {
-    return pathname === "/settings" && normalizedHash === "theme";
-  }
-  if (item.id === "general") {
-    return pathname === "/settings" && normalizedHash !== "theme";
-  }
-  return isRouteMatch(pathname, item.to);
-}
-
 /** A conversation with more than one Bot in it. Those get their own Groups section. */
 export function isGroupChannel(channel: ChannelSummary): boolean {
   return channel.agentIds.length > 1;
@@ -1141,7 +1126,6 @@ export function AppSidebar({
             : undefined;
       return {
         pathname: state.location.pathname,
-        hash: state.location.hash,
         searchAgent,
       };
     },
@@ -1348,14 +1332,14 @@ export function AppSidebar({
   const capabilitiesRouteActive = capabilityItems.some((item) =>
     isRouteMatch(activeRouteInfo.pathname, item.to),
   );
-  const settingsRouteActive = activeRouteInfo.pathname.startsWith("/settings");
   const [capabilitiesOpen, toggleCapabilities] = useCollapsibleNavSection(
     "capabilities",
     capabilitiesRouteActive,
   );
+  // Settings renders its own SettingsSidebar on /settings*, so these rows are launch entries.
   const [settingsOpen, toggleSettings] = useCollapsibleNavSection(
     "settings",
-    settingsRouteActive,
+    false,
   );
   const searchVisible = searchOpen || searching;
   const pinnedOpen = !(collapsed.pinned ?? false);
@@ -1530,6 +1514,27 @@ export function AppSidebar({
       >
         <SidebarMenu>
           <SidebarGroup className="gap-2 py-0">
+            {/* Keep Home (and BotsNavBadge's notification listeners) mounted while searching. */}
+            <Link
+              aria-current={homeActive ? "page" : undefined}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 font-medium text-[13.5px] text-foreground/80 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[44px]",
+                homeActive && COMPACT_NAV_ACTIVE_CLASS,
+                searching && "hidden",
+              )}
+              onClick={() => setOpenMobile(false)}
+              to="/board"
+            >
+              <IconHome
+                className={cn(
+                  "size-4 shrink-0",
+                  homeActive ? "text-foreground" : "text-muted-foreground",
+                )}
+                stroke={1.75}
+              />
+              <span className="min-w-0 flex-1 truncate">Home</span>
+              <BotsNavBadge />
+            </Link>
             {searching ? (
               searchable ? (
                 <SearchResults
@@ -1540,25 +1545,6 @@ export function AppSidebar({
               ) : null
             ) : (
               <>
-                <Link
-                  aria-current={homeActive ? "page" : undefined}
-                  className={cn(
-                    "flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 font-medium text-[13.5px] text-foreground/80 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[44px]",
-                    homeActive && COMPACT_NAV_ACTIVE_CLASS,
-                  )}
-                  onClick={() => setOpenMobile(false)}
-                  to="/board"
-                >
-                  <IconHome
-                    className={cn(
-                      "size-4 shrink-0",
-                      homeActive ? "text-foreground" : "text-muted-foreground",
-                    )}
-                    stroke={1.75}
-                  />
-                  <span className="min-w-0 flex-1 truncate">Home</span>
-                  <BotsNavBadge />
-                </Link>
                 {/*
                  * TWO DIFFERENT NOTHINGS, AND SAYING THE WRONG ONE IS ALARMING. A roster nobody
                  * has used yet needs telling how to start; a search that matches nothing says so
@@ -1807,102 +1793,80 @@ export function AppSidebar({
                   scrollRoot={scrollRoot}
                   searching={false}
                 />
-                <div className="mt-2 flex flex-col gap-1 border-sidebar-border/45 border-t pt-2">
-                  <SectionAccordion
-                    onToggle={toggleCapabilities}
-                    open={capabilitiesOpen}
-                    title="Capabilities"
-                    trailing={
-                      !capabilitiesOpen && recording ? (
-                        <span
-                          aria-hidden="true"
-                          className="mr-1 size-2 rounded-full bg-destructive"
-                        />
-                      ) : undefined
-                    }
-                  >
-                    {capabilityItems.map((item) => {
-                      const active = isRouteMatch(
-                        activeRouteInfo.pathname,
-                        item.to,
-                      );
-                      return (
-                        <Link
-                          aria-current={active ? "page" : undefined}
-                          className={cn(
-                            COMPACT_NAV_ROW_CLASS,
-                            active && COMPACT_NAV_ACTIVE_CLASS,
-                          )}
-                          key={item.id}
-                          onClick={() => setOpenMobile(false)}
-                          to={item.to}
-                        >
-                          <item.icon
-                            className={cn(
-                              "size-4 shrink-0",
-                              active
-                                ? "text-foreground"
-                                : "text-muted-foreground",
-                            )}
-                            stroke={1.75}
-                          />
-                          <span className="min-w-0 flex-1 truncate">
-                            {item.label}
-                          </span>
-                          {item.id === "skills" && recording ? (
-                            <span className="ml-auto flex shrink-0 items-center">
-                              <RecordingDot {...recording} />
-                            </span>
-                          ) : null}
-                        </Link>
-                      );
-                    })}
-                  </SectionAccordion>
-                  <SectionAccordion
-                    onToggle={toggleSettings}
-                    open={settingsOpen}
-                    title="Settings"
-                  >
-                    {visibleSettingsItems.map((item) => {
-                      const active = isSettingsItemActive(
-                        item,
-                        activeRouteInfo.pathname,
-                        activeRouteInfo.hash,
-                      );
-                      return (
-                        <Link
-                          aria-current={active ? "page" : undefined}
-                          className={cn(
-                            COMPACT_NAV_ROW_CLASS,
-                            active && COMPACT_NAV_ACTIVE_CLASS,
-                          )}
-                          hash={item.hash}
-                          key={item.id}
-                          onClick={() => setOpenMobile(false)}
-                          to={item.to}
-                        >
-                          <item.icon
-                            className={cn(
-                              "size-4 shrink-0",
-                              active
-                                ? "text-foreground"
-                                : "text-muted-foreground",
-                            )}
-                            stroke={1.75}
-                          />
-                          <span className="min-w-0 flex-1 truncate">
-                            {item.label}
-                          </span>
-                        </Link>
-                      );
-                    })}
-                  </SectionAccordion>
-                </div>
               </>
             )}
           </SidebarGroup>
         </SidebarMenu>
       </SidebarContent>
+      <nav
+        aria-label="Workspace navigation"
+        className="flex max-h-[45%] shrink-0 flex-col gap-1 overflow-y-auto overscroll-y-contain border-sidebar-border/45 border-t px-2 py-2"
+      >
+        <SectionAccordion
+          onToggle={toggleCapabilities}
+          open={capabilitiesOpen}
+          title="Capabilities"
+          trailing={
+            !capabilitiesOpen && recording ? (
+              <span
+                aria-hidden="true"
+                className="mr-1 size-2 rounded-full bg-destructive"
+              />
+            ) : undefined
+          }
+        >
+          {capabilityItems.map((item) => {
+            const active = isRouteMatch(activeRouteInfo.pathname, item.to);
+            return (
+              <Link
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  COMPACT_NAV_ROW_CLASS,
+                  active && COMPACT_NAV_ACTIVE_CLASS,
+                )}
+                key={item.id}
+                onClick={() => setOpenMobile(false)}
+                to={item.to}
+              >
+                <item.icon
+                  className={cn(
+                    "size-4 shrink-0",
+                    active ? "text-foreground" : "text-muted-foreground",
+                  )}
+                  stroke={1.75}
+                />
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                {item.id === "skills" && recording ? (
+                  <span className="ml-auto flex shrink-0 items-center">
+                    <RecordingDot {...recording} />
+                  </span>
+                ) : null}
+              </Link>
+            );
+          })}
+        </SectionAccordion>
+        <SectionAccordion
+          onToggle={toggleSettings}
+          open={settingsOpen}
+          title="Settings"
+        >
+          {visibleSettingsItems.map((item) => (
+            <Link
+              className={COMPACT_NAV_ROW_CLASS}
+              hash={item.hash}
+              key={item.id}
+              onClick={() => setOpenMobile(false)}
+              to={item.to}
+            >
+              <item.icon
+                className="size-4 shrink-0 text-muted-foreground"
+                stroke={1.75}
+              />
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            </Link>
+          ))}
+        </SectionAccordion>
+      </nav>
       <SidebarFooter className="border-sidebar-border/45 border-t px-2 py-2">
         <SidebarMenu>
           <SidebarMenuItem>

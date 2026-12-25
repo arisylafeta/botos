@@ -1395,4 +1395,52 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     expect(toggleCount).toBe(1);
     expandView.unmount();
   });
+
+  test("focuses launcher root on fine-pointer mount so `/` immediately focuses search, with mobile-safe input sizing", () => {
+    installMockApi({ artifacts: [] });
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(pointer: fine)",
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+
+    try {
+      const view = renderWithQuery(
+        <ArtifactPane
+          activeTab={{ kind: "launcher" }}
+          channelId={CHANNEL_1}
+          onClose={() => {}}
+          onSelectArtifact={() => {}}
+          onSelectBrowser={() => {}}
+          onSelectTerminal={() => {}}
+          pinnedArtifacts={[]}
+        />,
+      );
+
+      const launcher = view.container.querySelector<HTMLElement>(
+        '[data-slot="artifact-pane-launcher"]',
+      );
+      expect(launcher).not.toBeNull();
+      expect(document.activeElement).toBe(launcher);
+
+      const searchInput = view.getByRole("textbox", {
+        name: "Search pages, tools, and tabs",
+      });
+      expect(searchInput.className).toContain("max-md:text-base");
+      expect(searchInput.parentElement?.className).toContain("liquid-field");
+      expect(searchInput.parentElement?.className).toContain("max-md:h-11");
+
+      fireEvent.keyDown(document.activeElement as Element, { key: "/" });
+      expect(document.activeElement).toBe(searchInput);
+      view.unmount();
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
 });

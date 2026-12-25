@@ -26,6 +26,18 @@ export function isChatRoute(pathname: string): boolean {
 }
 
 /**
+ * True on open-prose routes (chat conversations and Settings) where bright landscape snow or
+ * highlights behind text need a subtle readability scrim to preserve WCAG AA >= 4.5:1 contrast.
+ */
+export function isProseScrimRoute(pathname: string): boolean {
+  return (
+    isChatRoute(pathname) ||
+    pathname === "/settings" ||
+    pathname.startsWith("/settings/")
+  );
+}
+
+/**
  * The ambient backdrop behind the content panel, under the glass. Mount it as the first child of an
  * `isolate` `SidebarInset`; it sits at z-index -1, so every page paints over it without knowing.
  *
@@ -75,8 +87,14 @@ function AmbientBackdropContent({ pathname }: { pathname: string }) {
   };
   // Re-read the palette whenever the pack's colours change, even if the engine stays the same.
   const paletteKey = pack ? JSON.stringify(pack.tokens) : legacy;
+  const proseScrim = isProseScrimRoute(pathname);
   return (
-    <div aria-hidden className="ambient-backdrop" data-backdrop={scene}>
+    <div
+      aria-hidden
+      className="ambient-backdrop"
+      data-backdrop={scene}
+      data-prose-scrim={proseScrim ? "true" : undefined}
+    >
       <BackdropCanvas
         config={config}
         key={scene}
