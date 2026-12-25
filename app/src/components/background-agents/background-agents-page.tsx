@@ -1,6 +1,7 @@
 import { IconCopy, IconKey, IconPlus } from "@tabler/icons-react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { CAPABILITIES_SHELL_CLASS } from "@/components/connections/liquid-parts";
 import { SurfaceCard } from "@/components/layout/page-parts";
 import { PageShell } from "@/components/layout/page-shell";
 import {
@@ -276,6 +277,7 @@ export function BackgroundAgentsView({
           Add background agent
         </PrimaryButton>
       }
+      className={CAPABILITIES_SHELL_CLASS}
       description="Connect local CLI coding agents and remote gateway workers your Bots can delegate long-running tasks to and receive async callbacks from."
       title="Background Agents"
       width="wide"

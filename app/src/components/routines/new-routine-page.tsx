@@ -229,7 +229,9 @@ function FormSection({
         description={description}
         title={title}
       >
-        <PageCard className="mt-3">{children}</PageCard>
+        <PageCard className="mt-2 border border-border bg-card/[0.97] bg-none shadow-xs backdrop-blur-none">
+          {children}
+        </PageCard>
       </PageSection>
     );
   return (
@@ -1042,7 +1044,7 @@ export function NewRoutineForm({
          * Nothing sticks. Cancel and Create are the pair every New form ends with (Add server, Add
          * credential): an outlined Cancel and the primary, both 40px.
          */}
-        <div className="liquid-card mt-6 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-card p-2 pl-4">
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-[14px] border border-border bg-card/[0.97] bg-none p-2 pl-4 shadow-xs backdrop-blur-none">
           <form.Subscribe selector={(state) => state.values}>
             {(values) => (
               <p className="min-w-0 flex-1 basis-48 truncate py-1.5 text-muted-foreground text-sm">

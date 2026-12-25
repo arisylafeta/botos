@@ -32,6 +32,44 @@ import { cn } from "@/lib/utils";
  * `components/liquid`, each of these becomes a re-export and no screen changes.
  */
 
+/**
+ * Unified crisp non-frosted Settings v2.1 card surface shared across Capabilities pages:
+ * nearly-opaque card fill, zero backdrop-blur frost, hairline border, and subtle shadow.
+ */
+export const CRISP_CARD_SURFACE =
+  "rounded-[14px] border border-border bg-card/[0.97] bg-none shadow-xs backdrop-blur-none";
+
+/**
+ * Settings v2.1 surface overrides for Capabilities `PageShell` containers:
+ * crisp non-frosted cards (`PageRows`, `SurfaceCard`, non-inline `PageEmpty`),
+ * tightened section rhythm, and compact row cadence while preserving brand logos.
+ */
+export const CAPABILITIES_SHELL_CLASS = [
+  "[&_section]:mt-5 md:[&_section]:mt-6",
+  "[&_[data-slot=page-rows]]:mt-2",
+  "[&_[data-slot=page-rows]]:bg-none",
+  "[&_[data-slot=page-rows]]:bg-card/[0.97]",
+  "[&_[data-slot=page-rows]]:backdrop-blur-none",
+  "[&_[data-slot=page-rows]]:border",
+  "[&_[data-slot=page-rows]]:border-border",
+  "[&_[data-slot=page-rows]]:shadow-xs",
+  "[&_[data-slot=surface-card]]:bg-none",
+  "[&_[data-slot=surface-card]]:bg-card/[0.97]",
+  "[&_[data-slot=surface-card]]:backdrop-blur-none",
+  "[&_[data-slot=surface-card]]:border",
+  "[&_[data-slot=surface-card]]:border-border",
+  "[&_[data-slot=surface-card]]:shadow-xs",
+  "[&_[data-slot=empty]:not([data-variant=inline])]:mt-2",
+  "[&_[data-slot=empty]:not([data-variant=inline])]:bg-none",
+  "[&_[data-slot=empty]:not([data-variant=inline])]:bg-card/[0.97]",
+  "[&_[data-slot=empty]:not([data-variant=inline])]:backdrop-blur-none",
+  "[&_[data-slot=empty]:not([data-variant=inline])]:border",
+  "[&_[data-slot=empty]:not([data-variant=inline])]:border-border",
+  "[&_[data-slot=empty]:not([data-variant=inline])]:shadow-xs",
+  "[&_[data-slot=item]]:min-h-10",
+  "[&_[data-slot=item]]:py-2.5",
+].join(" ");
+
 type Tone = "error" | "warning" | "info" | "success";
 
 const NOTICE_ICON: Record<Tone, Icon> = {
@@ -90,9 +128,7 @@ export function InlineNotice({
   return (
     <div
       className={cn(
-        quiet
-          ? "liquid-inset rounded-[var(--radius-lg)]"
-          : "liquid-card rounded-card",
+        quiet ? "liquid-inset rounded-[var(--radius-lg)]" : CRISP_CARD_SURFACE,
         "liquid-fade-in flex items-start gap-3 p-2 pl-3.5 text-sm max-sm:flex-wrap",
         className,
       )}
@@ -315,8 +351,10 @@ export function DelayedShimmer({
  * squeeze on press and the shared focus ring. No lift, and no fill of its own over the card's.
  * On an `Item`, pass it as `className` with no `variant`.
  */
-export const PRESSABLE_CARD =
-  "liquid-card liquid-press liquid-focus rounded-card border-hairline transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-pressed";
+export const PRESSABLE_CARD = cn(
+  CRISP_CARD_SURFACE,
+  "liquid-press liquid-focus transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-pressed",
+);
 
 export interface RowAction {
   /** The button's words, and the menu item's. */

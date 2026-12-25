@@ -11,8 +11,8 @@ import {
 } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { AppIcon } from "@/components/connections/app-icon";
+import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
 import { LoadingRows } from "@/components/layout/loading-rows";
-import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import { PageEmpty } from "@/components/layout/page-shell";
 import { InfoTip, InlineNotice, SearchField } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
@@ -27,8 +27,8 @@ import { combinedPackScan, type PreviewTarget } from "./skill-preview-dialog";
 const GRID = "grid grid-cols-1 gap-2.5 @min-[34rem]:grid-cols-2";
 
 const CARD = cn(
-  SURFACE_CARD_CLASSES.default,
-  "flex min-h-[64px] min-w-0 items-center gap-3 px-3.5 py-2.5 transition-[border-color,background-color] duration-fast ease-out hover:border-border/80",
+  CRISP_CARD_SURFACE,
+  "flex min-h-[58px] min-w-0 items-center gap-3 px-3.5 py-2 transition-[border-color,background-color] duration-fast ease-out hover:border-border/80",
 );
 
 const CARD_BUTTON = "h-7 shrink-0 rounded-full px-3 text-[12px] max-sm:h-8";

@@ -7,6 +7,7 @@ import {
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
 import { PageEmpty, SurfaceCard } from "@/components/layout/page-parts";
 import {
   PrimaryButton,
@@ -367,10 +368,9 @@ export function MissionControlTab({
                     return (
                       <article
                         className={cn(
-                          "liquid-surface flex flex-col rounded-[16px]",
-                          compact
-                            ? "gap-2 px-3.5 py-2.5"
-                            : "gap-2.5 px-4 py-3.5",
+                          CRISP_CARD_SURFACE,
+                          "flex flex-col",
+                          compact ? "gap-2 px-3.5 py-2.5" : "gap-2 px-3.5 py-3",
                         )}
                         data-decision-session={session.id}
                         key={session.id}
@@ -591,10 +591,11 @@ export function MissionControlTab({
                     return (
                       <article
                         className={cn(
-                          "liquid-surface flex flex-col rounded-[16px]",
+                          CRISP_CARD_SURFACE,
+                          "flex flex-col",
                           compact
                             ? "gap-1.5 px-3.5 py-2.5"
-                            : "gap-2.5 px-4 py-3",
+                            : "gap-2 px-3.5 py-2.5",
                         )}
                         data-running-session={session.id}
                         key={session.id}
@@ -867,7 +868,10 @@ export function MissionControlTab({
                     const cancelled = session.status === "cancelled";
                     return (
                       <article
-                        className="liquid-surface flex flex-wrap items-center justify-between gap-2.5 rounded-[16px] px-3.5 py-2.5"
+                        className={cn(
+                          CRISP_CARD_SURFACE,
+                          "flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5",
+                        )}
                         key={session.id}
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-2.5">

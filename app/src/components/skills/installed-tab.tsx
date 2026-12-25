@@ -8,8 +8,8 @@ import {
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
 import { LoadingRows } from "@/components/layout/loading-rows";
-import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import { PageEmpty } from "@/components/layout/page-shell";
 import { InlineNotice, PrimaryButton, SearchField } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
@@ -33,8 +33,8 @@ type InstalledScope = "all" | "yours" | "workspace";
 const GRID = "grid grid-cols-1 gap-2.5 @min-[34rem]:grid-cols-2";
 
 const CARD_BASE = cn(
-  SURFACE_CARD_CLASSES.default,
-  "flex min-h-[64px] min-w-0 items-center gap-3 px-3.5 py-2.5 transition-[border-color,background-color] duration-fast ease-out",
+  CRISP_CARD_SURFACE,
+  "flex min-h-[58px] min-w-0 items-center gap-3 px-3.5 py-2 transition-[border-color,background-color] duration-fast ease-out",
 );
 
 export function InstalledSkillCard({

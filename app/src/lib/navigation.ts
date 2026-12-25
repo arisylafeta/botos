@@ -1,6 +1,5 @@
 import {
   type Icon,
-  IconBrowser,
   IconHome,
   IconSettings,
   IconTerminal2,
@@ -11,30 +10,28 @@ import { primitive } from "@/lib/primitives";
 /**
  * Canonical navigation registry for Supabots.
  *
- * Home sits at the top of the sidebar roster; Capabilities (Voice chats, Routines,
- * Connections, Skills, Memory, Browser) and Settings live in collapsible sidebar accordions.
+ * Home sits at the top of the sidebar roster; Capabilities (Connections, Skills, Routines,
+ * Memory, Background Agents, Voice chats) live in a collapsible sidebar accordion above Settings.
  * Bots live directly in the sidebar roster rather than a separate directory page.
  */
 export type NavigationItem = {
   id:
     | "board"
-    | "routines"
-    | "background-agents"
-    | "skills"
-    | "memory"
     | "connections"
-    | "browser"
+    | "skills"
+    | "routines"
+    | "memory"
+    | "background-agents"
     | "voice-chats"
     | "settings";
   label: string;
   to:
     | "/board"
-    | "/routines"
-    | "/background-agents"
-    | "/skills"
-    | "/memory"
     | "/connections"
-    | "/browser"
+    | "/skills"
+    | "/routines"
+    | "/memory"
+    | "/background-agents"
     | "/voice-chats"
     | "/settings";
   icon: Icon;
@@ -47,27 +44,6 @@ export const NAVIGATION: readonly NavigationItem[] = [
     label: "Home",
     to: "/board",
     icon: IconHome,
-    section: "primary",
-  },
-  {
-    id: "voice-chats",
-    label: "Voice chats",
-    to: "/voice-chats",
-    icon: IconWaveform,
-    section: "primary",
-  },
-  {
-    id: "routines",
-    label: primitive("routines").label,
-    to: "/routines",
-    icon: primitive("routines").icon,
-    section: "primary",
-  },
-  {
-    id: "background-agents",
-    label: "Background Agents",
-    to: "/background-agents",
-    icon: IconTerminal2,
     section: "primary",
   },
   {
@@ -85,6 +61,13 @@ export const NAVIGATION: readonly NavigationItem[] = [
     section: "primary",
   },
   {
+    id: "routines",
+    label: primitive("routines").label,
+    to: "/routines",
+    icon: primitive("routines").icon,
+    section: "primary",
+  },
+  {
     id: "memory",
     label: primitive("memory").label,
     to: "/memory",
@@ -92,10 +75,17 @@ export const NAVIGATION: readonly NavigationItem[] = [
     section: "primary",
   },
   {
-    id: "browser",
-    label: "Browser",
-    to: "/browser",
-    icon: IconBrowser,
+    id: "background-agents",
+    label: "Background Agents",
+    to: "/background-agents",
+    icon: IconTerminal2,
+    section: "primary",
+  },
+  {
+    id: "voice-chats",
+    label: "Voice chats",
+    to: "/voice-chats",
+    icon: IconWaveform,
     section: "primary",
   },
   {

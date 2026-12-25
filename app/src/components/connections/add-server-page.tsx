@@ -149,6 +149,7 @@ export function AddServerPage() {
         }}
       >
         <PageCard
+          className="border border-border bg-card/[0.97] bg-none shadow-xs backdrop-blur-none"
           footer={
             <>
               <Button

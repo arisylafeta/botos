@@ -1,5 +1,6 @@
 import { IconCheck, IconCopy, IconRefresh } from "@tabler/icons-react";
 import { useState } from "react";
+import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
 import { SurfaceCard } from "@/components/layout/page-parts";
 import { PrimaryButton, SecondaryGlassButton } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
@@ -52,10 +53,10 @@ export function DetectedLocalBanner({
 
   return (
     <SurfaceCard
-      className="mt-6 overflow-hidden p-0"
+      className={cn(CRISP_CARD_SURFACE, "mt-5 overflow-hidden p-0")}
       data-slot="detected-local-banner"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3 px-4 py-3.5 sm:items-center">
+      <div className="flex flex-wrap items-start justify-between gap-3 px-3.5 py-3 sm:items-center">
         <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
           <AgentMarkPlate mark="terminal" name="Local CLI" size="sm" />
           <div className="min-w-0">

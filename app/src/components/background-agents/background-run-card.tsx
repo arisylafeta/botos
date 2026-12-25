@@ -6,6 +6,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { useState } from "react";
+import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
 import { PrimaryButton, SecondaryGlassButton } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -152,7 +153,7 @@ export function BackgroundRunCard({
   return (
     <section
       aria-label={`Background run on ${agentName}`}
-      className="liquid-surface my-2 overflow-hidden rounded-[14px]"
+      className={cn(CRISP_CARD_SURFACE, "my-2 overflow-hidden")}
       data-session-id={sessionId}
       data-slot="background-run-card"
     >

@@ -165,7 +165,7 @@ export function ConfigureAgentSheet({
             />
           </div>
 
-          <SurfaceCard className="overflow-hidden p-0">
+          <SurfaceCard className="overflow-hidden border border-border bg-card/[0.97] bg-none p-0 shadow-xs backdrop-blur-none">
             <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
               <div>
                 <div className="font-medium text-[13px] text-foreground">
@@ -206,7 +206,7 @@ export function ConfigureAgentSheet({
             <span className="font-medium text-[12.5px] text-foreground">
               Granted Bots
             </span>
-            <SurfaceCard className="overflow-hidden p-0">
+            <SurfaceCard className="overflow-hidden border border-border bg-card/[0.97] bg-none p-0 shadow-xs backdrop-blur-none">
               {bots.length === 0 ? (
                 <p className="px-3.5 py-3 text-[12.5px] text-muted-foreground">
                   No Bots available yet.

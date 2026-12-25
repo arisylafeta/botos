@@ -117,7 +117,7 @@ export function RegistryTab({
         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
           {filtered.map((item) => (
             <SurfaceCard
-              className="flex min-w-0 items-center gap-3 px-3.5 py-3"
+              className="flex min-w-0 items-center gap-3 px-3.5 py-2.5"
               key={item.id}
             >
               <AgentMarkPlate

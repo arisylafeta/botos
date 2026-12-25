@@ -128,7 +128,7 @@ export function BotBackgroundAgentsView({
       </div>
 
       {visibleAgents.length > 0 ? (
-        <SurfaceCard className="overflow-hidden p-0">
+        <SurfaceCard className="overflow-hidden border border-border bg-card/[0.97] bg-none p-0 shadow-xs backdrop-blur-none">
           {visibleAgents.map((agent, idx) => {
             const granted = grantedAgentIds.has(agent.id);
             const policy = policiesByAgentId[agent.id] ?? "ask";

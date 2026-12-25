@@ -1,13 +1,10 @@
 import {
   type Icon,
-  IconBell,
-  IconBrain,
   IconBuildingBank,
   IconChevronRight,
   IconHome,
   IconLayoutGrid,
   IconLogout,
-  IconPalette,
   IconPlus,
   IconSearch,
   IconSettings,
@@ -97,7 +94,6 @@ import {
   normalizeChannelSearch,
 } from "@/lib/channels/queries";
 import { useChannelEvents } from "@/lib/channels/use-channel-events";
-import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { appConfig } from "@/lib/generated/application-config";
 import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
 import { type NavigationItem, useNavigationItems } from "@/lib/navigation";
@@ -105,7 +101,6 @@ import {
   useOrganizationChoices,
   useWaitingInvitationCount,
 } from "@/lib/organizations/queries";
-import { primitive, VAULT } from "@/lib/primitives";
 import { relativeTimeShort } from "@/lib/relative-time";
 import { useHiddenChannels } from "@/lib/settings/hidden-channels";
 import {
@@ -567,65 +562,6 @@ const COMPACT_NAV_ROW_CLASS =
 const COMPACT_NAV_ACTIVE_CLASS =
   "bg-sidebar-accent/80 font-medium text-foreground hover:bg-sidebar-accent/80";
 
-type SidebarSettingsItem = {
-  id: string;
-  label: string;
-  icon: Icon;
-  to:
-    | "/settings"
-    | "/settings/notifications"
-    | "/settings/vault"
-    | "/settings/models"
-    | "/settings/computer"
-    | "/settings/approvals"
-    | "/settings/activity";
-  hash?: string;
-  personalOrAdmin?: boolean;
-};
-
-const SIDEBAR_SETTINGS_ITEMS: readonly SidebarSettingsItem[] = [
-  { id: "general", label: "General", icon: IconSettings, to: "/settings" },
-  {
-    id: "theme",
-    label: "Theme",
-    icon: IconPalette,
-    to: "/settings",
-    hash: "theme",
-  },
-  {
-    id: "notifications",
-    label: "Notifications",
-    icon: IconBell,
-    to: "/settings/notifications",
-  },
-  { id: "vault", label: VAULT.label, icon: VAULT.icon, to: "/settings/vault" },
-  {
-    id: "models",
-    label: "AI & Models",
-    icon: IconBrain,
-    to: "/settings/models",
-  },
-  {
-    id: "computer",
-    label: primitive("computer").label,
-    icon: primitive("computer").icon,
-    to: "/settings/computer",
-  },
-  {
-    id: "approvals",
-    label: primitive("approvals").label,
-    icon: primitive("approvals").icon,
-    to: "/settings/approvals",
-  },
-  {
-    id: "activity",
-    label: "Activity & Audit",
-    icon: primitive("activity").icon,
-    to: "/settings/activity",
-    personalOrAdmin: true,
-  },
-];
-
 function isRouteMatch(pathname: string, to: string): boolean {
   return pathname === to || pathname.startsWith(`${to}/`);
 }
@@ -745,7 +681,7 @@ function SectionAccordion({
 }
 
 /**
- * Elevated top-level navigation accordion (Capabilities, Settings) matching the visual weight of
+ * Elevated top-level navigation accordion (Capabilities) matching the visual weight of
  * Home, with a crisp monochrome icon, right-aligned rotating chevron, and a subtle vertical tree
  * guide on expanded child items.
  */
@@ -817,11 +753,7 @@ export function AppSidebar({
     isActiveBackgroundSession(session),
   );
   const currentUser = useQuery(currentUserQueryOptions()).data;
-  const deploymentCapabilities = useQuery(
-    deploymentCapabilitiesQueryOptions(),
-  ).data;
   const isAdmin = isOrganizationAdmin(currentUser?.role);
-  const edition = deploymentCapabilities?.edition ?? "team";
   const recording = useLiveRecording();
   // One socket for the app, opened where the roster is kept live.
   useChannelEvents();
@@ -938,23 +870,16 @@ export function AppSidebar({
   const capabilityItems: readonly NavigationItem[] = primaryNavigation.filter(
     (item) => item.id !== "board",
   );
-  const visibleSettingsItems = SIDEBAR_SETTINGS_ITEMS.filter(
-    (item) => !item.personalOrAdmin || edition === "personal" || isAdmin,
-  );
   const homeActive =
     activeRouteInfo.pathname === "/" ||
     isRouteMatch(activeRouteInfo.pathname, "/board");
   const capabilitiesRouteActive = capabilityItems.some((item) =>
     isRouteMatch(activeRouteInfo.pathname, item.to),
   );
+  const settingsActive = isRouteMatch(activeRouteInfo.pathname, "/settings");
   const [capabilitiesOpen, toggleCapabilities] = useCollapsibleNavSection(
     "capabilities",
     capabilitiesRouteActive,
-  );
-  // Settings renders its own SettingsSidebar on /settings*, so these rows are launch entries.
-  const [settingsOpen, toggleSettings] = useCollapsibleNavSection(
-    "settings",
-    false,
   );
   const [pinnedOpen, togglePinned] = useCollapsibleNavSection(
     "pinned",
@@ -1391,28 +1316,24 @@ export function AppSidebar({
             );
           })}
         </NavAccordion>
-        <NavAccordion
-          icon={IconSettings}
-          onToggle={toggleSettings}
-          open={settingsOpen}
-          title="Settings"
+        <Link
+          aria-current={settingsActive ? "page" : undefined}
+          className={cn(
+            "flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 font-medium text-[13.5px] text-foreground/90 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[44px]",
+            settingsActive && COMPACT_NAV_ACTIVE_CLASS,
+          )}
+          onClick={() => setOpenMobile(false)}
+          to="/settings"
         >
-          {visibleSettingsItems.map((item) => (
-            <Link
-              className={COMPACT_NAV_ROW_CLASS}
-              hash={item.hash}
-              key={item.id}
-              onClick={() => setOpenMobile(false)}
-              to={item.to}
-            >
-              <item.icon
-                className="size-4 shrink-0 text-muted-foreground"
-                stroke={1.75}
-              />
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
-            </Link>
-          ))}
-        </NavAccordion>
+          <IconSettings
+            className={cn(
+              "size-4 shrink-0",
+              settingsActive ? "text-foreground" : "text-muted-foreground",
+            )}
+            stroke={1.75}
+          />
+          <span className="min-w-0 flex-1 truncate">Settings</span>
+        </Link>
       </nav>
       <SidebarFooter className="border-sidebar-border/45 border-t px-2 py-2">
         <SidebarMenu>

@@ -18,6 +18,7 @@ import {
 } from "react";
 import { z } from "zod";
 import { BotOSAvatar } from "@/components/agents/bot-avatar";
+import { CAPABILITIES_SHELL_CLASS } from "@/components/connections/liquid-parts";
 import { IconWaveform } from "@/components/icons/waveform";
 import {
   PageEmpty,
@@ -308,6 +309,7 @@ function VoiceChatsPage() {
 
   return (
     <PageShell
+      className={CAPABILITIES_SHELL_CLASS}
       description="Every call with your Bots, newest first. Open one to read its summary and transcript."
       title="Voice chats"
     >

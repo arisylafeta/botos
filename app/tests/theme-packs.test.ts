@@ -429,14 +429,22 @@ describe("custom packs", () => {
     expect(isChatRoute("/settings/appearance")).toBe(false);
   });
 
-  test("isProseScrimRoute applies readability scrim on chat and settings while keeping Home unmasked", () => {
+  test("isProseScrimRoute applies readability scrim on all non-Home routes while keeping Home unmasked", () => {
+    expect(isProseScrimRoute("/board")).toBe(false);
+    expect(isProseScrimRoute("/")).toBe(false);
+    expect(isProseScrimRoute("/channel/ch_1")).toBe(true);
     expect(isProseScrimRoute("/channel/general")).toBe(true);
     expect(isProseScrimRoute("/bot")).toBe(true);
     expect(isProseScrimRoute("/group/team")).toBe(true);
     expect(isProseScrimRoute("/settings")).toBe(true);
     expect(isProseScrimRoute("/settings/appearance")).toBe(true);
-    expect(isProseScrimRoute("/board")).toBe(false);
-    expect(isProseScrimRoute("/bots")).toBe(false);
+    expect(isProseScrimRoute("/skills")).toBe(true);
+    expect(isProseScrimRoute("/connections")).toBe(true);
+    expect(isProseScrimRoute("/routines")).toBe(true);
+    expect(isProseScrimRoute("/memory")).toBe(true);
+    expect(isProseScrimRoute("/voice-chats")).toBe(true);
+    expect(isProseScrimRoute("/background-agents")).toBe(true);
+    expect(isProseScrimRoute("/bots")).toBe(true);
   });
 });
 

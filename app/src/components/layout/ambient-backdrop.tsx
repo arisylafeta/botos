@@ -26,15 +26,16 @@ export function isChatRoute(pathname: string): boolean {
 }
 
 /**
- * True on open-prose routes (chat conversations and Settings) where bright landscape snow or
- * highlights behind text need a subtle readability scrim to preserve WCAG AA >= 4.5:1 contrast.
+ * True on every non-Home route (chat conversations, Settings, Capabilities, and admin screens)
+ * where bright landscape snow or highlights behind text need a subtle readability scrim to
+ * preserve WCAG AA >= 4.5:1 contrast. Only Home (`/board`, `/`) stays 100% unmasked.
  */
 export function isProseScrimRoute(pathname: string): boolean {
-  return (
-    isChatRoute(pathname) ||
-    pathname === "/settings" ||
-    pathname.startsWith("/settings/")
-  );
+  const normalized =
+    pathname.length > 1 && pathname.endsWith("/")
+      ? pathname.slice(0, -1)
+      : pathname;
+  return normalized !== "" && normalized !== "/" && normalized !== "/board";
 }
 
 /**
