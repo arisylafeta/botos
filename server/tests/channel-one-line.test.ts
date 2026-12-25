@@ -97,4 +97,19 @@ describe("plainText, plainLine, and firstPlainLine (Bun.markdown)", () => {
       "quoted line",
     );
   });
+
+  test("keeps nested list items and GFM table cells separated", () => {
+    expect(plainText("- parent\n  - child\n- sibling\n")).toBe(
+      "parent\nchild\nsibling",
+    );
+    expect(plainLine("- parent\n  - child\n- sibling\n", 80)).toBe(
+      "parent child sibling",
+    );
+    expect(
+      plainLine("| Name | Status |\n| --- | --- |\n| API | OK |\n", 80),
+    ).toBe("Name Status API OK");
+    expect(
+      firstPlainLine("| Name | Status |\n| --- | --- |\n| API | OK |\n", 80),
+    ).toBe("Name Status");
+  });
 });

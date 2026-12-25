@@ -5,7 +5,12 @@ import {
   type Message,
   type RunAgentInput,
 } from "@ag-ui/client";
+import { sanitizeRunError } from "@openbot/shared/run-error";
 import { Observable } from "rxjs";
+
+const MAX_STREAM_BUFFER_CHARS = 10 * 1024 * 1024;
+const DISCOVERY_TIMEOUT_MS = 10_000;
+const MAX_DISCOVERY_BYTES = 1 * 1024 * 1024;
 
 export type RemoteMastraAgentOptions = {
   agentId: string;
@@ -26,26 +31,54 @@ function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.replace(/\/+$/, "");
 }
 
+function parseToolArgs(raw: string): unknown {
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+
 function toMastraMessages(messages: readonly Message[]): Array<{
   role: string;
   content: unknown;
 }> {
   const out: Array<{ role: string; content: unknown }> = [];
+  const toolNames = new Map<string, string>();
   for (const msg of messages) {
     if (msg.role === "user" || msg.role === "system") {
       out.push({ role: msg.role, content: msg.content ?? "" });
     } else if (msg.role === "assistant") {
       const text = typeof msg.content === "string" ? msg.content : "";
-      if (text) {
+      const toolCalls = Array.isArray(msg.toolCalls) ? msg.toolCalls : [];
+      if (toolCalls.length > 0) {
+        const parts: unknown[] = [];
+        if (text) {
+          parts.push({ type: "text", text });
+        }
+        for (const call of toolCalls) {
+          toolNames.set(call.id, call.function.name);
+          parts.push({
+            type: "tool-call",
+            toolCallId: call.id,
+            toolName: call.function.name,
+            args: parseToolArgs(call.function.arguments),
+          });
+        }
+        out.push({ role: "assistant", content: parts });
+      } else if (text) {
         out.push({ role: "assistant", content: text });
       }
     } else if (msg.role === "tool") {
+      const toolName = toolNames.get(msg.toolCallId);
       out.push({
         role: "tool",
         content: [
           {
             type: "tool-result",
             toolCallId: msg.toolCallId,
+            ...(toolName ? { toolName } : {}),
             result: msg.content,
           },
         ],
@@ -55,10 +88,13 @@ function toMastraMessages(messages: readonly Message[]): Array<{
   return out;
 }
 
-function parseFramePayload(raw: string): MastraChunk[] {
+function parseFramePayload(raw: string): {
+  chunks: MastraChunk[];
+  malformed?: string;
+} {
   const trimmed = raw.trim();
-  if (!trimmed || trimmed === "[DONE]") return [];
-  const out: MastraChunk[] = [];
+  if (!trimmed || trimmed === "[DONE]") return { chunks: [] };
+  const chunks: MastraChunk[] = [];
   // Handle SSE `data:` lines as well as raw JSON / RS-delimited Mastra v1 records.
   const lines = trimmed.split("\n");
   const dataLines: string[] = [];
@@ -78,13 +114,21 @@ function parseFramePayload(raw: string): MastraChunk[] {
     try {
       const parsed = JSON.parse(candidate) as unknown;
       if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        out.push(parsed as MastraChunk);
+        chunks.push(parsed as MastraChunk);
+      } else {
+        return {
+          chunks,
+          malformed: "Remote Mastra agent emitted a malformed stream frame.",
+        };
       }
     } catch {
-      // Ignore malformed trailing fragments.
+      return {
+        chunks,
+        malformed: "Remote Mastra agent emitted a malformed stream frame.",
+      };
     }
   }
-  return out;
+  return { chunks };
 }
 
 /**
@@ -320,6 +364,37 @@ export class RemoteMastraAgent extends AbstractAgent {
             } as BaseEvent);
             return {};
           }
+          case "tool-error": {
+            const toolCallId =
+              typeof payload.toolCallId === "string" ? payload.toolCallId : "";
+            if (!toolCallId) return {};
+            if (openTools.has(toolCallId)) {
+              openTools.delete(toolCallId);
+              emit({ type: EventType.TOOL_CALL_END, toolCallId } as BaseEvent);
+            }
+            const err = payload.error;
+            const rawError =
+              typeof err === "string"
+                ? err
+                : err &&
+                    typeof err === "object" &&
+                    typeof (err as { message?: unknown }).message === "string"
+                  ? (err as { message: string }).message
+                  : "Tool execution failed.";
+            emit({
+              type: EventType.TOOL_CALL_RESULT,
+              messageId: `msg-tool-${crypto.randomUUID()}`,
+              toolCallId,
+              content: sanitizeRunError(rawError),
+              role: "tool",
+            } as BaseEvent);
+            return {};
+          }
+          case "tool-call-suspended": {
+            return {
+              failed: "Remote Mastra agent suspended tool execution.",
+            };
+          }
           case "error": {
             const err = payload.error;
             const message =
@@ -390,48 +465,73 @@ export class RemoteMastraAgent extends AbstractAgent {
               : normalized.includes("\n\n")
                 ? "\n\n"
                 : null;
+            const consumeFrame = (part: string) => {
+              const parsed = parseFramePayload(part);
+              for (const chunk of parsed.chunks) {
+                const res = handleChunk(chunk);
+                if (res.failed) {
+                  streamError = res.failed;
+                  return;
+                }
+              }
+              if (parsed.malformed) {
+                streamError = parsed.malformed;
+              }
+            };
             if (delimiter) {
               const parts = normalized.split(delimiter);
               buffer = flush ? "" : (parts.pop() ?? "");
               for (const part of parts) {
-                for (const chunk of parseFramePayload(part)) {
-                  const res = handleChunk(chunk);
-                  if (res.failed) streamError = res.failed;
-                }
+                consumeFrame(part);
+                if (streamError) break;
               }
             } else if (flush && normalized.trim()) {
               buffer = "";
-              for (const chunk of parseFramePayload(normalized)) {
-                const res = handleChunk(chunk);
-                if (res.failed) streamError = res.failed;
-              }
+              consumeFrame(normalized);
             } else {
               buffer = normalized;
             }
           };
 
           try {
-            while (!streamError) {
+            while (!streamError && !controller.signal.aborted) {
               const { value, done } = await reader.read();
               if (done) break;
               buffer += decoder.decode(value, { stream: true });
+              if (buffer.length > MAX_STREAM_BUFFER_CHARS) {
+                throw new Error(
+                  "Remote Mastra agent stream frame exceeded maximum buffer size.",
+                );
+              }
               processBuffer(false);
             }
-            if (!streamError) {
+            if (!streamError && !controller.signal.aborted) {
               buffer += decoder.decode();
+              if (buffer.length > MAX_STREAM_BUFFER_CHARS) {
+                throw new Error(
+                  "Remote Mastra agent stream frame exceeded maximum buffer size.",
+                );
+              }
               processBuffer(true);
             }
           } finally {
+            if (streamError || controller.signal.aborted || subscriber.closed) {
+              await reader.cancel().catch(() => {});
+            }
             reader.releaseLock();
           }
 
           closeReasoning();
           closeText();
           closeOpenTools();
+          if (controller.signal.aborted) {
+            subscriber.complete();
+            return;
+          }
           if (streamError) {
             emit({
               type: EventType.RUN_ERROR,
-              message: streamError,
+              message: sanitizeRunError(streamError),
             } as BaseEvent);
           } else {
             emit({
@@ -445,14 +545,13 @@ export class RemoteMastraAgent extends AbstractAgent {
           closeReasoning();
           closeText();
           closeOpenTools();
-          emit({
-            type: EventType.RUN_ERROR,
-            message:
-              error instanceof Error
-                ? error.message
-                : "Remote Mastra agent failed.",
-          } as BaseEvent);
-          subscriber.complete();
+          if (controller.signal.aborted) {
+            subscriber.complete();
+            return;
+          }
+          if (!subscriber.closed) {
+            subscriber.error(error);
+          }
         } finally {
           if (this.activeAbortController === controller) {
             this.activeAbortController = undefined;
@@ -467,6 +566,53 @@ export class RemoteMastraAgent extends AbstractAgent {
       };
     });
   }
+}
+
+async function readCappedJson(
+  response: Response,
+  maxBytes: number,
+): Promise<unknown> {
+  const declared = Number(response.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new Error(
+      `Remote Mastra agent discovery response exceeded ${maxBytes} bytes.`,
+    );
+  }
+  if (!response.body) {
+    const text = await response.text();
+    if (Buffer.byteLength(text, "utf8") > maxBytes) {
+      throw new Error(
+        `Remote Mastra agent discovery response exceeded ${maxBytes} bytes.`,
+      );
+    }
+    return JSON.parse(text);
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new Error(
+          `Remote Mastra agent discovery response exceeded ${maxBytes} bytes.`,
+        );
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const joined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    joined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder().decode(joined));
 }
 
 /**
@@ -489,6 +635,7 @@ export async function discoverRemoteMastraAgent(options: {
         accept: "application/json",
         ...options.headers,
       },
+      signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS),
     },
   );
   if (!response.ok) {
@@ -496,7 +643,7 @@ export async function discoverRemoteMastraAgent(options: {
       `Remote Mastra agent discovery failed with HTTP ${response.status}.`,
     );
   }
-  const catalog = (await response.json()) as unknown;
+  const catalog = await readCappedJson(response, MAX_DISCOVERY_BYTES);
   const advertisedIds =
     catalog && typeof catalog === "object" && !Array.isArray(catalog)
       ? Object.keys(catalog as Record<string, unknown>)

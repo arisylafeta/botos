@@ -56,18 +56,24 @@ function createConcurrencyQueue(limit: number) {
   const waiters: Array<() => void> = [];
 
   const release = () => {
-    active -= 1;
     const next = waiters.shift();
-    if (next) next();
+    if (next) {
+      // Transfer the held slot directly to the next FIFO waiter so a synchronous arrival
+      // before the waiter's microtask runs cannot jump the queue or exceed `max`.
+      next();
+    } else {
+      active -= 1;
+    }
   };
 
   return async function add<T>(work: () => Promise<T>): Promise<T> {
-    if (active >= max) {
+    if (active < max && waiters.length === 0) {
+      active += 1;
+    } else {
       await new Promise<void>((resolve) => {
         waiters.push(resolve);
       });
     }
-    active += 1;
     try {
       return await work();
     } finally {

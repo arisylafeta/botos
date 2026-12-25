@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { EventType } from "@ag-ui/client";
 import { lastValueFrom, toArray } from "rxjs";
-import { discoverRemoteMastraAgent } from "../../src/agents/remote-mastra-agent";
+import {
+  discoverRemoteMastraAgent,
+  RemoteMastraAgent,
+} from "../../src/agents/remote-mastra-agent";
+import {
+  BotUnreachableError,
+  sayingWhenUnreachable,
+} from "../../src/agents/unreachable";
 import { streamRemoteAgentChunks } from "../../src/chat/remote-agent";
 import type { ChatStreamChunk } from "../../src/chat/types";
 
@@ -252,5 +259,256 @@ describe("RemoteMastraAgent (zero-SDK fetch adapter)", () => {
       fetch: fetchFn,
     });
     expect(agent).toBeNull();
+  });
+
+  test("forwards assistant toolCalls and populates toolName on tool-result messages across turns", async () => {
+    let sentBody: { messages?: Array<{ role: string; content: unknown }> } = {};
+    const fetchFn = Object.assign(
+      async (_input: string | URL | Request, init?: RequestInit) => {
+        sentBody = JSON.parse(String(init?.body ?? "{}"));
+        return sseResponseFromChunks([
+          `data: ${JSON.stringify({ type: "text-delta", payload: { text: "All set." } })}\n\n`,
+        ]);
+      },
+      { preconnect: () => {} },
+    ) as typeof fetch;
+
+    const agent = new RemoteMastraAgent({
+      agentId: "bot-1",
+      remoteAgentId: "research",
+      baseUrl: "https://mastra.example.test",
+      resourceId: "bot-1",
+      fetch: fetchFn,
+    });
+
+    await lastValueFrom(
+      agent
+        .run({
+          threadId: "t-2",
+          runId: "r-2",
+          state: {},
+          messages: [
+            { id: "m-1", role: "user", content: "Check status" },
+            {
+              id: "m-2",
+              role: "assistant",
+              content: "",
+              toolCalls: [
+                {
+                  id: "tc-9",
+                  type: "function",
+                  function: {
+                    name: "get_status",
+                    arguments: '{"env":"prod"}',
+                  },
+                },
+              ],
+            },
+            {
+              id: "m-3",
+              role: "tool",
+              toolCallId: "tc-9",
+              content: '{"healthy":true}',
+            },
+          ],
+          tools: [],
+          context: [],
+          forwardedProps: {},
+        })
+        .pipe(toArray()),
+    );
+
+    expect(sentBody.messages).toEqual([
+      { role: "user", content: "Check status" },
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "tool-call",
+            toolCallId: "tc-9",
+            toolName: "get_status",
+            args: { env: "prod" },
+          },
+        ],
+      },
+      {
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "tc-9",
+            toolName: "get_status",
+            result: '{"healthy":true}',
+          },
+        ],
+      },
+    ]);
+  });
+
+  test("maps tool-error to TOOL_CALL_RESULT and stops on malformed frames or tool-call-suspended", async () => {
+    const encoder = new TextEncoder();
+    const fetchMalformed = Object.assign(
+      async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(
+                encoder.encode(
+                  `${JSON.stringify({
+                    type: "tool-error",
+                    payload: {
+                      toolCallId: "tc-err",
+                      error: { message: "rate limited" },
+                    },
+                  })}\u001e{bad-json}\u001e${JSON.stringify({
+                    type: "text-delta",
+                    payload: { text: "must not emit" },
+                  })}\u001e`,
+                ),
+              );
+              controller.close();
+            },
+          }),
+          { status: 200 },
+        ),
+      { preconnect: () => {} },
+    ) as typeof fetch;
+
+    const agent = new RemoteMastraAgent({
+      agentId: "bot-1",
+      remoteAgentId: "research",
+      baseUrl: "https://mastra.example.test",
+      resourceId: "bot-1",
+      fetch: fetchMalformed,
+    });
+
+    const events = await lastValueFrom(
+      agent
+        .run({
+          threadId: "t-3",
+          runId: "r-3",
+          state: {},
+          messages: [],
+          tools: [],
+          context: [],
+          forwardedProps: {},
+        })
+        .pipe(toArray()),
+    );
+
+    expect(events.map((e) => e.type)).toEqual([
+      EventType.RUN_STARTED,
+      EventType.TOOL_CALL_RESULT,
+      EventType.RUN_ERROR,
+    ]);
+    expect(events[1]).toMatchObject({
+      toolCallId: "tc-err",
+      content: "rate limited",
+    });
+
+    const fetchSuspended = Object.assign(
+      async () =>
+        sseResponseFromChunks([
+          `data: ${JSON.stringify({ type: "tool-call-suspended", payload: {} })}\n\n`,
+        ]),
+      { preconnect: () => {} },
+    ) as typeof fetch;
+
+    const suspendedEvents = await lastValueFrom(
+      new RemoteMastraAgent({
+        agentId: "bot-1",
+        remoteAgentId: "research",
+        baseUrl: "https://mastra.example.test",
+        resourceId: "bot-1",
+        fetch: fetchSuspended,
+      })
+        .run({
+          threadId: "t-4",
+          runId: "r-4",
+          state: {},
+          messages: [],
+          tools: [],
+          context: [],
+          forwardedProps: {},
+        })
+        .pipe(toArray()),
+    );
+    expect(suspendedEvents.map((e) => e.type)).toEqual([
+      EventType.RUN_STARTED,
+      EventType.RUN_ERROR,
+    ]);
+  });
+
+  test("abortRun completes cleanly without RUN_ERROR and unreachable fetch triggers sayingWhenUnreachable", async () => {
+    const fetchSlow = Object.assign(
+      async (_input: string | URL | Request, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+      { preconnect: () => {} },
+    ) as typeof fetch;
+
+    const abortable = new RemoteMastraAgent({
+      agentId: "bot-1",
+      remoteAgentId: "research",
+      baseUrl: "https://mastra.example.test",
+      resourceId: "bot-1",
+      fetch: fetchSlow,
+    });
+    const runPromise = lastValueFrom(
+      abortable
+        .run({
+          threadId: "t-5",
+          runId: "r-5",
+          state: {},
+          messages: [],
+          tools: [],
+          context: [],
+          forwardedProps: {},
+        })
+        .pipe(toArray()),
+    );
+    abortable.abortRun();
+    const abortedEvents = await runPromise;
+    expect(abortedEvents.map((e) => e.type)).toEqual([EventType.RUN_STARTED]);
+
+    const fetchDown = Object.assign(
+      async () => {
+        const err = Object.assign(new Error("connect ECONNREFUSED"), {
+          code: "ECONNREFUSED",
+        });
+        throw err;
+      },
+      { preconnect: () => {} },
+    ) as typeof fetch;
+
+    const wrapped = sayingWhenUnreachable(
+      new RemoteMastraAgent({
+        agentId: "bot-1",
+        remoteAgentId: "research",
+        baseUrl: "https://mastra.example.test",
+        resourceId: "bot-1",
+        fetch: fetchDown,
+      }),
+      { id: "bot-1", name: "Research Bot" },
+    );
+
+    await expect(
+      lastValueFrom(
+        wrapped
+          .run({
+            threadId: "t-6",
+            runId: "r-6",
+            state: {},
+            messages: [],
+            tools: [],
+            context: [],
+            forwardedProps: {},
+          })
+          .pipe(toArray()),
+      ),
+    ).rejects.toBeInstanceOf(BotUnreachableError);
   });
 });

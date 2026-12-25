@@ -75,13 +75,16 @@ export function plainText(markdown: string): string {
   const sliced = cutAtCodeUnits(markdown, MAX_PARSED_CODE_UNITS);
   return Bun.markdown
     .render(sliced, {
-      heading: (children) => `${children}\n`,
-      paragraph: (children) => `${children}\n`,
-      blockquote: (children) => children,
-      list: (children) => `${children}\n`,
-      listItem: (children) => `${children}\n`,
-      code: (children) => `${children}\n`,
+      heading: (children) => `\n${children}\n`,
+      paragraph: (children) => `\n${children}\n`,
+      blockquote: (children) => `\n${children}\n`,
+      list: (children) => `\n${children}\n`,
+      listItem: (children) => `\n${children}\n`,
+      code: (children) => `\n${children}\n`,
       hr: () => "\n",
+      tr: (children) => `\n${children.trim()}\n`,
+      th: (children) => `${children} `,
+      td: (children) => `${children} `,
       html: (children) => children,
       strong: (children) => children,
       emphasis: (children) => children,
@@ -91,7 +94,8 @@ export function plainText(markdown: string): string {
       image: (children) => children,
       text: (children) => children,
     })
-    .replace(/\n+$/, "");
+    .replace(/^\n+|\n+$/g, "")
+    .replace(/\n{2,}/g, "\n");
 }
 
 /** {@link plainText} on one line, the way a roster draws it. See {@link oneLine}. */

@@ -54,4 +54,51 @@ describe("runCalls FIFO concurrency queue and read deduplication", () => {
     expect(b).toContain(ALREADY_FETCHED);
     expect(c).toContain(ALREADY_FETCHED);
   });
+
+  test("preserves FIFO and max=1 cap when a new call arrives synchronously during slot handoff", async () => {
+    const calls = runCalls(1);
+    let inFlight = 0;
+    let peak = 0;
+    const started: number[] = [];
+    let releaseFirst: (() => void) | undefined;
+
+    const first = calls.call(null, async () => {
+      started.push(1);
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+      });
+      inFlight -= 1;
+      return { text: "1", reusable: false };
+    });
+
+    const second = calls.call(null, async () => {
+      started.push(2);
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await Promise.resolve();
+      inFlight -= 1;
+      return { text: "2", reusable: false };
+    });
+
+    // Release task 1 while task 2 is waiting, then immediately submit task 3 in the same tick
+    // as task 1's completion microtask to exercise direct slot transfer.
+    releaseFirst?.();
+    const thirdPromise = first.then(() =>
+      calls.call(null, async () => {
+        started.push(3);
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await Promise.resolve();
+        inFlight -= 1;
+        return { text: "3", reusable: false };
+      }),
+    );
+
+    const out = await Promise.all([first, second, thirdPromise]);
+    expect(peak).toBe(1);
+    expect(started).toEqual([1, 2, 3]);
+    expect(out).toEqual(["1", "2", "3"]);
+  });
 });

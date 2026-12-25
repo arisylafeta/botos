@@ -6,10 +6,37 @@ import {
   type ProviderFetch,
   providerJson,
 } from "./types";
+
+function twilioUrlCandidates(rawUrl: string): string[] {
+  const candidates = new Set<string>([rawUrl]);
+  const match = rawUrl.match(/^([a-z][a-z0-9+.-]*:\/\/)([^/?#]+)(.*)$/i);
+  if (!match) return [...candidates];
+  const [, scheme, authority, rest] = match;
+  const lowerScheme = scheme.toLowerCase();
+  const atIndex = authority.lastIndexOf("@");
+  const userinfo = atIndex >= 0 ? authority.slice(0, atIndex + 1) : "";
+  const hostPort = atIndex >= 0 ? authority.slice(atIndex + 1) : authority;
+  // Bracketed IPv6 (`[::1]:443`) vs IPv4/hostname (`example.com:443`).
+  const portMatch = hostPort.match(/^(\[[^\]]+\]|[^:]+)(?::(\d+))?$/);
+  if (!portMatch) return [...candidates];
+  const [, host, port] = portMatch;
+  if (port) {
+    // Strip explicit port (matching Twilio SDK's removePort fallback).
+    candidates.add(`${scheme}${userinfo}${host}${rest}`);
+  } else if (lowerScheme === "https://") {
+    // Add default TLS port (matching Twilio SDK's addPort fallback).
+    candidates.add(`${scheme}${userinfo}${host}:443${rest}`);
+  } else if (lowerScheme === "http://") {
+    candidates.add(`${scheme}${userinfo}${host}:80${rest}`);
+  }
+  return [...candidates];
+}
+
 /**
  * Twilio webhook HMAC-SHA1 request verification (https://www.twilio.com/docs/usage/security):
  * sort POST form keys lexicographically, append `key + value` to the canonical webhook URL,
  * compute HMAC-SHA1 with the auth token, and compare decoded digests in constant time.
+ * Matches Twilio's official SDK by also checking the port-added / port-stripped URL variant.
  */
 export function verifyTwilioRequest(input: {
   url: string;
@@ -21,14 +48,19 @@ export function verifyTwilioRequest(input: {
     return false;
   const keys = [...input.params.keys()];
   if (new Set(keys).size !== keys.length) return false;
-  let payload = input.url;
-  for (const key of keys.sort()) {
-    payload += key + (input.params.get(key) ?? "");
-  }
-  const expected = createHmac("sha1", input.token).update(payload).digest();
   const actual = Buffer.from(input.signature, "base64");
-  if (actual.length !== expected.length) return false;
-  return timingSafeEqual(actual, expected);
+  let suffix = "";
+  for (const key of keys.sort()) {
+    suffix += key + (input.params.get(key) ?? "");
+  }
+  for (const candidateUrl of twilioUrlCandidates(input.url)) {
+    const expected = createHmac("sha1", input.token)
+      .update(candidateUrl + suffix)
+      .digest();
+    if (actual.length === expected.length && timingSafeEqual(actual, expected))
+      return true;
+  }
+  return false;
 }
 /**
  * Twilio's default Advanced Opt-Out keywords. Twilio itself replies to them and blocks sends to an

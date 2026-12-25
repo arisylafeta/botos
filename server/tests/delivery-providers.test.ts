@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { createHmac } from "node:crypto";
 import {
   AG_UI_HEARTBEAT_MS,
   agUiStream,
@@ -46,6 +47,58 @@ describe("signed provider ingress", () => {
     ).toBe(false);
     params.append("From", "+19999999999");
     expect(verifyTwilioRequest(input)).toBe(false);
+  });
+
+  test("Twilio verification accepts port-variant URLs (explicit :443 / :80 / custom port)", () => {
+    const token = "secret-token";
+    const params = new URLSearchParams({
+      Body: "STOP",
+      From: "+14155551212",
+    });
+    const sign = (url: string) =>
+      createHmac("sha1", token)
+        .update(`${url}BodySTOPFrom+14155551212`)
+        .digest("base64");
+
+    // Configured URL without :443, Twilio signed with :443.
+    expect(
+      verifyTwilioRequest({
+        url: "https://bots.example.test/api/delivery/sms",
+        params,
+        token,
+        signature: sign("https://bots.example.test:443/api/delivery/sms"),
+      }),
+    ).toBe(true);
+
+    // Configured URL with explicit port, Twilio signed without port.
+    expect(
+      verifyTwilioRequest({
+        url: "https://bots.example.test:8443/api/delivery/sms",
+        params,
+        token,
+        signature: sign("https://bots.example.test/api/delivery/sms"),
+      }),
+    ).toBe(true);
+
+    // Configured http URL without :80, Twilio signed with :80.
+    expect(
+      verifyTwilioRequest({
+        url: "http://bots.example.test/api/delivery/sms",
+        params,
+        token,
+        signature: sign("http://bots.example.test:80/api/delivery/sms"),
+      }),
+    ).toBe(true);
+
+    // Wrong host still rejected.
+    expect(
+      verifyTwilioRequest({
+        url: "https://bots.example.test/api/delivery/sms",
+        params,
+        token,
+        signature: sign("https://evil.example.test:443/api/delivery/sms"),
+      }),
+    ).toBe(false);
   });
 });
 describe("real HTTP provider adapters", () => {
