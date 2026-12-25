@@ -3,7 +3,7 @@
  * Home OS composer and Chat composer (desktop & mobile).
  */
 export const COMPOSER_FROSTED_SHELL =
-  "chat-glass chat-glass-focus rounded-[22px] border border-hairline shadow-lg [-webkit-tap-highlight-color:transparent] [&_button]:touch-manipulation";
+  "chat-glass chat-glass-focus rounded-[22px] [-webkit-tap-highlight-color:transparent] [&_button]:touch-manipulation";
 
 export const COMPOSER_ICON_BTN =
   "size-8 rounded-full text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground";

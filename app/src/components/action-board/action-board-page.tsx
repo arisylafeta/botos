@@ -220,7 +220,7 @@ export function ActionBoardView({
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
+    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       {/* Minimal Top Bar */}
       <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 px-4 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-2 md:h-14 md:px-6 md:py-0">
         <div className="flex min-w-0 items-center gap-2">
@@ -228,9 +228,12 @@ export function ActionBoardView({
         </div>
       </header>
 
-      {/* Spatial OS Desktop Grid */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[1380px] px-4 pb-6 sm:px-6">
+      {/* Spatial OS Desktop Grid — full-height scroller so cards glide smoothly under the floating composer */}
+      <div
+        className="min-h-0 flex-1 overflow-y-auto"
+        data-slot="action-board-scroller"
+      >
+        <div className="mx-auto w-full max-w-[1380px] px-4 pb-36 max-md:pb-[calc(var(--safe-bottom-tab-bar)+8.5rem)] sm:px-6">
           {/* Home Greeting + Date Hero */}
           <div className="pt-4 pb-2 md:pt-8 md:pb-3">
             <p className="m-0 text-[12.5px] font-medium text-muted-foreground">
@@ -457,8 +460,8 @@ export function ActionBoardView({
         </div>
       </div>
 
-      {/* Bottom Floating Tempered Composer Dock */}
-      <div className="shrink-0 px-4 pt-2 pb-4 max-md:pb-[var(--safe-bottom-tab-bar)] max-md:[[data-keyboard-open]_&]:pb-2 sm:px-6">
+      {/* Bottom Floating Tempered Composer Dock — overlays scroller so cards glide beneath */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 px-4 pt-2 pb-4 max-md:pb-[var(--safe-bottom-tab-bar)] max-md:[[data-keyboard-open]_&]:pb-2 sm:px-6">
         {composer}
       </div>
 

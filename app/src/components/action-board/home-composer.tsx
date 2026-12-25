@@ -1,6 +1,7 @@
 import {
   IconArrowUp,
   IconAt,
+  IconHome,
   IconLayoutGrid,
   IconLoader2,
   IconX,
@@ -44,6 +45,9 @@ import { cn } from "@/lib/utils";
 
 const TEXTAREA_MIN_HEIGHT = 24;
 const TEXTAREA_MAX_HEIGHT = 180;
+const SCROLL_COLLAPSE_PX = 48;
+const SCROLL_EXPAND_PX = 24;
+const SCROLL_TOP_RESET_PX = 24;
 
 export type MentionTrigger = {
   start: number;
@@ -162,12 +166,14 @@ export function HomeComposer({
   );
   const [activeIndex, setActiveIndex] = useState(0);
   const [sending, setSending] = useState(false);
+  const [scrollCollapsed, setScrollCollapsed] = useState(false);
 
   const isMobile = useIsMobile();
   const mobileDock = useMobileChatDock();
   const reduceMotion = useReducedMotion();
   const morphActive = isMobile && Boolean(mobileDock?.isComposerRoute);
   const navExpanded = morphActive && Boolean(mobileDock?.navExpanded);
+  const orbActive = morphActive && !navExpanded && scrollCollapsed;
   const morphTransition = reduceMotion ? { duration: 0 } : DOCK_MORPH_SPRING;
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -176,6 +182,85 @@ export function HomeComposer({
   const prevNavExpanded = useRef(false);
   const grabberTouchStartY = useRef<number | null>(null);
   const submitInFlightRef = useRef(false);
+  const scrollStateRef = useRef<{
+    lastTop: number;
+    anchorTop: number;
+    direction: "down" | "up" | null;
+  }>({ lastTop: 0, anchorTop: 0, direction: null });
+  const canCollapseRef = useRef(false);
+  canCollapseRef.current =
+    morphActive &&
+    !navExpanded &&
+    !sending &&
+    value.trim().length === 0 &&
+    mentionTrigger === null;
+
+  useEffect(() => {
+    if (!morphActive || navExpanded) {
+      setScrollCollapsed(false);
+      return;
+    }
+
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      if (target.scrollHeight <= target.clientHeight + 4) return;
+      if (
+        target.closest(
+          '[data-slot="popover-content"], [role="listbox"], [role="dialog"]',
+        )
+      ) {
+        return;
+      }
+
+      const top = target.scrollTop;
+      const state = scrollStateRef.current;
+
+      if (
+        !canCollapseRef.current ||
+        document.documentElement.hasAttribute("data-keyboard-open") ||
+        document.activeElement === textareaRef.current
+      ) {
+        state.lastTop = top;
+        state.anchorTop = top;
+        state.direction = null;
+        setScrollCollapsed(false);
+        return;
+      }
+
+      if (top <= SCROLL_TOP_RESET_PX) {
+        state.lastTop = top;
+        state.anchorTop = top;
+        state.direction = null;
+        setScrollCollapsed(false);
+        return;
+      }
+
+      const delta = top - state.lastTop;
+      state.lastTop = top;
+      if (delta === 0) return;
+
+      const dir: "down" | "up" = delta > 0 ? "down" : "up";
+      if (state.direction !== dir) {
+        state.direction = dir;
+        state.anchorTop = top - delta;
+      }
+
+      if (dir === "down" && top - state.anchorTop >= SCROLL_COLLAPSE_PX) {
+        setScrollCollapsed(true);
+      } else if (dir === "up" && state.anchorTop - top >= SCROLL_EXPAND_PX) {
+        setScrollCollapsed(false);
+      }
+    };
+
+    document.addEventListener("scroll", onScroll, {
+      capture: true,
+      passive: true,
+    });
+    return () => {
+      document.removeEventListener("scroll", onScroll, { capture: true });
+    };
+  }, [morphActive, navExpanded]);
 
   useEffect(() => {
     if (mobileDock?.navExpanded) {
@@ -441,13 +526,37 @@ export function HomeComposer({
     <div
       className={cn(
         "relative mx-auto w-full max-w-2xl",
-        navExpanded && "pointer-events-none",
+        navExpanded || orbActive
+          ? "pointer-events-none"
+          : "pointer-events-auto",
         className,
       )}
       inert={navExpanded || undefined}
       ref={rootRef}
     >
-      {isMenuOpen ? (
+      {orbActive ? (
+        <div className="flex justify-start">
+          <motion.button
+            aria-expanded={false}
+            aria-label="Open Home composer"
+            className="chat-glass pointer-events-auto relative isolate inline-flex size-12 shrink-0 cursor-pointer touch-manipulation select-none items-center justify-center rounded-full text-foreground outline-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] transition-[scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.94] active:duration-instant motion-reduce:scale-100!"
+            data-slot="home-composer-orb"
+            layoutId="mobile-dock-shell"
+            onClick={() => {
+              scrollStateRef.current.direction = null;
+              scrollStateRef.current.anchorTop = scrollStateRef.current.lastTop;
+              setScrollCollapsed(false);
+            }}
+            style={{ borderRadius: 9999 }}
+            transition={morphTransition}
+            type="button"
+          >
+            <IconHome className="size-5 shrink-0" stroke={1.75} />
+          </motion.button>
+        </div>
+      ) : null}
+
+      {isMenuOpen && !orbActive ? (
         <div
           aria-label="Choose a Bot"
           className="liquid-float absolute bottom-full left-0 z-30 mb-2 max-h-[264px] w-full max-w-[320px] overflow-y-auto rounded-[16px] p-1.5"
@@ -503,15 +612,17 @@ export function HomeComposer({
           morphActive
             ? "relative isolate rounded-[22px] [-webkit-tap-highlight-color:transparent] [&_button]:touch-manipulation"
             : COMPOSER_FROSTED_SHELL,
+          orbActive && "pointer-events-none hidden",
         )}
+        inert={orbActive || undefined}
         onSubmit={handleFormSubmit}
         onTouchEnd={morphActive ? handleTouchEnd : undefined}
         onTouchStart={morphActive ? handleTouchStart : undefined}
       >
-        {morphActive && !navExpanded ? (
+        {morphActive && !navExpanded && !orbActive ? (
           <motion.div
             aria-hidden="true"
-            className="chat-glass pointer-events-none absolute inset-0 -z-10 border border-hairline shadow-lg"
+            className="chat-glass pointer-events-none absolute inset-0 -z-10"
             layoutId="mobile-dock-shell"
             style={{ borderRadius: 22 }}
             transition={morphTransition}
