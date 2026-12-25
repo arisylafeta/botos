@@ -1,17 +1,29 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  spyOn,
+} from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type {
   ActionCard as ActionCardModel,
   ResolveActionCardInput,
 } from "@openbot/shared/action-card";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import {
   ActionBoardView,
   matchesBoardFilter,
 } from "@/components/action-board/action-board-page";
+import { VoiceSteerButton } from "@/components/action-board/voice-steer-button";
+import { deploymentKeys } from "@/lib/deployment/queries";
+import * as recording from "@/lib/dictation/recording";
+import { queryClient } from "@/query-client";
 import { settleReactWork } from "./settle-react-work";
 
 beforeAll(() => {
@@ -20,6 +32,13 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  queryClient.clear();
+  const speech = globalThis as {
+    SpeechRecognition?: unknown;
+    webkitSpeechRecognition?: unknown;
+  };
+  delete speech.SpeechRecognition;
+  delete speech.webkitSpeechRecognition;
 });
 
 afterAll(async () => {
@@ -92,7 +111,14 @@ function makeCard(
   };
 }
 
-function renderWithQuery(ui: ReactNode) {
+function renderWithQuery(ui: ReactNode, transcription = false) {
+  queryClient.setQueryData(deploymentKeys.capabilities(), {
+    generativeUi: true,
+    selfHostBanner: false,
+    localEvaluation: false,
+    edition: "team",
+    transcription,
+  });
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, enabled: false } },
   });
@@ -290,6 +316,96 @@ describe("ActionBoardView", () => {
       expect(scrolled).toContain("card_b");
     } finally {
       HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
+
+  it("renders VoiceSteerButton with speech-to-text microphone attributes and icons", () => {
+    const view = render(
+      <VoiceSteerButton
+        ariaLabel="Speak to steer Sourcing"
+        onClick={() => {}}
+        state="idle"
+      />,
+    );
+
+    const btn = view.getByRole("button", { name: "Speak to steer Sourcing" });
+    expect(btn.getAttribute("data-slot")).toBe("voice-steer-button");
+    expect(btn.getAttribute("data-listening")).toBe("false");
+    expect(btn.getAttribute("aria-pressed")).toBe("false");
+    expect(btn.querySelector(".tabler-icon-microphone")).toBeTruthy();
+
+    view.rerender(
+      <VoiceSteerButton
+        ariaLabel="Speak to steer Sourcing"
+        onClick={() => {}}
+        state="listening"
+      />,
+    );
+    expect(btn.getAttribute("data-listening")).toBe("true");
+    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    expect(btn.querySelector(".tabler-icon-player-stop-filled")).toBeTruthy();
+
+    view.rerender(
+      <VoiceSteerButton
+        ariaLabel="Speak to steer Sourcing"
+        onClick={() => {}}
+        state="transcribing"
+      />,
+    );
+    expect(btn.getAttribute("data-listening")).toBe("false");
+    expect(btn.getAttribute("aria-pressed")).toBe("true");
+    expect(btn.querySelector(".tabler-icon-loader-2")).toBeTruthy();
+  });
+
+  it("records and dispatches server-transcribed dictation into onSteer", async () => {
+    const steerCalls: Array<{ cardId: string; prompt: string }> = [];
+    const card = makeCard({ id: "c-dictate", ref: "ACT-030" });
+
+    const supportedSpy = spyOn(recording, "recordingSupported").mockReturnValue(
+      true,
+    );
+    const startSpy = spyOn(recording, "startRecording").mockResolvedValue({
+      finish: async () => new Blob(["audio"], { type: "audio/mp4" }),
+      cancel: () => {},
+    });
+    const transcribeSpy = spyOn(
+      recording,
+      "transcribeRecording",
+    ).mockResolvedValue("Lower bid to €1,950/t");
+
+    try {
+      const view = renderWithQuery(
+        <ActionBoardView
+          botsById={{ "bot-sourcing": { name: "Sourcing", avatarSeed: "s1" } }}
+          cards={[card]}
+          liveSteers={{}}
+          onResolve={() => {}}
+          onSteer={(cardId, prompt) => steerCalls.push({ cardId, prompt })}
+        />,
+        true,
+      );
+
+      const micBtn = view.getByRole("button", {
+        name: /Speak to steer Sourcing on Send counter-offer to NordCell GmbH/i,
+      });
+
+      // First tap starts recording
+      fireEvent.click(micBtn);
+      await waitFor(() => {
+        expect(micBtn.getAttribute("data-listening")).toBe("true");
+      });
+
+      // Second tap stops recording and transcribes via /api/dictation
+      fireEvent.click(micBtn);
+      await waitFor(() => {
+        expect(steerCalls).toEqual([
+          { cardId: "c-dictate", prompt: "Lower bid to €1,950/t" },
+        ]);
+      });
+    } finally {
+      supportedSpy.mockRestore();
+      startSpy.mockRestore();
+      transcribeSpy.mockRestore();
     }
   });
 });

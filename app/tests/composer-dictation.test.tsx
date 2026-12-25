@@ -1,4 +1,12 @@
-import { afterAll, afterEach, beforeAll, expect, spyOn, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import {
   act,
@@ -7,6 +15,7 @@ import {
   render,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { Composer } from "@/components/channels/composer/composer";
 import { deploymentKeys } from "@/lib/deployment/queries";
 import * as recording from "@/lib/dictation/recording";
@@ -140,4 +149,88 @@ for (const variant of ["compact", "default"] as const) {
       }
     });
   }
+}
+
+for (const variant of ["compact", "default"] as const) {
+  test(`${variant} composer: shows Live Voice when empty, switches to Send when typing, and keeps Mic visible`, async () => {
+    queryClient.setQueryData(deploymentKeys.capabilities(), {
+      generativeUi: true,
+      transcription: true,
+    });
+    const supported = spyOn(recording, "recordingSupported").mockReturnValue(
+      true,
+    );
+    const onStart = mock(() => {});
+    const user = userEvent.setup({ document });
+    try {
+      const view = render(
+        <Composer
+          compact={variant === "compact"}
+          onSubmit={() => {}}
+          voiceCall={{ active: false, supported: true, onStart }}
+        />,
+      );
+
+      const rightControls = view.container.querySelector("[data-composer-mic]");
+      if (!rightControls) throw new Error("Missing right controls group");
+
+      // Empty composer: Mic + Live Voice only (2 crisp controls, no Send button).
+      expect(rightControls.querySelectorAll("button").length).toBe(2);
+      expect(
+        view.getByRole("button", { name: "Dictate a message" }),
+      ).toBeDefined();
+      const voiceBtn = view.getByRole("button", { name: "Start voice chat" });
+      expect(voiceBtn).toBeDefined();
+      expect(view.container.querySelector('[data-slot="composer-send"]')).toBe(
+        null,
+      );
+
+      await user.click(voiceBtn);
+      expect(onStart).toHaveBeenCalledTimes(1);
+
+      // Typing switches the primary circle from Live Voice to Send while Mic stays visible.
+      const textbox = view.getByRole("textbox", { name: "Message" });
+      await user.click(textbox);
+      await user.type(textbox, "Hello");
+
+      await waitFor(() => {
+        expect(
+          view.queryByRole("button", { name: "Start voice chat" }),
+        ).toBeNull();
+        const sendBtn = view.container.querySelector(
+          '[data-slot="composer-send"]',
+        ) as HTMLButtonElement | null;
+        expect(sendBtn).not.toBeNull();
+        expect(sendBtn?.disabled).toBe(false);
+      });
+      expect(rightControls.querySelectorAll("button").length).toBe(2);
+      expect(
+        view.getByRole("button", { name: "Dictate a message" }),
+      ).toBeDefined();
+
+      // When stoppable and empty, Stop takes precedence over Live Voice.
+      view.rerender(
+        <Composer
+          compact={variant === "compact"}
+          onStop={() => {}}
+          onSubmit={() => {}}
+          pending
+          stoppable
+          voiceCall={{ active: false, supported: true, onStart }}
+        />,
+      );
+      await user.clear(textbox);
+      await waitFor(() => {
+        expect(
+          view.container.querySelector('[data-slot="composer-stop"]'),
+        ).not.toBeNull();
+        expect(
+          view.queryByRole("button", { name: "Start voice chat" }),
+        ).toBeNull();
+      });
+    } finally {
+      cleanup();
+      supported.mockRestore();
+    }
+  });
 }

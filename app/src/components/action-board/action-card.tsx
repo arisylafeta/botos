@@ -15,6 +15,7 @@ import {
 } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BotOSAvatar } from "@/components/agents/bot-avatar";
+import { useDictation } from "@/components/channels/composer/use-dictation";
 import type { LiveSteerState } from "@/lib/action-cards";
 import type { BotAvatarDesign } from "@/lib/settings/bot-avatars";
 import { cn } from "@/lib/utils";
@@ -26,39 +27,6 @@ import {
 } from "./cards";
 import { SwipeableActionCard } from "./swipeable-action-card";
 import { type VoiceButtonState, VoiceSteerButton } from "./voice-steer-button";
-
-interface BrowserSpeechRecognitionEvent {
-  results: {
-    length: number;
-    [index: number]: {
-      isFinal: boolean;
-      [altIndex: number]: { transcript: string };
-    };
-  };
-}
-
-interface BrowserSpeechRecognition {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  onresult: ((event: BrowserSpeechRecognitionEvent) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-}
-
-type SpeechRecognitionCtor = new () => BrowserSpeechRecognition;
-
-function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
-  if (typeof window === "undefined") return null;
-  const win = window as unknown as {
-    SpeechRecognition?: SpeechRecognitionCtor;
-    webkitSpeechRecognition?: SpeechRecognitionCtor;
-  };
-  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
-}
 
 function formatRelativeAge(isoDate: string): string {
   const parsed = Date.parse(isoDate);
@@ -420,42 +388,116 @@ export function ActionCard({
   }, [defaultExpanded]);
 
   const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
-  const [listening, setListening] = useState(false);
   const [interimSpeech, setInterimSpeech] = useState<string | null>(null);
   const [showTextFallback, setShowTextFallback] = useState(false);
   const [draftPrompt, setDraftPrompt] = useState("");
 
-  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const rollingRef = useRef<HTMLDivElement | null>(null);
+  const liveTranscriptRef = useRef("");
+  const wasLiveActiveRef = useRef(false);
 
   const botName = bot?.name ?? "Bot";
+  const dictationDisabled = card.status === "done" || resolving;
 
-  const stopSpeechRecognition = useCallback(() => {
-    const rec = recognitionRef.current;
-    recognitionRef.current = null;
-    if (rec) {
-      rec.onresult = null;
-      rec.onerror = null;
-      rec.onend = null;
-      try {
-        rec.abort();
-      } catch {
-        // Ignore if already stopped.
-      }
-    }
-  }, []);
+  const dispatchPrompt = useCallback(
+    (text: string) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      setInterimSpeech(null);
+      setShowTextFallback(false);
+      setDraftPrompt("");
+      onSteer(card.id, trimmed);
+    },
+    [card.id, onSteer],
+  );
+
+  const dictation = useDictation(
+    {
+      onTranscript: (transcript) => {
+        if (transcript.trim()) {
+          dispatchPrompt(transcript);
+        } else {
+          setShowTextFallback(true);
+        }
+      },
+      onLiveStart: () => {
+        liveTranscriptRef.current = "";
+        setInterimSpeech(null);
+      },
+      onLiveText: (transcript) => {
+        liveTranscriptRef.current = transcript;
+        setInterimSpeech(transcript.trim() ? transcript : null);
+      },
+    },
+    dictationDisabled,
+  );
 
   useEffect(() => {
-    return () => {
-      stopSpeechRecognition();
-    };
-  }, [stopSpeechRecognition]);
+    if (dictation.state.phase !== "error") return;
+    dictation.session.cancel();
+    if (!dictationDisabled) {
+      setShowTextFallback(true);
+    }
+  }, [dictation.state.phase, dictation.session, dictationDisabled]);
 
-  const voiceState: VoiceButtonState = listening
+  useEffect(() => {
+    if (dictation.live.active) {
+      wasLiveActiveRef.current = true;
+      return;
+    }
+
+    if (dictation.live.state.phase === "error") {
+      wasLiveActiveRef.current = false;
+      liveTranscriptRef.current = "";
+      setInterimSpeech(null);
+      dictation.live.session.release();
+      if (!dictationDisabled) {
+        setShowTextFallback(true);
+      }
+      return;
+    }
+
+    if (!wasLiveActiveRef.current) return;
+    wasLiveActiveRef.current = false;
+
+    const transcript = liveTranscriptRef.current.trim();
+    liveTranscriptRef.current = "";
+    setInterimSpeech(null);
+
+    if (dictationDisabled) return;
+
+    if (transcript) {
+      dispatchPrompt(transcript);
+    } else {
+      setShowTextFallback(true);
+    }
+  }, [
+    dictation.live.active,
+    dictation.live.state.phase,
+    dictation.live.session,
+    dictationDisabled,
+    dispatchPrompt,
+  ]);
+
+  const isDictationListening =
+    dictation.state.phase === "requesting" ||
+    dictation.state.phase === "recording" ||
+    dictation.live.state.phase === "preparing" ||
+    dictation.live.state.phase === "listening";
+
+  const isDictationTranscribing =
+    dictation.state.phase === "transcribing" ||
+    dictation.live.state.phase === "stopping";
+
+  const listening = isDictationListening || isDictationTranscribing;
+
+  const voiceState: VoiceButtonState = isDictationListening
     ? "listening"
-    : liveSteer?.active
-      ? "responding"
-      : "idle";
+    : isDictationTranscribing
+      ? "transcribing"
+      : liveSteer?.active
+        ? "responding"
+        : "idle";
 
   const rollingOpen =
     listening ||
@@ -474,74 +516,42 @@ export function ActionCard({
     });
   }, [interimSpeech, liveSteer?.prompt, liveSteer?.text]);
 
-  const dispatchPrompt = (text: string) => {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    setListening(false);
-    setInterimSpeech(null);
-    setShowTextFallback(false);
-    setDraftPrompt("");
-    onSteer(card.id, trimmed);
-  };
-
   const handleVoiceClick = () => {
-    if (listening || showTextFallback) {
-      stopSpeechRecognition();
-      setListening(false);
-      setInterimSpeech(null);
+    if (showTextFallback) {
       setShowTextFallback(false);
       return;
     }
 
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) {
-      setShowTextFallback(true);
+    if (dictation.mode === "recording") {
+      if (dictation.state.phase === "recording") {
+        void dictation.session.finish("send");
+        return;
+      }
+      if (
+        dictation.state.phase === "requesting" ||
+        dictation.state.phase === "transcribing"
+      ) {
+        dictation.session.cancel();
+        return;
+      }
+      if (!dictation.supported) {
+        setShowTextFallback(true);
+        return;
+      }
+      void dictation.session.start();
       return;
     }
 
-    try {
-      const rec = new Ctor();
-      rec.continuous = false;
-      rec.interimResults = true;
-      rec.lang = "en-US";
-      setListening(true);
-      setInterimSpeech(null);
-
-      rec.onresult = (event) => {
-        let interim = "";
-        let finalText = "";
-        for (let i = 0; i < event.results.length; i += 1) {
-          const result = event.results[i];
-          const text = result?.[0]?.transcript ?? "";
-          if (result?.isFinal) finalText += text;
-          else interim += text;
-        }
-        if (interim) setInterimSpeech(interim);
-        if (finalText.trim()) {
-          stopSpeechRecognition();
-          dispatchPrompt(finalText);
-        }
-      };
-
-      rec.onerror = () => {
-        stopSpeechRecognition();
-        setListening(false);
-        setShowTextFallback(true);
-      };
-
-      rec.onend = () => {
-        if (recognitionRef.current === rec) {
-          recognitionRef.current = null;
-        }
-        setListening(false);
-      };
-
-      recognitionRef.current = rec;
-      rec.start();
-    } catch {
-      setListening(false);
-      setShowTextFallback(true);
+    if (dictation.mode === "live") {
+      if (dictation.live.active) {
+        dictation.live.session.stop();
+        return;
+      }
+      void dictation.live.session.start();
+      return;
     }
+
+    setShowTextFallback(true);
   };
 
   const toggleRow = (key: string) => {
@@ -913,8 +923,25 @@ export function ActionCard({
                 ref={rollingRef}
               >
                 <div className="py-1">
-                  {listening && !interimSpeech ? (
+                  {dictation.state.phase === "requesting" ||
+                  dictation.live.state.phase === "preparing" ? (
+                    <span className="chat-shimmer-label">
+                      Requesting microphone…
+                    </span>
+                  ) : null}
+                  {dictation.state.phase === "recording" ? (
+                    <span className="chat-shimmer-label">
+                      {dictation.state.seconds > 0
+                        ? `Listening… ${Math.floor(dictation.state.seconds / 60)}:${String(dictation.state.seconds % 60).padStart(2, "0")}`
+                        : "Listening…"}
+                    </span>
+                  ) : null}
+                  {dictation.live.state.phase === "listening" &&
+                  !interimSpeech ? (
                     <span className="chat-shimmer-label">Listening…</span>
+                  ) : null}
+                  {isDictationTranscribing ? (
+                    <span className="chat-shimmer-label">Transcribing…</span>
                   ) : null}
                   {interimSpeech ? (
                     <p className="m-0 text-foreground/80">“{interimSpeech}”</p>

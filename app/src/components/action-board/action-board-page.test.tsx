@@ -205,11 +205,11 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     fireEvent.click(getByText("Atlas"));
     expect(onOpenBotChat).toHaveBeenCalledWith("bot-1");
 
-    // Bottom floating composer dock has combobox and circular Voice button.
+    // Bottom floating composer dock has combobox and primary Live Voice button when empty.
     expect(
       getByRole("combobox", { name: "Ask anything, @ to invoke a Bot" }),
     ).toBeTruthy();
-    fireEvent.click(getByRole("button", { name: "Voice chat" }));
+    fireEvent.click(getByRole("button", { name: "Start voice chat" }));
     expect(onOpenVoice).toHaveBeenCalledTimes(1);
   });
 
@@ -350,12 +350,15 @@ describe("ActionBoardView Spatial OS Home layout", () => {
       name: "Ask anything, @ to invoke a Bot",
     }) as HTMLTextAreaElement;
 
-    // Circular voice button triggers callback.
-    await user.click(getByRole("button", { name: "Voice chat" }));
+    // Primary circle starts as Live Voice when empty (no Send button yet).
+    expect(queryByRole("button", { name: "Send message" })).toBeNull();
+    await user.click(getByRole("button", { name: "Start voice chat" }));
     expect(onOpenVoice).toHaveBeenCalledTimes(1);
 
-    // Typing "@" opens the Bot picker popover and wires combobox ARIA.
+    // Typing "@" opens the Bot picker popover and switches primary circle to Send.
     await user.type(textarea, "@no");
+    expect(queryByRole("button", { name: "Start voice chat" })).toBeNull();
+    expect(getByRole("button", { name: "Send message" })).toBeTruthy();
     await waitFor(() => {
       const listbox = getByRole("listbox", { name: "Choose a Bot" });
       expect(textarea.getAttribute("aria-expanded")).toBe("true");
@@ -365,13 +368,17 @@ describe("ActionBoardView Spatial OS Home layout", () => {
       );
     });
 
-    // Clicking Nova selects her pill and strips the @ trigger text.
+    // Clicking Nova selects her pill, strips the @ trigger text, and restores Live Voice.
     await user.click(getByText("Nova"));
     expect(queryByRole("listbox", { name: "Choose a Bot" })).toBeNull();
     expect(textarea.value).toBe("");
+    expect(getByRole("button", { name: "Start voice chat" })).toBeTruthy();
+    expect(queryByRole("button", { name: "Send message" })).toBeNull();
 
-    // Rapid double Enter only dispatches once while in-flight.
+    // Typing text switches Live Voice to Send; rapid double Enter only dispatches once while in-flight.
     await user.type(textarea, "Ship the release notes");
+    expect(queryByRole("button", { name: "Start voice chat" })).toBeNull();
+    expect(getByRole("button", { name: "Send message" })).toBeTruthy();
     fireEvent.keyDown(textarea, { key: "Enter" });
     fireEvent.keyDown(textarea, { key: "Enter" });
 
@@ -383,6 +390,7 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     await waitFor(() => {
       expect(onDispatched).toHaveBeenCalledTimes(1);
       expect(textarea.value).toBe("");
+      expect(getByRole("button", { name: "Start voice chat" })).toBeTruthy();
     });
   });
 });
