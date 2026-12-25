@@ -635,34 +635,43 @@ export async function createBackgroundAgentToolsForRun(
         });
         return JSON.stringify({
           ok: true,
-          sessions: sessions.map((s) => ({
-            sessionId: s.id,
-            agent: s.agentName,
-            title: s.title,
-            status: s.status,
-            branch: s.worktreeBranch,
-            spendUsd: Number((s.totalCostUsdMicros / 1_000_000).toFixed(6)),
-            wakeupCount: s.wakeupCount,
-            pendingQuestionId: s.pendingQuestionId,
-            pendingPermissionId: s.pendingPermissionId,
-            ...(include_diff_stats && s.diffSummary
-              ? {
-                  diffSummary: {
-                    filesChanged: s.diffSummary.filesChanged,
-                    insertions: s.diffSummary.insertions,
-                    deletions: s.diffSummary.deletions,
-                    dirty: s.diffSummary.dirty,
-                    commits: s.diffSummary.commits.map((c) =>
-                      markUntrusted(c, `background agent ${s.agentName}`),
-                    ),
-                    ...(s.diffSummary.prUrl
-                      ? { prUrl: s.diffSummary.prUrl }
-                      : {}),
-                  },
-                }
-              : {}),
-            updatedAt: s.updatedAt,
-          })),
+          sessions: sessions.map((s) => {
+            const isExternalTitle =
+              Boolean(
+                (s.metadata as { externalTitle?: unknown } | undefined)
+                  ?.externalTitle,
+              ) || s.originInitiator?.kind === "background_agent";
+            return {
+              sessionId: s.id,
+              agent: s.agentName,
+              title: isExternalTitle
+                ? markUntrusted(s.title, `background agent ${s.agentName}`)
+                : s.title,
+              status: s.status,
+              branch: s.worktreeBranch,
+              spendUsd: Number((s.totalCostUsdMicros / 1_000_000).toFixed(6)),
+              wakeupCount: s.wakeupCount,
+              pendingQuestionId: s.pendingQuestionId,
+              pendingPermissionId: s.pendingPermissionId,
+              ...(include_diff_stats && s.diffSummary
+                ? {
+                    diffSummary: {
+                      filesChanged: s.diffSummary.filesChanged,
+                      insertions: s.diffSummary.insertions,
+                      deletions: s.diffSummary.deletions,
+                      dirty: s.diffSummary.dirty,
+                      commits: s.diffSummary.commits.map((c) =>
+                        markUntrusted(c, `background agent ${s.agentName}`),
+                      ),
+                      ...(s.diffSummary.prUrl
+                        ? { prUrl: s.diffSummary.prUrl }
+                        : {}),
+                    },
+                  }
+                : {}),
+              updatedAt: s.updatedAt,
+            };
+          }),
         });
       }
 

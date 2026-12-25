@@ -950,5 +950,19 @@ describe("agent-builder.ts slot reservation & agent-resolver.ts check-in / group
     expect(progressMsg!.direction).toBe("system");
     expect(progressMsg!.content).toContain(UNTRUSTED_TAG);
     expect(progressMsg!.content).toContain("PROGRESS_INJECTION");
+
+    // List mode (`!session_id`) MUST also fence external titles with `markUntrusted`!
+    const listRaw = await checkTool.execute({ include_diff_stats: false });
+    const listParsed = JSON.parse(listRaw) as {
+      ok: boolean;
+      sessions: Array<{ sessionId: string; title: string }>;
+    };
+    expect(listParsed.ok).toBe(true);
+    const listedExt = listParsed.sessions.find(
+      (s) => s.sessionId === openExt.id,
+    );
+    expect(listedExt).toBeDefined();
+    expect(listedExt!.title).toContain(UNTRUSTED_TAG);
+    expect(listedExt!.title).toContain("EXT_TITLE_INJECTION");
   });
 });

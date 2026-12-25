@@ -417,6 +417,8 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
       agent.remoteConfig?.allowTokenOnlyPush === true &&
       input.headers.get("x-a2a-notification-token")
     ) {
+      const rate = await checkSessionRateLimit();
+      if (!rate.ok) return rate;
       return {
         ok: true,
         session,

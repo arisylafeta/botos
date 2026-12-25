@@ -2211,6 +2211,51 @@ describe("Verifier Adversarial Regressions (3 Blockers & 6 Majors)", () => {
     expect(
       detail.messages.filter((m) => m.kind === "usage_snapshot"),
     ).toHaveLength(1);
+
+    // Branch 1e (`a2a_token_only`) MUST also enforce `checkSessionRateLimit()` after auth!
+    await database
+      .update(backgroundAgents)
+      .set({ remoteConfig: { allowTokenOnlyPush: true } })
+      .where(eq(backgroundAgents.id, agent.id));
+    const sA2a = await runtime.createSession({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_a2a_rate",
+      title: "A2A token-only rate limit",
+    });
+    const rA2a = await runtime.startRun({
+      actor,
+      sessionId: sA2a.id,
+      prompt: "A2A push",
+    });
+    for (let i = 0; i < 3; i += 1) {
+      const okA2a = await app.request(
+        `/api/background-agents/callbacks/${sA2a.id}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-A2A-Notification-Token": rA2a.runAssertion,
+          },
+          body: JSON.stringify({ type: "progress", summary: `a2a-${i}` }),
+        },
+      );
+      expect(okA2a.status).toBe(200);
+    }
+    const limitedA2a = await app.request(
+      `/api/background-agents/callbacks/${sA2a.id}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-A2A-Notification-Token": rA2a.runAssertion,
+        },
+        body: JSON.stringify({ type: "progress", summary: "a2a-over" }),
+      },
+    );
+    expect(limitedA2a.status).toBe(429);
+    expect(Number(limitedA2a.headers.get("retry-after"))).toBeGreaterThan(0);
   });
 
   test("Major 7: Desktop event endpoint rejects cross-host & non-desktop session injection with 403 and rejects invalid event schema with 400", async () => {
