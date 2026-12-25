@@ -1,41 +1,30 @@
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import {
+  BANNED_SUBPROCESS_ENV_PREFIXES,
+  BANNED_SUBPROCESS_ENV_SUFFIXES,
+  BANNED_SUBPROCESS_ENV_VARS,
+  isBannedSubprocessEnvVar,
+  SUBPROCESS_RUNTIME_CALLBACK_ENV_VARS,
+} from "@openbot/shared/background-agents";
 import type { AuthMode, DriverCommandConfig } from "./types";
 
-/**
- * Server secrets that must NEVER leak into any local/sandbox background-agent subprocess,
- * even if explicitly requested in `envAllowlist` or `extras`.
- */
-export const BANNED_SERVER_ENV_VARS: ReadonlySet<string> = new Set([
-  "DATABASE_URL",
-  "DIRECT_DATABASE_URL",
-  "POSTGRES_URL",
-  "POSTGRES_PASSWORD",
-  "PGPASSWORD",
-  "KEY_ENCRYPTION_KEY",
-  "ENCRYPTION_KEY",
-  "BETTER_AUTH_SECRET",
-  "AGENT_TOOL_TOKEN",
-  "MANAGED_AGENT_TOKEN",
-  "DESKTOP_HOST_TOKEN",
-  "INTERNAL_SERVICE_TOKEN",
-  "OPENBOT_ENCRYPTION_KEY",
-  "OPENBOT_INTERNAL_SECRET",
-  "SUPABOTS_ENCRYPTION_KEY",
-  "SUPABOTS_INTERNAL_SECRET",
-  "SUPABOTS_DATABASE_URL",
-  "SESSION_SECRET",
-  "COOKIE_SECRET",
-  "VAULT_KEY",
-  "VAULT_TOKEN",
-]);
+export {
+  BANNED_SUBPROCESS_ENV_PREFIXES,
+  BANNED_SUBPROCESS_ENV_SUFFIXES,
+  BANNED_SUBPROCESS_ENV_VARS,
+  isBannedSubprocessEnvVar,
+  SUBPROCESS_RUNTIME_CALLBACK_ENV_VARS,
+};
 
-const BANNED_SERVER_ENV_PREFIXES: readonly string[] = [
-  "BETTER_AUTH_",
-  "KEY_ENCRYPTION_",
-  "OPENBOT_INTERNAL_",
-  "SUPABOTS_INTERNAL_",
-];
+/**
+ * Canonical set of server secrets that must NEVER leak into any local or sandbox
+ * background-agent subprocess, derived directly from `@openbot/shared/background-agents`.
+ */
+export const BANNED_SERVER_ENV_VARS: ReadonlySet<string> = new Set(
+  BANNED_SUBPROCESS_ENV_VARS,
+);
 
 /**
  * Safe non-secret OS/runtime baseline variables required for local CLI binaries to locate
@@ -77,14 +66,12 @@ export const SAFE_BASELINE_ENV_VARS: readonly string[] = [
   "no_proxy",
 ];
 
+/**
+ * Case-insensitive check against the canonical shared banned subprocess env policy
+ * (exact secret names, reserved prefixes, reserved secret suffixes, and internal markers).
+ */
 export function isBannedServerEnvVar(name: string): boolean {
-  const upper = name.trim().toUpperCase();
-  if (!upper) return true;
-  if (BANNED_SERVER_ENV_VARS.has(upper)) return true;
-  for (const prefix of BANNED_SERVER_ENV_PREFIXES) {
-    if (upper.startsWith(prefix)) return true;
-  }
-  return false;
+  return isBannedSubprocessEnvVar(name);
 }
 
 /**
@@ -93,20 +80,36 @@ export function isBannedServerEnvVar(name: string): boolean {
  * Security invariants:
  * 1. Never inherits arbitrary `process.env` variables. Only `SAFE_BASELINE_ENV_VARS` plus
  *    explicitly allowlisted keys are copied from `sourceEnv`.
- * 2. Hard-blocks all `BANNED_SERVER_ENV_VARS` / prefixes from both `envAllowlist` and `extras`.
- * 3. When `authMode === "consumer_oauth"`, explicitly strips `ANTHROPIC_API_KEY` (case-insensitive)
- *    because Claude Code prioritizes API keys over consumer OAuth logins.
+ * 2. Hard-blocks all `BANNED_SUBPROCESS_ENV_VARS`, prefixes, and suffixes from both
+ *    `envAllowlist` and `extras` (while allowing ephemeral run-scoped callback vars in
+ *    `SUBPROCESS_RUNTIME_CALLBACK_ENV_VARS`).
+ * 3. When `authMode === "consumer_oauth"`, explicitly strips `ANTHROPIC_API_KEY`
+ *    (case-insensitive) plus any caller-specified `extraBlockedKeys` so API keys never
+ *    override consumer OAuth logins.
  */
 export function buildSafeChildEnv(
   envAllowlist?: readonly string[],
   extras?: Record<string, string | undefined>,
   authMode?: AuthMode,
   sourceEnv: Record<string, string | undefined> = process.env,
+  extraBlockedKeys?: readonly string[],
 ): Record<string, string> {
+  const blockedUpper = new Set<string>(
+    (extraBlockedKeys ?? []).map((key) => key.trim().toUpperCase()),
+  );
+  if (authMode === "consumer_oauth") {
+    blockedUpper.add("ANTHROPIC_API_KEY");
+  }
+
+  const isDisallowed = (key: string): boolean => {
+    const upper = key.trim().toUpperCase();
+    return !upper || isBannedSubprocessEnvVar(key) || blockedUpper.has(upper);
+  };
+
   const result: Record<string, string> = {};
 
   for (const key of SAFE_BASELINE_ENV_VARS) {
-    if (isBannedServerEnvVar(key)) continue;
+    if (isDisallowed(key)) continue;
     const val = sourceEnv[key];
     if (typeof val === "string") {
       result[key] = val;
@@ -116,7 +119,7 @@ export function buildSafeChildEnv(
   if (envAllowlist) {
     for (const rawKey of envAllowlist) {
       const key = rawKey.trim();
-      if (!key || isBannedServerEnvVar(key)) continue;
+      if (!key || isDisallowed(key)) continue;
       const val = sourceEnv[key];
       if (typeof val === "string") {
         result[key] = val;
@@ -127,22 +130,14 @@ export function buildSafeChildEnv(
   if (extras) {
     for (const [rawKey, val] of Object.entries(extras)) {
       const key = rawKey.trim();
-      if (!key || typeof val !== "string" || isBannedServerEnvVar(key))
-        continue;
+      if (!key || typeof val !== "string" || isDisallowed(key)) continue;
       result[key] = val;
     }
   }
 
   // Final defense-in-depth sweep: strip banned server secrets and OAuth-conflicting keys.
   for (const key of Object.keys(result)) {
-    if (isBannedServerEnvVar(key)) {
-      delete result[key];
-      continue;
-    }
-    if (
-      authMode === "consumer_oauth" &&
-      key.toUpperCase() === "ANTHROPIC_API_KEY"
-    ) {
+    if (isDisallowed(key)) {
       delete result[key];
     }
   }
@@ -159,6 +154,17 @@ export class WorkspaceConfinementError extends Error {
   }
 }
 
+export function expandHomePath(
+  rawPath: string,
+  homeDir: string = os.homedir(),
+): string {
+  if (rawPath === "~") return homeDir;
+  if (rawPath.startsWith("~/")) {
+    return path.join(homeDir, rawPath.slice(2));
+  }
+  return rawPath;
+}
+
 function isPathInsideRoot(target: string, root: string): boolean {
   if (target === root) return true;
   const prefix = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
@@ -166,10 +172,11 @@ function isPathInsideRoot(target: string, root: string): boolean {
 }
 
 /**
- * Resolves `targetPath` via `fs.realpathSync` and verifies it resides strictly inside at least
- * one `realpathSync`-resolved directory in `allowedWorkspaces`.
+ * Resolves `targetPath` via `fs.realpathSync` and verifies it is an existing directory
+ * strictly inside at least one `realpathSync`-resolved directory in `allowedWorkspaces`.
  *
- * Prevents `..` traversal, prefix collisions (`/tmp/ws` vs `/tmp/ws-evil`), and symlink escapes.
+ * Fails closed on empty `allowedWorkspaces`, NUL bytes, non-directories, `..` traversal,
+ * prefix collisions (`/tmp/ws` vs `/tmp/ws-evil`), and symlink escapes.
  */
 export function resolveConfinedWorkspace(
   targetPath: string,
@@ -189,12 +196,29 @@ export function resolveConfinedWorkspace(
     );
   }
 
+  const expandedTarget = expandHomePath(targetPath.trim());
+
   let resolvedTarget: string;
   try {
-    resolvedTarget = realpathSync(targetPath);
+    resolvedTarget = realpathSync(expandedTarget);
   } catch {
     throw new WorkspaceConfinementError(
       `Workspace path does not exist or cannot be resolved: ${targetPath}`,
+    );
+  }
+
+  try {
+    if (!statSync(resolvedTarget).isDirectory()) {
+      throw new WorkspaceConfinementError(
+        `Workspace path is not a directory: ${targetPath}`,
+      );
+    }
+  } catch (error) {
+    if (error instanceof WorkspaceConfinementError) {
+      throw error;
+    }
+    throw new WorkspaceConfinementError(
+      `Workspace path could not be inspected: ${targetPath}`,
     );
   }
 
@@ -208,7 +232,10 @@ export function resolveConfinedWorkspace(
     }
     let resolvedRoot: string;
     try {
-      resolvedRoot = realpathSync(rawRoot);
+      resolvedRoot = realpathSync(expandHomePath(rawRoot.trim()));
+      if (!statSync(resolvedRoot).isDirectory()) {
+        continue;
+      }
     } catch {
       continue;
     }
@@ -218,7 +245,7 @@ export function resolveConfinedWorkspace(
   }
 
   throw new WorkspaceConfinementError(
-    `Workspace path "${resolvedTarget}" escapes configured allowedWorkspaces.`,
+    `Workspace path "${resolvedTarget}" is outside allowedWorkspaces.`,
   );
 }
 

@@ -17,6 +17,7 @@ import type {
   DriverConnectionContext,
   DriverStartInput,
 } from "../../../src/background-agents/drivers/types";
+import { createTestDriverContext, createTestStartInput } from "./test-helpers";
 
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 const GATEWAY_TOKEN = "openclaw-gw-token-abcdef123456";
@@ -664,43 +665,35 @@ describe("OpenClawGatewayDriver wire conformance", () => {
   function makeWsCtx(
     overrides?: Partial<DriverConnectionContext>,
   ): DriverConnectionContext {
-    return {
+    return createTestDriverContext("openclaw_gateway", {
       connectionId: "bga_openclaw_1",
       slug: "openclaw-remote",
       name: "OpenClaw Remote",
-      driver: "openclaw_gateway",
-      executionLocality: "remote_http",
-      authMode: "service_token",
       endpointUrl: wsBaseUrl,
       remoteConfig: { agentId: "main" },
       secrets: { outboundToken: GATEWAY_TOKEN },
       ...overrides,
-    };
+    });
   }
 
   function makeStartInput(
     overrides?: Partial<DriverStartInput>,
   ): DriverStartInput {
-    return {
-      sessionId: "bgs_oc_1",
-      runId: "bgr_oc_1",
-      idempotencyKey: "idem_oc_1",
-      bot: { id: "bot_ops", name: "Ops Bot" },
-      prompt: "Clean build cache and verify deployment health.",
-      permissionMode: "worktree_auto",
-      callbacks: {
-        mcpSessionUrl:
-          "https://supabots.test/api/background-agents/mcp/bgs_oc_1",
-        webhookUrl:
-          "https://supabots.test/api/background-agents/callbacks/bgs_oc_1",
-        claudeHookBaseUrl:
-          "https://supabots.test/api/background-agents/hooks/claude/bgs_oc_1",
-        ephemeralToken: "eph_oc_secret",
-        runAssertion: "signed_oc_assertion",
+    return createTestStartInput(
+      {
+        sessionId: "bgs_oc_1",
+        runId: "bgr_oc_1",
+        idempotencyKey: "idem_oc_1",
+        bot: { id: "bot_ops", name: "Ops Bot" },
+        prompt: "Clean build cache and verify deployment health.",
+        callbacks: {
+          ephemeralToken: "eph_oc_secret",
+          runAssertion: "signed_oc_assertion",
+        },
+        ...overrides,
       },
-      signal: new AbortController().signal,
-      ...overrides,
-    };
+      "https://supabots.test",
+    );
   }
 
   test("builds deterministic sessionKey with or without caller bot", () => {
@@ -1371,5 +1364,67 @@ describe("OpenClawGatewayDriver wire conformance", () => {
     } finally {
       holdHttpResponsesStream = false;
     }
+  });
+
+  test("does not double-wrap [SupaBots Background Context] across WS chat.send and HTTP /v1/responses", async () => {
+    mode = "paired";
+    disconnectAfterDelta = false;
+    immediateEmptyWsClose = false;
+    responsesDisabled = false;
+    observedRpcs = [];
+    observedHttpRequests = [];
+
+    const preWrappedInstructions = [
+      "[SupaBots Background Context]",
+      "- Run ID: bgr_oc_1",
+      "- Pre-wrapped runtime context",
+    ].join("\n");
+
+    const driver = createOpenClawGatewayDriver();
+    const wsCtx = makeWsCtx({ connectionId: "bga_openclaw_no_double_ws" });
+    try {
+      await driver.startOrResumeRun(
+        wsCtx,
+        makeStartInput({
+          instructions: preWrappedInstructions,
+          prompt: "Verify single context block",
+        }),
+        () => {},
+      );
+      const chatSend = observedRpcs.find((r) => r.method === "chat.send");
+      expect(chatSend).toBeDefined();
+      const wsMessage = String(chatSend!.params.message ?? "");
+      expect(wsMessage.match(/\[SupaBots Background Context\]/g)).toHaveLength(
+        1,
+      );
+      expect(wsMessage).toContain("Verify single context block");
+    } finally {
+      await driver.disposeConnection(wsCtx.connectionId);
+    }
+
+    const httpCtx = makeWsCtx({
+      connectionId: "bga_openclaw_no_double_http",
+      endpointUrl: httpBaseUrl,
+      remoteConfig: { agentId: "main", httpFallbackOnly: true },
+    });
+    await driver.startOrResumeRun(
+      httpCtx,
+      makeStartInput({
+        instructions: preWrappedInstructions,
+        prompt: "Verify HTTP single context block",
+      }),
+      () => {},
+    );
+    const respReq = observedHttpRequests.find(
+      (r) => r.pathname === "/v1/responses",
+    );
+    expect(respReq).toBeDefined();
+    const respBody = respReq!.body as Record<string, unknown>;
+    const httpInstructions = String(respBody?.instructions ?? "");
+    const httpInput = String(respBody?.input ?? "");
+    expect(
+      httpInstructions.match(/\[SupaBots Background Context\]/g),
+    ).toHaveLength(1);
+    expect(httpInput).toBe("Verify HTTP single context block");
   });
 });

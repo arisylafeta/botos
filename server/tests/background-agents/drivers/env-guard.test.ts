@@ -1,13 +1,21 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
   BANNED_SERVER_ENV_VARS,
+  BANNED_SUBPROCESS_ENV_VARS,
   buildSafeChildEnv,
   isBannedServerEnvVar,
   resolveConfinedWorkspace,
   resolveDriverWorkspace,
+  SUBPROCESS_RUNTIME_CALLBACK_ENV_VARS,
   WorkspaceConfinementError,
 } from "../../../src/background-agents/drivers/env-guard";
 
@@ -95,6 +103,53 @@ describe("env-guard: buildSafeChildEnv", () => {
     );
     expect(apiKeyEnv.ANTHROPIC_API_KEY).toBe("sk-ant-from-env");
   });
+
+  test("enforces canonical shared banned vars/prefixes/suffixes while allowing ephemeral callback vars and extraBlockedKeys", () => {
+    const fakeSourceEnv: Record<string, string> = {
+      PATH: "/usr/bin",
+      POSTGRES_PASSWORD: "pg-secret-password",
+      DESKTOP_HOST_TOKEN: "desktop-secret-token",
+      REDIS_URL: "redis://secret",
+      STRIPE_SECRET_KEY: "sk_live_secret",
+      CUSTOM_SIGNING_SECRET: "sig-secret",
+      custom_master_key: "lower-master-key",
+      OPENAI_API_KEY: "sk-openai-strip-me",
+      openai_api_key: "sk-openai-lower",
+      SAFE_CUSTOM_VAR: "ok-123",
+    };
+
+    const extras: Record<string, string> = {
+      POSTGRES_PASSWORD: "attempt-via-extras",
+      DESKTOP_HOST_TOKEN: "attempt-via-extras",
+      OPENAI_API_KEY: "attempt-via-extras",
+    };
+    for (const callbackVar of SUBPROCESS_RUNTIME_CALLBACK_ENV_VARS) {
+      extras[callbackVar] = `ephemeral-${callbackVar}`;
+    }
+
+    const env = buildSafeChildEnv(
+      Object.keys(fakeSourceEnv),
+      extras,
+      "consumer_oauth",
+      fakeSourceEnv,
+      ["OPENAI_API_KEY"],
+    );
+
+    expect(env.SAFE_CUSTOM_VAR).toBe("ok-123");
+    expect(env.POSTGRES_PASSWORD).toBeUndefined();
+    expect(env.DESKTOP_HOST_TOKEN).toBeUndefined();
+    expect(env.REDIS_URL).toBeUndefined();
+    expect(env.STRIPE_SECRET_KEY).toBeUndefined();
+    expect(env.CUSTOM_SIGNING_SECRET).toBeUndefined();
+    expect(env.custom_master_key).toBeUndefined();
+    expect(env.OPENAI_API_KEY).toBeUndefined();
+    expect(env.openai_api_key).toBeUndefined();
+
+    for (const callbackVar of SUBPROCESS_RUNTIME_CALLBACK_ENV_VARS) {
+      expect(env[callbackVar]).toBe(`ephemeral-${callbackVar}`);
+    }
+    expect(BANNED_SERVER_ENV_VARS.size).toBe(BANNED_SUBPROCESS_ENV_VARS.length);
+  });
 });
 
 describe("env-guard: realpathSync workspace confinement", () => {
@@ -147,7 +202,7 @@ describe("env-guard: realpathSync workspace confinement", () => {
     );
   });
 
-  test("rejects empty allowlist, NUL bytes, and non-existent paths", () => {
+  test("rejects empty allowlist, NUL bytes, non-directories, and non-existent paths", () => {
     expect(() => resolveConfinedWorkspace(allowedDir, [])).toThrow(
       WorkspaceConfinementError,
     );
@@ -159,6 +214,12 @@ describe("env-guard: realpathSync workspace confinement", () => {
         allowedDir,
       ]),
     ).toThrow(WorkspaceConfinementError);
+
+    const regularFile = path.join(allowedDir, "not-a-directory.txt");
+    writeFileSync(regularFile, "hello", "utf8");
+    expect(() => resolveConfinedWorkspace(regularFile, [allowedDir])).toThrow(
+      WorkspaceConfinementError,
+    );
   });
 
   test("resolveDriverWorkspace fails closed when requested cwd has no allowlist", () => {

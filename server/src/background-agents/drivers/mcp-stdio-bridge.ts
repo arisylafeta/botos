@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
 import { fileURLToPath } from "node:url";
+import { isRecord } from "./shared/json-utils";
+import { readSseStream, readStrictLfLines } from "./shared/stream-utils";
 
 /**
  * Lightweight stdio-to-Streamable-HTTP MCP bridge for stdio-only local coding CLIs.
@@ -31,49 +33,6 @@ function writeJsonRpcError(
   );
 }
 
-async function emitSseBodies(
-  body: ReadableStream<Uint8Array>,
-  writeStdout: (line: string) => void,
-): Promise<void> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let dataLines: string[] = [];
-
-  const flush = () => {
-    if (dataLines.length === 0) return;
-    const payload = dataLines.join("\n").trim();
-    dataLines = [];
-    if (payload) {
-      writeStdout(`${payload.replace(/\r?\n/g, " ")}\n`);
-    }
-  };
-
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let idx = buffer.indexOf("\n");
-      while (idx !== -1) {
-        const rawLine = buffer.slice(0, idx).replace(/\r$/, "");
-        buffer = buffer.slice(idx + 1);
-        if (rawLine === "") {
-          flush();
-        } else if (rawLine.startsWith("data:")) {
-          dataLines.push(rawLine.slice(5).trimStart());
-        }
-        idx = buffer.indexOf("\n");
-      }
-    }
-    const tail = (buffer + decoder.decode()).replace(/\r$/, "");
-    if (tail.startsWith("data:")) dataLines.push(tail.slice(5).trimStart());
-    flush();
-  } finally {
-    reader.releaseLock();
-  }
-}
-
 export async function runMcpStdioBridge(
   options: McpStdioBridgeOptions = {},
 ): Promise<void> {
@@ -98,10 +57,14 @@ export async function runMcpStdioBridge(
   const inflight = new Set<Promise<void>>();
 
   const handleLine = async (line: string): Promise<void> => {
-    let parsed: Record<string, unknown>;
+    let parsed: unknown;
     try {
-      parsed = JSON.parse(line) as Record<string, unknown>;
+      parsed = JSON.parse(line);
     } catch {
+      writeJsonRpcError(writeStdout, null, -32700, "Invalid JSON-RPC payload");
+      return;
+    }
+    if (!isRecord(parsed)) {
       writeJsonRpcError(writeStdout, null, -32700, "Invalid JSON-RPC payload");
       return;
     }
@@ -140,7 +103,12 @@ export async function runMcpStdioBridge(
 
       const contentType = response.headers.get("content-type") ?? "";
       if (contentType.includes("text/event-stream") && response.body) {
-        await emitSseBodies(response.body, writeStdout);
+        await readSseStream(response.body, (frame) => {
+          const payload = frame.data.trim();
+          if (payload) {
+            writeStdout(`${payload.replace(/\r?\n/g, " ")}\n`);
+          }
+        });
         return;
       }
 
@@ -157,35 +125,12 @@ export async function runMcpStdioBridge(
     }
   };
 
-  const reader = stdinStream.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  const enqueue = (raw: string) => {
+  await readStrictLfLines(stdinStream, (raw) => {
     const trimmed = raw.trim();
     if (!trimmed) return;
     const job = handleLine(trimmed).finally(() => inflight.delete(job));
     inflight.add(job);
-  };
-
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let newlineIdx = buffer.indexOf("\n");
-      while (newlineIdx !== -1) {
-        const line = buffer.slice(0, newlineIdx).replace(/\r$/, "");
-        buffer = buffer.slice(newlineIdx + 1);
-        enqueue(line);
-        newlineIdx = buffer.indexOf("\n");
-      }
-    }
-    const remainder = (buffer + decoder.decode()).replace(/\r$/, "");
-    enqueue(remainder);
-  } finally {
-    reader.releaseLock();
-  }
+  });
 
   await Promise.allSettled(inflight);
 }

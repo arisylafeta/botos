@@ -1,8 +1,29 @@
-import { readSseStream } from "./acp-transports";
+import {
+  type A2aAgentCard,
+  A2aCrossOriginError,
+  type A2aDialect,
+  assertSameOriginRpcUrl,
+  buildA2aMessageParams,
+  buildA2aPushConfig,
+  buildCardCandidateUrls,
+  type DiscoveredA2aEndpoint,
+  defaultA2aCapabilities,
+  detectDialectFromCard,
+  type NormalizedA2aFrame,
+  normalizeA2aPayload,
+  resolveRpcUrlFromCard,
+} from "./a2a-normalizer";
+import {
+  AbortControllerRegistry,
+  buildRemoteHeaders,
+  readHttpErrorBody,
+} from "./shared/http-utils";
+import { createAbortError, isRecord } from "./shared/json-utils";
+import { bindAbortSignal } from "./shared/process-utils";
+import { readSseStream } from "./shared/stream-utils";
 import type {
   BackgroundAgentDriver,
   BgAgentEvent,
-  DriverCapabilities,
   DriverConnectionContext,
   DriverProbeResult,
   DriverRunHandle,
@@ -10,472 +31,53 @@ import type {
   PermissionReply,
 } from "./types";
 
-export type A2aDialect = "1.0" | "0.3";
+export { type A2aDialect, type NormalizedA2aFrame, normalizeA2aPayload };
 
-interface A2aSupportedInterface {
-  url: string;
-  protocolBinding?: string;
-  protocolVersion?: string;
-}
-
-interface A2aAgentCard {
-  name?: string;
-  description?: string;
-  version?: string;
-  url?: string;
-  protocolVersion?: string;
-  supportedInterfaces?: A2aSupportedInterface[];
-  capabilities?: {
-    streaming?: boolean;
-    pushNotifications?: boolean;
-    stateTransitionHistory?: boolean;
-  };
-}
-
-interface DiscoveredA2aEndpoint {
-  dialect: A2aDialect;
-  rpcUrl: string;
-  card: A2aAgentCard;
-}
-
-function defaultA2aCapabilities(card?: A2aAgentCard): DriverCapabilities {
-  return {
-    streaming: card?.capabilities?.streaming ?? true,
-    nativeMidTurnSteer: false,
-    sessionResume: true,
-    sessionFork: false,
-    gitWorktree: false,
-    interactivePermissions: false,
-    structuredDiffs: false,
-    mcpInjection: false,
-    httpPushHooks: false,
-    pushWebhooks: Boolean(card?.capabilities?.pushNotifications ?? false),
-    costTelemetry: "none",
-    resumableWatchCursor: true,
-  };
-}
-
-function buildHeaders(
+function buildA2aHeaders(
   ctx: DriverConnectionContext,
   dialect: A2aDialect,
   extra: Record<string, string> = {},
 ): Record<string, string> {
-  const headers: Record<string, string> = {
-    ...(ctx.remoteConfig?.customHeaders ?? {}),
-    "Content-Type": "application/json",
-    ...extra,
-  };
-  if (dialect === "1.0") {
-    headers["A2A-Version"] = "1.0";
-  }
-  if (ctx.secrets?.outboundToken) {
-    headers.Authorization = `Bearer ${ctx.secrets.outboundToken}`;
-  }
-  return headers;
-}
-
-function detectDialectFromCard(
-  card: A2aAgentCard,
-  override?: "1.0" | "0.3" | "auto",
-): A2aDialect {
-  if (override === "1.0" || override === "0.3") return override;
-  if (
-    Array.isArray(card.supportedInterfaces) &&
-    card.supportedInterfaces.length > 0
-  ) {
-    const hasV1 = card.supportedInterfaces.some((i) =>
-      String(i.protocolVersion ?? "").startsWith("1."),
-    );
-    return hasV1 || !card.protocolVersion ? "1.0" : "0.3";
-  }
-  if (
-    typeof card.protocolVersion === "string" &&
-    card.protocolVersion.startsWith("1.")
-  ) {
-    return "1.0";
-  }
-  return "0.3";
-}
-
-function resolveRpcUrlFromCard(
-  baseEndpoint: string,
-  card: A2aAgentCard,
-  dialect: A2aDialect,
-): string {
-  if (dialect === "1.0" && Array.isArray(card.supportedInterfaces)) {
-    const jsonRpc = card.supportedInterfaces.find(
-      (i) => (i.protocolBinding ?? "").toUpperCase() === "JSONRPC" && i.url,
-    );
-    if (jsonRpc?.url) return jsonRpc.url;
-    const first = card.supportedInterfaces.find((i) => Boolean(i.url));
-    if (first?.url) return first.url;
-  }
-  if (typeof card.url === "string" && card.url.trim()) {
-    return card.url.trim();
-  }
-  return baseEndpoint;
-}
-
-function buildCardCandidateUrls(endpointUrl: string): string[] {
-  const parsed = new URL(endpointUrl);
-  const trimmedPath = parsed.pathname.replace(/\/+$/, "");
-  const candidates: string[] = [];
-
-  if (trimmedPath && trimmedPath !== "") {
-    candidates.push(
-      `${parsed.origin}${trimmedPath}/.well-known/agent-card.json`,
-    );
-  }
-  candidates.push(`${parsed.origin}/.well-known/agent-card.json`);
-  candidates.push(`${parsed.origin}/.well-known/agent.json`);
-
-  return Array.from(new Set(candidates));
-}
-
-function extractPartsTextAndArtifacts(
-  parts: unknown,
-  titleFallback: string,
-  ts: number,
-): { text: string; artifacts: BgAgentEvent[] } {
-  if (!Array.isArray(parts)) return { text: "", artifacts: [] };
-  const textChunks: string[] = [];
-  const artifacts: BgAgentEvent[] = [];
-
-  for (const part of parts) {
-    if (!part || typeof part !== "object") continue;
-    const rec = part as Record<string, unknown>;
-    if (typeof rec.text === "string" && rec.text.length > 0) {
-      textChunks.push(rec.text);
-      continue;
-    }
-    const fileObj = (
-      rec.file && typeof rec.file === "object" ? rec.file : undefined
-    ) as Record<string, unknown> | undefined;
-    if (fileObj) {
-      const uri =
-        typeof fileObj.uri === "string"
-          ? fileObj.uri
-          : typeof fileObj.url === "string"
-            ? fileObj.url
-            : undefined;
-      artifacts.push({
-        type: "artifact",
-        kind: uri?.startsWith("http") ? "url" : "file",
-        title: String(fileObj.name ?? titleFallback),
-        ...(uri ? { uri } : {}),
-        meta: {
-          ...(typeof fileObj.mimeType === "string"
-            ? { mimeType: fileObj.mimeType }
-            : {}),
-        },
-        ts,
-      });
-    } else if (typeof rec.url === "string") {
-      artifacts.push({
-        type: "artifact",
-        kind: "url",
-        title: String(rec.name ?? titleFallback),
-        uri: rec.url,
-        ts,
-      });
-    }
-  }
-
-  return { text: textChunks.join(""), artifacts };
-}
-
-function mapA2aState(
-  rawState: unknown,
-):
-  | "running"
-  | "input_required"
-  | "auth_required"
-  | "completed"
-  | "failed"
-  | "cancelled"
-  | undefined {
-  if (typeof rawState !== "string") return undefined;
-  const normalized = rawState.trim().toUpperCase().replace(/-/g, "_");
-  switch (normalized) {
-    case "TASK_STATE_SUBMITTED":
-    case "SUBMITTED":
-    case "TASK_STATE_WORKING":
-    case "WORKING":
-      return "running";
-    case "TASK_STATE_INPUT_REQUIRED":
-    case "INPUT_REQUIRED":
-      return "input_required";
-    case "TASK_STATE_AUTH_REQUIRED":
-    case "AUTH_REQUIRED":
-      return "auth_required";
-    case "TASK_STATE_COMPLETED":
-    case "COMPLETED":
-      return "completed";
-    case "TASK_STATE_FAILED":
-    case "FAILED":
-    case "TASK_STATE_REJECTED":
-    case "REJECTED":
-      return "failed";
-    case "TASK_STATE_CANCELED":
-    case "TASK_STATE_CANCELLED":
-    case "CANCELED":
-    case "CANCELLED":
-      return "cancelled";
-    default:
-      return undefined;
-  }
-}
-
-export interface NormalizedA2aFrame {
-  taskId?: string;
-  contextId?: string;
-  events: BgAgentEvent[];
-  terminal: boolean;
-}
-
-/**
- * Normalizes any A2A v1.0 or v0.3 Task, StatusUpdate, ArtifactUpdate, or Message payload
- * into canonical `BgAgentEvent[]`. Used by SSE streams, polling, and `ingestWebhook()`.
- */
-export function normalizeA2aPayload(
-  rawPayload: unknown,
-  ts: number = Date.now(),
-): NormalizedA2aFrame {
-  if (!rawPayload || typeof rawPayload !== "object") {
-    return { events: [], terminal: false };
-  }
-
-  let payload = rawPayload as Record<string, unknown>;
-  // Unwrap JSON-RPC 2.0 envelope if present.
-  if (payload.result && typeof payload.result === "object") {
-    payload = payload.result as Record<string, unknown>;
-  }
-  // Unwrap v1.0 SendMessageResponse / StreamResponse oneof wrapper keys.
-  const wrapped =
-    (payload.statusUpdate as Record<string, unknown> | undefined) ??
-    (payload.artifactUpdate as Record<string, unknown> | undefined) ??
-    (payload.task as Record<string, unknown> | undefined) ??
-    (payload.message as Record<string, unknown> | undefined);
-
-  const isStatusUpdate = Boolean(
-    payload.statusUpdate ||
-      payload.kind === "status-update" ||
-      payload.type === "status-update",
-  );
-  const isArtifactUpdate = Boolean(
-    payload.artifactUpdate ||
-      payload.kind === "artifact-update" ||
-      payload.type === "artifact-update",
-  );
-
-  const target = wrapped ?? payload;
-  const taskId =
-    typeof target.taskId === "string"
-      ? target.taskId
-      : typeof target.id === "string" && !payload.message
-        ? target.id
-        : typeof payload.taskId === "string"
-          ? payload.taskId
-          : undefined;
-  const contextId =
-    typeof target.contextId === "string"
-      ? target.contextId
-      : typeof payload.contextId === "string"
-        ? payload.contextId
-        : undefined;
-
-  const events: BgAgentEvent[] = [];
-  let terminal = false;
-
-  // 1. Artifact update or Task artifacts list.
-  const artifactCandidate =
-    target.artifact ?? (isArtifactUpdate ? target : undefined);
-  if (artifactCandidate && typeof artifactCandidate === "object") {
-    const art = artifactCandidate as Record<string, unknown>;
-    const title = String(art.name ?? art.artifactId ?? "artifact");
-    const { text, artifacts } = extractPartsTextAndArtifacts(
-      art.parts,
-      title,
-      ts,
-    );
-    if (text) {
-      events.push({ type: "text.delta", channel: "output", delta: text, ts });
-    }
-    events.push(...artifacts);
-  }
-  if (Array.isArray(target.artifacts)) {
-    for (const item of target.artifacts) {
-      if (!item || typeof item !== "object") continue;
-      const art = item as Record<string, unknown>;
-      const title = String(art.name ?? art.artifactId ?? "artifact");
-      const { text, artifacts } = extractPartsTextAndArtifacts(
-        art.parts,
-        title,
-        ts,
-      );
-      if (text) {
-        events.push({ type: "text.delta", channel: "output", delta: text, ts });
-      }
-      events.push(...artifacts);
-    }
-  }
-
-  // 2. Direct Message payload (non-task synchronous reply).
-  if (payload.message || target.kind === "message") {
-    const { text, artifacts } = extractPartsTextAndArtifacts(
-      target.parts,
-      "message",
-      ts,
-    );
-    if (text) {
-      events.push({ type: "text.delta", channel: "output", delta: text, ts });
-    }
-    events.push(...artifacts);
-    if (payload.message && !target.status) {
-      events.push({
-        type: "run.terminal",
-        outcome: "completed",
-        ...(text ? { summary: text } : {}),
-        ts,
-      });
-      terminal = true;
-    }
-  }
-
-  // 3. Task status or StatusUpdate status.
-  const statusObj =
-    target.status && typeof target.status === "object"
-      ? (target.status as Record<string, unknown>)
-      : undefined;
-  if (statusObj || isStatusUpdate) {
-    const mapped = mapA2aState(statusObj?.state ?? target.state);
-    const statusMsg = statusObj?.message as Record<string, unknown> | undefined;
-    const { text: statusText } = extractPartsTextAndArtifacts(
-      statusMsg?.parts,
-      "status",
-      ts,
-    );
-
-    if (mapped === "running") {
-      if (statusText) {
-        events.push({
-          type: "text.delta",
-          channel: "output",
-          delta: statusText,
-          ts,
-        });
-      }
-      events.push({
-        type: "status",
-        status: "running",
-        ...(statusText ? { label: statusText.slice(0, 120) } : {}),
-        ts,
-      });
-    } else if (mapped === "input_required" || mapped === "auth_required") {
-      events.push({
-        type: "status",
-        status: "waiting_input",
-        ...(statusText ? { label: statusText.slice(0, 120) } : {}),
-        ts,
-      });
-      events.push({
-        type: "input.requested",
-        requestId: `${taskId ?? "a2a"}_input_${ts}`,
-        prompt: statusText || "Remote A2A agent requires input to continue.",
-        inputKind: mapped === "auth_required" ? "auth" : "question",
-        ts,
-      });
-    } else if (mapped === "completed") {
-      if (statusText) {
-        events.push({
-          type: "text.delta",
-          channel: "output",
-          delta: statusText,
-          ts,
-        });
-      }
-      events.push({
-        type: "run.terminal",
-        outcome: "completed",
-        ...(statusText ? { summary: statusText } : {}),
-        ts,
-      });
-      terminal = true;
-    } else if (mapped === "failed") {
-      events.push({
-        type: "run.terminal",
-        outcome: "failed",
-        error: statusText || "A2A task failed",
-        ts,
-      });
-      terminal = true;
-    } else if (mapped === "cancelled") {
-      events.push({
-        type: "run.terminal",
-        outcome: "cancelled",
-        ...(statusText ? { summary: statusText } : {}),
-        ts,
-      });
-      terminal = true;
-    }
-  }
-
-  return { taskId, contextId, events, terminal };
+  return buildRemoteHeaders({
+    customHeaders: ctx.remoteConfig?.customHeaders,
+    bearerToken: ctx.secrets?.outboundToken,
+    extra: {
+      "Content-Type": "application/json",
+      ...(dialect === "1.0" ? { "A2A-Version": "1.0" } : {}),
+      ...extra,
+    },
+  });
 }
 
 export class A2aDriver implements BackgroundAgentDriver {
   readonly id = "a2a_http" as const;
-  private readonly discovered = new Map<string, DiscoveredA2aEndpoint>();
-  private readonly activeWatches = new Map<
+  private readonly discovered = new Map<
     string,
-    Set<{ runId?: string; controller: AbortController }>
+    DiscoveredA2aEndpoint & { endpointUrl: string }
   >();
-
-  private trackController(
-    connectionId: string,
-    controller: AbortController,
-    getRunId?: () => string | undefined,
-  ): { updateRunId: (id: string) => void; untrack: () => void } {
-    let set = this.activeWatches.get(connectionId);
-    if (!set) {
-      set = new Set();
-      this.activeWatches.set(connectionId, set);
-    }
-    const entry = { runId: getRunId?.(), controller };
-    set.add(entry);
-    return {
-      updateRunId: (id: string) => {
-        entry.runId = id;
-      },
-      untrack: () => {
-        set?.delete(entry);
-        if (set && set.size === 0) {
-          this.activeWatches.delete(connectionId);
-        }
-      },
-    };
-  }
+  private readonly activeWatches = new AbortControllerRegistry();
 
   private async discover(
     ctx: DriverConnectionContext,
   ): Promise<DiscoveredA2aEndpoint> {
-    const cached = this.discovered.get(ctx.connectionId);
-    if (cached) return cached;
-
     if (!ctx.endpointUrl) {
       throw new Error(
         `A2A driver requires ctx.endpointUrl for "${ctx.connectionId}".`,
       );
     }
 
-    const fetchFn = ctx.fetchFn ?? fetch;
-    const headers: Record<string, string> = {
-      ...(ctx.remoteConfig?.customHeaders ?? {}),
-      Accept: "application/json",
-    };
-    if (ctx.secrets?.outboundToken) {
-      headers.Authorization = `Bearer ${ctx.secrets.outboundToken}`;
+    const cached = this.discovered.get(ctx.connectionId);
+    if (cached && cached.endpointUrl === ctx.endpointUrl) {
+      assertSameOriginRpcUrl(cached.rpcUrl, ctx.endpointUrl);
+      return cached;
     }
+
+    const fetchFn = ctx.fetchFn ?? fetch;
+    const headers = buildRemoteHeaders({
+      customHeaders: ctx.remoteConfig?.customHeaders,
+      bearerToken: ctx.secrets?.outboundToken,
+      extra: { Accept: "application/json" },
+    });
 
     let card: A2aAgentCard | null = null;
     let lastStatus = 0;
@@ -504,10 +106,11 @@ export class A2aDriver implements BackgroundAgentDriver {
         ctx.remoteConfig?.a2aVersion === "1.0" ||
         ctx.remoteConfig?.a2aVersion === "0.3"
       ) {
-        const fallback: DiscoveredA2aEndpoint = {
+        const fallback: DiscoveredA2aEndpoint & { endpointUrl: string } = {
           dialect: ctx.remoteConfig.a2aVersion,
-          rpcUrl: ctx.endpointUrl,
+          rpcUrl: assertSameOriginRpcUrl(ctx.endpointUrl, ctx.endpointUrl),
           card: {},
+          endpointUrl: ctx.endpointUrl,
         };
         this.discovered.set(ctx.connectionId, fallback);
         return fallback;
@@ -518,8 +121,14 @@ export class A2aDriver implements BackgroundAgentDriver {
     }
 
     const dialect = detectDialectFromCard(card, ctx.remoteConfig?.a2aVersion);
+    // Fail-closed same-origin check BEFORE caching or sending credentials to rpcUrl.
     const rpcUrl = resolveRpcUrlFromCard(ctx.endpointUrl, card, dialect);
-    const result: DiscoveredA2aEndpoint = { dialect, rpcUrl, card };
+    const result: DiscoveredA2aEndpoint & { endpointUrl: string } = {
+      dialect,
+      rpcUrl,
+      card,
+      endpointUrl: ctx.endpointUrl,
+    };
     this.discovered.set(ctx.connectionId, result);
     return result;
   }
@@ -531,10 +140,13 @@ export class A2aDriver implements BackgroundAgentDriver {
     params: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<Record<string, unknown>> {
+    if (ctx.endpointUrl) {
+      assertSameOriginRpcUrl(endpoint.rpcUrl, ctx.endpointUrl);
+    }
     const fetchFn = ctx.fetchFn ?? fetch;
     const response = await fetchFn(endpoint.rpcUrl, {
       method: "POST",
-      headers: buildHeaders(ctx, endpoint.dialect, {
+      headers: buildA2aHeaders(ctx, endpoint.dialect, {
         Accept: "application/json",
       }),
       body: JSON.stringify({
@@ -547,35 +159,20 @@ export class A2aDriver implements BackgroundAgentDriver {
     });
 
     if (!response.ok) {
-      const text = await response.text().catch(() => "");
+      const detail = await readHttpErrorBody(response, 200);
       throw new Error(
-        `A2A ${method} failed with HTTP ${response.status}${text ? `: ${text.slice(0, 200)}` : ""}`,
+        `A2A ${method} failed with HTTP ${response.status}${detail ? `: ${detail}` : ""}`,
       );
     }
 
-    const body = (await response.json()) as Record<string, unknown>;
-    if (body.error && typeof body.error === "object") {
-      const errObj = body.error as Record<string, unknown>;
+    const rawBody: unknown = await response.json();
+    const body = isRecord(rawBody) ? rawBody : {};
+    if (isRecord(body.error)) {
       throw new Error(
-        `A2A ${method} RPC error ${String(errObj.code ?? "")}: ${String(errObj.message ?? "unknown")}`,
+        `A2A ${method} RPC error ${String(body.error.code ?? "")}: ${String(body.error.message ?? "unknown")}`,
       );
     }
     return body;
-  }
-
-  private buildPushConfig(
-    input: DriverStartInput,
-  ): Record<string, unknown> | undefined {
-    const url = input.callbacks.webhookUrl?.trim();
-    if (!url) return undefined;
-    return {
-      url,
-      token: input.callbacks.runAssertion,
-      authentication: {
-        schemes: ["Bearer"],
-        credentials: input.callbacks.ephemeralToken,
-      },
-    };
   }
 
   private async registerPushNotification(
@@ -607,40 +204,6 @@ export class A2aDriver implements BackgroundAgentDriver {
     }
   }
 
-  private buildMessageParams(
-    dialect: A2aDialect,
-    text: string,
-    opts: {
-      contextId?: string;
-      taskId?: string;
-      pushConfig?: Record<string, unknown>;
-    },
-  ): Record<string, unknown> {
-    const message: Record<string, unknown> =
-      dialect === "1.0"
-        ? {
-            messageId: crypto.randomUUID(),
-            role: "ROLE_USER",
-            parts: [{ text }],
-            ...(opts.contextId ? { contextId: opts.contextId } : {}),
-            ...(opts.taskId ? { taskId: opts.taskId } : {}),
-          }
-        : {
-            messageId: crypto.randomUUID(),
-            role: "user",
-            parts: [{ kind: "text", text }],
-            ...(opts.contextId ? { contextId: opts.contextId } : {}),
-            ...(opts.taskId ? { taskId: opts.taskId } : {}),
-          };
-
-    return {
-      message,
-      ...(opts.pushConfig
-        ? { configuration: { pushNotificationConfig: opts.pushConfig } }
-        : {}),
-    };
-  }
-
   async probe(ctx: DriverConnectionContext): Promise<DriverProbeResult> {
     this.discovered.delete(ctx.connectionId);
     try {
@@ -655,7 +218,12 @@ export class A2aDriver implements BackgroundAgentDriver {
       const status = (error as Error & { httpStatus?: number }).httpStatus;
       return {
         ok: false,
-        status: status === 401 || status === 403 ? "needs_auth" : "offline",
+        status:
+          status === 401 || status === 403
+            ? "needs_auth"
+            : error instanceof A2aCrossOriginError
+              ? "error"
+              : "offline",
         capabilities: defaultA2aCapabilities(),
         error: error instanceof Error ? error.message : String(error),
       };
@@ -668,11 +236,12 @@ export class A2aDriver implements BackgroundAgentDriver {
     onEvent: (e: BgAgentEvent) => void,
   ): Promise<DriverRunHandle> {
     if (input.signal.aborted) {
-      const err = new Error("A2A run aborted before start.");
-      err.name = "AbortError";
-      throw err;
+      throw createAbortError("A2A run aborted before start.");
     }
     const endpoint = await this.discover(ctx);
+    if (ctx.endpointUrl) {
+      assertSameOriginRpcUrl(endpoint.rpcUrl, ctx.endpointUrl);
+    }
     const fetchFn = ctx.fetchFn ?? fetch;
     const streaming = endpoint.card.capabilities?.streaming ?? true;
     const method =
@@ -687,27 +256,24 @@ export class A2aDriver implements BackgroundAgentDriver {
     const fullText = input.instructions
       ? `${input.instructions}\n\n${input.prompt}`
       : input.prompt;
-    const pushConfig = this.buildPushConfig(input);
-    const params = this.buildMessageParams(endpoint.dialect, fullText, {
+    const pushConfig = buildA2aPushConfig(input);
+    const params = buildA2aMessageParams(endpoint.dialect, fullText, {
       contextId: input.externalSessionId,
       pushConfig,
     });
 
     const controller = new AbortController();
-    const tracked = this.trackController(
+    const tracked = this.activeWatches.track(
       ctx.connectionId,
       controller,
-      () => input.runId,
+      input.runId,
     );
-    const onExternalAbort = () => controller.abort();
-    if (input.signal.aborted) {
-      controller.abort();
-    } else {
-      input.signal.addEventListener("abort", onExternalAbort, { once: true });
-    }
+    const cleanupAbort = bindAbortSignal(input.signal, () =>
+      controller.abort(),
+    );
 
     const cleanupSignal = () => {
-      input.signal.removeEventListener("abort", onExternalAbort);
+      cleanupAbort();
       tracked.untrack();
     };
 
@@ -715,7 +281,7 @@ export class A2aDriver implements BackgroundAgentDriver {
     try {
       response = await fetchFn(endpoint.rpcUrl, {
         method: "POST",
-        headers: buildHeaders(ctx, endpoint.dialect, {
+        headers: buildA2aHeaders(ctx, endpoint.dialect, {
           Accept: streaming
             ? "text/event-stream, application/json"
             : "application/json",
@@ -736,9 +302,9 @@ export class A2aDriver implements BackgroundAgentDriver {
 
     if (!response.ok) {
       cleanupSignal();
-      const bodyText = await response.text().catch(() => "");
+      const detail = await readHttpErrorBody(response, 200);
       throw new Error(
-        `A2A ${method} HTTP ${response.status}${bodyText ? `: ${bodyText.slice(0, 200)}` : ""}`,
+        `A2A ${method} HTTP ${response.status}${detail ? `: ${detail}` : ""}`,
       );
     }
 
@@ -785,11 +351,11 @@ export class A2aDriver implements BackgroundAgentDriver {
     // Non-SSE JSON response (sync task creation or immediate reply).
     if (!contentType.includes("text/event-stream") || !response.body) {
       try {
-        const body = (await response.json()) as Record<string, unknown>;
-        if (body.error && typeof body.error === "object") {
-          const errObj = body.error as Record<string, unknown>;
+        const rawBody: unknown = await response.json();
+        const body = isRecord(rawBody) ? rawBody : {};
+        if (isRecord(body.error)) {
           throw new Error(
-            `A2A ${method} error: ${String(errObj.message ?? "unknown")}`,
+            `A2A ${method} error: ${String(body.error.message ?? "unknown")}`,
           );
         }
         const normalized = normalizeA2aPayload(body, Date.now());
@@ -831,20 +397,20 @@ export class A2aDriver implements BackgroundAgentDriver {
           onEvent({ type: "cursor", cursor: frame.id, ts: Date.now() });
         }
         if (!frame.data.trim()) return;
-        let parsed: Record<string, unknown>;
+        let parsed: unknown;
         try {
-          parsed = JSON.parse(frame.data) as Record<string, unknown>;
+          parsed = JSON.parse(frame.data);
         } catch {
           return;
         }
-        if (parsed.error && typeof parsed.error === "object") {
-          const errObj = parsed.error as Record<string, unknown>;
+        if (!isRecord(parsed)) return;
+        if (isRecord(parsed.error)) {
           if (!terminalEmitted) {
             terminalEmitted = true;
             onEvent({
               type: "run.terminal",
               outcome: "failed",
-              error: String(errObj.message ?? "A2A SSE error"),
+              error: String(parsed.error.message ?? "A2A SSE error"),
               ts: Date.now(),
             });
           }
@@ -919,30 +485,21 @@ export class A2aDriver implements BackgroundAgentDriver {
     signal: AbortSignal,
   ): Promise<void> {
     // Abort any still-open stream for this externalRunId on this connection so duplicate watches cannot overlap.
-    const existingWatches = this.activeWatches.get(ctx.connectionId);
-    if (existingWatches) {
-      for (const entry of existingWatches) {
-        if (entry.runId === ref.externalRunId) {
-          entry.controller.abort();
-        }
-      }
-    }
+    this.activeWatches.abortRun(ctx.connectionId, ref.externalRunId);
 
     const controller = new AbortController();
-    const tracked = this.trackController(
+    const tracked = this.activeWatches.track(
       ctx.connectionId,
       controller,
-      () => ref.externalRunId,
+      ref.externalRunId,
     );
-    const onExternalAbort = () => controller.abort();
-    if (signal.aborted) {
-      controller.abort();
-    } else {
-      signal.addEventListener("abort", onExternalAbort, { once: true });
-    }
+    const cleanupAbort = bindAbortSignal(signal, () => controller.abort());
 
     try {
       const endpoint = await this.discover(ctx);
+      if (ctx.endpointUrl) {
+        assertSameOriginRpcUrl(endpoint.rpcUrl, ctx.endpointUrl);
+      }
       const fetchFn = ctx.fetchFn ?? fetch;
       const method =
         endpoint.dialect === "1.0" ? "SubscribeToTask" : "tasks/resubscribe";
@@ -960,7 +517,7 @@ export class A2aDriver implements BackgroundAgentDriver {
 
       const response = await fetchFn(endpoint.rpcUrl, {
         method: "POST",
-        headers: buildHeaders(ctx, endpoint.dialect, extraHeaders),
+        headers: buildA2aHeaders(ctx, endpoint.dialect, extraHeaders),
         body: JSON.stringify({
           jsonrpc: "2.0",
           id: crypto.randomUUID(),
@@ -983,7 +540,7 @@ export class A2aDriver implements BackgroundAgentDriver {
             }
             if (!frame.data.trim()) return;
             try {
-              const parsed = JSON.parse(frame.data) as Record<string, unknown>;
+              const parsed: unknown = JSON.parse(frame.data);
               const normalized = normalizeA2aPayload(parsed, Date.now());
               for (const ev of normalized.events) {
                 onEvent(ev);
@@ -1011,7 +568,7 @@ export class A2aDriver implements BackgroundAgentDriver {
         onEvent(ev);
       }
     } finally {
-      signal.removeEventListener("abort", onExternalAbort);
+      cleanupAbort();
       tracked.untrack();
     }
   }
@@ -1023,7 +580,7 @@ export class A2aDriver implements BackgroundAgentDriver {
   ): Promise<void> {
     const endpoint = await this.discover(ctx);
     const method = endpoint.dialect === "1.0" ? "SendMessage" : "message/send";
-    const params = this.buildMessageParams(endpoint.dialect, instruction, {
+    const params = buildA2aMessageParams(endpoint.dialect, instruction, {
       contextId: ref.externalSessionId,
       taskId: ref.externalRunId,
     });
@@ -1056,14 +613,7 @@ export class A2aDriver implements BackgroundAgentDriver {
     ctx: DriverConnectionContext,
     ref: { externalSessionId: string; externalRunId: string },
   ): Promise<void> {
-    const watches = this.activeWatches.get(ctx.connectionId);
-    if (watches) {
-      for (const entry of watches) {
-        if (entry.runId === ref.externalRunId) {
-          entry.controller.abort();
-        }
-      }
-    }
+    this.activeWatches.abortRun(ctx.connectionId, ref.externalRunId);
     const endpoint = await this.discover(ctx);
     const method = endpoint.dialect === "1.0" ? "CancelTask" : "tasks/cancel";
     const params =
@@ -1090,14 +640,7 @@ export class A2aDriver implements BackgroundAgentDriver {
 
   async disposeConnection(connectionId: string): Promise<void> {
     this.discovered.delete(connectionId);
-    const watches = this.activeWatches.get(connectionId);
-    if (watches) {
-      for (const entry of watches) {
-        entry.controller.abort();
-      }
-      watches.clear();
-      this.activeWatches.delete(connectionId);
-    }
+    this.activeWatches.disposeConnection(connectionId);
   }
 }
 

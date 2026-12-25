@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { BUILTIN_BACKGROUND_AGENT_MANIFESTS } from "@openbot/shared/background-agents";
 import {
   detectLocalBackgroundAgents,
   LOCAL_AGENT_TARGETS,
@@ -50,7 +51,7 @@ describe("detectLocalBackgroundAgents", () => {
       "agy",
       `if [ "$1" = "--version" ]; then echo "agy 1.5.30"; exit 0; fi
 if [ "$1" = "login" ] && [ "$2" = "--status" ]; then
-  echo "DATABASE_URL=$DATABASE_URL KEY_ENCRYPTION_KEY=$KEY_ENCRYPTION_KEY" > "${leakedEnvLog}"
+  echo "DATABASE_URL=$DATABASE_URL KEY_ENCRYPTION_KEY=$KEY_ENCRYPTION_KEY POSTGRES_PASSWORD=$POSTGRES_PASSWORD DESKTOP_HOST_TOKEN=$DESKTOP_HOST_TOKEN" > "${leakedEnvLog}"
   echo "Signed in as user@example.com token=SECRET_AGY_TOKEN_DO_NOT_LEAK"
   exit 0
 fi`,
@@ -124,6 +125,14 @@ exit 0`,
     // 10. droid (Factory Droid): ready via FACTORY_API_KEY env var
     writeExecutable(binDir, "droid", `echo "droid 3.1.0"`);
 
+    // 11. openclaw: derived automatically from BUILTIN_BACKGROUND_AGENT_MANIFESTS
+    writeExecutable(binDir, "openclaw", `echo "openclaw 2026.12.0"`);
+    mkdirSync(path.join(homeDir, ".openclaw"), { recursive: true });
+    writeFileSync(
+      path.join(homeDir, ".openclaw", "openclaw.json"),
+      JSON.stringify({ gateway: { port: 18789 } }),
+    );
+
     const results = await detectLocalBackgroundAgents({
       env: {
         PATH: `${binDir}:/usr/bin:/bin`,
@@ -134,12 +143,18 @@ exit 0`,
         KEY_ENCRYPTION_KEY: "super-secret-enc-key",
         BETTER_AUTH_SECRET: "super-secret-better-auth",
         AGENT_TOOL_TOKEN: "super-secret-tool-token",
+        POSTGRES_PASSWORD: "super-secret-pg-password",
+        DESKTOP_HOST_TOKEN: "super-secret-desktop-token",
       },
       homeDir,
       includeFallbackPaths: false,
       timeoutMs: 2_000,
     });
 
+    const expectedManifestIds = BUILTIN_BACKGROUND_AGENT_MANIFESTS.filter((m) =>
+      Boolean(m.local),
+    ).map((m) => m.id);
+    expect(LOCAL_AGENT_TARGETS.map((t) => t.id)).toEqual(expectedManifestIds);
     expect(results).toHaveLength(LOCAL_AGENT_TARGETS.length);
     const byId = new Map(results.map((r) => [r.id, r]));
 
@@ -206,6 +221,15 @@ exit 0`,
       authStatus: "ready",
       authSource: "env_var",
     });
+    expect(byId.get("openclaw")).toMatchObject({
+      installed: true,
+      binary: "openclaw",
+      version: "2026.12.0",
+      driver: "acp_stdio",
+      nativeUpgradeDriver: "openclaw_gateway",
+      authStatus: "ready",
+      authSource: "config_file",
+    });
 
     // CRITICAL SECURITY CHECK: Zero secrets anywhere in serialized detection output
     const serialized = JSON.stringify(results);
@@ -218,7 +242,9 @@ exit 0`,
 
     // Verify server secrets were NEVER passed into probed subprocess env
     const envLog = await Bun.file(leakedEnvLog).text();
-    expect(envLog.trim()).toBe("DATABASE_URL= KEY_ENCRYPTION_KEY=");
+    expect(envLog.trim()).toBe(
+      "DATABASE_URL= KEY_ENCRYPTION_KEY= POSTGRES_PASSWORD= DESKTOP_HOST_TOKEN=",
+    );
   });
 
   test("handles missing binaries and kills hung probes within short timeout", async () => {

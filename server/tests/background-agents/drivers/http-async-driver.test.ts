@@ -8,24 +8,26 @@ import type {
   DriverConnectionContext,
   DriverStartInput,
 } from "../../../src/background-agents/drivers/types";
+import { createTestStartInput } from "./test-helpers";
 
 function makeInput(): DriverStartInput {
-  return {
-    sessionId: "bgs_http_1",
-    runId: "bgr_http_1",
-    idempotencyKey: "idem-http-1",
-    bot: { id: "bot_1", name: "Builder" },
-    prompt: "Refactor billing webhook handler",
-    permissionMode: "worktree_auto",
-    callbacks: {
-      mcpSessionUrl: "https://supabots.local/mcp/bgs_http_1",
-      webhookUrl: "https://supabots.local/callbacks/bgs_http_1",
-      claudeHookBaseUrl: "https://supabots.local/hooks/bgs_http_1",
-      ephemeralToken: "tok_http_123",
-      runAssertion: "assert_http_456",
+  return createTestStartInput(
+    {
+      sessionId: "bgs_http_1",
+      runId: "bgr_http_1",
+      idempotencyKey: "idem-http-1",
+      bot: { id: "bot_1", name: "Builder" },
+      prompt: "Refactor billing webhook handler",
+      callbacks: {
+        mcpSessionUrl: "https://supabots.local/mcp/bgs_http_1",
+        webhookUrl: "https://supabots.local/callbacks/bgs_http_1",
+        claudeHookBaseUrl: "https://supabots.local/hooks/bgs_http_1",
+        ephemeralToken: "tok_http_123",
+        runAssertion: "assert_http_456",
+      },
     },
-    signal: new AbortController().signal,
-  };
+    "https://supabots.local",
+  );
 }
 
 describe("HttpAsyncDriver", () => {
@@ -425,5 +427,53 @@ describe("HttpAsyncDriver", () => {
           e.summary === "ndjson-eof-flushed",
       ),
     ).toBe(true);
+  });
+
+  test("strips case-insensitive authorization, custom authHeaderName, and content-type from customHeaders", async () => {
+    const receivedHeaders: Record<string, string>[] = [];
+    server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        const hdrs: Record<string, string> = {};
+        req.headers.forEach((v, k) => {
+          hdrs[k.toLowerCase()] = v;
+        });
+        receivedHeaders.push(hdrs);
+        return Response.json({ ok: true, id: "run_hdr_1" });
+      },
+    });
+
+    const driver = new HttpAsyncDriver();
+    const ctx: DriverConnectionContext = {
+      connectionId: "conn_http_hdrs",
+      slug: "hdr-worker",
+      name: "Header Worker",
+      driver: "http_async",
+      executionLocality: "remote_http",
+      authMode: "api_key",
+      endpointUrl: `http://127.0.0.1:${server.port}`,
+      secrets: { outboundToken: "real-api-token" },
+      remoteConfig: {
+        authHeaderName: "X-Api-Key",
+        authPrefix: "",
+        customHeaders: {
+          authorization: "Bearer spoofed",
+          "x-api-key": "spoofed-lowercase-key",
+          "content-type": "text/plain",
+          "X-Allowed": "kept",
+        },
+        endpoints: {
+          createRun: { method: "POST", path: "/runs", runIdPath: "id" },
+        },
+      } as HttpAsyncRemoteConfig,
+    };
+
+    const handle = await driver.startOrResumeRun(ctx, makeInput(), () => {});
+    expect(handle.externalRunId).toBe("run_hdr_1");
+    expect(receivedHeaders).toHaveLength(1);
+    expect(receivedHeaders[0]?.["x-api-key"]).toBe("real-api-token");
+    expect(receivedHeaders[0]?.authorization).toBeUndefined();
+    expect(receivedHeaders[0]?.["content-type"]).toBe("application/json");
+    expect(receivedHeaders[0]?.["x-allowed"]).toBe("kept");
   });
 });

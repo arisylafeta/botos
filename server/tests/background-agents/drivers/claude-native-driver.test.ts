@@ -1,10 +1,10 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildClaudeChildEnv,
   buildClaudeHookSettings,
+  CLAUDE_NATIVE_CAPABILITIES,
   CLAUDE_STOP_HOOK_MAX_ACTIVE,
   type ClaudeNativeDriver,
   createClaudeNativeDriver,
@@ -14,12 +14,16 @@ import type {
   DriverConnectionContext,
   DriverStartInput,
 } from "../../../src/background-agents/drivers/types";
+import {
+  createTempEnvScope,
+  createTestDriverContext,
+  createTestStartInput,
+  createWorkspaceFixture,
+  waitForCondition,
+} from "./test-helpers";
 
-const tempDir = mkdtempSync(join(tmpdir(), "supabots-claude-driver-test-"));
-const allowedDir = mkdtempSync(join(tmpdir(), "supabots-claude-allowed-"));
-const outsideDir = mkdtempSync(join(tmpdir(), "supabots-claude-outside-"));
-const escapeSymlink = join(allowedDir, "escape-link");
-symlinkSync(outsideDir, escapeSymlink);
+const workspaceFixture = createWorkspaceFixture("supabots-claude-driver-test");
+const { tempDir, allowedDir, outsideDir, escapeSymlink } = workspaceFixture;
 
 const mockScriptPath = join(tempDir, "mock-claude.ts");
 
@@ -260,13 +264,10 @@ async function handleMsg(msg: Record<string, unknown>) {
 function makeCtx(
   overrides: Partial<DriverConnectionContext> = {},
 ): DriverConnectionContext {
-  return {
+  return createTestDriverContext("claude_native", {
     connectionId: "conn_claude_1",
     slug: "claude-local",
     name: "Claude Local",
-    driver: "claude_native",
-    executionLocality: "local_host",
-    authMode: "consumer_oauth",
     commandConfig: {
       command: process.execPath,
       args: [mockScriptPath],
@@ -275,13 +276,13 @@ function makeCtx(
       envAllowlist: ["MOCK_CLAUDE_MODE", "MOCK_CLAUDE_LOGGED_OUT"],
     },
     ...overrides,
-  };
+  });
 }
 
 function makeInput(
   overrides: Partial<DriverStartInput> = {},
 ): DriverStartInput {
-  return {
+  return createTestStartInput({
     sessionId: "bgs_claude_1",
     runId: "bgr_claude_1",
     idempotencyKey: "idem_claude_1",
@@ -289,64 +290,30 @@ function makeInput(
     cwd: allowedDir,
     model: "sonnet",
     effort: "high",
-    permissionMode: "worktree_auto",
     maxBudgetUsd: 2.5,
     callbacks: {
-      mcpSessionUrl:
-        "http://127.0.0.1:8787/api/background-agents/mcp/bgs_claude_1",
-      webhookUrl:
-        "http://127.0.0.1:8787/api/background-agents/callbacks/bgs_claude_1",
-      claudeHookBaseUrl:
-        "http://127.0.0.1:8787/api/background-agents/hooks/claude/bgs_claude_1",
       ephemeralToken: "tok_claude_ephem_1",
       runAssertion: "assert_claude_1",
     },
-    signal: new AbortController().signal,
     ...overrides,
-  };
+  });
 }
 
-async function waitFor<T>(
-  predicate: () => T | undefined | false,
-  timeoutMs = 5_000,
-): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const val = predicate();
-    if (val) return val;
-    await Bun.sleep(15);
-  }
-  throw new Error("Timed out waiting for condition");
-}
-
+const waitFor = waitForCondition;
 const activeDrivers: ClaudeNativeDriver[] = [];
-const savedEnv = new Map<string, string | undefined>();
-
-function setEnvTemp(vars: Record<string, string | undefined>) {
-  for (const [k, v] of Object.entries(vars)) {
-    if (!savedEnv.has(k)) {
-      savedEnv.set(k, process.env[k]);
-    }
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
-}
+const envScope = createTempEnvScope();
+const setEnvTemp = (vars: Record<string, string | undefined>) =>
+  envScope.set(vars);
 
 afterEach(async () => {
   for (const d of activeDrivers.splice(0)) {
     await d.disposeConnection("conn_claude_1");
   }
-  for (const [k, v] of savedEnv) {
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
-  savedEnv.clear();
+  envScope.restore();
 });
 
 afterAll(() => {
-  rmSync(tempDir, { recursive: true, force: true });
-  rmSync(allowedDir, { recursive: true, force: true });
-  rmSync(outsideDir, { recursive: true, force: true });
+  workspaceFixture.cleanup();
 });
 
 describe("ClaudeNativeDriver", () => {
@@ -872,5 +839,110 @@ describe("ClaudeNativeDriver", () => {
     );
     expect(h2.externalSessionId).toBe(h1.externalSessionId);
     await waitFor(() => ev2.find((e) => e.type === "run.terminal"));
+  });
+
+  test("enforces unified env-guard secrets, fail-closed empty allowedWorkspaces, accurate mcpInjection=false, PascalCase hook URLs, and strips permission-escalation CLI flags", async () => {
+    expect(CLAUDE_NATIVE_CAPABILITIES.mcpInjection).toBe(false);
+
+    // PascalCase hook URLs match POST /hooks/claude/:sessionId/:event
+    const hookSettings = buildClaudeHookSettings(
+      "http://127.0.0.1:8787/api/background-agents/hooks/claude/bgs_1",
+    );
+    expect(hookSettings.hooks.Stop[0]?.hooks[0]?.url).toEndWith("/Stop");
+    expect(hookSettings.hooks.SubagentStop[0]?.hooks[0]?.url).toEndWith(
+      "/SubagentStop",
+    );
+    expect(hookSettings.hooks.Notification[0]?.hooks[0]?.url).toEndWith(
+      "/Notification",
+    );
+    expect(hookSettings.hooks.PermissionRequest[0]?.hooks[0]?.url).toEndWith(
+      "/PermissionRequest",
+    );
+
+    // Unified env-guard blocks POSTGRES_PASSWORD, DESKTOP_HOST_TOKEN, REDIS_URL, and lowercase database_url
+    const env = buildClaudeChildEnv(
+      {
+        authMode: "api_key",
+        commandConfig: {
+          envAllowlist: [
+            "POSTGRES_PASSWORD",
+            "DESKTOP_HOST_TOKEN",
+            "REDIS_URL",
+            "database_url",
+            "SAFE_CLAUDE_VAR",
+          ],
+        },
+      },
+      undefined,
+      {
+        PATH: "/usr/bin",
+        POSTGRES_PASSWORD: "pg-secret",
+        DESKTOP_HOST_TOKEN: "desktop-secret",
+        REDIS_URL: "redis://secret",
+        database_url: "postgres://lower",
+        SAFE_CLAUDE_VAR: "ok",
+      },
+    );
+    expect(env.POSTGRES_PASSWORD).toBeUndefined();
+    expect(env.DESKTOP_HOST_TOKEN).toBeUndefined();
+    expect(env.REDIS_URL).toBeUndefined();
+    expect(env.database_url).toBeUndefined();
+    expect(env.SAFE_CLAUDE_VAR).toBe("ok");
+
+    // Fail-closed on empty allowedWorkspaces
+    const driver = createClaudeNativeDriver();
+    activeDrivers.push(driver);
+    await expect(
+      driver.startOrResumeRun(
+        makeCtx({
+          commandConfig: {
+            command: process.execPath,
+            args: [mockScriptPath],
+            allowedWorkspaces: [],
+          },
+        }),
+        makeInput({ cwd: allowedDir }),
+        () => {},
+      ),
+    ).rejects.toThrow(/allowedWorkspaces/i);
+
+    // User-supplied permission flags cannot override read_only -> plan
+    setEnvTemp({ MOCK_CLAUDE_MODE: "env-and-flags" });
+    const events: BgAgentEvent[] = [];
+    await driver.startOrResumeRun(
+      makeCtx({
+        commandConfig: {
+          command: process.execPath,
+          args: [
+            mockScriptPath,
+            "--dangerously-skip-permissions",
+            "--permission-mode",
+            "bypassPermissions",
+            "--permission-mode=bypassPermissions",
+            "--permission-prompts=none",
+          ],
+          allowedWorkspaces: [allowedDir],
+          envAllowlist: ["MOCK_CLAUDE_MODE"],
+        },
+      }),
+      makeInput({ permissionMode: "read_only" }),
+      (e) => events.push(e),
+    );
+    await waitFor(() => events.find((e) => e.type === "run.terminal"));
+    const delta = events.find(
+      (e): e is Extract<BgAgentEvent, { type: "text.delta" }> =>
+        e.type === "text.delta" && e.channel === "output",
+    );
+    const snap = JSON.parse(delta!.delta) as { argv: string[] };
+    expect(snap.argv).not.toContain("--dangerously-skip-permissions");
+    expect(snap.argv).not.toContain("bypassPermissions");
+    expect(snap.argv).not.toContain("--permission-mode=bypassPermissions");
+    expect(snap.argv).not.toContain("--permission-prompts=none");
+    const modeIdx = snap.argv.indexOf("--permission-mode");
+    expect(modeIdx).toBeGreaterThan(-1);
+    expect(snap.argv[modeIdx + 1]).toBe("plan");
+    const promptsIdx = snap.argv.indexOf("--permission-prompts");
+    expect(promptsIdx).toBeGreaterThan(-1);
+    expect(snap.argv[promptsIdx + 1]).toBe("host");
   });
 });

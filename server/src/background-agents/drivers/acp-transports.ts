@@ -1,4 +1,18 @@
+import { buildRemoteHeaders, readHttpErrorBody } from "./shared/http-utils";
+import { isRecord } from "./shared/json-utils";
+import {
+  bindAbortSignal,
+  spawnPipedSubprocess,
+  terminateSubprocess,
+} from "./shared/process-utils";
+import {
+  readSseStream,
+  readStrictLfLines,
+  type SseEventFrame,
+} from "./shared/stream-utils";
 import type { DriverConnectionContext } from "./types";
+
+export { readSseStream, type SseEventFrame };
 
 export interface JsonRpcErrorObject {
   code: number;
@@ -31,111 +45,6 @@ export interface AcpTransport {
   onError(handler: (error: Error) => void): () => void;
   onClose(handler: (info: AcpTransportCloseInfo) => void): () => void;
   close(): Promise<void>;
-}
-
-export interface SseEventFrame {
-  event?: string;
-  id?: string;
-  data: string;
-}
-
-/**
- * Incremental Server-Sent Events (SSE) parser supporting multi-line `data:` blocks,
- * optional `event:` and `id:` fields, CRLF/LF line endings, and clean EOF flushing.
- */
-export async function readSseStream(
-  body: ReadableStream<Uint8Array>,
-  onEvent: (frame: SseEventFrame) => void,
-  signal?: AbortSignal,
-): Promise<void> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let eventName: string | undefined;
-  let eventId: string | undefined;
-  let dataLines: string[] = [];
-
-  const flush = () => {
-    if (dataLines.length === 0) {
-      eventName = undefined;
-      eventId = undefined;
-      return;
-    }
-    const frame: SseEventFrame = {
-      ...(eventName ? { event: eventName } : {}),
-      ...(eventId ? { id: eventId } : {}),
-      data: dataLines.join("\n"),
-    };
-    eventName = undefined;
-    eventId = undefined;
-    dataLines = [];
-    onEvent(frame);
-  };
-
-  const processLine = (line: string) => {
-    if (line === "") {
-      flush();
-      return;
-    }
-    if (line.startsWith(":")) return;
-    const colon = line.indexOf(":");
-    const field = colon === -1 ? line : line.slice(0, colon);
-    let value = colon === -1 ? "" : line.slice(colon + 1);
-    if (value.startsWith(" ")) value = value.slice(1);
-
-    if (field === "data") {
-      dataLines.push(value);
-    } else if (field === "event") {
-      eventName = value;
-    } else if (field === "id") {
-      eventId = value;
-    }
-  };
-
-  const onAbort = () => {
-    void reader.cancel().catch(() => {});
-  };
-  if (signal) {
-    if (signal.aborted) {
-      await reader.cancel().catch(() => {});
-      reader.releaseLock();
-      return;
-    }
-    signal.addEventListener("abort", onAbort, { once: true });
-  }
-
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let newline = buffer.indexOf("\n");
-      while (newline !== -1) {
-        const line = buffer.slice(0, newline).replace(/\r$/, "");
-        buffer = buffer.slice(newline + 1);
-        processLine(line);
-        newline = buffer.indexOf("\n");
-      }
-    }
-    const tail = (buffer + decoder.decode()).replace(/\r$/, "");
-    if (tail.length > 0) {
-      processLine(tail);
-    }
-    flush();
-  } finally {
-    if (signal) {
-      signal.removeEventListener("abort", onAbort);
-    }
-    reader.releaseLock();
-  }
-}
-
-const MAX_STDERR_BYTES = 16_384;
-
-function appendBounded(current: string, chunk: string): string {
-  const combined = current + chunk;
-  if (combined.length <= MAX_STDERR_BYTES) return combined;
-  return combined.slice(combined.length - MAX_STDERR_BYTES);
 }
 
 class TransportEmitter {
@@ -203,8 +112,7 @@ export class LocalSubprocessTransport
   readonly kind: "local_stdio" | "sandbox_exec";
   private readonly proc: Bun.Subprocess<"pipe", "pipe", "pipe">;
   private readonly closeGraceMs: number;
-  private readonly signal?: AbortSignal;
-  private readonly onAbort?: () => void;
+  private readonly abortCleanup?: () => void;
   private stderrTail = "";
   private closePromise: Promise<void> | null = null;
 
@@ -212,23 +120,49 @@ export class LocalSubprocessTransport
     super();
     this.kind = options.kindOverride ?? "local_stdio";
     this.closeGraceMs = options.closeGraceMs ?? 500;
-    this.signal = options.signal;
 
-    this.proc = Bun.spawn([options.command, ...options.args], {
+    const { proc, stderrPromise } = spawnPipedSubprocess({
+      argv: [options.command, ...options.args],
       cwd: options.cwd,
       env: options.env,
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "pipe",
+    });
+    this.proc = proc;
+
+    const stderrDone = stderrPromise.then((tail) => {
+      this.stderrTail = tail;
     });
 
-    const stdoutDone = this.pumpStdout(this.proc.stdout);
-    const stderrDone = this.pumpStderr(this.proc.stderr);
+    const stdoutDone = readStrictLfLines(
+      this.proc.stdout,
+      (line) => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        try {
+          const parsed = JSON.parse(trimmed) as JsonRpcMessage;
+          this.emitMessage(parsed);
+        } catch (error) {
+          this.emitError(
+            new Error(
+              `Malformed ACP JSON-RPC line: ${
+                error instanceof Error ? error.message : String(error)
+              }`,
+            ),
+          );
+        }
+      },
+      { ignoreReadErrors: false },
+    ).catch((error) => {
+      if (!this.closed) {
+        this.emitError(
+          error instanceof Error ? error : new Error(String(error)),
+        );
+      }
+    });
 
     void Promise.allSettled([stdoutDone, stderrDone, this.proc.exited]).then(
       ([, , exitRes]) => {
         const code = exitRes.status === "fulfilled" ? exitRes.value : null;
-        this.detachAbortListener();
+        this.abortCleanup?.();
         this.emitClose({
           code,
           stderr: this.stderrTail.trim() || undefined,
@@ -236,90 +170,10 @@ export class LocalSubprocessTransport
       },
     );
 
-    if (this.signal) {
-      const abortHandler = () => {
+    if (options.signal) {
+      this.abortCleanup = bindAbortSignal(options.signal, () => {
         void this.close();
-      };
-      this.onAbort = abortHandler;
-      if (this.signal.aborted) {
-        void this.close();
-      } else {
-        this.signal.addEventListener("abort", abortHandler, { once: true });
-      }
-    }
-  }
-
-  private detachAbortListener(): void {
-    if (this.signal && this.onAbort) {
-      this.signal.removeEventListener("abort", this.onAbort);
-    }
-  }
-
-  private async pumpStdout(stream: ReadableStream<Uint8Array>): Promise<void> {
-    const reader = stream.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-
-    const handleLine = (line: string) => {
-      const trimmed = line.trim();
-      if (!trimmed) return;
-      try {
-        const parsed = JSON.parse(trimmed) as JsonRpcMessage;
-        this.emitMessage(parsed);
-      } catch (error) {
-        this.emitError(
-          new Error(
-            `Malformed ACP JSON-RPC line: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          ),
-        );
-      }
-    };
-
-    try {
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let newline = buffer.indexOf("\n");
-        while (newline !== -1) {
-          const line = buffer.slice(0, newline).replace(/\r$/, "");
-          buffer = buffer.slice(newline + 1);
-          handleLine(line);
-          newline = buffer.indexOf("\n");
-        }
-      }
-      const tail = (buffer + decoder.decode()).replace(/\r$/, "");
-      if (tail.trim()) handleLine(tail);
-    } catch (error) {
-      if (!this.closed) {
-        this.emitError(
-          error instanceof Error ? error : new Error(String(error)),
-        );
-      }
-    } finally {
-      reader.releaseLock();
-    }
-  }
-
-  private async pumpStderr(stream: ReadableStream<Uint8Array>): Promise<void> {
-    const reader = stream.getReader();
-    const decoder = new TextDecoder();
-    try {
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        this.stderrTail = appendBounded(
-          this.stderrTail,
-          decoder.decode(value, { stream: true }),
-        );
-      }
-      this.stderrTail = appendBounded(this.stderrTail, decoder.decode());
-    } catch {
-      // Ignore stderr stream close races on subprocess shutdown.
-    } finally {
-      reader.releaseLock();
+      });
     }
   }
 
@@ -341,53 +195,15 @@ export class LocalSubprocessTransport
   }
 
   private async performClose(): Promise<void> {
-    this.detachAbortListener();
+    this.abortCleanup?.();
     try {
-      this.proc.stdin.end();
-    } catch {
-      // stdin already closed
-    }
-
-    let killTimer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const exitedQuickly = await Promise.race([
-        this.proc.exited.then(() => true),
-        new Promise<boolean>((resolve) => {
-          killTimer = setTimeout(() => resolve(false), 150);
-        }),
-      ]);
-      if (killTimer) {
-        clearTimeout(killTimer);
-        killTimer = undefined;
-      }
-
-      if (!exitedQuickly) {
-        try {
-          this.proc.kill("SIGTERM");
-        } catch {
-          // Process already exited
-        }
-        const exitedAfterTerm = await Promise.race([
-          this.proc.exited.then(() => true),
-          new Promise<boolean>((resolve) => {
-            killTimer = setTimeout(() => resolve(false), this.closeGraceMs);
-          }),
-        ]);
-        if (killTimer) {
-          clearTimeout(killTimer);
-          killTimer = undefined;
-        }
-        if (!exitedAfterTerm) {
-          try {
-            this.proc.kill("SIGKILL");
-          } catch {
-            // Process already exited
-          }
-          await this.proc.exited.catch(() => {});
-        }
-      }
+      await terminateSubprocess(this.proc, {
+        signal: "SIGTERM",
+        graceMs: this.closeGraceMs,
+        closeStdin: true,
+        stdinGraceMs: 150,
+      });
     } finally {
-      if (killTimer) clearTimeout(killTimer);
       this.emitClose({
         code: this.proc.exitCode,
         stderr: this.stderrTail.trim() || undefined,
@@ -476,12 +292,11 @@ function mapRpcMethodToDesktopOp(message: JsonRpcMessage): string {
 }
 
 function isJsonRpcLike(value: unknown): value is JsonRpcMessage {
-  if (!value || typeof value !== "object") return false;
-  const obj = value as Record<string, unknown>;
+  if (!isRecord(value)) return false;
   return (
-    obj.jsonrpc === "2.0" ||
-    "method" in obj ||
-    ("id" in obj && ("result" in obj || "error" in obj))
+    value.jsonrpc === "2.0" ||
+    "method" in value ||
+    ("id" in value && ("result" in value || "error" in value))
   );
 }
 
@@ -496,22 +311,16 @@ export class DesktopOutboxTransport
   readonly kind = "desktop_outbox" as const;
   private readonly options: DesktopOutboxTransportOptions;
   private readonly controller = new AbortController();
-  private readonly onExternalAbort?: () => void;
+  private readonly abortCleanup?: () => void;
 
   constructor(options: DesktopOutboxTransportOptions) {
     super();
     this.options = options;
 
     if (options.signal) {
-      const abortHandler = () => {
+      this.abortCleanup = bindAbortSignal(options.signal, () => {
         void this.close();
-      };
-      this.onExternalAbort = abortHandler;
-      if (options.signal.aborted) {
-        this.controller.abort();
-      } else {
-        options.signal.addEventListener("abort", abortHandler, { once: true });
-      }
+      });
     }
   }
 
@@ -558,15 +367,14 @@ export class DesktopOutboxTransport
     }
 
     const res = outcome.result;
-    if (res && typeof res === "object" && !Array.isArray(res)) {
-      const rec = res as Record<string, unknown>;
-      if (Array.isArray(rec.events)) {
-        for (const ev of rec.events) {
+    if (isRecord(res)) {
+      if (Array.isArray(res.events)) {
+        for (const ev of res.events) {
           if (isJsonRpcLike(ev)) this.emitMessage(ev);
         }
       }
-      if (isJsonRpcLike(rec.response)) {
-        this.emitMessage(rec.response);
+      if (isJsonRpcLike(res.response)) {
+        this.emitMessage(res.response);
         return;
       }
       if (isJsonRpcLike(res)) {
@@ -585,9 +393,7 @@ export class DesktopOutboxTransport
   }
 
   async close(): Promise<void> {
-    if (this.options.signal && this.onExternalAbort) {
-      this.options.signal.removeEventListener("abort", this.onExternalAbort);
-    }
+    this.abortCleanup?.();
     this.controller.abort();
     this.emitClose({ code: 0 });
   }
@@ -615,8 +421,7 @@ export class AcpRemoteHttpTransport
   private readonly authToken?: string | null;
   private readonly customHeaders: Record<string, string>;
   private readonly activeControllers = new Set<AbortController>();
-  private readonly externalSignal?: AbortSignal;
-  private readonly onExternalAbort?: () => void;
+  private readonly abortCleanup?: () => void;
   private remoteSessionId: string | undefined;
 
   constructor(options: AcpRemoteHttpTransportOptions) {
@@ -625,20 +430,11 @@ export class AcpRemoteHttpTransport
     this.fetchFn = options.fetchFn ?? fetch;
     this.authToken = options.authToken;
     this.customHeaders = { ...(options.customHeaders ?? {}) };
-    this.externalSignal = options.signal;
 
-    if (this.externalSignal) {
-      const abortHandler = () => {
+    if (options.signal) {
+      this.abortCleanup = bindAbortSignal(options.signal, () => {
         void this.close();
-      };
-      this.onExternalAbort = abortHandler;
-      if (this.externalSignal.aborted) {
-        void this.close();
-      } else {
-        this.externalSignal.addEventListener("abort", abortHandler, {
-          once: true,
-        });
-      }
+      });
     }
   }
 
@@ -652,17 +448,17 @@ export class AcpRemoteHttpTransport
     const reqController = new AbortController();
     this.activeControllers.add(reqController);
 
-    const headers: Record<string, string> = {
-      ...this.customHeaders,
-      "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
-    };
-    if (this.authToken) {
-      headers.Authorization = `Bearer ${this.authToken}`;
-    }
-    if (this.remoteSessionId) {
-      headers["Acp-Session-Id"] = this.remoteSessionId;
-    }
+    const headers = buildRemoteHeaders({
+      customHeaders: this.customHeaders,
+      bearerToken: this.authToken,
+      extra: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        ...(this.remoteSessionId
+          ? { "Acp-Session-Id": this.remoteSessionId }
+          : {}),
+      },
+    });
 
     try {
       const response = await this.fetchFn(this.endpointUrl, {
@@ -684,8 +480,8 @@ export class AcpRemoteHttpTransport
       }
 
       if (!response.ok) {
-        const errText = await response.text().catch(() => "");
-        const summary = `ACP remote HTTP ${response.status}${errText ? `: ${errText.slice(0, 200)}` : ""}`;
+        const errText = await readHttpErrorBody(response, 200);
+        const summary = `ACP remote HTTP ${response.status}${errText ? `: ${errText}` : ""}`;
         if (rpc.id !== undefined) {
           this.emitMessage({
             jsonrpc: "2.0",
@@ -756,9 +552,7 @@ export class AcpRemoteHttpTransport
   }
 
   async close(): Promise<void> {
-    if (this.externalSignal && this.onExternalAbort) {
-      this.externalSignal.removeEventListener("abort", this.onExternalAbort);
-    }
+    this.abortCleanup?.();
     for (const ctrl of this.activeControllers) {
       ctrl.abort();
     }
