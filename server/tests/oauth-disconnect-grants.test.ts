@@ -3,7 +3,7 @@ import type { MiddlewareHandler } from "hono";
 import { Hono } from "hono";
 import type { AuditEventInput, AuditStore } from "../src/audit";
 import type { AppVariables } from "../src/auth/guards";
-import { encryptSecret } from "../src/credentials";
+import { CredentialRefusedError, encryptSecret } from "../src/credentials";
 import { mcpServers, mcpUserCredentials } from "../src/db/schema";
 import {
   decodeJwtClaims,
@@ -17,7 +17,7 @@ import {
 } from "../src/plugins/oauth";
 import { redeemRemoteCode } from "../src/plugins/remote-oauth";
 import { createPluginRoutes } from "../src/plugins/routes";
-import { createPluginStore } from "../src/plugins/store";
+import { createPluginStore, PluginInvariantError } from "../src/plugins/store";
 import { createV2Routes } from "../src/v2";
 
 function makeJwt(payload: unknown): string {
@@ -73,6 +73,7 @@ describe("accountLabel extraction & SSRF safety", () => {
       `a.${Buffer.from("[]").toString("base64url")}.c`,
       `a.${Buffer.from('"string"').toString("base64url")}.c`,
       `a.${Buffer.from("{broken-json").toString("base64url")}.c`,
+      `a.${"A".repeat(20_000)}.c`,
       123,
       null,
       undefined,
@@ -754,6 +755,68 @@ describe("user-oauth disconnect, ALL-tools default grants, and owner tool/refres
     ]);
   });
 
+  test("giveBotApp skips refreshTools when needsConnect is true and catches refreshTools faults safely", async () => {
+    const unconnected = mountHarness({
+      actorId: "user-1",
+      storeOverrides: {
+        inspectApp: async () => ({
+          access: {
+            key: "treg",
+            displayName: "Treg",
+            logo: null,
+            provider: "catalogue",
+            account: "personal",
+            connect: "oauth",
+            state: "owner_grantable",
+            unavailable: null,
+            accountHolder: "you",
+            asksFirst: false,
+            granted: false,
+            ownerGrants: "any",
+            givenByOwner: false,
+            needsConnect: true,
+            connectedAt: null,
+            requestKind: null,
+            request: null,
+          },
+          unavailable: null,
+          answeringId: "treg",
+          rowIds: ["treg"],
+          toolkit: null,
+          entry: null,
+          sharedUsable: false,
+          vouched: true,
+        }),
+        appTools: async () => [],
+      },
+    });
+
+    const unconnectedRes = await unconnected.app.request(
+      "http://openbot.test/api/v2/organizations/default/bots/bot-1/apps/treg/give",
+      { method: "POST" },
+    );
+    expect(unconnectedRes.status).toBe(409);
+    // Must not call refreshTools when the user hasn't connected (protects mcp_servers.lastError)
+    expect(unconnected.refreshCalls).toEqual([]);
+
+    const faulted = mountHarness({
+      actorId: "user-1",
+      storeOverrides: {
+        appTools: async () => [],
+        refreshTools: async () => {
+          throw new PluginInvariantError("internal column mismatch");
+        },
+      },
+    });
+    const faultRes = await faulted.app.request(
+      "http://openbot.test/api/v2/organizations/default/bots/bot-1/apps/treg/give",
+      { method: "POST" },
+    );
+    expect(faultRes.status).toBe(409);
+    const faultBody = (await faultRes.json()) as { detail?: string };
+    expect(faultBody.detail ?? "").not.toContain("internal column mismatch");
+  });
+
   test("admin approve defaults to ALL tools while preserving explicit partial selection", async () => {
     const { app, grantedCalls } = mountHarness({
       actorId: "admin-1",
@@ -904,6 +967,7 @@ describe("PluginStore.disconnectUserOAuth & connectionsFor store behavior", () =
    */
   async function createInMemoryHarness(opts?: {
     revokeResult?: boolean | "throw";
+    onRevokeOAuthToken?: () => Promise<void> | void;
   }) {
     const aliceEncrypted = await encryptSecret(
       ENCRYPTION_KEY,
@@ -1092,14 +1156,15 @@ describe("PluginStore.disconnectUserOAuth & connectionsFor store behavior", () =
             returning: async () => {
               const params = extractParams(expr);
               if (table === mcpUserCredentials) {
-                const [serverId, userId] = params;
+                const [serverId, userId, credentialId] = params;
                 const deleted: { serverId: string }[] = [];
                 for (let i = userConns.length - 1; i >= 0; i -= 1) {
                   const row = userConns[i];
                   if (
                     row &&
                     row.serverId === serverId &&
-                    row.userId === userId
+                    row.userId === userId &&
+                    (!credentialId || row.credentialId === credentialId)
                   ) {
                     userConns.splice(i, 1);
                     deleted.push({ serverId: row.serverId });
@@ -1153,7 +1218,12 @@ describe("PluginStore.disconnectUserOAuth & connectionsFor store behavior", () =
         },
         revoke: async (id) => {
           const row = creds.get(id);
-          if (!row) throw new Error(`missing credential ${id}`);
+          if (!row || row.revokedAt !== null) {
+            throw new CredentialRefusedError(
+              "Credential was not found or already revoked",
+              404,
+            );
+          }
           row.revokedAt = new Date();
           revokedVaultIds.push(id);
           return row.revokedAt;
@@ -1176,6 +1246,7 @@ describe("PluginStore.disconnectUserOAuth & connectionsFor store behavior", () =
       policy: () => ({ mode: "enforce", deny: [], allow: ["true"] }),
       revokeOAuthToken: async (input) => {
         rfc7009Calls.push(input);
+        await opts?.onRevokeOAuthToken?.();
         if (opts?.revokeResult === "throw") {
           throw new Error("vendor unreachable");
         }
@@ -1285,5 +1356,87 @@ describe("PluginStore.disconnectUserOAuth & connectionsFor store behavior", () =
       owner: "user-alice",
       vendorRevocationRequested: false,
     });
+  });
+
+  test("concurrent invalid_grant revocation during RFC 7009 call does not abort transaction and cleans up join row idempotently", async () => {
+    let simulateInvalidGrant: (() => void) | null = null;
+    const h = await createInMemoryHarness({
+      revokeResult: true,
+      onRevokeOAuthToken: () => {
+        simulateInvalidGrant?.();
+      },
+    });
+    simulateInvalidGrant = () => {
+      // Simulate concurrent invalid_grant marking cred-alice revoked while RFC 7009 is in flight
+      const cred = h.creds.get("cred-alice");
+      if (cred) cred.revokedAt = new Date();
+    };
+
+    const result = await h.store.disconnectUserOAuth({
+      serverId: "treg",
+      userId: "user-alice",
+      by: "user-alice",
+      reason: "self",
+    });
+
+    expect(result).toEqual({ vendorRevocationRequested: true });
+    expect(await h.store.connectionsFor("user-alice")).toEqual([]);
+    expect(h.auditEvents).toHaveLength(1);
+    expect(h.creds.get("cred-bob")?.revokedAt).toBeNull();
+  });
+
+  test("concurrent reconnect during slow RFC 7009 disconnect preserves the newly connected credential", async () => {
+    let simulateReconnect: (() => Promise<void>) | null = null;
+    const h = await createInMemoryHarness({
+      revokeResult: true,
+      onRevokeOAuthToken: async () => {
+        await simulateReconnect?.();
+      },
+    });
+    simulateReconnect = async () => {
+      // Simulate swapUserCredential rotating cred-alice -> cred-alice-2 while disconnect is in flight
+      const oldCred = h.creds.get("cred-alice");
+      if (oldCred) oldCred.revokedAt = new Date();
+      h.creds.set("cred-alice-2", {
+        id: "cred-alice-2",
+        kind: "mcp_user_token",
+        provider: "treg",
+        keyId: "user-alice",
+        encryptedValue: await encryptSecret(ENCRYPTION_KEY, "rt-alice-new"),
+        metadata: {
+          server: "treg",
+          scope: "treg:call",
+          accountLabel: "alice-new@treg.test",
+        },
+        revokedAt: null,
+      });
+      const conn = h.userConns.find(
+        (row) => row.serverId === "treg" && row.userId === "user-alice",
+      );
+      if (conn) conn.credentialId = "cred-alice-2";
+    };
+
+    const result = await h.store.disconnectUserOAuth({
+      serverId: "treg",
+      userId: "user-alice",
+      by: "user-alice",
+      reason: "self",
+    });
+
+    expect(result).toEqual({ vendorRevocationRequested: true });
+    // Newly reconnected cred-alice-2 MUST remain live and connected
+    expect(h.creds.get("cred-alice-2")?.revokedAt).toBeNull();
+    expect(await h.store.connectionsFor("user-alice")).toEqual([
+      {
+        serverId: "treg",
+        scope: "treg:call",
+        connectedAt: "2026-12-25T16:00:00.000Z",
+        revoked: false,
+        accountLabel: "alice-new@treg.test",
+        canDisconnect: true,
+      },
+    ]);
+    // No misleading disconnect audit event emitted when the newer reconnect won
+    expect(h.auditEvents).toEqual([]);
   });
 });

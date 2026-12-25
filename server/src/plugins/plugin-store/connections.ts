@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { createAuditStore, recordAuditEvent } from "../../audit";
-import { decryptSecret } from "../../credentials";
+import { CredentialRefusedError, decryptSecret } from "../../credentials";
 import type { Database } from "../../db/client";
 import {
   brokeredAccounts,
@@ -469,32 +469,50 @@ export function connectionMethods(context: StoreContext) {
       let deletedRow = false;
       let revokedCredential = false;
       await database.transaction(async (transaction) => {
-        if (held && !held.revokedAt) {
-          await credentials.revoke(held.credentialId, transaction);
-          revokedCredential = true;
-        }
-        const deleted = await transaction
-          .delete(mcpUserCredentials)
-          .where(
-            and(
-              eq(mcpUserCredentials.serverId, input.serverId),
-              eq(mcpUserCredentials.userId, input.userId),
-            ),
-          )
-          .returning({ serverId: mcpUserCredentials.serverId });
-        deletedRow = deleted.length > 0;
+        const revokeIfLive = async (credentialId: string): Promise<boolean> => {
+          try {
+            await credentials.revoke(credentialId, transaction);
+            return true;
+          } catch (error) {
+            if (error instanceof CredentialRefusedError) {
+              return false;
+            }
+            throw error;
+          }
+        };
 
-        const strayLive = await credentials.findLiveByKey(
-          {
-            kind: "mcp_user_token",
-            provider: input.serverId,
-            keyId: input.userId,
-          },
-          transaction,
-        );
-        if (strayLive) {
-          await credentials.revoke(strayLive.id, transaction);
-          revokedCredential = true;
+        if (held) {
+          const deleted = await transaction
+            .delete(mcpUserCredentials)
+            .where(
+              and(
+                eq(mcpUserCredentials.serverId, input.serverId),
+                eq(mcpUserCredentials.userId, input.userId),
+                eq(mcpUserCredentials.credentialId, held.credentialId),
+              ),
+            )
+            .returning({ serverId: mcpUserCredentials.serverId });
+          deletedRow = deleted.length > 0;
+
+          if (!held.revokedAt) {
+            if (await revokeIfLive(held.credentialId)) {
+              revokedCredential = true;
+            }
+          }
+        }
+
+        if (!held || deletedRow) {
+          const strayLive = await credentials.findLiveByKey(
+            {
+              kind: "mcp_user_token",
+              provider: input.serverId,
+              keyId: input.userId,
+            },
+            transaction,
+          );
+          if (strayLive && (await revokeIfLive(strayLive.id))) {
+            revokedCredential = true;
+          }
         }
       });
 

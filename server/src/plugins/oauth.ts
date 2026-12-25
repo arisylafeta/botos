@@ -465,17 +465,26 @@ export function sanitizeAccountLabel(raw: unknown): string | null {
   return normalized.slice(0, MAX_ACCOUNT_LABEL).trim() || null;
 }
 
+/** Max base64url payload length we will decode when extracting display claims from an id_token. */
+const MAX_JWT_PAYLOAD_LENGTH = 16_384;
+
 /**
  * Decode a JWT's payload claims strictly for best-effort display-label extraction (`email`,
  * `preferred_username`, `name`, `sub`). Never used for authentication or authorization.
- * Returns null for any malformed token or non-object payload.
+ * Returns null for any malformed or oversized token or non-object payload.
  */
 export function decodeJwtClaims(
   token: unknown,
 ): Record<string, unknown> | null {
   if (typeof token !== "string") return null;
   const parts = token.split(".");
-  if (parts.length !== 3 || !parts[1]) return null;
+  if (
+    parts.length !== 3 ||
+    !parts[1] ||
+    parts[1].length > MAX_JWT_PAYLOAD_LENGTH
+  ) {
+    return null;
+  }
   try {
     const json = Buffer.from(parts[1], "base64url").toString("utf8");
     const parsed: unknown = JSON.parse(json);
@@ -591,7 +600,10 @@ export async function fetchAccountLabelFromUserinfo(input: {
       redirect: "manual",
       signal: AbortSignal.timeout(USERINFO_TIMEOUT_MS),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => {});
+      return null;
+    }
     const body = asRecord(await response.json().catch(() => null));
     if (!body) return null;
     return (
