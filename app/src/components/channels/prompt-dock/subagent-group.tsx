@@ -184,8 +184,8 @@ export function SubagentGroup({ items, inline = false }: SubagentGroupProps) {
       className={cn(
         "group/agents",
         inline
-          ? // Over the strip's line: the summary stays on it, the list opens above.
-            "pointer-events-none absolute inset-x-0 bottom-full z-10 h-9"
+          ? // Pulled up onto the strip's line; the open list takes room below it.
+            "pointer-events-none relative z-10 -mt-9 w-full"
           : "px-3 py-1",
       )}
     >
@@ -214,8 +214,7 @@ export function SubagentGroup({ items, inline = false }: SubagentGroupProps) {
       <div
         className={cn(
           "max-h-[40dvh] overflow-y-auto pb-1",
-          inline &&
-            "pointer-events-auto absolute inset-x-0 bottom-full bg-background/95 backdrop-blur-sm",
+          inline && "pointer-events-auto",
         )}
       >
         {items.map((agent) => (
