@@ -3717,6 +3717,11 @@ const bgAgentSweeps: Array<{ stop: () => void }> = [];
 let bgWorkOfferedListener: WorkOfferedListener | undefined;
 
 if (config.backgroundAgentsEnabled) {
+  if (!config.publicUrl) {
+    console.warn(
+      `[background-agents] PUBLIC_URL is not configured; callbackBaseUrl defaults to http://127.0.0.1:${port}. Remote HTTP background agents will not be able to reach callbacks or MCP tools until PUBLIC_URL is set.`,
+    );
+  }
   const safeSweep = (label: string, fn: () => Promise<unknown>) => async () => {
     try {
       await fn();
@@ -3749,20 +3754,27 @@ if (config.backgroundAgentsEnabled) {
       30_000,
     ),
   );
-  bgWorkOfferedListener = await startWorkOfferedListener(
-    config.databaseUrl,
-    (kind) => {
-      if (kind === BG_AGENT_CONTROL_KIND) {
-        void backgroundAgentRunners.sweepControl().catch(() => {});
-      } else if (kind === BG_AGENT_CALLBACK_KIND) {
-        void backgroundAgentRunners.sweepCallbacks().catch(() => {});
-      } else if (kind === BG_AGENT_DISPATCH_KIND) {
-        void backgroundAgentRunners.sweepDispatch().catch(() => {});
-      } else if (kind === BG_AGENT_WATCH_KIND) {
-        void backgroundAgentRunners.sweepWatch().catch(() => {});
-      }
-    },
-  );
+  try {
+    bgWorkOfferedListener = await startWorkOfferedListener(
+      config.databaseUrl,
+      (kind) => {
+        if (kind === BG_AGENT_CONTROL_KIND) {
+          void backgroundAgentRunners.sweepControl().catch(() => {});
+        } else if (kind === BG_AGENT_CALLBACK_KIND) {
+          void backgroundAgentRunners.sweepCallbacks().catch(() => {});
+        } else if (kind === BG_AGENT_DISPATCH_KIND) {
+          void backgroundAgentRunners.sweepDispatch().catch(() => {});
+        } else if (kind === BG_AGENT_WATCH_KIND) {
+          void backgroundAgentRunners.sweepWatch().catch(() => {});
+        }
+      },
+    );
+  } catch (error) {
+    console.warn(
+      "[background-agents] Postgres LISTEN work listener unavailable; falling back to periodic polling sweeps:",
+      error instanceof Error ? error.message : error,
+    );
+  }
 }
 
 /*
@@ -4910,7 +4922,6 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     for (const sweep of deliverySweeps) sweep.stop();
     for (const sweep of bgAgentSweeps) sweep.stop();
     backgroundAgentRunners.stop();
-    backgroundAgentRuntime.streamBus.dispose();
     void Promise.allSettled([
       productTelemetry.flush(),
       shutdownLangfuse(),
@@ -4919,6 +4930,8 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
       // Started only where handing work between Bots is switched on, so it is often not there.
       workOfferedListener?.stop() ?? Promise.resolve(),
       bgWorkOfferedListener?.stop() ?? Promise.resolve(),
+      backgroundAgentRuntime.disposeAll(),
+      backgroundAgentMcp.close(),
       Promise.resolve(retentionSweeps.stop()),
       embeddedThreads?.close() ?? Promise.resolve(),
     ]).finally(() => process.exit(0));

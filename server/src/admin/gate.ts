@@ -9,11 +9,12 @@
  * Fail closed: a capability that cannot be read refuses (503). Where the enterprise controls were
  * never installed (a unit test, a script) the gate passes everything, which is the product as it was.
  */
-import { eq } from "drizzle-orm";
+import { LOCAL_HOST_SUBPROCESS_DRIVERS } from "@openbot/shared/background-agents";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
 import { recordAuditEvent } from "../audit";
 import type { AppVariables } from "../auth/guards";
-import { agents } from "../db/schema";
+import { agents, backgroundAgents } from "../db/schema";
 import { type Capability, capabilityRefusal } from "./capabilities";
 import { builtInModelFor, enterpriseControls } from "./controls";
 
@@ -65,6 +66,73 @@ export function runtimeRun(
     return null;
   }
 }
+
+const LOCAL_HOST_DRIVER_SET: ReadonlySet<string> = new Set([
+  ...LOCAL_HOST_SUBPROCESS_DRIVERS,
+  "desktop_acp",
+]);
+
+function requiresLocalComputer(
+  locality?: string | null,
+  driver?: string | null,
+): boolean {
+  return (
+    locality === "local_host" ||
+    locality === "desktop_bridge" ||
+    (typeof driver === "string" && LOCAL_HOST_DRIVER_SET.has(driver))
+  );
+}
+
+function extractPathSegment(context: Ctx, pattern: RegExp): string | null {
+  const candidates: string[] = [];
+  if (context.req.path) candidates.push(context.req.path);
+  const rawUrl = context.req.url ?? context.req.raw?.url;
+  if (rawUrl) {
+    try {
+      candidates.push(new URL(rawUrl).pathname);
+    } catch {
+      // Ignore malformed fallback URL.
+    }
+  }
+  for (const candidate of candidates) {
+    const match = pattern.exec(candidate);
+    if (match?.[1]) {
+      try {
+        return decodeURIComponent(match[1]);
+      } catch {
+        return match[1];
+      }
+    }
+  }
+  return null;
+}
+
+async function loadPersistedBackgroundAgent(agentId: string): Promise<{
+  executionLocality: string;
+  driver: string;
+  visibility: string;
+} | null> {
+  const controls = enterpriseControls();
+  if (!controls) return null;
+  const [row] = await controls.deps.database
+    .select({
+      executionLocality: backgroundAgents.executionLocality,
+      driver: backgroundAgents.driver,
+      visibility: backgroundAgents.visibility,
+    })
+    .from(backgroundAgents)
+    .where(
+      and(eq(backgroundAgents.id, agentId), isNull(backgroundAgents.deletedAt)),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+const BG_AGENT_MUTATION_ID_RE =
+  /^\/api\/background-agents\/(?!mcp(?:\/|$)|hooks(?:\/|$)|callbacks(?:\/|$)|desktop(?:\/|$)|registry(?:\/|$)|sessions(?:\/|$)|probe(?:\/|$)|detect-local(?:\/|$))([^/]+)$/;
+
+const BG_AGENT_SAVED_PROBE_ID_RE =
+  /^\/api\/background-agents\/(?!mcp(?:\/|$)|hooks(?:\/|$)|callbacks(?:\/|$)|desktop(?:\/|$)|registry(?:\/|$)|sessions(?:\/|$))([^/]+)\/(probe|test)$/;
 
 const RUNTIME_RUN: Rule = {
   method: "POST",
@@ -119,9 +187,46 @@ export const GATED_ROUTES: Rule[] = [
     needs: async () => ["passwordManager"],
   },
   {
-    method: "POST",
+    method: ["GET", "POST"],
     path: /^\/api\/background-agents\/detect-local$/,
     needs: async () => ["useBots", "localComputer"],
+  },
+  {
+    method: "GET",
+    path: /^\/api\/background-agents\/?$/,
+    needs: async (context) => {
+      const rawUrl = context.req.url ?? context.req.raw?.url;
+      let includesDetected = false;
+      if (rawUrl) {
+        try {
+          includesDetected = new URL(rawUrl).searchParams
+            .getAll("include")
+            .flatMap((value) => value.split(","))
+            .some((part) => part.trim() === "detected");
+        } catch {
+          // Ignore malformed fallback URL.
+        }
+      }
+      return includesDetected ? ["useBots", "localComputer"] : ["useBots"];
+    },
+  },
+  {
+    method: "POST",
+    path: BG_AGENT_SAVED_PROBE_ID_RE,
+    needs: async (context) => {
+      const needed: Capability[] = ["useBots"];
+      const agentId = extractPathSegment(context, BG_AGENT_SAVED_PROBE_ID_RE);
+      if (agentId) {
+        const persisted = await loadPersistedBackgroundAgent(agentId);
+        if (
+          persisted &&
+          requiresLocalComputer(persisted.executionLocality, persisted.driver)
+        ) {
+          needed.push("localComputer");
+        }
+      }
+      return needed;
+    },
   },
   {
     method: ["POST", "PATCH"],
@@ -129,20 +234,34 @@ export const GATED_ROUTES: Rule[] = [
     needs: async (context) => {
       const payload = await body(context);
       const needed: Capability[] = ["useBots"];
-      if (String(payload.visibility ?? "").trim() === "public") {
+      const method = (
+        context.req.method ??
+        context.req.raw?.method ??
+        ""
+      ).toUpperCase();
+      const persisted =
+        method === "PATCH"
+          ? await (async () => {
+              const agentId = extractPathSegment(
+                context,
+                BG_AGENT_MUTATION_ID_RE,
+              );
+              return agentId ? loadPersistedBackgroundAgent(agentId) : null;
+            })()
+          : null;
+
+      if (
+        String(payload.visibility ?? "").trim() === "public" ||
+        persisted?.visibility === "public"
+      ) {
         needed.push("teamBots");
       }
       const locality = String(payload.executionLocality ?? "").trim();
       const driver = String(payload.driver ?? "").trim();
       if (
-        locality === "local_host" ||
-        locality === "desktop_bridge" ||
-        driver === "desktop_acp" ||
-        driver === "acp_stdio" ||
-        driver === "cli_jsonl" ||
-        driver === "codex_app_server" ||
-        driver === "claude_native" ||
-        driver === "pi_rpc"
+        requiresLocalComputer(locality, driver) ||
+        (persisted !== null &&
+          requiresLocalComputer(persisted.executionLocality, persisted.driver))
       ) {
         needed.push("localComputer");
       }

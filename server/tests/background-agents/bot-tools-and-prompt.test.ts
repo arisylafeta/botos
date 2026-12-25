@@ -26,10 +26,10 @@ import {
   createBackgroundAgentToolsForRun,
   createBgAgentRegistryStore,
   createDriverRegistry,
-  FakeBackgroundAgentDriver,
   MESSAGE_BACKGROUND_AGENT_TOOL,
   resolveAddressedBackgroundAgent,
 } from "../../src/background-agents";
+import { FakeBackgroundAgentDriver } from "../../src/background-agents/drivers/fake-driver";
 import { createCredentialStore } from "../../src/credentials";
 import { applyMigrations } from "../../src/db/apply-migrations";
 import { createDatabase } from "../../src/db/client";
@@ -72,6 +72,7 @@ const registryStore = createBgAgentRegistryStore({
   credentialStore,
   encryptionKey,
   auditStore,
+  allowLocalHostSubprocess: true,
 });
 
 const runtime = createBackgroundAgentRuntime({
@@ -81,6 +82,7 @@ const runtime = createBackgroundAgentRuntime({
   encryptionKey,
   auditStore,
   callbackBaseUrl: "http://127.0.0.1:3001",
+  allowLocalHostSubprocess: true,
 });
 
 const createdUserIds: string[] = [];
@@ -964,5 +966,225 @@ describe("agent-builder.ts slot reservation & agent-resolver.ts check-in / group
     expect(listedExt).toBeDefined();
     expect(listedExt!.title).toContain(UNTRUSTED_TAG);
     expect(listedExt!.title).toContain("EXT_TITLE_INJECTION");
+  });
+
+  test("enforces grantPolicies 'ask' via approvalGate (destructive: true) and fail-closed without approvalGate, blocks revoked grants mid-turn, and blocks admin cross-tenant session leaks", async () => {
+    const admin = await seedUser("admin");
+    const otherUser = await seedUser("user");
+    const adminBot = await seedBot(admin.id, "Admin Bot");
+    const otherBot = await seedBot(otherUser.id, "Other Bot");
+
+    const bg = await seedBgAgent(admin, adminBot.id, {
+      name: "Ask Guard Agent",
+    });
+    await registryStore.grantBot(admin, bg.id, adminBot.id, { policy: "ask" });
+
+    // 1. Without approvalGate, policy="ask" MUST fail closed!
+    const noGateTools = await createBackgroundAgentToolsForRun({
+      runtime,
+      actor: admin,
+      botId: adminBot.id,
+      threadId: "thr_ask_1",
+      runId: "run_ask_1",
+      initiator: PERSON_INITIATOR,
+      depth: 0,
+    });
+    const noGateResp = JSON.parse(
+      String(
+        await noGateTools.tools
+          .find((t) => t.name === MESSAGE_BACKGROUND_AGENT_TOOL)!
+          .execute({ agent: "Ask Guard Agent", message: "Run deploy script" }),
+      ),
+    ) as { ok: boolean; reason?: string };
+    expect(noGateResp.ok).toBe(false);
+    expect(noGateResp.reason).toBe("approval_required");
+
+    // 2. With approvalGate, policy="ask" passes destructive: true + target.grantPolicy="ask" and calls complete()!
+    let sawDestructive = false;
+    let sawGrantPolicy: unknown;
+    let completedResult: unknown;
+    const gatedTools = await createBackgroundAgentToolsForRun({
+      runtime,
+      actor: admin,
+      botId: adminBot.id,
+      threadId: "thr_ask_2",
+      runId: "run_ask_2",
+      initiator: PERSON_INITIATOR,
+      depth: 0,
+      approvalGate: async (candidate) => {
+        sawDestructive = candidate.destructive === true;
+        sawGrantPolicy = (candidate.target as { grantPolicy?: unknown })
+          ?.grantPolicy;
+        return {
+          complete: async (res) => {
+            completedResult = res;
+          },
+        };
+      },
+    });
+    const gatedResp = JSON.parse(
+      String(
+        await gatedTools.tools
+          .find((t) => t.name === MESSAGE_BACKGROUND_AGENT_TOOL)!
+          .execute({ agent: "Ask Guard Agent", message: "Run approved task" }),
+      ),
+    ) as { ok: boolean; action?: string };
+    expect(sawDestructive).toBe(true);
+    expect(sawGrantPolicy).toBe("ask");
+    expect(gatedResp.ok).toBe(true);
+    expect(gatedResp.action).toBe("dispatched");
+    expect(typeof completedResult).toBe("string");
+
+    // 3. Revoking grant mid-turn causes subsequent dispatch on existing tool closure to refuse!
+    await registryStore.revokeBot(admin, bg.id, adminBot.id);
+    const revokedResp = JSON.parse(
+      String(
+        await gatedTools.tools
+          .find((t) => t.name === MESSAGE_BACKGROUND_AGENT_TOOL)!
+          .execute({ agent: "Ask Guard Agent", message: "After revoke" }),
+      ),
+    ) as { ok: boolean; reason?: string };
+    expect(revokedResp.ok).toBe(false);
+    expect(revokedResp.reason).toBe("grant_revoked");
+
+    // 4. Admin Bot MUST NOT read or cancel another user's session via check_background_agent / cancel_background_agent!
+    const otherBg = await seedBgAgent(otherUser, otherBot.id, {
+      name: "Private User Agent",
+    });
+    const otherSession = await runtime.createSession({
+      actor: otherUser,
+      backgroundAgentId: otherBg.id,
+      botId: otherBot.id,
+      originThreadId: "thr_other_private",
+      title: "Top secret salary analysis",
+    });
+
+    const checkTool = gatedTools.tools.find(
+      (t) => t.name === CHECK_BACKGROUND_AGENT_TOOL,
+    )!;
+    const cancelTool = gatedTools.tools.find(
+      (t) => t.name === CANCEL_BACKGROUND_AGENT_TOOL,
+    )!;
+
+    const listAsAdmin = JSON.parse(
+      String(await checkTool.execute({ include_diff_stats: false })),
+    ) as { ok: boolean; sessions: Array<{ sessionId: string }> };
+    expect(listAsAdmin.ok).toBe(true);
+    expect(
+      listAsAdmin.sessions.some((s) => s.sessionId === otherSession.id),
+    ).toBe(false);
+
+    const detailAsAdmin = JSON.parse(
+      String(await checkTool.execute({ session_id: otherSession.id })),
+    ) as { ok: boolean; error?: string };
+    expect(detailAsAdmin.ok).toBe(false);
+    expect(detailAsAdmin.error).toContain("does not belong to this Bot");
+
+    const cancelAsAdmin = JSON.parse(
+      String(await cancelTool.execute({ session_id: otherSession.id })),
+    ) as { ok: boolean; error?: string };
+    expect(cancelAsAdmin.ok).toBe(false);
+    expect(cancelAsAdmin.error).toContain("does not belong to this Bot");
+  });
+
+  test("re-reads grant policy mid-turn on auto -> ask flip and fails closed if flipped concurrently during approvalGate", async () => {
+    const owner = await seedUser("user");
+    const bot = await seedBot(owner.id, "MidTurn Bot");
+    const bg = await seedBgAgent(owner, bot.id, { name: "Flip Policy Agent" });
+    // Initially policy is "auto".
+    await registryStore.grantBot(owner, bg.id, bot.id, { policy: "auto" });
+
+    let lastCandidateDestructive: boolean | undefined;
+    let lastCandidateGrantPolicy: unknown;
+    const toolsWithGate = await createBackgroundAgentToolsForRun({
+      runtime,
+      actor: owner,
+      botId: bot.id,
+      threadId: "thr_flip_1",
+      runId: "run_flip_1",
+      initiator: PERSON_INITIATOR,
+      depth: 0,
+      approvalGate: async (candidate) => {
+        lastCandidateDestructive = candidate.destructive;
+        lastCandidateGrantPolicy = (
+          candidate.target as { grantPolicy?: unknown }
+        )?.grantPolicy;
+        return { complete: async () => {} };
+      },
+    });
+    const toolsNoGate = await createBackgroundAgentToolsForRun({
+      runtime,
+      actor: owner,
+      botId: bot.id,
+      threadId: "thr_flip_2",
+      runId: "run_flip_2",
+      initiator: PERSON_INITIATOR,
+      depth: 0,
+    });
+
+    // Mid-turn, owner switches grant policy from "auto" -> "ask" AFTER tools were built!
+    await registryStore.grantBot(owner, bg.id, bot.id, { policy: "ask" });
+
+    // 1. Existing tool closure with approvalGate MUST re-read DB and pass destructive: true + grantPolicy: "ask"!
+    const gatedMidFlip = JSON.parse(
+      String(
+        await toolsWithGate.tools
+          .find((t) => t.name === MESSAGE_BACKGROUND_AGENT_TOOL)!
+          .execute({
+            agent: "Flip Policy Agent",
+            message: "After mid-turn flip to ask",
+          }),
+      ),
+    ) as { ok: boolean; action?: string };
+    expect(lastCandidateDestructive).toBe(true);
+    expect(lastCandidateGrantPolicy).toBe("ask");
+    expect(gatedMidFlip.ok).toBe(true);
+    expect(gatedMidFlip.action).toBe("dispatched");
+
+    // 2. Existing tool closure WITHOUT approvalGate MUST fail closed after mid-turn flip!
+    const noGateMidFlip = JSON.parse(
+      String(
+        await toolsNoGate.tools
+          .find((t) => t.name === MESSAGE_BACKGROUND_AGENT_TOOL)!
+          .execute({
+            agent: "Flip Policy Agent",
+            message: "Should be blocked without approvalGate",
+          }),
+      ),
+    ) as { ok: boolean; reason?: string };
+    expect(noGateMidFlip.ok).toBe(false);
+    expect(noGateMidFlip.reason).toBe("approval_required");
+
+    // 3. Concurrent flip DURING approvalGate (when tools saw "auto" -> requiresAskApproval=false,
+    //    so approvalGate ran non-destructively without human approval): humanApprovedDispatch MUST be false
+    //    so dispatchFromBot fails closed on its fresh DB read!
+    await registryStore.grantBot(owner, bg.id, bot.id, { policy: "auto" });
+    const raceTools = await createBackgroundAgentToolsForRun({
+      runtime,
+      actor: owner,
+      botId: bot.id,
+      threadId: "thr_flip_race",
+      runId: "run_flip_race",
+      initiator: PERSON_INITIATOR,
+      depth: 0,
+      approvalGate: async (candidate) => {
+        expect(candidate.destructive).toBeUndefined();
+        // Flip policy to "ask" concurrently right before dispatchFromBot runs!
+        await registryStore.grantBot(owner, bg.id, bot.id, { policy: "ask" });
+        return { complete: async () => {} };
+      },
+    });
+    const raceResp = JSON.parse(
+      String(
+        await raceTools.tools
+          .find((t) => t.name === MESSAGE_BACKGROUND_AGENT_TOOL)!
+          .execute({
+            agent: "Flip Policy Agent",
+            message: "Concurrent flip race",
+          }),
+      ),
+    ) as { ok: boolean; reason?: string };
+    expect(raceResp.ok).toBe(false);
+    expect(raceResp.reason).toBe("approval_required");
   });
 });

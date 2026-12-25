@@ -72,9 +72,14 @@ const DESTRUCTIVE_COMMAND_PATTERNS: readonly RegExp[] = [
   /\.env\b|id_rsa|id_ed25519|\/etc\/|keychain|security\s+find-/i,
 ];
 
+/** Read-only `git branch` listing flags (blocks `-D`, `-d`, `-f`, `-m`, branch creation, etc.). */
+const READ_ONLY_GIT_BRANCH_RE =
+  /^git\s+branch(\s+(--show-current|--list|-l|--all|-a|--remotes|-r|-v|-vv|--verbose|--no-color|--color=never))*$/;
+
 /** Strict allowlist of safe, read-only, test, and lint commands for Tier-0 worktree auto-allow. */
 const SAFE_WORKTREE_COMMAND_PATTERNS: readonly RegExp[] = [
-  /^git\s+(status|diff|log|show|branch|rev-parse)(\s|$)/,
+  /^git\s+(status|diff|log|show|rev-parse)(\s|$)/,
+  READ_ONLY_GIT_BRANCH_RE,
   /^(bun|npm|pnpm|yarn)\s+(test|run\s+(test|typecheck|lint|check))(\s|$)/,
   /^bun\s+test(\s|$)/,
   /^(bunx|npx)\s+(biome\s+check|tsc\s+--noEmit|eslint|vitest\s+run|jest)(\s|$)/,
@@ -84,7 +89,8 @@ const SAFE_WORKTREE_COMMAND_PATTERNS: readonly RegExp[] = [
 
 /** Strictly read-only commands allowed even in `read_only` permission mode. */
 const STRICT_READ_ONLY_COMMAND_PATTERNS: readonly RegExp[] = [
-  /^git\s+(status|diff|log|show|branch|rev-parse)(\s|$)/,
+  /^git\s+(status|diff|log|show|rev-parse)(\s|$)/,
+  READ_ONLY_GIT_BRANCH_RE,
   /^(pwd|ls|wc)(\s|$)/,
 ];
 
@@ -113,10 +119,11 @@ function isCommandAllowlisted(
   if (!trimmed) return false;
   if (SHELL_CHAIN_OR_REDIRECT_RE.test(trimmed)) return false;
   if (isDestructiveCommand(trimmed)) return false;
-  // Block git flags that can execute arbitrary binaries (`-c`, `--exec`, `--upload-pack`).
+  // Block git flags that can execute arbitrary binaries or write files (`-c`, `--exec`,
+  // `--upload-pack`, `--output`, `--ext-diff`, `--textconv`).
   if (
     /^git\s+/.test(trimmed) &&
-    /(^|\s)(-c|--config|--exec|--upload-pack|--receive-pack)(\s|=|$)/.test(
+    /(^|\s)(-c|--config|--exec|--upload-pack|--receive-pack|--output|-o|--ext-diff|--textconv)(\s|=|$)/.test(
       trimmed,
     )
   ) {
@@ -153,7 +160,7 @@ function escalate(
 }
 
 /**
- * 3-Tier Anti-Rubber-Stamp `BgPermissionPolicy` (§6):
+ * 3-Tier Anti-Rubber-Stamp `BgPermissionPolicy`:
  * - Tier 0: Verified isolated worktree file edits & strict read-only/test/lint commands auto-allow.
  * - Tier 1: Non-destructive mid-run questions route to Bot triage (`ask_bot` / `input.requested`).
  * - Tier 2: Destructive, network, secret, out-of-worktree, or `ask_always` actions escalate to
@@ -176,7 +183,33 @@ export function createBgPermissionPolicy(): BgPermissionPolicy {
       }
 
       // Network & arbitrary MCP escalations are always Tier 2 unless in full_auto_sandbox.
+      // Even in `full_auto_sandbox`, destructive commands AND sensitive files (`.env`, `.git/hooks/*`,
+      // private keys) are NEVER auto-allowed.
       if (permissionMode === "full_auto_sandbox") {
+        if (event.filePath) {
+          if (isSensitivePath(event.filePath)) {
+            return escalate(
+              `Sensitive file "${event.filePath}" requires human confirmation even in sandbox.`,
+              "Secret, credential, or git-hook file edits always require human confirmation.",
+            );
+          }
+          if (worktreePath && existsSync(worktreePath)) {
+            const resolved = resolveVerifiedWorktreeTarget(
+              event.filePath,
+              worktreePath,
+            );
+            if (
+              resolved &&
+              (isSensitivePath(resolved.resolvedTarget) ||
+                isSensitivePath(resolved.relPath))
+            ) {
+              return escalate(
+                `Resolved target "${resolved.relPath}" for "${event.filePath}" is a sensitive file and cannot be auto-edited.`,
+                "Secret, credential, or git-hook file edits always require human confirmation.",
+              );
+            }
+          }
+        }
         if (event.command && isDestructiveCommand(event.command)) {
           return escalate(
             `High-blast-radius command requires human confirmation even in sandbox: ${event.command.slice(0, 120)}`,

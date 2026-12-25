@@ -187,10 +187,16 @@ export function checkAgentEndpoint(
   if (!verdict.allowed) {
     return {
       allowed: false,
-      reason: verdict.reason.replace(
-        /the Bot can never open it\.|the Bot can't open it\./,
-        "an agent may not live there.",
-      ),
+      reason: verdict.reason
+        .replace(
+          /the Bot can never open it\.|the Bot can't open it\./,
+          "an agent may not live there.",
+        )
+        .replace(
+          /Supabots' own cloud keys/g,
+          "this server's cloud metadata service",
+        )
+        .replace(/Supabots' own network/g, "this server's private network"),
     };
   }
 
@@ -224,14 +230,14 @@ export async function checkAgentEndpointDns(
       return {
         allowed: false,
         reason:
-          "That address holds Supabots' own cloud keys, so an agent may not live there.",
+          "That address reaches this server's cloud metadata service, so an agent may not live there.",
       };
     }
     if (!privateAllowed && isPrivateIp(bareHost)) {
       return {
         allowed: false,
         reason:
-          "That address is inside Supabots' own network, so an agent may not live there.",
+          "That address is inside this server's private network, so an agent may not live there.",
       };
     }
     return staticVerdict;
@@ -355,17 +361,28 @@ export async function checkAgentWsEndpointDns(
           reason: `${NOT_DIALLED}${dialUrl}: an agent may not live there.`,
         };
       }
-    } else if (options.dnsLookup) {
+    } else {
+      const resolve = options.dnsLookup ?? defaultDnsLookup;
+      let records: readonly { address: string }[];
       try {
-        const records = await options.dnsLookup(bareDialHost);
-        if (records.some((record) => isMetadataAddress(record.address))) {
-          return {
-            allowed: false,
-            reason: `${NOT_DIALLED}${dialUrl}: an agent may not live there.`,
-          };
-        }
+        records = await resolve(bareDialHost);
       } catch {
-        // Defer to socket dial when custom host cannot be pre-resolved.
+        return {
+          allowed: false,
+          reason: `Could not resolve "${bareDialHost}", so an agent may not live there.`,
+        };
+      }
+      if (records.length === 0) {
+        return {
+          allowed: false,
+          reason: `Could not resolve "${bareDialHost}", so an agent may not live there.`,
+        };
+      }
+      if (records.some((record) => isMetadataAddress(record.address))) {
+        return {
+          allowed: false,
+          reason: `${NOT_DIALLED}${dialUrl}: an agent may not live there.`,
+        };
       }
     }
   }
@@ -420,47 +437,131 @@ function withoutCredentials(init: RequestInit | undefined): RequestInit {
   return { ...init, headers: kept, ...strippedBody(init?.body) };
 }
 
-const SENSITIVE_TOP_LEVEL_BODY_KEYS = [
-  "hookToken",
-  "callbackToken",
-  "runAssertion",
-  "ephemeralToken",
-] as const;
+const SAFE_CROSS_ORIGIN_GET_HEADERS = new Set([
+  "accept",
+  "accept-encoding",
+  "accept-language",
+  "cache-control",
+  "content-type",
+  "if-modified-since",
+  "if-none-match",
+  "user-agent",
+]);
 
-const SENSITIVE_CALLBACK_BODY_KEYS = [
-  "runAssertion",
+const SENSITIVE_HEADER_NAMES = new Set([
+  "authorization",
+  "proxy-authorization",
+  "cookie",
+  "x-api-key",
+  "api-key",
+  "x-auth-token",
+  "x-supabots-run-assertion",
+  "x-a2a-notification-token",
+  "x-hook-token",
+  "x-callback-token",
+]);
+
+const SENSITIVE_NORMALIZED_BODY_KEYS = new Set([
+  "accesstoken",
+  "apikey",
+  "authorization",
+  "callbacktoken",
+  "clientsecret",
+  "credential",
+  "credentials",
+  "devicekey",
+  "ephemeraltoken",
+  "hooktoken",
+  "idtoken",
+  "mcpservers",
+  "openbotrun",
+  "password",
+  "privatekey",
+  "pushnotificationconfig",
+  "refreshtoken",
+  "runassertion",
+  "secret",
+  "secrets",
   "token",
-  "ephemeralToken",
-  "webhookSecret",
-  "hookToken",
-] as const;
+  "tokens",
+  "webhooksecret",
+  "xa2anotificationtoken",
+  "xsupabotsrunassertion",
+]);
 
-const SENSITIVE_FORWARDED_PROP_KEYS = [
-  "openbotRun",
-  "runAssertion",
-  "callbackToken",
-  "hookToken",
-  "ephemeralToken",
-] as const;
+const MAX_SCRUB_DEPTH = 32;
 
-function omitKeys(
-  record: Record<string, unknown>,
-  keys: readonly string[],
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  const blocked = new Set(keys);
-  for (const [k, v] of Object.entries(record)) {
-    if (!blocked.has(k)) out[k] = v;
+function normalizeKey(key: string): string {
+  return key.toLowerCase().replace(/[-_\s]/g, "");
+}
+
+function isSensitiveBodyKey(key: string): boolean {
+  return SENSITIVE_NORMALIZED_BODY_KEYS.has(normalizeKey(key));
+}
+
+function isSensitiveHeaderEntry(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  const headerName =
+    typeof record.name === "string"
+      ? record.name
+      : typeof record.key === "string"
+        ? record.key
+        : null;
+  if (!headerName) return false;
+  const lower = headerName.trim().toLowerCase();
+  return SENSITIVE_HEADER_NAMES.has(lower) || isSensitiveBodyKey(lower);
+}
+
+function scrubJsonValue(value: unknown, depth = 0): unknown {
+  if (depth > MAX_SCRUB_DEPTH) {
+    throw new EndpointNotAllowedError(
+      "That address redirected to another host with a deeply nested body, and this deployment will not forward it.",
+    );
   }
-  return out;
+  if (Array.isArray(value)) {
+    const out: unknown[] = [];
+    for (const item of value) {
+      if (isSensitiveHeaderEntry(item)) continue;
+      out.push(scrubJsonValue(item, depth + 1));
+    }
+    return out;
+  }
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (isSensitiveBodyKey(k)) continue;
+      out[k] = scrubJsonValue(v, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
+
+function crossOriginRedirectRefusalReason(
+  init: RequestInit | undefined,
+): string | null {
+  const method = (init?.method ?? "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") {
+    return "That address redirected to another host on a non-GET request, and this deployment will not forward the run to it.";
+  }
+  if (init?.body !== undefined && init?.body !== null) {
+    return "That address redirected to another host with a request body, and this deployment will not forward it.";
+  }
+  if (init?.headers) {
+    for (const [name] of new Headers(init.headers)) {
+      if (!SAFE_CROSS_ORIGIN_GET_HEADERS.has(name.toLowerCase())) {
+        return "That address redirected to another host on a credential-bearing request, and this deployment will not forward credentials across origins.";
+      }
+    }
+  }
+  return null;
 }
 
 /**
- * The body with this deployment's signed run assertions, callback tokens, and hook tokens removed.
- *
- * Cross-origin redirects strip headers AND body-carried credentials (`forwardedProps.openbotRun`,
- * `callback.runAssertion`, `callback.token`, `callbacks.runAssertion`, `callbacks.ephemeralToken`,
- * `hookToken`, etc.) so a redirected agent host can never receive bearer callback capabilities.
+ * The body with this deployment's signed run assertions, callback tokens, nested A2A/ACP
+ * credentials (`mcpServers`, `pushNotificationConfig`, `authorization`, `token`, `credentials`,
+ * `secret`, `apiKey`, `x-supabots-run-assertion`), and hook tokens recursively removed.
  *
  * Non-string bodies and unparseable JSON are refused outright (fail closed).
  */
@@ -482,49 +583,11 @@ export function strippedBody(body: BodyInit | null | undefined): {
       "That address redirected to another host, and this deployment will not forward the run to it.",
     );
   }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (parsed === null || typeof parsed !== "object") {
     return { body };
   }
 
-  const root = omitKeys(
-    parsed as Record<string, unknown>,
-    SENSITIVE_TOP_LEVEL_BODY_KEYS,
-  );
-
-  if (
-    root.forwardedProps &&
-    typeof root.forwardedProps === "object" &&
-    !Array.isArray(root.forwardedProps)
-  ) {
-    root.forwardedProps = omitKeys(
-      root.forwardedProps as Record<string, unknown>,
-      SENSITIVE_FORWARDED_PROP_KEYS,
-    );
-  }
-
-  if (
-    root.callback &&
-    typeof root.callback === "object" &&
-    !Array.isArray(root.callback)
-  ) {
-    root.callback = omitKeys(
-      root.callback as Record<string, unknown>,
-      SENSITIVE_CALLBACK_BODY_KEYS,
-    );
-  }
-
-  if (
-    root.callbacks &&
-    typeof root.callbacks === "object" &&
-    !Array.isArray(root.callbacks)
-  ) {
-    root.callbacks = omitKeys(
-      root.callbacks as Record<string, unknown>,
-      SENSITIVE_CALLBACK_BODY_KEYS,
-    );
-  }
-
-  return { body: JSON.stringify(root) };
+  return { body: JSON.stringify(scrubJsonValue(parsed)) };
 }
 
 /**
@@ -657,6 +720,10 @@ export function createAgentFetch(
         );
       }
       if (!sameCredentialScope(origin, verdict.url)) {
+        const refusalReason = crossOriginRedirectRefusalReason(carried);
+        if (refusalReason) {
+          throw refuse(verdict.url, refusalReason);
+        }
         try {
           carried = withoutCredentials(carried);
         } catch (error) {
@@ -806,6 +873,7 @@ export function createAgentWsUpgradeFetch(
 
 export type AgentWebSocketFactoryOptions = DnsEndpointCheckOptions & {
   thisMachineHost?: string;
+  fetchImpl?: typeof fetch;
   createWebSocketImpl?: (
     url: string,
     headers?: Record<string, string>,
@@ -813,16 +881,37 @@ export type AgentWebSocketFactoryOptions = DnsEndpointCheckOptions & {
   onRefusal?: (refusal: { address: string; reason: string }) => void;
 };
 
+type BunWebSocketCtor = new (
+  url: string,
+  options?: { headers?: Record<string, string> },
+) => WebSocket;
+
 /**
  * SSRF + async-DNS guarded WebSocket factory for remote agent gateways (`ws://` / `wss://`).
  *
  * Re-validates the target hostname via `checkAgentWsEndpointDns` (blocking cloud metadata,
- * `169.254.169.254.nip.io`, and private IPs unless explicitly allowed) and rewrites loopback
- * via `onThisMachine` BEFORE opening the underlying WebSocket connection.
+ * `169.254.169.254.nip.io`, and private IPs unless explicitly allowed), runs a non-redirecting
+ * HTTP Upgrade preflight via `createAgentWsUpgradeFetch({ rejectRedirects: true })` so `3xx`
+ * upgrade redirects are rejected BEFORE dialing or sending credentials, and rewrites loopback
+ * via `onThisMachine` before opening the underlying WebSocket connection.
  */
 export function createAgentWebSocketFactory(
   options: AgentWebSocketFactoryOptions = {},
 ): (url: string, headers?: Record<string, string>) => Promise<WebSocket> {
+  const upgradePreflight = createAgentWsUpgradeFetch({
+    ...(options.allowPrivateHosts !== undefined
+      ? { allowPrivateHosts: options.allowPrivateHosts }
+      : {}),
+    ...(options.allowedHosts ? { allowedHosts: options.allowedHosts } : {}),
+    ...(options.thisMachineHost
+      ? { thisMachineHost: options.thisMachineHost }
+      : {}),
+    ...(options.dnsLookup ? { dnsLookup: options.dnsLookup } : {}),
+    ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+    ...(options.onRefusal ? { onRefusal: options.onRefusal } : {}),
+    rejectRedirects: true,
+  });
+
   return async function guardedCreateWebSocket(
     wsUrl: string,
     headers?: Record<string, string>,
@@ -847,11 +936,27 @@ export function createAgentWebSocketFactory(
       throw new EndpointNotAllowedError(reason);
     }
 
+    // Refuse 3xx HTTP Upgrade redirects before dialing or sending upgrade credentials.
+    try {
+      const preflightRes = await upgradePreflight(wsUrl, {
+        method: "GET",
+        signal: AbortSignal.timeout(5_000),
+      });
+      await preflightRes.body?.cancel().catch(() => undefined);
+    } catch (error) {
+      if (error instanceof EndpointNotAllowedError) {
+        throw error;
+      }
+      // Some WS-only servers drop plain non-Upgrade HTTP GETs; proceed to WebSocket dial
+      // (which itself requires HTTP 101 and does not follow 3xx).
+    }
+
     if (options.createWebSocketImpl) {
       return options.createWebSocketImpl(verdict.dialUrl, headers);
     }
     if (headers && Object.keys(headers).length > 0) {
-      return new WebSocket(verdict.dialUrl, { headers } as never);
+      const SocketCtor = WebSocket as unknown as BunWebSocketCtor;
+      return new SocketCtor(verdict.dialUrl, { headers });
     }
     return new WebSocket(verdict.dialUrl);
   };

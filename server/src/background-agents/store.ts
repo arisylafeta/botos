@@ -59,6 +59,13 @@ import {
   BgAgentTosViolationError,
   BgAgentValidationError,
 } from "./errors";
+import {
+  assertLocalHostSubprocessAllowed,
+  type BotGrantPolicy,
+  getBotGrantPolicy,
+  mergeLimitsPreservingGrantPolicies,
+  readBotGrantPolicies,
+} from "./runtime/types";
 
 export const BG_AGENT_PLUGIN_GRANT_KIND = "background_agent" as const;
 
@@ -90,6 +97,8 @@ export type BackgroundAgentDto = {
   remoteConfig: BackgroundAgentRemoteConfig | null;
   capabilities: Partial<DriverCapabilities>;
   limitsConfig: BackgroundAgentLimitsConfig;
+  grantedBotIds: string[];
+  grantPolicies: Record<string, BotGrantPolicy>;
   hasOutboundCredential: boolean;
   hasWebhookSecret: boolean;
   hasDeviceCredential: boolean;
@@ -108,6 +117,7 @@ export type BackgroundAgentDto = {
 export type BackgroundAgentBotGrantDto = {
   backgroundAgentId: string;
   botId: string;
+  policy: BotGrantPolicy;
   grantedBy: string | null;
   grantedAs: "admin" | "owner" | null;
   grantedAt: string;
@@ -183,6 +193,8 @@ export type BgAgentRegistryStoreDeps = {
   encryptionKey: string;
   auditStore: AuditStore;
   endpointOptions?: BgAgentEndpointOptions;
+  /** Explicit override for whether local-host subprocess agents may be registered/updated (defaults to edition policy). */
+  allowLocalHostSubprocess?: boolean;
 };
 
 function deriveSlug(name: string): string {
@@ -212,11 +224,20 @@ function pgConstraintName(error: unknown): string | undefined {
   return pgConstraintName(record.cause);
 }
 
-function rowToDto(row: BackgroundAgentRow): BackgroundAgentDto {
+function rowToDto(
+  row: BackgroundAgentRow,
+  grantedBotIds: readonly string[] = [],
+): BackgroundAgentDto {
   const limits = BackgroundAgentLimitsConfigSchema.parse({
     ...DEFAULT_BACKGROUND_AGENT_LIMITS,
     ...(row.limitsConfig ?? {}),
   });
+  const storedPolicies = readBotGrantPolicies(row.limitsConfig);
+  const grantPolicies: Record<string, BotGrantPolicy> = {};
+  const uniqueGrantedBotIds = [...new Set(grantedBotIds)];
+  for (const botId of uniqueGrantedBotIds) {
+    grantPolicies[botId] = storedPolicies[botId] ?? "auto";
+  }
   return {
     id: row.id,
     ownerUserId: row.ownerUserId,
@@ -235,6 +256,8 @@ function rowToDto(row: BackgroundAgentRow): BackgroundAgentDto {
     remoteConfig: row.remoteConfig ?? null,
     capabilities: row.capabilities ?? {},
     limitsConfig: limits,
+    grantedBotIds: uniqueGrantedBotIds,
+    grantPolicies,
     hasOutboundCredential: row.outboundCredentialId !== null,
     hasWebhookSecret: row.webhookSecretCredentialId !== null,
     hasDeviceCredential: row.deviceCredentialId !== null,
@@ -525,6 +548,73 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
     return row;
   }
 
+  /**
+   * Batch-loads visible Bot grant IDs for a set of Background Agents in ONE query
+   * (zero N+1), applying the same non-admin team anti-IDOR filter as `listGrantsForAgent`.
+   */
+  async function loadVisibleGrantsByAgentIds(
+    actor: BgAgentActor,
+    agentIds: readonly string[],
+  ): Promise<Map<string, string[]>> {
+    const result = new Map<string, string[]>();
+    if (agentIds.length === 0) return result;
+
+    const restrictToOwnedBots =
+      actor.role !== "admin" && currentEdition() !== "personal";
+
+    const rows = await database
+      .select({
+        ref: pluginGrants.ref,
+        agentId: pluginGrants.agentId,
+      })
+      .from(pluginGrants)
+      .innerJoin(agents, eq(agents.id, pluginGrants.agentId))
+      .leftJoin(agentProfiles, eq(agentProfiles.agentId, agents.id))
+      .where(
+        and(
+          eq(pluginGrants.kind, BG_AGENT_PLUGIN_GRANT_KIND),
+          inArray(pluginGrants.ref, [...agentIds]),
+          isNull(agentProfiles.deletedAt),
+          ...(restrictToOwnedBots
+            ? [eq(agentProfiles.ownerUserId, actor.id)]
+            : []),
+        ),
+      );
+
+    for (const row of rows) {
+      const list = result.get(row.ref) ?? [];
+      list.push(row.agentId);
+      result.set(row.ref, list);
+    }
+    return result;
+  }
+
+  async function removeBotPolicyInTx(
+    tx: CredentialExecutor,
+    backgroundAgentId: string,
+    botId: string,
+  ): Promise<void> {
+    const [locked] = await tx
+      .select({ limitsConfig: backgroundAgents.limitsConfig })
+      .from(backgroundAgents)
+      .where(eq(backgroundAgents.id, backgroundAgentId))
+      .for("update");
+    if (!locked) return;
+    const currentPolicies = readBotGrantPolicies(locked.limitsConfig);
+    if (!(botId in currentPolicies)) return;
+    const nextPolicies = { ...currentPolicies };
+    delete nextPolicies[botId];
+    const nextLimits = mergeLimitsPreservingGrantPolicies(
+      locked.limitsConfig,
+      undefined,
+      nextPolicies,
+    );
+    await tx
+      .update(backgroundAgents)
+      .set({ limitsConfig: nextLimits, updatedAt: new Date() })
+      .where(eq(backgroundAgents.id, backgroundAgentId));
+  }
+
   return {
     async list(actor: BgAgentActor): Promise<BackgroundAgentDto[]> {
       const condition =
@@ -543,7 +633,11 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
         .where(condition)
         .orderBy(desc(backgroundAgents.createdAt));
 
-      return rows.map(rowToDto);
+      const grantsByAgent = await loadVisibleGrantsByAgentIds(
+        actor,
+        rows.map((row) => row.id),
+      );
+      return rows.map((row) => rowToDto(row, grantsByAgent.get(row.id) ?? []));
     },
 
     async get(actor: BgAgentActor, id: string): Promise<BackgroundAgentDto> {
@@ -551,7 +645,8 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       if (!canReadRow(actor, row)) {
         throw new BgAgentNotFoundError();
       }
-      return rowToDto(row);
+      const grantsByAgent = await loadVisibleGrantsByAgentIds(actor, [row.id]);
+      return rowToDto(row, grantsByAgent.get(row.id) ?? []);
     },
 
     async create(
@@ -597,6 +692,19 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
         driver: input.driver,
         targetId: id,
       });
+
+      assertLocalHostSubprocessAllowed(input.driver, input.executionLocality, {
+        allowLocalHostSubprocess: deps.allowLocalHostSubprocess,
+      });
+
+      if (
+        input.remoteConfig?.permissionMode === "full_auto_sandbox" &&
+        input.executionLocality !== "sandbox"
+      ) {
+        throw new BgAgentForbiddenError(
+          'permissionMode "full_auto_sandbox" is only permitted for sandbox execution locality.',
+        );
+      }
 
       const normalizedEndpoint = await validateEndpoint(
         actor,
@@ -807,7 +915,7 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       });
 
       return {
-        agent: rowToDto(createdRow),
+        agent: rowToDto(createdRow, grantBotIds),
         ...(plaintextCallbackToken
           ? { callbackToken: plaintextCallbackToken }
           : {}),
@@ -875,6 +983,23 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
         driver: nextDriver,
         targetId: id,
       });
+
+      assertLocalHostSubprocessAllowed(nextDriver, nextLocality, {
+        allowLocalHostSubprocess: deps.allowLocalHostSubprocess,
+      });
+
+      const nextRemoteConfig =
+        patch.remoteConfig !== undefined
+          ? patch.remoteConfig
+          : existing.remoteConfig;
+      if (
+        nextRemoteConfig?.permissionMode === "full_auto_sandbox" &&
+        nextLocality !== "sandbox"
+      ) {
+        throw new BgAgentForbiddenError(
+          'permissionMode "full_auto_sandbox" is only permitted for sandbox execution locality.',
+        );
+      }
 
       const rawEndpoint =
         patch.endpointUrl !== undefined
@@ -958,11 +1083,10 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       }
 
       const nextLimits = patch.limitsConfig
-        ? BackgroundAgentLimitsConfigSchema.parse({
-            ...DEFAULT_BACKGROUND_AGENT_LIMITS,
-            ...(existing.limitsConfig ?? {}),
-            ...patch.limitsConfig,
-          })
+        ? mergeLimitsPreservingGrantPolicies(
+            existing.limitsConfig,
+            patch.limitsConfig,
+          )
         : existing.limitsConfig;
 
       const auditCredentialEvents: Array<{
@@ -1133,7 +1257,10 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
         },
       });
 
-      return rowToDto(updatedRow);
+      const grantsByAgent = await loadVisibleGrantsByAgentIds(actor, [
+        updatedRow.id,
+      ]);
+      return rowToDto(updatedRow, grantsByAgent.get(updatedRow.id) ?? []);
     },
 
     /**
@@ -1458,7 +1585,7 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       });
     },
 
-    /** Locked Decision #4: auto-bind `default_bot_id` to the messaging Bot if unset. */
+    /** Auto-bind `default_bot_id` to the messaging Bot when unset. */
     async bindDefaultBotIfUnset(
       backgroundAgentId: string,
       botId: string,
@@ -1499,10 +1626,8 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
           grantedAt: pluginGrants.grantedAt,
         })
         .from(pluginGrants)
-        .innerJoin(
-          agentProfiles,
-          eq(agentProfiles.agentId, pluginGrants.agentId),
-        )
+        .innerJoin(agents, eq(agents.id, pluginGrants.agentId))
+        .leftJoin(agentProfiles, eq(agentProfiles.agentId, agents.id))
         .where(
           and(
             eq(pluginGrants.kind, BG_AGENT_PLUGIN_GRANT_KIND),
@@ -1517,6 +1642,7 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       return rows.map((grant) => ({
         backgroundAgentId: grant.ref,
         botId: grant.agentId,
+        policy: getBotGrantPolicy(row.limitsConfig, grant.agentId),
         grantedBy: grant.grantedBy,
         grantedAs: grant.grantedAs,
         grantedAt: grant.grantedAt.toISOString(),
@@ -1558,6 +1684,7 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
         grant: {
           backgroundAgentId: grant.ref,
           botId: grant.agentId,
+          policy: getBotGrantPolicy(row.limitsConfig, grant.agentId),
           grantedBy: grant.grantedBy,
           grantedAs: grant.grantedAs,
           grantedAt: grant.grantedAt.toISOString(),
@@ -1569,6 +1696,7 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       actor: BgAgentActor,
       backgroundAgentId: string,
       botId: string,
+      options?: { policy?: BotGrantPolicy },
     ): Promise<BackgroundAgentBotGrantDto> {
       const row = await loadRowOrThrow(backgroundAgentId);
       if (!canReadRow(actor, row)) {
@@ -1577,43 +1705,70 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       const bot = await assertBotExistsAndManageable(actor, botId);
       await assertBotCompatibleWithAuthMode(actor, row, bot);
 
+      const policy: BotGrantPolicy = options?.policy ?? "auto";
       const grantedAs = actor.role === "admin" ? "admin" : "owner";
-      const [inserted] = await database
-        .insert(pluginGrants)
-        .values({
-          kind: BG_AGENT_PLUGIN_GRANT_KIND,
-          ref: backgroundAgentId,
-          agentId: botId,
-          grantedBy: actor.id,
-          grantedAs,
-        })
-        .onConflictDoUpdate({
-          target: [pluginGrants.kind, pluginGrants.ref, pluginGrants.agentId],
-          set: {
+      const inserted = await database.transaction(async (tx) => {
+        const [grantRow] = await tx
+          .insert(pluginGrants)
+          .values({
+            kind: BG_AGENT_PLUGIN_GRANT_KIND,
+            ref: backgroundAgentId,
+            agentId: botId,
             grantedBy: actor.id,
             grantedAs,
-            updatedAt: new Date(),
-          },
-        })
-        .returning({
-          ref: pluginGrants.ref,
-          agentId: pluginGrants.agentId,
-          grantedBy: pluginGrants.grantedBy,
-          grantedAs: pluginGrants.grantedAs,
-          grantedAt: pluginGrants.grantedAt,
-        });
+          })
+          .onConflictDoUpdate({
+            target: [pluginGrants.kind, pluginGrants.ref, pluginGrants.agentId],
+            set: {
+              grantedBy: actor.id,
+              grantedAs,
+              updatedAt: new Date(),
+            },
+          })
+          .returning({
+            ref: pluginGrants.ref,
+            agentId: pluginGrants.agentId,
+            grantedBy: pluginGrants.grantedBy,
+            grantedAs: pluginGrants.grantedAs,
+            grantedAt: pluginGrants.grantedAt,
+          });
+
+        const [locked] = await tx
+          .select({ limitsConfig: backgroundAgents.limitsConfig })
+          .from(backgroundAgents)
+          .where(eq(backgroundAgents.id, backgroundAgentId))
+          .for("update");
+        if (locked) {
+          const nextPolicies = {
+            ...readBotGrantPolicies(locked.limitsConfig),
+            [botId]: policy,
+          };
+          const nextLimits = mergeLimitsPreservingGrantPolicies(
+            locked.limitsConfig,
+            undefined,
+            nextPolicies,
+          );
+          await tx
+            .update(backgroundAgents)
+            .set({ limitsConfig: nextLimits, updatedAt: new Date() })
+            .where(eq(backgroundAgents.id, backgroundAgentId));
+        }
+
+        return grantRow;
+      });
 
       await recordAuditEvent(auditStore, {
         eventType: "bg_agent.grants_changed",
         targetType: "background_agent",
         targetId: backgroundAgentId,
         actorUserId: actor.id,
-        payload: { botId, granted: true, grantedAs },
+        payload: { botId, granted: true, grantedAs, policy },
       });
 
       return {
         backgroundAgentId: inserted?.ref ?? backgroundAgentId,
         botId: inserted?.agentId ?? botId,
+        policy,
         grantedBy: inserted?.grantedBy ?? actor.id,
         grantedAs: inserted?.grantedAs ?? grantedAs,
         grantedAt: (inserted?.grantedAt ?? new Date()).toISOString(),
@@ -1631,16 +1786,20 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       }
       await assertBotExistsAndManageable(actor, botId);
 
-      const deleted = await database
-        .delete(pluginGrants)
-        .where(
-          and(
-            eq(pluginGrants.kind, BG_AGENT_PLUGIN_GRANT_KIND),
-            eq(pluginGrants.ref, backgroundAgentId),
-            eq(pluginGrants.agentId, botId),
-          ),
-        )
-        .returning({ ref: pluginGrants.ref });
+      const deleted = await database.transaction(async (tx) => {
+        const removed = await tx
+          .delete(pluginGrants)
+          .where(
+            and(
+              eq(pluginGrants.kind, BG_AGENT_PLUGIN_GRANT_KIND),
+              eq(pluginGrants.ref, backgroundAgentId),
+              eq(pluginGrants.agentId, botId),
+            ),
+          )
+          .returning({ ref: pluginGrants.ref });
+        await removeBotPolicyInTx(tx, backgroundAgentId, botId);
+        return removed;
+      });
 
       await recordAuditEvent(auditStore, {
         eventType: "bg_agent.grants_changed",
@@ -1676,10 +1835,16 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
           ),
         );
 
-      return rows
+      const visible = rows
         .map((r) => r.agent)
-        .filter((row) => canReadRow(actor, row))
-        .map(rowToDto);
+        .filter((row) => canReadRow(actor, row));
+      const grantsByAgent = await loadVisibleGrantsByAgentIds(
+        actor,
+        visible.map((row) => row.id),
+      );
+      return visible.map((row) =>
+        rowToDto(row, grantsByAgent.get(row.id) ?? []),
+      );
     },
 
     async replaceGrantsForBot(
@@ -1704,6 +1869,20 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
 
       const grantedAs = actor.role === "admin" ? "admin" : "owner";
       await database.transaction(async (tx) => {
+        const existingGrants = await tx
+          .select({ ref: pluginGrants.ref })
+          .from(pluginGrants)
+          .where(
+            and(
+              eq(pluginGrants.kind, BG_AGENT_PLUGIN_GRANT_KIND),
+              eq(pluginGrants.agentId, botId),
+            ),
+          );
+        const keepSet = new Set(uniqueIds);
+        const removedIds = existingGrants
+          .map((g) => g.ref)
+          .filter((ref) => !keepSet.has(ref));
+
         await tx
           .delete(pluginGrants)
           .where(
@@ -1722,6 +1901,10 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
             grantedAs,
           });
         }
+
+        for (const removedId of removedIds) {
+          await removeBotPolicyInTx(tx, removedId, botId);
+        }
       });
 
       await recordAuditEvent(auditStore, {
@@ -1736,7 +1919,13 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
         },
       });
 
-      return targetRows.map(rowToDto);
+      const grantsByAgent = await loadVisibleGrantsByAgentIds(
+        actor,
+        targetRows.map((row) => row.id),
+      );
+      return targetRows.map((row) =>
+        rowToDto(row, grantsByAgent.get(row.id) ?? []),
+      );
     },
 
     /** Lookup an enabled agent by its SHA-256 hashed static callback token (`obot_bga_...`). */
@@ -1757,7 +1946,7 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       return row ?? null;
     },
 
-    /** Count active runs for concurrency enforcement (reused by Slice 2). */
+    /** Count active runs for concurrency enforcement. */
     async countActiveRuns(backgroundAgentId: string): Promise<number> {
       const [row] = await database
         .select({ count: sql<number>`count(*)::int` })

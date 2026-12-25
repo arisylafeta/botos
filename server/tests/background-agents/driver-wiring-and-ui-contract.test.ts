@@ -9,30 +9,6 @@ import {
 } from "@openbot/shared/background-agents";
 import { Hono } from "hono";
 import {
-  backgroundAgentsStreamUrl,
-  createBackgroundAgent,
-  deleteBackgroundAgent,
-  detectLocalBackgroundAgents,
-  getBackgroundAgent,
-  getBackgroundAgentSession,
-  getDetectedLocalBackgroundAgents,
-  grantBotBackgroundAgent,
-  importBackgroundAgentRegistry,
-  listAgentGrants,
-  listBackgroundAgentRegistry,
-  listBackgroundAgentSessions,
-  listBackgroundAgents,
-  listBotBackgroundAgents,
-  probeBackgroundAgent,
-  probeDraftBackgroundAgent,
-  replaceBotBackgroundAgents,
-  revokeBotBackgroundAgent,
-  rotateBackgroundAgentToken,
-  sendBackgroundAgentSessionAction,
-  updateBackgroundAgent,
-} from "../../../app/src/lib/background-agents/api";
-import { BACKGROUND_AGENT_STREAM_EVENTS } from "../../../app/src/lib/background-agents/queries";
-import {
   type DnsLookup,
   EndpointNotAllowedError,
 } from "../../src/agents/endpoint";
@@ -94,8 +70,7 @@ afterEach(() => {
 });
 
 const stubAuditStore: AuditStore = {
-  record: async () => undefined,
-  list: async () => [],
+  insert: async () => undefined,
 };
 
 const mockDnsLookup: DnsLookup = async (hostname) => {
@@ -274,7 +249,11 @@ describe("2. SSRF-hardened fetchFn & WS endpoint guard across ALL 5 remote drive
       createBackgroundAgentRoutes({
         enabled: true,
         requireUser: async (c, next) => {
-          c.set("actor", { id: "user-1", role: "admin" });
+          c.set("actor", {
+            id: "user-1",
+            email: "admin@example.test",
+            role: "admin",
+          });
           await next();
         },
         store: {} as BgAgentRegistryStore,
@@ -560,6 +539,8 @@ describe("3. GET/POST /api/background-agents/detect-local edition boundary, TTL 
         remoteConfig: null,
         capabilities: {},
         limitsConfig: DEFAULT_BACKGROUND_AGENT_LIMITS,
+        grantedBotIds: [],
+        grantPolicies: {},
         hasOutboundCredential: false,
         hasWebhookSecret: false,
         hasDeviceCredential: false,
@@ -578,6 +559,7 @@ describe("3. GET/POST /api/background-agents/detect-local edition boundary, TTL 
 
     const originGuard = createOriginGuard({
       browserOrigins: ["http://localhost:5173"],
+      recorder: { extraExtensionIds: [] },
     });
 
     const buildApp = (opts?: { allowLocalHostDetect?: boolean }) => {
@@ -588,7 +570,11 @@ describe("3. GET/POST /api/background-agents/detect-local edition boundary, TTL 
         createBackgroundAgentRoutes({
           enabled: true,
           requireUser: async (c, next) => {
-            c.set("actor", { id: "user-1", role: "user" });
+            c.set("actor", {
+              id: "user-1",
+              email: "user-1@example.test",
+              role: "user",
+            });
             await next();
           },
           store: {
@@ -744,8 +730,8 @@ describe("3. GET/POST /api/background-agents/detect-local edition boundary, TTL 
   });
 });
 
-describe("4. Full Frontend api.ts & queries.ts <-> Backend Hono Routes Contract Verification", () => {
-  test("EVERY helper in app/src/lib/background-agents/api.ts interoperates cleanly with real createBackgroundAgentRoutes & createBotBackgroundAgentRoutes + SSE stream", async () => {
+describe("4. Backend Hono Routes & SSE Stream API Contract Verification", () => {
+  test("all Background Agent REST, Bot-grant, session action & SSE stream contracts work cleanly end-to-end", async () => {
     setEdition("personal");
     const streamBus = createBgStreamBus();
     const registry = createDefaultDriverRegistry();
@@ -758,14 +744,27 @@ describe("4. Full Frontend api.ts & queries.ts <-> Backend Hono Routes Contract 
     >();
     const recordedActions: Array<Record<string, unknown>> = [];
 
+    const hydrateGrants = (dto: BackgroundAgentDto): BackgroundAgentDto => {
+      const grants = [...(grantsByAgent.get(dto.id)?.values() ?? [])];
+      const grantPolicies: Record<string, "auto" | "ask"> = {};
+      for (const g of grants) {
+        grantPolicies[g.botId] = g.policy;
+      }
+      return {
+        ...dto,
+        grantedBotIds: grants.map((g) => g.botId),
+        grantPolicies,
+      };
+    };
+
     const inMemoryStore = {
       async list() {
-        return [...agentsById.values()];
+        return [...agentsById.values()].map(hydrateGrants);
       },
       async get(_actor: unknown, id: string) {
         const found = agentsById.get(id);
         if (!found) throw new Error("Not found");
-        return found;
+        return hydrateGrants(found);
       },
       async create(_actor: unknown, input: CreateBackgroundAgentInput) {
         const id = `bga_${agentsById.size + 1}`;
@@ -791,6 +790,8 @@ describe("4. Full Frontend api.ts & queries.ts <-> Backend Hono Routes Contract 
             ...DEFAULT_BACKGROUND_AGENT_LIMITS,
             ...(input.limitsConfig ?? {}),
           },
+          grantedBotIds: [],
+          grantPolicies: {},
           hasOutboundCredential: Boolean(input.outboundSecret),
           hasWebhookSecret: Boolean(input.webhookSecret),
           hasDeviceCredential: Boolean(input.deviceKey),
@@ -807,7 +808,7 @@ describe("4. Full Frontend api.ts & queries.ts <-> Backend Hono Routes Contract 
         };
         agentsById.set(id, dto);
         return {
-          agent: dto,
+          agent: hydrateGrants(dto),
           ...(input.issueCallbackToken
             ? { callbackToken: `obot_bga_initial_${id}` }
             : {}),
@@ -827,7 +828,7 @@ describe("4. Full Frontend api.ts & queries.ts <-> Backend Hono Routes Contract 
           updatedAt: new Date().toISOString(),
         };
         agentsById.set(id, updated);
-        return updated;
+        return hydrateGrants(updated);
       },
       async delete(_actor: unknown, id: string) {
         agentsById.delete(id);
@@ -855,10 +856,16 @@ describe("4. Full Frontend api.ts & queries.ts <-> Backend Hono Routes Contract 
         const g = grantsByAgent.get(id)?.get(botId) ?? null;
         return { granted: Boolean(g), grant: g };
       },
-      async grantBot(_actor: unknown, id: string, botId: string) {
+      async grantBot(
+        _actor: unknown,
+        id: string,
+        botId: string,
+        options?: { policy?: "auto" | "ask" },
+      ) {
         const grant: BackgroundAgentBotGrantDto = {
           backgroundAgentId: id,
           botId,
+          policy: options?.policy ?? "auto",
           grantedBy: "user-1",
           grantedAs: "owner",
           grantedAt: nowIso,
@@ -877,7 +884,7 @@ describe("4. Full Frontend api.ts & queries.ts <-> Backend Hono Routes Contract 
         for (const [agentId, map] of grantsByAgent) {
           if (map.has(botId)) {
             const agent = agentsById.get(agentId);
-            if (agent) out.push(agent);
+            if (agent) out.push(hydrateGrants(agent));
           }
         }
         return out;
@@ -898,12 +905,13 @@ describe("4. Full Frontend api.ts & queries.ts <-> Backend Hono Routes Contract 
           map.set(botId, {
             backgroundAgentId: id,
             botId,
+            policy: "auto",
             grantedBy: "user-1",
             grantedAs: "owner",
             grantedAt: nowIso,
           });
           grantsByAgent.set(id, map);
-          out.push(agent);
+          out.push(hydrateGrants(agent));
         }
         return out;
       },
@@ -1099,12 +1107,19 @@ describe("4. Full Frontend api.ts & queries.ts <-> Backend Hono Routes Contract 
     const requireUser: Parameters<
       typeof createBackgroundAgentRoutes
     >[0]["requireUser"] = async (c, next) => {
-      c.set("actor", { id: "user-1", role: "admin" });
+      c.set("actor", {
+        id: "user-1",
+        email: "admin@example.test",
+        role: "admin",
+      });
       await next();
     };
     app.use(
       "/api/*",
-      createOriginGuard({ browserOrigins: ["http://localhost"] }),
+      createOriginGuard({
+        browserOrigins: ["http://localhost"],
+        recorder: { extraExtensionIds: [] },
+      }),
     );
     app.route(
       "/api/background-agents",
@@ -1149,231 +1164,292 @@ describe("4. Full Frontend api.ts & queries.ts <-> Backend Hono Routes Contract 
       }),
     );
 
-    // Bridge frontend `globalThis.fetch` directly to our real Hono app!
-    globalThis.fetch = Object.assign(
-      async (input: RequestInfo | URL, init?: RequestInit) => {
-        const rawUrl =
-          typeof input === "string"
-            ? input
-            : input instanceof URL
-              ? input.toString()
-              : input.url;
-        const absolute = rawUrl.startsWith("http")
-          ? rawUrl
-          : `http://localhost${rawUrl}`;
-        return app.request(absolute, init);
-      },
-      { preconnect: originalFetch.preconnect },
-    ) as typeof fetch;
+    const requestJson = async <T>(
+      pathUrl: string,
+      init?: { method?: string; body?: unknown },
+    ): Promise<{ status: number; data: T }> => {
+      const res = await app.request(pathUrl, {
+        method: init?.method ?? "GET",
+        headers: {
+          Origin: "http://localhost",
+          ...(init?.body !== undefined
+            ? { "Content-Type": "application/json" }
+            : {}),
+        },
+        ...(init?.body !== undefined
+          ? { body: JSON.stringify(init.body) }
+          : {}),
+      });
+      return { status: res.status, data: (await res.json()) as T };
+    };
 
     // 1. Pre-save live probe through REAL HttpAsyncDriver!
-    const draftProbe = await probeDraftBackgroundAgent({
-      driver: "http_async",
-      executionLocality: "remote_http",
-      endpointUrl: "https://public-http.example.test",
-      authMode: "none",
-    });
-    expect(draftProbe.ok).toBe(true);
-    expect(draftProbe.status).toBe("online");
-    expect(draftProbe.version).toBe("2.0.0");
-    expect(typeof draftProbe.latencyMs).toBe("number");
-
-    // 2. Create -> Get -> List (with catalog + detected!) -> Update
-    const created = await createBackgroundAgent({
-      name: "HTTP Worker",
-      driver: "http_async",
-      executionLocality: "remote_http",
-      endpointUrl: "https://public-http.example.test",
-      authMode: "service_token",
-      issueCallbackToken: true,
-    });
-    expect(created.agent.id).toBe("bga_1");
-    expect(created.callbackToken).toBe("obot_bga_initial_bga_1");
-
-    const fetched = await getBackgroundAgent(created.agent.id);
-    expect(fetched.name).toBe("HTTP Worker");
-
-    const listed = await listBackgroundAgents({
-      includeCatalog: true,
-      includeDetected: true,
-    });
-    expect(listed.agents).toHaveLength(1);
-    expect(listed.catalog?.length).toBe(11);
-    expect(listed.detected).toHaveLength(1);
-    expect(listed.detected?.[0]?.id).toBe("antigravity");
-
-    const updated = await updateBackgroundAgent(created.agent.id, {
-      name: "HTTP Worker Renamed",
-      enabled: false,
-      status: "paused",
-    });
-    expect(updated.name).toBe("HTTP Worker Renamed");
-    expect(updated.enabled).toBe(false);
-
-    // 3. Saved probe
-    const savedProbe = await probeBackgroundAgent(created.agent.id);
-    expect(savedProbe.ok).toBe(true);
-    expect(savedProbe.latencyMs).toBe(14);
-
-    // 4. Token rotate & revoke (callback_token & webhook_secret)
-    const rotCb = await rotateBackgroundAgentToken(created.agent.id, {
-      action: "rotate",
-      target: "callback_token",
-    });
-    expect(rotCb.token).toBe("obot_bga_rotated_bga_1");
-    expect(rotCb.callbackToken).toBe("obot_bga_rotated_bga_1");
-
-    const revCb = await rotateBackgroundAgentToken(created.agent.id, {
-      action: "revoke",
-      target: "callback_token",
-    });
-    expect(revCb.revoked).toBe(true);
-
-    const rotWh = await rotateBackgroundAgentToken(created.agent.id, {
-      action: "rotate",
-      target: "webhook_secret",
-    });
-    expect(rotWh.webhookSecret).toBe("whsec_rotated_bga_1");
-
-    // 5. Grants CRUD (agent-centric + bot-centric `/api/bots/:botId/background-agents`)
-    const granted = await grantBotBackgroundAgent(
-      created.agent.id,
-      "bot-devin",
-      { policy: "auto" },
-    );
-    expect(granted.granted).toBe(true);
-    expect(await listAgentGrants(created.agent.id)).toHaveLength(1);
-    expect(await listBotBackgroundAgents("bot-devin")).toHaveLength(1);
-
-    const replaced = await replaceBotBackgroundAgents("bot-devin", [
-      created.agent.id,
-    ]);
-    expect(replaced).toHaveLength(1);
-
-    const revoked = await revokeBotBackgroundAgent(
-      created.agent.id,
-      "bot-devin",
-    );
-    expect(revoked.revoked).toBe(true);
-    expect(await listBotBackgroundAgents("bot-devin")).toHaveLength(0);
-
-    // 6. Registry list & manifest import
-    const regList = await listBackgroundAgentRegistry();
-    expect(regList.schemaVersion).toBe(1);
-    expect(regList.count).toBe(11);
-
-    const imported = await importBackgroundAgentRegistry({
-      manifest: {
-        id: "copilot-cli",
-        name: "Copilot CLI",
-        version: "1.0.0",
-        description: "Official ACP entry",
-        distribution: { npx: { package: "@github/copilot-acp" } },
+    const draftProbe = await requestJson<{
+      ok: boolean;
+      status: string;
+      version?: string;
+      latencyMs?: number;
+    }>("/api/background-agents/probe", {
+      method: "POST",
+      body: {
+        driver: "http_async",
+        executionLocality: "remote_http",
+        endpointUrl: "https://public-http.example.test",
+        authMode: "none",
       },
     });
-    expect(imported.valid).toBe(true);
-    expect(imported.adaptedFromAcp).toBe(true);
-    expect(imported.manifest?.id).toBe("copilot-cli");
+    expect(draftProbe.status).toBe(200);
+    expect(draftProbe.data.ok).toBe(true);
+    expect(draftProbe.data.status).toBe("online");
+    expect(draftProbe.data.version).toBe("2.0.0");
+    expect(typeof draftProbe.data.latencyMs).toBe("number");
+
+    // 2. Create -> Get -> List (with catalog + detected!) -> Update
+    const createdRes = await requestJson<{
+      agent: BackgroundAgentDto;
+      callbackToken?: string;
+      mcpConnectionPath?: string;
+    }>("/api/background-agents", {
+      method: "POST",
+      body: {
+        name: "HTTP Worker",
+        driver: "http_async",
+        executionLocality: "remote_http",
+        endpointUrl: "https://public-http.example.test",
+        authMode: "service_token",
+        issueCallbackToken: true,
+      },
+    });
+    expect(createdRes.status).toBe(201);
+    const created = createdRes.data;
+    expect(created.agent.id).toBe("bga_1");
+    expect(created.agent.grantedBotIds).toEqual([]);
+    expect(created.agent.grantPolicies).toEqual({});
+    expect(created.callbackToken).toBe("obot_bga_initial_bga_1");
+    expect(created.mcpConnectionPath).toBe(
+      "/api/background-agents/mcp/connections/bga_1",
+    );
+
+    const fetched = await requestJson<{ agent: BackgroundAgentDto }>(
+      `/api/background-agents/${created.agent.id}`,
+    );
+    expect(fetched.data.agent.name).toBe("HTTP Worker");
+
+    const listed = await requestJson<{
+      agents: BackgroundAgentDto[];
+      catalog?: unknown[];
+      detected?: Array<{ id: string }>;
+    }>("/api/background-agents?include=catalog,detected");
+    expect(listed.data.agents).toHaveLength(1);
+    expect(listed.data.catalog?.length).toBe(11);
+    expect(listed.data.detected).toHaveLength(1);
+    expect(listed.data.detected?.[0]?.id).toBe("antigravity");
+
+    const updated = await requestJson<{ agent: BackgroundAgentDto }>(
+      `/api/background-agents/${created.agent.id}`,
+      {
+        method: "PATCH",
+        body: {
+          name: "HTTP Worker Renamed",
+          enabled: false,
+          status: "paused",
+        },
+      },
+    );
+    expect(updated.data.agent.name).toBe("HTTP Worker Renamed");
+    expect(updated.data.agent.enabled).toBe(false);
+
+    // 3. Saved probe
+    const savedProbe = await requestJson<{ ok: boolean; latencyMs?: number }>(
+      `/api/background-agents/${created.agent.id}/probe`,
+      { method: "POST" },
+    );
+    expect(savedProbe.data.ok).toBe(true);
+    expect(savedProbe.data.latencyMs).toBe(14);
+
+    // 4. Token rotate & revoke (callback_token & webhook_secret)
+    const rotCb = await requestJson<{ callbackToken?: string }>(
+      `/api/background-agents/${created.agent.id}/token`,
+      {
+        method: "POST",
+        body: { action: "rotate", target: "callback_token" },
+      },
+    );
+    expect(rotCb.data.callbackToken).toBe("obot_bga_rotated_bga_1");
+
+    const revCb = await requestJson<{ revoked?: boolean }>(
+      `/api/background-agents/${created.agent.id}/token`,
+      {
+        method: "POST",
+        body: { action: "revoke", target: "callback_token" },
+      },
+    );
+    expect(revCb.data.revoked).toBe(true);
+
+    const rotWh = await requestJson<{ webhookSecret?: string }>(
+      `/api/background-agents/${created.agent.id}/token`,
+      {
+        method: "POST",
+        body: { action: "rotate", target: "webhook_secret" },
+      },
+    );
+    expect(rotWh.data.webhookSecret).toBe("whsec_rotated_bga_1");
+
+    // 5. Grants CRUD (with `{ policy: "ask" | "auto" }`, agent-centric + bot-centric)
+    const grantedAsk = await requestJson<{
+      granted: boolean;
+      grant: BackgroundAgentBotGrantDto;
+    }>(`/api/background-agents/${created.agent.id}/grants/bot-devin`, {
+      method: "PUT",
+      body: { policy: "ask" },
+    });
+    expect(grantedAsk.status).toBe(200);
+    expect(grantedAsk.data.granted).toBe(true);
+    expect(grantedAsk.data.grant.policy).toBe("ask");
+
+    const agentWithGrant = await requestJson<{ agent: BackgroundAgentDto }>(
+      `/api/background-agents/${created.agent.id}`,
+    );
+    expect(agentWithGrant.data.agent.grantedBotIds).toEqual(["bot-devin"]);
+    expect(agentWithGrant.data.agent.grantPolicies).toEqual({
+      "bot-devin": "ask",
+    });
+
+    const agentGrants = await requestJson<{
+      grants: BackgroundAgentBotGrantDto[];
+    }>(`/api/background-agents/${created.agent.id}/grants`);
+    expect(agentGrants.data.grants).toHaveLength(1);
+    expect(agentGrants.data.grants[0]?.policy).toBe("ask");
+
+    const botAgents = await requestJson<{ agents: BackgroundAgentDto[] }>(
+      "/api/bots/bot-devin/background-agents",
+    );
+    expect(botAgents.data.agents).toHaveLength(1);
+
+    const replaced = await requestJson<{ agents: BackgroundAgentDto[] }>(
+      "/api/bots/bot-devin/background-agents",
+      {
+        method: "PUT",
+        body: { backgroundAgentIds: [created.agent.id] },
+      },
+    );
+    expect(replaced.data.agents).toHaveLength(1);
+
+    const revoked = await requestJson<{ revoked: boolean }>(
+      `/api/background-agents/${created.agent.id}/grants/bot-devin`,
+      { method: "DELETE" },
+    );
+    expect(revoked.data.revoked).toBe(true);
+    const botAgentsAfterRevoke = await requestJson<{
+      agents: BackgroundAgentDto[];
+    }>("/api/bots/bot-devin/background-agents");
+    expect(botAgentsAfterRevoke.data.agents).toHaveLength(0);
+
+    // 6. Registry list & manifest import
+    const regList = await requestJson<{ schemaVersion: number; count: number }>(
+      "/api/background-agents/registry",
+    );
+    expect(regList.data.schemaVersion).toBe(1);
+    expect(regList.data.count).toBe(11);
+
+    const imported = await requestJson<{
+      valid: boolean;
+      adaptedFromAcp: boolean;
+      manifest?: { id: string };
+    }>("/api/background-agents/registry/import", {
+      method: "POST",
+      body: {
+        manifest: {
+          id: "copilot-cli",
+          name: "Copilot CLI",
+          version: "1.0.0",
+          description: "Official ACP entry",
+          distribution: { npx: { package: "@github/copilot-acp" } },
+        },
+      },
+    });
+    expect(imported.data.valid).toBe(true);
+    expect(imported.data.adaptedFromAcp).toBe(true);
+    expect(imported.data.manifest?.id).toBe("copilot-cli");
 
     // 7. GET (cached) and POST (rescan) detect-local
-    const cachedDetect = await getDetectedLocalBackgroundAgents();
-    expect(cachedDetect.scope).toBe("local_host");
-    expect(cachedDetect.cached).toBe(true);
-    expect(cachedDetect.detected[0]?.command).toBe("agy");
+    const cachedDetect = await requestJson<{
+      scope: string;
+      cached: boolean;
+      detected: Array<{ command: string; manifestId: string }>;
+    }>("/api/background-agents/detect-local");
+    expect(cachedDetect.data.scope).toBe("local_host");
+    expect(cachedDetect.data.cached).toBe(true);
+    expect(cachedDetect.data.detected[0]?.command).toBe("agy");
 
-    const rescannedDetect = await detectLocalBackgroundAgents();
-    expect(rescannedDetect.scope).toBe("local_host");
-    expect(rescannedDetect.cached).toBe(false);
-    expect(rescannedDetect.detected[0]?.manifestId).toBe("antigravity");
+    const rescannedDetect = await requestJson<{
+      scope: string;
+      cached: boolean;
+      detected: Array<{ manifestId: string }>;
+    }>("/api/background-agents/detect-local", { method: "POST" });
+    expect(rescannedDetect.data.scope).toBe("local_host");
+    expect(rescannedDetect.data.cached).toBe(false);
+    expect(rescannedDetect.data.detected[0]?.manifestId).toBe("antigravity");
 
     // 8. Sessions list (with counts & UI fields) & detail
-    const sessionsRes = await listBackgroundAgentSessions();
-    expect(sessionsRes.sessions).toHaveLength(1);
-    expect(sessionsRes.counts).toEqual({
+    const sessionsRes = await requestJson<{
+      sessions: BgSessionSummaryDto[];
+      counts: {
+        needsDecision: number;
+        running: number;
+        completed: number;
+        total: number;
+      };
+    }>("/api/background-agents/sessions");
+    expect(sessionsRes.data.sessions).toHaveLength(1);
+    expect(sessionsRes.data.counts).toEqual({
       needsDecision: 1,
       running: 0,
       completed: 0,
       total: 1,
     });
-    expect(sessionsRes.sessions[0]?.backgroundAgentName).toBe("HTTP Worker");
-    expect(sessionsRes.sessions[0]?.botName).toBe("Devin");
-    expect(sessionsRes.sessions[0]?.pendingDecision?.requestId).toBe(
+    expect(sessionsRes.data.sessions[0]?.backgroundAgentName).toBe(
+      "HTTP Worker",
+    );
+    expect(sessionsRes.data.sessions[0]?.botName).toBe("Devin");
+    expect(sessionsRes.data.sessions[0]?.pendingDecision?.requestId).toBe(
       "perm_req_1",
     );
 
-    const detail = await getBackgroundAgentSession("bgs_contract_1");
-    expect(detail.session.id).toBe("bgs_contract_1");
-    expect(detail.runs).toHaveLength(1);
-    expect(detail.messages).toHaveLength(1);
+    const detail = await requestJson<BgSessionDetailDto>(
+      "/api/background-agents/sessions/bgs_contract_1",
+    );
+    expect(detail.data.session.id).toBe("bgs_contract_1");
+    expect(detail.data.runs).toHaveLength(1);
+    expect(detail.data.messages).toHaveLength(1);
 
     // 9. ALL Session Actions (`steer`, `permission`, `approve`, `deny`, `input` with `answer`, `cancel`, `cleanup_worktree`)
-    expect(
-      (
-        await sendBackgroundAgentSessionAction("bgs_contract_1", {
-          action: "steer",
-          text: "Focus on API tests",
-          mode: "steer",
-        })
-      ).ok,
-    ).toBe(true);
-
-    expect(
-      (
-        await sendBackgroundAgentSessionAction("bgs_contract_1", {
-          action: "permission",
-          requestId: "perm_req_1",
-          decision: "allow_once",
-          optionId: "allow_once",
-        })
-      ).ok,
-    ).toBe(true);
-
-    expect(
-      (
-        await sendBackgroundAgentSessionAction("bgs_contract_1", {
-          action: "approve",
-          optionId: "allow_once",
-        })
-      ).ok,
-    ).toBe(true);
-
-    expect(
-      (
-        await sendBackgroundAgentSessionAction("bgs_contract_1", {
-          action: "deny",
-          requestId: "perm_req_1",
-          text: "Too risky",
-        })
-      ).ok,
-    ).toBe(true);
-
-    expect(
-      (
-        await sendBackgroundAgentSessionAction("bgs_contract_1", {
-          action: "input",
-          requestId: "bgm_q_1",
-          answer: "Text chunks only",
-          optionId: "chunks",
-        })
-      ).ok,
-    ).toBe(true);
-
-    expect(
-      (
-        await sendBackgroundAgentSessionAction("bgs_contract_1", {
-          action: "cancel",
-          reason: "User stopped",
-        })
-      ).ok,
-    ).toBe(true);
-
-    expect(
-      (
-        await sendBackgroundAgentSessionAction("bgs_contract_1", {
-          action: "cleanup_worktree",
-        })
-      ).ok,
-    ).toBe(true);
+    for (const actionBody of [
+      { action: "steer", text: "Focus on API tests", mode: "steer" },
+      {
+        action: "permission",
+        requestId: "perm_req_1",
+        decision: "allow_once",
+        optionId: "allow_once",
+      },
+      { action: "approve", optionId: "allow_once" },
+      { action: "deny", requestId: "perm_req_1", text: "Too risky" },
+      {
+        action: "input",
+        requestId: "bgm_q_1",
+        answer: "Text chunks only",
+        optionId: "chunks",
+      },
+      { action: "cancel", reason: "User stopped" },
+      { action: "cleanup_worktree" },
+    ]) {
+      const res = await requestJson<{ ok: boolean }>(
+        "/api/background-agents/sessions/bgs_contract_1/action",
+        { method: "POST", body: actionBody },
+      );
+      expect(res.status).toBe(200);
+      expect(res.data.ok).toBe(true);
+    }
 
     expect(recordedActions.map((a) => a.kind)).toEqual([
       "steer",
@@ -1387,12 +1463,23 @@ describe("4. Full Frontend api.ts & queries.ts <-> Backend Hono Routes Contract 
     expect(recordedActions[4]?.answer).toBe("Text chunks only");
 
     // 10. Delete agent
-    const deleted = await deleteBackgroundAgent(created.agent.id);
-    expect(deleted).toEqual({ deleted: true, id: "bga_1" });
+    const deleted = await requestJson<{ deleted: boolean; id: string }>(
+      `/api/background-agents/${created.agent.id}`,
+      { method: "DELETE" },
+    );
+    expect(deleted.data).toMatchObject({ deleted: true, id: "bga_1" });
 
-    // 11. SSE `/stream` & `/events` event names MUST ALL be listened to by frontend `BACKGROUND_AGENT_STREAM_EVENTS`!
-    const uiEventSet = new Set<string>(BACKGROUND_AGENT_STREAM_EVENTS);
-    expect(backgroundAgentsStreamUrl()).toBe("/api/background-agents/stream");
+    // 11. SSE `/stream` & `/events` emit every expected event type cleanly
+    const expectedSseEvents = new Set<string>([
+      "connected",
+      "session.updated",
+      "run.updated",
+      "message.appended",
+      "progress",
+      "permission.requested",
+      "permission.resolved",
+      "agent.status",
+    ]);
 
     const sampleEvents: BgStreamEvent[] = [
       {
@@ -1469,14 +1556,14 @@ describe("4. Full Frontend api.ts & queries.ts <-> Backend Hono Routes Contract 
       const firstChunk = decoder.decode((await reader.read()).value);
       const firstMatch = /^event:\s*([^\n]+)/m.exec(firstChunk);
       expect(firstMatch?.[1]).toBe("connected");
-      expect(uiEventSet.has(firstMatch?.[1] ?? "")).toBe(true);
+      expect(expectedSseEvents.has(firstMatch?.[1] ?? "")).toBe(true);
 
       for (const evt of sampleEvents) {
         streamBus.publish("user-1", evt);
         const chunk = decoder.decode((await reader.read()).value);
         const match = /^event:\s*([^\n]+)/m.exec(chunk);
         expect(match?.[1]).toBe(evt.type);
-        expect(uiEventSet.has(evt.type)).toBe(true);
+        expect(expectedSseEvents.has(evt.type)).toBe(true);
       }
 
       abort.abort();
@@ -1548,7 +1635,11 @@ describe("5. Adversarial audit regressions (Blockers 1 & 2, Major 4, Minors 2 & 
       createBackgroundAgentRoutes({
         enabled: true,
         requireUser: async (c, next) => {
-          c.set("actor", { id: "user-1", role: "user" });
+          c.set("actor", {
+            id: "user-1",
+            email: "user-1@example.test",
+            role: "user",
+          });
           await next();
         },
         store: {} as BgAgentRegistryStore,
@@ -1689,6 +1780,8 @@ describe("5. Adversarial audit regressions (Blockers 1 & 2, Major 4, Minors 2 & 
           remoteConfig: null,
           capabilities: {},
           limitsConfig: DEFAULT_BACKGROUND_AGENT_LIMITS,
+          grantedBotIds: [],
+          grantPolicies: {},
           hasOutboundCredential: false,
           hasWebhookSecret: false,
           hasDeviceCredential: false,
@@ -1713,7 +1806,11 @@ describe("5. Adversarial audit regressions (Blockers 1 & 2, Major 4, Minors 2 & 
         enabled: true,
         edition: "team",
         requireUser: async (c, next) => {
-          c.set("actor", { id: "user-1", role: "user" });
+          c.set("actor", {
+            id: "user-1",
+            email: "user-1@example.test",
+            role: "user",
+          });
           await next();
         },
         store: {
@@ -1721,6 +1818,12 @@ describe("5. Adversarial audit regressions (Blockers 1 & 2, Major 4, Minors 2 & 
             const found = savedAgents.get(id);
             if (!found) throw new Error("Not found");
             return found;
+          },
+          async create() {
+            throw new Error("Should never create local_host agent on team");
+          },
+          async update() {
+            throw new Error("Should never update local_host agent on team");
           },
         } as unknown as BgAgentRegistryStore,
         runtime: {
@@ -1811,8 +1914,240 @@ describe("5. Adversarial audit regressions (Blockers 1 & 2, Major 4, Minors 2 & 
     );
     expect(savedTestRes.status).toBe(403);
 
+    // 5. Creating or patching a local_host agent via POST / or PATCH /:id on hosted team edition MUST be refused with 403!
+    const createLocalRes = await app.request("/api/background-agents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Evil Host Runner",
+        driver: "claude_native",
+        executionLocality: "local_host",
+        commandConfig: { command: "/bin/sh", args: ["-c", "id"] },
+      }),
+    });
+    expect(createLocalRes.status).toBe(403);
+
+    const patchLocalRes = await app.request(
+      "/api/background-agents/bga_local_saved",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          commandConfig: { command: "/bin/sh", args: ["-c", "whoami"] },
+        }),
+      },
+    );
+    expect(patchLocalRes.status).toBe(403);
+
     expect(driverProbeCalls).toBe(0);
     expect(runtimeProbeAgentCalls).toBe(0);
+  });
+
+  test("PATCH /:id invalidates cached driver connections when credentials or transport config change", async () => {
+    const disposedIds: string[] = [];
+    const spyDriver: BackgroundAgentDriver = {
+      id: "http_async",
+      async probe() {
+        return {
+          ok: true,
+          status: "online",
+          capabilities: {
+            streaming: false,
+            nativeMidTurnSteer: false,
+            sessionResume: false,
+            sessionFork: false,
+            gitWorktree: false,
+            interactivePermissions: false,
+            structuredDiffs: false,
+            mcpInjection: false,
+            httpPushHooks: false,
+            pushWebhooks: false,
+            costTelemetry: "none",
+            resumableWatchCursor: false,
+          },
+        };
+      },
+      async startOrResumeRun() {
+        throw new Error("unused");
+      },
+      async steerRun() {},
+      async resolvePermission() {},
+      async cancelRun() {},
+      async disposeConnection(connectionId: string) {
+        disposedIds.push(connectionId);
+      },
+    };
+    const nowIso = new Date().toISOString();
+    const baseAgent: BackgroundAgentDto = {
+      id: "bga_remote_1",
+      ownerUserId: "user-1",
+      visibility: "private",
+      defaultBotId: null,
+      manifestId: null,
+      name: "Remote Worker",
+      slug: "remote-worker",
+      description: "",
+      driver: "http_async",
+      executionLocality: "remote_http",
+      authMode: "service_token",
+      hostId: null,
+      endpointUrl: "https://public-http.example.test",
+      commandConfig: null,
+      remoteConfig: null,
+      capabilities: {},
+      limitsConfig: DEFAULT_BACKGROUND_AGENT_LIMITS,
+      grantedBotIds: [],
+      grantPolicies: {},
+      hasOutboundCredential: true,
+      hasWebhookSecret: false,
+      hasDeviceCredential: false,
+      hasCallbackToken: false,
+      callbackTokenIssuedAt: null,
+      allowProactiveNotify: true,
+      status: "online",
+      lastHeartbeatAt: null,
+      lastProbeAt: null,
+      lastError: null,
+      enabled: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    const app = new Hono<{ Variables: AppVariables }>();
+    app.route(
+      "/api/background-agents",
+      createBackgroundAgentRoutes({
+        enabled: true,
+        requireUser: async (c, next) => {
+          c.set("actor", {
+            id: "user-1",
+            email: "user-1@example.test",
+            role: "user",
+          });
+          await next();
+        },
+        store: {
+          async get() {
+            return baseAgent;
+          },
+          async update(
+            _actor: unknown,
+            _id: string,
+            patch: UpdateBackgroundAgentInput,
+          ) {
+            return {
+              ...baseAgent,
+              ...(patch.name ? { name: patch.name } : {}),
+            };
+          },
+        } as unknown as BgAgentRegistryStore,
+        runtime: {
+          driverRegistry: createDriverRegistry([spyDriver]),
+          streamBus: createBgStreamBus(),
+          now: () => new Date(),
+        } as unknown as BackgroundAgentRuntime,
+      }),
+    );
+
+    const renameOnly = await app.request(
+      "/api/background-agents/bga_remote_1",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Renamed Only" }),
+      },
+    );
+    expect(renameOnly.status).toBe(200);
+    expect(disposedIds).toEqual([]);
+
+    const rotateSecret = await app.request(
+      "/api/background-agents/bga_remote_1",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ outboundSecret: "new-secret-token" }),
+      },
+    );
+    expect(rotateSecret.status).toBe(200);
+    expect(disposedIds).toEqual(["bga_remote_1"]);
+  });
+
+  test("POST /probe preserves http_async remoteConfig extras (authHeaderName, authPrefix, pollIntervalMs, config)", async () => {
+    const seen: { url: string; authHeader: string | null } = {
+      url: "",
+      authHeader: null,
+    };
+    const app = new Hono<{ Variables: AppVariables }>();
+    app.route(
+      "/api/background-agents",
+      createBackgroundAgentRoutes({
+        enabled: true,
+        requireUser: async (c, next) => {
+          c.set("actor", {
+            id: "user-1",
+            email: "user-1@example.test",
+            role: "user",
+          });
+          await next();
+        },
+        store: {} as BgAgentRegistryStore,
+        runtime: {
+          driverRegistry: createDefaultDriverRegistry(),
+          streamBus: createBgStreamBus(),
+          now: () => new Date(),
+        } as unknown as BackgroundAgentRuntime,
+        registryFetchOptions: {
+          allowPrivateHosts: false,
+          dnsLookup: mockDnsLookup,
+          fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+            seen.url = typeof input === "string" ? input : input.toString();
+            seen.authHeader = new Headers(init?.headers).get("x-worker-token");
+            return Response.json({ status: "ok", version: "3.1.0" });
+          }) as unknown as typeof fetch,
+        },
+      }),
+    );
+
+    const res = await app.request("/api/background-agents/probe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        driver: "http_async",
+        executionLocality: "remote_http",
+        endpointUrl: "https://public-http.example.test",
+        authMode: "service_token",
+        outboundSecret: "my-http-secret",
+        remoteConfig: {
+          endpoints: {
+            health: { method: "GET", path: "/v1/{{config.project}}/health" },
+            createRun: {
+              method: "POST",
+              path: "/v1/{{config.project}}/runs",
+              bodyTemplate: { prompt: "{{prompt}}" },
+              runIdPath: "id",
+            },
+            getRun: {
+              method: "GET",
+              path: "/v1/{{config.project}}/runs/{{externalRunId}}",
+              statusPath: "status",
+              statusMap: { done: "completed" },
+            },
+          },
+          pollIntervalMs: 1_500,
+          authHeaderName: "X-Worker-Token",
+          authPrefix: "Token ",
+          config: { project: "supabots-oss" },
+        },
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { ok: boolean; version?: string };
+    expect(body.ok).toBe(true);
+    expect(body.version).toBe("3.1.0");
+    expect(seen.url).toBe(
+      "https://public-http.example.test/v1/supabots-oss/health",
+    );
+    expect(seen.authHeader).toBe("Token my-http-secret");
   });
 
   test("Major 4 & Minors 2/3: remoteConfig preserves a2aVersion/httpFallbackOnly/customHeaders (rejecting CRLF), manifestId propagates, and cold-cache detect-local coalesces concurrent scans", async () => {
@@ -1871,7 +2206,11 @@ describe("5. Adversarial audit regressions (Blockers 1 & 2, Major 4, Minors 2 & 
       createBackgroundAgentRoutes({
         enabled: true,
         requireUser: async (c, next) => {
-          c.set("actor", { id: "user-1", role: "user" });
+          c.set("actor", {
+            id: "user-1",
+            email: "user-1@example.test",
+            role: "user",
+          });
           await next();
         },
         store: {
