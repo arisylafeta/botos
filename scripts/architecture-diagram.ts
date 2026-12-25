@@ -1,11 +1,9 @@
 /**
  * Draws the OpenBot architecture as a hand-drawn SVG, one file per colour scheme.
  *
- * rough.js is the same engine Excalidraw draws with, so the shapes get the wobble of a whiteboard
- * rather than the machine-perfect boxes of a Mermaid render. The seed is fixed, so regenerating
- * produces byte-identical output and the diagram does not churn in diffs.
+ * Uses a deterministic seeded wobble path generator so regenerating produces byte-identical
+ * output without external diagramming dependencies.
  */
-import { RoughGenerator } from "roughjs/bin/generator.js";
 
 const W = 1420;
 const H = 852;
@@ -51,11 +49,14 @@ const DARK: Theme = {
 
 const FONT = `ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
 
-/** Rough's randomness is seeded per shape, so every run draws the same wobble. */
+/** Seeded PRNG so every run draws the exact same light hand-drawn wobble. */
 let seed = 1;
-const nextSeed = () => (seed = (seed * 1103515245 + 12345) % 2147483648);
+const nextRand = () => {
+  seed = (seed * 1103515245 + 12345) % 2147483648;
+  return seed / 2147483648;
+};
+const jitter = (amp: number) => (nextRand() - 0.5) * 2 * amp;
 
-const gen = new RoughGenerator();
 const out: string[] = [];
 
 function escapeText(body: string): string {
@@ -65,15 +66,37 @@ function escapeText(body: string): string {
     .replace(/>/g, "&gt;");
 }
 
-function draw(drawable: ReturnType<RoughGenerator["rectangle"]>): void {
-  for (const path of gen.toPaths(drawable)) {
-    const fill = path.fill ?? "none";
-    const stroke = path.stroke ?? "none";
-    out.push(
-      `<path d="${path.d}" fill="${fill}" stroke="${stroke}" stroke-width="${path.strokeWidth ?? 1}" ` +
-        `stroke-linecap="round" stroke-linejoin="round"/>`,
-    );
-  }
+function fmt(n: number): string {
+  return Number(n.toFixed(2)).toString();
+}
+
+function wobblySegment(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  roughness: number,
+): string {
+  const mx = (x1 + x2) / 2 + jitter(roughness * 1.4);
+  const my = (y1 + y2) / 2 + jitter(roughness * 1.4);
+  return (
+    `M ${fmt(x1 + jitter(roughness))} ${fmt(y1 + jitter(roughness))} ` +
+    `Q ${fmt(mx)} ${fmt(my)} ${fmt(x2 + jitter(roughness))} ${fmt(y2 + jitter(roughness))}`
+  );
+}
+
+function strokePath(
+  d: string,
+  stroke: string,
+  strokeWidth: number,
+  dashed?: [number, number],
+  fill = "none",
+): void {
+  const dashAttr = dashed ? ` stroke-dasharray="${dashed.join(" ")}"` : "";
+  out.push(
+    `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}"` +
+      `${dashAttr} stroke-linecap="round" stroke-linejoin="round"/>`,
+  );
 }
 
 type BoxOptions = {
@@ -89,22 +112,27 @@ function box(
   y: number,
   w: number,
   h: number,
-  t: Theme,
+  _t: Theme,
   o: BoxOptions,
 ): void {
-  draw(
-    gen.rectangle(x, y, w, h, {
-      seed: nextSeed(),
-      stroke: o.stroke,
-      strokeWidth: o.strokeWidth ?? 1.6,
-      roughness: o.roughness ?? 1.15,
-      bowing: 1.4,
-      fill: o.fill,
-      fillStyle: "solid",
-      fillWeight: t.fillWeight,
-      strokeLineDash: o.dashed ? [9, 7] : undefined,
-    }),
-  );
+  const r = o.roughness ?? 1.15;
+  const sw = o.strokeWidth ?? 1.6;
+  const dash: [number, number] | undefined = o.dashed ? [9, 7] : undefined;
+  if (o.fill) {
+    out.push(
+      `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${o.fill}" stroke="none"/>`,
+    );
+  }
+  const edges: [number, number, number, number][] = [
+    [x, y, x + w, y],
+    [x + w, y, x + w, y + h],
+    [x + w, y + h, x, y + h],
+    [x, y + h, x, y],
+  ];
+  const d = edges
+    .map(([x1, y1, x2, y2]) => wobblySegment(x1, y1, x2, y2, r))
+    .join(" ");
+  strokePath(d, o.stroke, sw, dash);
 }
 
 type TextOptions = {
@@ -160,24 +188,11 @@ function arrowHead(
     x - len * Math.cos(angle + spread),
     y - len * Math.sin(angle + spread),
   ];
-  draw(
-    gen.polygon(
-      [
-        [x, y],
-        [a[0] as number, a[1] as number],
-        [b[0] as number, b[1] as number],
-      ],
-      {
-        seed: nextSeed(),
-        stroke: colour,
-        strokeWidth: 1.3,
-        roughness: 0.7,
-        fill: colour,
-        fillStyle: "solid",
-        fillWeight: 2,
-      },
-    ),
-  );
+  const d =
+    `M ${fmt(x)} ${fmt(y)} ` +
+    `L ${fmt(a[0] as number)} ${fmt(a[1] as number)} ` +
+    `L ${fmt(b[0] as number)} ${fmt(b[1] as number)} Z`;
+  strokePath(d, colour, 1.3, undefined, colour);
 }
 
 type ArrowOptions = {
@@ -195,15 +210,11 @@ function arrow(
   y2: number,
   o: ArrowOptions,
 ): void {
-  draw(
-    gen.line(x1, y1, x2, y2, {
-      seed: nextSeed(),
-      stroke: o.colour,
-      strokeWidth: o.width ?? 1.6,
-      roughness: 0.9,
-      bowing: 1.5,
-      strokeLineDash: o.dashed ? [8, 6] : undefined,
-    }),
+  strokePath(
+    wobblySegment(x1, y1, x2, y2, 0.9),
+    o.colour,
+    o.width ?? 1.6,
+    o.dashed ? [8, 6] : undefined,
   );
   const angle = Math.atan2(y2 - y1, x2 - x1);
   if (o.head !== false) arrowHead(x2, y2, angle, o.colour);
@@ -490,19 +501,16 @@ function render(t: Theme): string {
     [-cross, -cross, cross, cross],
     [cross, -cross, -cross, cross],
   ]) {
-    draw(
-      gen.line(
+    strokePath(
+      wobblySegment(
         rx2 + 14 + (dx1 as number),
         ry + (dy1 as number),
         rx2 + 14 + (dx2 as number),
         ry + (dy2 as number),
-        {
-          seed: nextSeed(),
-          stroke: t.refuse,
-          strokeWidth: 2.6,
-          roughness: 1.1,
-        },
+        1.1,
       ),
+      t.refuse,
+      2.6,
     );
   }
   label(rx2 + 14, ry + 40, "refused,", t.refuse);

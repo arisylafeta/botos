@@ -35,6 +35,23 @@ COPY packages/avatars/package.json packages/avatars/package.json
 RUN bun install --frozen-lockfile
 
 
+FROM oven/bun:1.4.3 AS prod-deps
+
+WORKDIR /app
+
+COPY package.json bun.lock tsconfig.base.json bunfig.toml release-policy.json ./
+COPY app/package.json app/package.json
+COPY server/package.json server/package.json
+COPY shared/package.json shared/package.json
+COPY toolkit/package.json toolkit/package.json
+COPY extension/package.json extension/package.json
+COPY management-agent/package.json management-agent/package.json
+COPY cli/package.json cli/package.json
+COPY packages/avatars/package.json packages/avatars/package.json
+RUN bun install --frozen-lockfile --production \
+  --filter server --filter @openbot/shared --filter @openbot/toolkit
+
+
 FROM deps AS app-build
 
 # `prebuild` generates the app's config, so the app is built through its own script rather than by
@@ -60,14 +77,14 @@ RUN groupadd --system --gid 1001 botos \
 
 WORKDIR /app
 
-COPY --from=deps /app/node_modules node_modules
-COPY --from=deps /app/package.json package.json
-COPY --from=deps /app/bun.lock bun.lock
-COPY --from=deps /app/release-policy.json release-policy.json
-COPY --from=deps /app/server/node_modules server/node_modules
-COPY --from=deps /app/toolkit/node_modules toolkit/node_modules
+COPY --from=prod-deps /app/node_modules node_modules
+COPY --from=prod-deps /app/package.json package.json
+COPY --from=prod-deps /app/bun.lock bun.lock
+COPY --from=prod-deps /app/release-policy.json release-policy.json
+COPY --from=prod-deps /app/server/node_modules server/node_modules
+COPY --from=prod-deps /app/toolkit/node_modules toolkit/node_modules
 # shared files import zod at runtime, and the isolated install resolves it from shared/node_modules
-COPY --from=deps /app/shared/node_modules shared/node_modules
+COPY --from=prod-deps /app/shared/node_modules shared/node_modules
 
 COPY server server
 COPY shared shared

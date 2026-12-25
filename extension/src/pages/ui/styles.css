@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
-@import "prompt-area/tailwind.css";
+@import "../../../../app/src/shadcn-tailwind.css";
 @import "@fontsource-variable/inter";
 @import "../../../../app/src/theme.css";
 @source "../../../../app/src/components/ui";
