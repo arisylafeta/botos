@@ -1,4 +1,5 @@
 import {
+  IconActivity,
   IconChevronRight,
   IconDeviceDesktop,
   IconDeviceDesktopOff,
@@ -225,16 +226,22 @@ function LiveComputerPanel({
       >
         <button
           aria-expanded={activityOpen}
-          className="flex h-9 w-full shrink-0 cursor-pointer items-center gap-2 px-3 text-left text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.03] hover:text-foreground focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset"
+          className="group/activity flex h-9 w-full shrink-0 cursor-pointer items-center gap-1.5 px-3 text-left text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.03] hover:text-foreground focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset motion-reduce:transition-none"
           onClick={() => setActivityOpen((was) => !was)}
           type="button"
         >
           <IconChevronRight
             aria-hidden="true"
             className={cn(
-              "size-3.5 shrink-0 transition-transform duration-150",
+              "size-3.5 shrink-0 text-muted-foreground/70 transition-transform duration-150 group-hover/activity:text-foreground/80 motion-reduce:transition-none",
               activityOpen && "rotate-90",
             )}
+            stroke={1.75}
+          />
+          <IconActivity
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover/activity:text-foreground motion-reduce:transition-none"
+            data-slot="activity-tray-icon"
             stroke={1.75}
           />
           <h3 className="font-medium text-xs tracking-[-0.005em]">Activity</h3>
