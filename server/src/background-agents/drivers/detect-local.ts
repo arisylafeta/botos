@@ -1,7 +1,16 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildSafeChildEnv } from "./env-guard";
+import {
+  type BackgroundAgentManifest,
+  BUILTIN_BACKGROUND_AGENT_MANIFESTS,
+} from "@openbot/shared/background-agents";
+import { buildSafeChildEnv, expandHomePath } from "./env-guard";
+import { isRecord } from "./shared/json-utils";
+import {
+  type QuickCommandResult,
+  runQuickCommand,
+} from "./shared/process-utils";
 import type { BackgroundAgentDriverId } from "./types";
 
 export type LocalAuthStatus = "ready" | "needs_auth" | "unknown";
@@ -11,6 +20,8 @@ export interface LocalAuthProbeSpec {
   commandArgs?: readonly string[];
   /** Exit codes indicating authenticated status (default [0]). */
   okExitCodes?: readonly number[];
+  /** Optional regex on stdout/stderr required for authenticated status. */
+  okStdoutRegex?: RegExp;
   /** Optional JSON boolean field keys indicating logged-in state (e.g. ["loggedIn", "authenticated"]). */
   jsonLoggedInKeys?: readonly string[];
   /** Optional regex on stdout that means NOT logged in even if exit code is 0. */
@@ -29,6 +40,7 @@ export interface LocalAgentDetectTarget {
   binaries: readonly string[];
   fallbackPaths: readonly string[];
   versionArgs: readonly string[];
+  versionRegex?: RegExp;
   driver: BackgroundAgentDriverId;
   nativeUpgradeDriver?: BackgroundAgentDriverId;
   defaultArgs: readonly string[];
@@ -59,192 +71,83 @@ export interface DetectLocalOptions {
   includeFallbackPaths?: boolean;
 }
 
-export const LOCAL_AGENT_TARGETS: readonly LocalAgentDetectTarget[] = [
-  {
-    id: "antigravity",
-    name: "Google Antigravity",
-    binaries: ["agy"],
-    fallbackPaths: ["~/.antigravity/bin/agy", "~/.local/bin/agy"],
-    versionArgs: ["--version"],
-    driver: "acp_stdio",
-    defaultArgs: ["acp", "--process-per-session"],
-    authCheck: {
-      commandArgs: ["login", "--status"],
-      okExitCodes: [0],
-      notLoggedInRegex: /\bnot\s+logged\s+in\b|\bunauthenticated\b/i,
-      envVarsAny: ["GEMINI_API_KEY"],
-      loginHint:
-        "Run `agy login` to sign in with Google, or provide GEMINI_API_KEY.",
-    },
-  },
-  {
-    id: "claude-code",
-    name: "Claude Code",
-    binaries: ["claude"],
-    fallbackPaths: ["~/.local/bin/claude", "~/.claude/local/claude"],
-    versionArgs: ["--version"],
-    driver: "acp_stdio",
-    nativeUpgradeDriver: "claude_native",
-    defaultArgs: ["-y", "@agentclientprotocol/claude-agent-acp"],
-    authCheck: {
-      commandArgs: ["auth", "status", "--json"],
-      okExitCodes: [0],
-      jsonLoggedInKeys: ["loggedIn", "authenticated"],
-      notLoggedInRegex: /\bnot\s+logged\s+in\b/i,
-      envVarsAny: ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
-      configFilesAny: ["~/.claude/.credentials.json"],
-      loginHint: "Run `claude auth login` or provide ANTHROPIC_API_KEY.",
-    },
-  },
-  {
-    id: "codex",
-    name: "OpenAI Codex",
-    binaries: ["codex"],
-    fallbackPaths: ["~/.bun/bin/codex", "~/.local/bin/codex"],
-    versionArgs: ["--version"],
-    driver: "acp_stdio",
-    nativeUpgradeDriver: "codex_app_server",
-    defaultArgs: ["-y", "@agentclientprotocol/codex-acp"],
-    authCheck: {
-      commandArgs: ["login", "status"],
-      okExitCodes: [0],
-      notLoggedInRegex: /\bnot\s+logged\s+in\b|\bunauthenticated\b/i,
-      envVarsAny: ["OPENAI_API_KEY", "CODEX_API_KEY"],
-      configFilesAny: ["~/.codex/auth.json"],
-      loginHint: "Run `codex login` or provide OPENAI_API_KEY.",
-    },
-  },
-  {
-    id: "pi",
-    name: "Pi Coding Agent",
-    binaries: ["pi"],
-    fallbackPaths: ["~/.bun/bin/pi", "~/.local/bin/pi"],
-    versionArgs: ["--version"],
-    driver: "acp_stdio",
-    nativeUpgradeDriver: "pi_rpc",
-    defaultArgs: ["-y", "pi-acp"],
-    authCheck: {
-      envVarsAny: [
-        "ANTHROPIC_API_KEY",
-        "OPENAI_API_KEY",
-        "GEMINI_API_KEY",
-        "OPENROUTER_API_KEY",
-      ],
-      configFilesAny: ["~/.pi/agent/auth.json"],
-      loginHint: "Run `pi` and `/login`, or configure a provider API key.",
-    },
-  },
-  {
-    id: "opencode",
-    name: "OpenCode",
-    binaries: ["opencode"],
-    fallbackPaths: ["~/.opencode/bin/opencode", "~/.local/bin/opencode"],
-    versionArgs: ["--version"],
-    driver: "acp_stdio",
-    defaultArgs: ["acp"],
-    authCheck: {
-      envVarsAny: [
-        "ANTHROPIC_API_KEY",
-        "OPENAI_API_KEY",
-        "GEMINI_API_KEY",
-        "OPENROUTER_API_KEY",
-      ],
-      configFilesAny: [
-        "~/.local/share/opencode/opencode.db",
-        "~/.local/share/opencode/auth.json",
-      ],
-      loginHint: "Run `opencode auth login` or set a provider API key.",
-    },
-  },
-  {
-    id: "gemini-cli",
-    name: "Gemini CLI",
-    binaries: ["gemini"],
-    fallbackPaths: ["~/.bun/bin/gemini", "~/.local/bin/gemini"],
-    versionArgs: ["--version"],
-    driver: "acp_stdio",
-    defaultArgs: ["--acp"],
-    authCheck: {
-      envVarsAny: ["GEMINI_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI"],
-      configFilesAny: [
-        "~/.gemini/oauth_creds.json",
-        "~/.gemini/google_accounts.json",
-      ],
-      loginHint:
-        "Run `gemini` once to sign in with Google, or set GEMINI_API_KEY.",
-    },
-  },
-  {
-    id: "hermes",
-    name: "Hermes Agent",
-    binaries: ["hermes"],
-    fallbackPaths: ["~/.local/bin/hermes"],
-    versionArgs: ["--version"],
-    driver: "acp_stdio",
-    nativeUpgradeDriver: "hermes_gateway",
-    defaultArgs: ["acp"],
-    authCheck: {
-      envVarsAny: ["OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"],
-      configFilesAny: ["~/.hermes/.env", "~/.hermes/config.yaml"],
-      loginHint: "Run `hermes setup` or configure ~/.hermes/.env.",
-    },
-  },
-  {
-    id: "goose",
-    name: "Goose",
-    binaries: ["goose"],
-    fallbackPaths: ["~/.local/bin/goose"],
-    versionArgs: ["--version"],
-    driver: "acp_stdio",
-    defaultArgs: ["acp"],
-    authCheck: {
-      envVarsAny: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GOOGLE_API_KEY"],
-      configFilesAny: ["~/.config/goose/config.yaml"],
-      loginHint: "Run `goose configure` to choose a model provider.",
-    },
-  },
-  {
-    id: "cursor-cli",
-    name: "Cursor CLI",
-    binaries: ["agent", "cursor-agent"],
-    fallbackPaths: ["~/.local/bin/agent", "~/.local/bin/cursor-agent"],
-    versionArgs: ["--version"],
-    driver: "acp_stdio",
-    defaultArgs: ["acp"],
-    authCheck: {
-      commandArgs: ["status"],
-      okExitCodes: [0],
-      notLoggedInRegex: /\bnot\s+logged\s+in\b|\bunauthenticated\b/i,
-      envVarsAny: ["CURSOR_API_KEY"],
-      loginHint: "Run `agent login` or provide CURSOR_API_KEY.",
-    },
-  },
-  {
-    id: "factory-droid",
-    name: "Factory Droid",
-    binaries: ["droid"],
-    fallbackPaths: ["~/.local/bin/droid"],
-    versionArgs: ["--version"],
-    driver: "acp_stdio",
-    defaultArgs: ["exec", "--output-format", "acp"],
-    authCheck: {
-      envVarsAny: ["FACTORY_API_KEY"],
-      configFilesAny: ["~/.factory/auth.json"],
-      loginHint: "Run `droid` to sign in or provide FACTORY_API_KEY.",
-    },
-  },
-];
-
 const SEMVER_RE = /([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/;
 const DEFAULT_PROBE_TIMEOUT_MS = 3_000;
 
-function expandTilde(rawPath: string, homeDir: string): string {
-  if (rawPath === "~") return homeDir;
-  if (rawPath.startsWith("~/")) {
-    return path.join(homeDir, rawPath.slice(2));
+function compileOptionalRegex(
+  pattern: string | undefined,
+  flags?: string,
+): RegExp | undefined {
+  if (!pattern) return undefined;
+  try {
+    return new RegExp(pattern, flags);
+  } catch {
+    return undefined;
   }
-  return rawPath;
 }
+
+function manifestToDetectTarget(
+  manifest: BackgroundAgentManifest,
+): LocalAgentDetectTarget | null {
+  const local = manifest.local;
+  if (!local) return null;
+
+  // Hybrid manifests (e.g. Hermes, OpenClaw) declare their remote gateway as `driver`
+  // while their local CLI runs over ACP stdio (`<cli> acp`).
+  const isHybridRemote =
+    manifest.locality === "hybrid" && manifest.driver !== "acp_stdio";
+  const driver: BackgroundAgentDriverId = isHybridRemote
+    ? "acp_stdio"
+    : manifest.driver;
+  const nativeUpgradeDriver: BackgroundAgentDriverId | undefined =
+    isHybridRemote
+      ? (manifest.nativeUpgradeDriver ?? manifest.driver)
+      : manifest.nativeUpgradeDriver;
+
+  const ac = local.detect.authCheck;
+  const authCheck: LocalAuthProbeSpec = {
+    ...(ac?.commandArgs ? { commandArgs: ac.commandArgs } : {}),
+    ...(ac?.okExitCodes ? { okExitCodes: ac.okExitCodes } : {}),
+    ...(ac?.okStdoutRegex
+      ? { okStdoutRegex: compileOptionalRegex(ac.okStdoutRegex, "i") }
+      : {}),
+    ...(ac?.jsonLoggedInKeys ? { jsonLoggedInKeys: ac.jsonLoggedInKeys } : {}),
+    ...(ac?.notLoggedInRegex
+      ? { notLoggedInRegex: compileOptionalRegex(ac.notLoggedInRegex, "i") }
+      : {}),
+    ...(ac?.envVarsAny ? { envVarsAny: ac.envVarsAny } : {}),
+    ...(ac?.configFilesAny ? { configFilesAny: ac.configFilesAny } : {}),
+    loginHint:
+      ac?.loginHint ?? `Configure authentication for ${manifest.name}.`,
+  };
+
+  return {
+    id: manifest.id,
+    name: manifest.name,
+    binaries: local.detect.binaries,
+    fallbackPaths: local.detect.fallbackPaths ?? [],
+    versionArgs: local.detect.versionArgs,
+    ...(local.detect.versionRegex
+      ? { versionRegex: compileOptionalRegex(local.detect.versionRegex) }
+      : {}),
+    driver,
+    ...(nativeUpgradeDriver ? { nativeUpgradeDriver } : {}),
+    defaultArgs: local.spawn.args,
+    authCheck,
+  };
+}
+
+/**
+ * Local CLI detection targets derived directly from the canonical 1-file OSS
+ * registry (`BUILTIN_BACKGROUND_AGENT_MANIFESTS`) so adding a new manifest
+ * automatically enables local detection without duplicating catalog tables.
+ */
+export const LOCAL_AGENT_TARGETS: readonly LocalAgentDetectTarget[] =
+  Object.freeze(
+    BUILTIN_BACKGROUND_AGENT_MANIFESTS.map(manifestToDetectTarget).filter(
+      (target): target is LocalAgentDetectTarget => target !== null,
+    ),
+  );
 
 function isExecutableFile(filePath: string): boolean {
   try {
@@ -277,7 +180,7 @@ function findBinaryOnPath(
 
   if (includeFallbackPaths) {
     for (const rawFallback of fallbackPaths) {
-      const expanded = expandTilde(rawFallback, homeDir);
+      const expanded = expandHomePath(rawFallback, homeDir);
       if (isExecutableFile(expanded)) {
         return { binary: path.basename(expanded), binaryPath: expanded };
       }
@@ -285,13 +188,6 @@ function findBinaryOnPath(
   }
 
   return null;
-}
-
-interface ProbeOutput {
-  exitCode: number | null;
-  stdout: string;
-  stderr: string;
-  timedOut: boolean;
 }
 
 /**
@@ -303,72 +199,11 @@ async function runShortProbe(
   args: readonly string[],
   env: Record<string, string>,
   timeoutMs: number,
-): Promise<ProbeOutput> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let killTimer: ReturnType<typeof setTimeout> | undefined;
+): Promise<QuickCommandResult> {
   try {
-    const proc = Bun.spawn([binaryPath, ...args], {
-      env,
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-
-    const timedOut = await Promise.race([
-      proc.exited.then(() => false),
-      new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => resolve(true), timeoutMs);
-      }),
-    ]);
-
-    if (timer) {
-      clearTimeout(timer);
-      timer = undefined;
-    }
-
-    if (timedOut) {
-      try {
-        proc.kill("SIGTERM");
-      } catch {
-        // Ignore already exited
-      }
-      const exitedAfterTerm = await Promise.race([
-        proc.exited.then(() => true),
-        new Promise<boolean>((resolve) => {
-          killTimer = setTimeout(() => resolve(false), 200);
-        }),
-      ]);
-      if (killTimer) {
-        clearTimeout(killTimer);
-        killTimer = undefined;
-      }
-      if (!exitedAfterTerm) {
-        try {
-          proc.kill("SIGKILL");
-        } catch {
-          // Ignore already exited
-        }
-        await proc.exited.catch(() => {});
-      }
-      return { exitCode: null, stdout: "", stderr: "", timedOut: true };
-    }
-
-    const [stdout, stderr] = await Promise.all([
-      new Response(proc.stdout).text().catch(() => ""),
-      new Response(proc.stderr).text().catch(() => ""),
-    ]);
-
-    return {
-      exitCode: proc.exitCode,
-      stdout,
-      stderr,
-      timedOut: false,
-    };
+    return await runQuickCommand([binaryPath, ...args], env, timeoutMs);
   } catch {
     return { exitCode: null, stdout: "", stderr: "", timedOut: false };
-  } finally {
-    if (timer) clearTimeout(timer);
-    if (killTimer) clearTimeout(killTimer);
   }
 }
 
@@ -399,18 +234,17 @@ async function probeAuthStatus(
       let jsonAuthDetermined = false;
       if (spec.jsonLoggedInKeys && spec.jsonLoggedInKeys.length > 0) {
         try {
-          const parsed = JSON.parse(out.stdout.trim()) as Record<
-            string,
-            unknown
-          >;
-          for (const key of spec.jsonLoggedInKeys) {
-            if (typeof parsed[key] === "boolean") {
-              jsonAuthDetermined = true;
-              if (parsed[key]) {
-                return { authStatus: "ready", authSource: "cli_status" };
+          const parsed: unknown = JSON.parse(out.stdout.trim());
+          if (isRecord(parsed)) {
+            for (const key of spec.jsonLoggedInKeys) {
+              if (typeof parsed[key] === "boolean") {
+                jsonAuthDetermined = true;
+                if (parsed[key]) {
+                  return { authStatus: "ready", authSource: "cli_status" };
+                }
+                cliExplicitlyReportedNotLoggedIn = true;
+                break;
               }
-              cliExplicitlyReportedNotLoggedIn = true;
-              break;
             }
           }
         } catch {
@@ -420,7 +254,9 @@ async function probeAuthStatus(
 
       if (!jsonAuthDetermined) {
         if (okCodes.includes(out.exitCode)) {
-          if (!spec.notLoggedInRegex?.test(combined)) {
+          const matchesRequired =
+            !spec.okStdoutRegex || spec.okStdoutRegex.test(combined);
+          if (matchesRequired && !spec.notLoggedInRegex?.test(combined)) {
             return { authStatus: "ready", authSource: "cli_status" };
           }
           cliExplicitlyReportedNotLoggedIn = true;
@@ -435,7 +271,7 @@ async function probeAuthStatus(
   //    unless the CLI's own auth status command explicitly reported the user is not logged in.
   if (!cliExplicitlyReportedNotLoggedIn && spec.configFilesAny) {
     for (const rawFile of spec.configFilesAny) {
-      const expanded = expandTilde(rawFile, homeDir);
+      const expanded = expandHomePath(rawFile, homeDir);
       if (existsSync(expanded)) {
         return { authStatus: "ready", authSource: "config_file" };
       }
@@ -456,8 +292,8 @@ async function probeAuthStatus(
 }
 
 /**
- * Probes locally installed coding-agent CLIs (`agy`, `claude`, `codex`, `pi`, `opencode`,
- * `gemini`, `hermes`, `goose`, `agent`, `droid`) in parallel.
+ * Probes locally installed coding-agent CLIs derived from `BUILTIN_BACKGROUND_AGENT_MANIFESTS`
+ * in parallel.
  *
  * Security guarantees:
  * - Child probes receive strictly stripped env via `buildSafeChildEnv` (zero server secrets).
@@ -479,7 +315,7 @@ export async function detectLocalBackgroundAgents(
       ? allTargets.filter((t) => options.agentIds?.includes(t.id))
       : allTargets;
 
-  // Build stripped child env for probe commands (never leaks DATABASE_URL, KEY_ENCRYPTION_KEY, etc.)
+  // Build stripped child env for probe commands (never leaks server secrets).
   const probeSafeEnv = buildSafeChildEnv(
     undefined,
     { HOME: homeDir, PATH: pathEnv },
@@ -530,9 +366,10 @@ export async function detectLocalBackgroundAgents(
         ),
       ]);
 
-      const versionMatch = SEMVER_RE.exec(
-        `${versionProbe.stdout}\n${versionProbe.stderr}`,
-      );
+      const versionOutput = `${versionProbe.stdout}\n${versionProbe.stderr}`;
+      const versionMatch =
+        SEMVER_RE.exec(versionOutput) ??
+        target.versionRegex?.exec(versionOutput);
 
       return {
         id: target.id,
@@ -540,7 +377,9 @@ export async function detectLocalBackgroundAgents(
         installed: true,
         binary: found.binary,
         binaryPath: found.binaryPath,
-        ...(versionMatch ? { version: versionMatch[1] } : {}),
+        ...(versionMatch
+          ? { version: versionMatch[1] ?? versionMatch[0] }
+          : {}),
         authStatus: authProbe.authStatus,
         authSource: authProbe.authSource,
         ...(authProbe.authStatus !== "ready"

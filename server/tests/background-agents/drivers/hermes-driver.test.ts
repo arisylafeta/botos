@@ -11,6 +11,7 @@ import type {
   DriverConnectionContext,
   DriverStartInput,
 } from "../../../src/background-agents/drivers/types";
+import { createTestDriverContext, createTestStartInput } from "./test-helpers";
 
 const DEFAULT_KEY = "hermes-default-secret-key-1234567890";
 const RESEARCHER_KEY = "hermes-researcher-secret-key-9876543";
@@ -375,44 +376,36 @@ describe("HermesGatewayDriver wire conformance", () => {
   function makeCtx(
     overrides?: Partial<DriverConnectionContext>,
   ): DriverConnectionContext {
-    return {
+    return createTestDriverContext("hermes_gateway", {
       connectionId: "bga_hermes_1",
       slug: "hermes-remote",
       name: "Hermes Remote",
-      driver: "hermes_gateway",
-      executionLocality: "remote_http",
-      authMode: "service_token",
       endpointUrl: baseUrl,
       secrets: {
         outboundToken: DEFAULT_KEY,
       },
       ...overrides,
-    };
+    });
   }
 
   function makeStartInput(
     overrides?: Partial<DriverStartInput>,
   ): DriverStartInput {
-    return {
-      sessionId: "bgs_sess_100",
-      runId: "bgr_run_100",
-      idempotencyKey: "idem_key_100",
-      bot: { id: "bot_chief", name: "Chief Engineer" },
-      prompt: "Audit the API auth middleware and report findings.",
-      permissionMode: "worktree_auto",
-      callbacks: {
-        mcpSessionUrl:
-          "https://supabots.test/api/background-agents/mcp/bgs_sess_100",
-        webhookUrl:
-          "https://supabots.test/api/background-agents/callbacks/bgs_sess_100",
-        claudeHookBaseUrl:
-          "https://supabots.test/api/background-agents/hooks/claude/bgs_sess_100",
-        ephemeralToken: "eph_secret_token",
-        runAssertion: "signed_assertion",
+    return createTestStartInput(
+      {
+        sessionId: "bgs_sess_100",
+        runId: "bgr_run_100",
+        idempotencyKey: "idem_key_100",
+        bot: { id: "bot_chief", name: "Chief Engineer" },
+        prompt: "Audit the API auth middleware and report findings.",
+        callbacks: {
+          ephemeralToken: "eph_secret_token",
+          runAssertion: "signed_assertion",
+        },
+        ...overrides,
       },
-      signal: new AbortController().signal,
-      ...overrides,
-    };
+      "https://supabots.test",
+    );
   }
 
   test("validates profile strictly and rejects traversal attempts without dialing", async () => {
@@ -838,5 +831,26 @@ describe("HermesGatewayDriver wire conformance", () => {
     } finally {
       emptyEofSseMode = false;
     }
+  });
+
+  test("buildHermesPromptEnvelope prevents double-wrapping when instructions already contain [SupaBots Background Context]", () => {
+    const preWrapped = [
+      "[SupaBots Background Context]",
+      "- Run ID: bgr_run_100",
+      "- Existing instructions",
+    ].join("\n");
+
+    const envelope = buildHermesPromptEnvelope(
+      makeStartInput({ instructions: preWrapped }),
+    );
+    const matches = envelope.match(/\[SupaBots Background Context\]/g) ?? [];
+    expect(matches).toHaveLength(1);
+    expect(envelope).toBe(preWrapped);
+
+    const freshEnvelope = buildHermesPromptEnvelope(makeStartInput());
+    expect(
+      freshEnvelope.match(/\[SupaBots Background Context\]/g),
+    ).toHaveLength(1);
+    expect(freshEnvelope).toContain("mcp_supabots_report_progress");
   });
 });

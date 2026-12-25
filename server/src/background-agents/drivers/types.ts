@@ -1,65 +1,23 @@
+import type {
+  AuthMode,
+  BackgroundAgentDriverId,
+  DriverCapabilities,
+  ExecutionLocality,
+} from "@openbot/shared/background-agents";
+
+export {
+  type AuthMode,
+  BACKGROUND_AGENT_DRIVERS,
+  type BackgroundAgentDriverId,
+  type DriverCapabilities,
+  type ExecutionLocality,
+  type RunStatus,
+} from "@openbot/shared/background-agents";
+
 /**
- * Canonical BackgroundAgentDriver & BgAgentEvent contract shared byte-for-byte
- * across all parallel driver worktrees (Slices 3, 4, and 5) so branches merge cleanly.
+ * Canonical BackgroundAgentDriver & BgAgentEvent contracts shared across all
+ * background-agent protocol drivers and the server runtime.
  */
-
-export const BACKGROUND_AGENT_DRIVERS = [
-  "acp_stdio",
-  "desktop_acp",
-  "acp_remote",
-  "a2a_http",
-  "hermes_gateway",
-  "openclaw_gateway",
-  "http_async",
-  "cli_jsonl",
-  "codex_app_server",
-  "claude_native",
-  "pi_rpc",
-] as const;
-
-export type BackgroundAgentDriverId = (typeof BACKGROUND_AGENT_DRIVERS)[number];
-
-export type ExecutionLocality =
-  | "local_host"
-  | "desktop_bridge"
-  | "sandbox"
-  | "remote_http";
-
-export type AuthMode =
-  | "consumer_oauth"
-  | "api_key"
-  | "enterprise_cloud"
-  | "service_token"
-  | "none";
-
-export type RunStatus =
-  | "queued"
-  | "dispatching"
-  | "running"
-  | "waiting_input"
-  | "waiting_permission"
-  | "completed"
-  | "failed"
-  | "cancelled"
-  | "timed_out"
-  | "budget_exceeded";
-
-export interface DriverCapabilities {
-  streaming: boolean;
-  nativeMidTurnSteer: boolean;
-  sessionResume: boolean;
-  sessionFork: boolean;
-  gitWorktree: boolean;
-  interactivePermissions: boolean;
-  structuredDiffs: boolean;
-  mcpInjection: boolean;
-  httpPushHooks: boolean;
-  pushWebhooks: boolean;
-  costTelemetry: "exact" | "tokens_only" | "none";
-  resumableWatchCursor: boolean;
-  modes?: readonly string[];
-  models?: readonly { id: string; label: string; efforts?: string[] }[];
-}
 
 export interface DriverCommandConfig {
   command?: string;

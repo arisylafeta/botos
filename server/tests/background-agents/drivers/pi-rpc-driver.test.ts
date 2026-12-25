@@ -1,6 +1,5 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildPiChildEnv,
@@ -12,12 +11,16 @@ import type {
   DriverConnectionContext,
   DriverStartInput,
 } from "../../../src/background-agents/drivers/types";
+import {
+  createTempEnvScope,
+  createTestDriverContext,
+  createTestStartInput,
+  createWorkspaceFixture,
+  waitForCondition,
+} from "./test-helpers";
 
-const tempDir = mkdtempSync(join(tmpdir(), "supabots-pi-driver-test-"));
-const allowedDir = mkdtempSync(join(tmpdir(), "supabots-pi-allowed-"));
-const outsideDir = mkdtempSync(join(tmpdir(), "supabots-pi-outside-"));
-const escapeSymlink = join(allowedDir, "escape-link");
-symlinkSync(outsideDir, escapeSymlink);
+const workspaceFixture = createWorkspaceFixture("supabots-pi-driver-test");
+const { tempDir, allowedDir, outsideDir, escapeSymlink } = workspaceFixture;
 
 const mockScriptPath = join(tempDir, "mock-pi.ts");
 
@@ -355,13 +358,10 @@ async function handleCmd(cmd: Record<string, unknown>) {
 function makeCtx(
   overrides: Partial<DriverConnectionContext> = {},
 ): DriverConnectionContext {
-  return {
+  return createTestDriverContext("pi_rpc", {
     connectionId: "conn_pi_1",
     slug: "pi-local",
     name: "Pi Local",
-    driver: "pi_rpc",
-    executionLocality: "local_host",
-    authMode: "consumer_oauth",
     commandConfig: {
       command: process.execPath,
       args: [mockScriptPath],
@@ -370,13 +370,13 @@ function makeCtx(
       envAllowlist: ["MOCK_PI_MODE", "CUSTOM_PI_VAR"],
     },
     ...overrides,
-  };
+  });
 }
 
 function makeInput(
   overrides: Partial<DriverStartInput> = {},
 ): DriverStartInput {
-  return {
+  return createTestStartInput({
     sessionId: "bgs_pi_1",
     runId: "bgr_pi_1",
     idempotencyKey: "idem_pi_1",
@@ -384,62 +384,29 @@ function makeInput(
     cwd: allowedDir,
     model: "anthropic/claude-sonnet-4-6",
     effort: "high",
-    permissionMode: "worktree_auto",
     callbacks: {
-      mcpSessionUrl: "http://127.0.0.1:8787/api/background-agents/mcp/bgs_pi_1",
-      webhookUrl:
-        "http://127.0.0.1:8787/api/background-agents/callbacks/bgs_pi_1",
-      claudeHookBaseUrl:
-        "http://127.0.0.1:8787/api/background-agents/hooks/claude/bgs_pi_1",
       ephemeralToken: "tok_pi_1",
       runAssertion: "assert_pi_1",
     },
-    signal: new AbortController().signal,
     ...overrides,
-  };
+  });
 }
 
-async function waitFor<T>(
-  predicate: () => T | undefined | false,
-  timeoutMs = 5_000,
-): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const val = predicate();
-    if (val) return val;
-    await Bun.sleep(15);
-  }
-  throw new Error("Timed out waiting for condition");
-}
-
+const waitFor = waitForCondition;
 const activeDrivers: PiRpcDriver[] = [];
-const savedEnv = new Map<string, string | undefined>();
-
-function setEnvTemp(vars: Record<string, string | undefined>) {
-  for (const [k, v] of Object.entries(vars)) {
-    if (!savedEnv.has(k)) {
-      savedEnv.set(k, process.env[k]);
-    }
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
-}
+const envScope = createTempEnvScope();
+const setEnvTemp = (vars: Record<string, string | undefined>) =>
+  envScope.set(vars);
 
 afterEach(async () => {
   for (const d of activeDrivers.splice(0)) {
     await d.disposeConnection("conn_pi_1");
   }
-  for (const [k, v] of savedEnv) {
-    if (v === undefined) delete process.env[k];
-    else process.env[k] = v;
-  }
-  savedEnv.clear();
+  envScope.restore();
 });
 
 afterAll(() => {
-  rmSync(tempDir, { recursive: true, force: true });
-  rmSync(allowedDir, { recursive: true, force: true });
-  rmSync(outsideDir, { recursive: true, force: true });
+  workspaceFixture.cleanup();
 });
 
 describe("PiRpcDriver", () => {
@@ -940,5 +907,51 @@ describe("PiRpcDriver", () => {
     expect(promptIdx).toBeGreaterThan(-1);
     expect(clearIdx).toBeGreaterThan(promptIdx);
     expect(abortIdx).toBeGreaterThan(clearIdx);
+  });
+
+  test("enforces unified env-guard secrets and fail-closed empty allowedWorkspaces", async () => {
+    const env = buildPiChildEnv(
+      {
+        authMode: "api_key",
+        commandConfig: {
+          envAllowlist: [
+            "POSTGRES_PASSWORD",
+            "DESKTOP_HOST_TOKEN",
+            "REDIS_URL",
+            "database_url",
+            "SAFE_PI_VAR",
+          ],
+        },
+      },
+      {
+        PATH: "/usr/bin",
+        POSTGRES_PASSWORD: "pg-secret",
+        DESKTOP_HOST_TOKEN: "desktop-secret",
+        REDIS_URL: "redis://secret",
+        database_url: "postgres://lower",
+        SAFE_PI_VAR: "ok",
+      },
+    );
+    expect(env.POSTGRES_PASSWORD).toBeUndefined();
+    expect(env.DESKTOP_HOST_TOKEN).toBeUndefined();
+    expect(env.REDIS_URL).toBeUndefined();
+    expect(env.database_url).toBeUndefined();
+    expect(env.SAFE_PI_VAR).toBe("ok");
+
+    const driver = createPiRpcDriver();
+    activeDrivers.push(driver);
+    await expect(
+      driver.startOrResumeRun(
+        makeCtx({
+          commandConfig: {
+            command: process.execPath,
+            args: [mockScriptPath],
+            allowedWorkspaces: [],
+          },
+        }),
+        makeInput({ cwd: allowedDir }),
+        () => {},
+      ),
+    ).rejects.toThrow(/allowedWorkspaces/i);
   });
 });

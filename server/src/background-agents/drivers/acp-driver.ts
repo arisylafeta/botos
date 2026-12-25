@@ -1,13 +1,39 @@
 import {
+  extractDiffFromContent,
+  mapPermissionOptionKind,
+  mapToolKindToPermissionKind,
+  normalizeAcpUpdate,
+  pickFirstMatchingValue,
+  preferredModesForPermission,
+} from "./acp-normalizer";
+import {
+  type AcpPresetCommand,
+  KNOWN_ACP_PRESETS,
+  resolveAcpCommand,
+} from "./acp-presets";
+import {
+  ACP_ERROR_AUTH_REQUIRED,
+  ACP_ERROR_METHOD_NOT_FOUND,
+  ACP_ERROR_SESSION_NOT_FOUND,
+  type AcpInitializeResult,
+  type AcpPermissionOption,
+  AcpRpcClient,
+  AcpRpcError,
+  type AcpSessionSetupResult,
+  DEFAULT_ACP_RPC_TIMEOUT_MS,
+  type PendingAcpPermission,
+} from "./acp-rpc";
+import {
   AcpRemoteHttpTransport,
   type AcpTransport,
   DesktopOutboxTransport,
-  type JsonRpcMessage,
   LocalSubprocessTransport,
   SandboxExecStdioTransport,
 } from "./acp-transports";
 import { buildSafeChildEnv, resolveDriverWorkspace } from "./env-guard";
 import { MCP_STDIO_BRIDGE_PATH } from "./mcp-stdio-bridge";
+import { createAbortError, isRecord } from "./shared/json-utils";
+import { bindAbortSignal } from "./shared/process-utils";
 import type {
   BackgroundAgentDriver,
   BgAgentEvent,
@@ -19,390 +45,17 @@ import type {
   PermissionReply,
 } from "./types";
 
-export const ACP_ERROR_AUTH_REQUIRED = -32000;
-export const ACP_ERROR_SESSION_NOT_FOUND = -32002;
-export const ACP_ERROR_METHOD_NOT_FOUND = -32601;
-
-export class AcpRpcError extends Error {
-  readonly code: number;
-  readonly data?: unknown;
-
-  constructor(code: number, message: string, data?: unknown) {
-    super(message);
-    this.name = "AcpRpcError";
-    this.code = code;
-    this.data = data;
-  }
-}
-
-interface AcpAuthMethod {
-  id: string;
-  name?: string;
-  description?: string;
-  type?: string;
-}
-
-interface AcpInitializeResult {
-  protocolVersion?: number;
-  agentInfo?: { name?: string; version?: string; title?: string };
-  agentCapabilities?: {
-    loadSession?: boolean;
-    sessionCapabilities?: {
-      list?: unknown;
-      resume?: unknown;
-      fork?: unknown;
-      close?: unknown;
-    };
-    promptCapabilities?: {
-      image?: boolean;
-      audio?: boolean;
-      embeddedContext?: boolean;
-    };
-    mcpCapabilities?: {
-      http?: boolean;
-      sse?: boolean;
-    };
-    _meta?: Record<string, unknown>;
-  };
-  authMethods?: AcpAuthMethod[];
-}
-
-interface AcpConfigOption {
-  id: string;
-  category?: string;
-  name?: string;
-  currentValue?: string;
-  options?: Array<{ value: string; name?: string }>;
-}
-
-interface AcpSessionSetupResult {
-  sessionId?: string;
-  configOptions?: AcpConfigOption[];
-  modes?: {
-    currentModeId?: string;
-    availableModes?: Array<{ id: string; name?: string }>;
-  };
-  models?: {
-    currentModelId?: string;
-    availableModels?: Array<{ modelId?: string; id?: string; name?: string }>;
-  };
-}
-
-interface AcpPermissionOption {
-  optionId?: string;
-  id?: string;
-  name?: string;
-  label?: string;
-  kind?: string;
-}
-
-interface PendingPermission {
-  rpcId: string | number;
-  options: AcpPermissionOption[];
-}
-
-interface PendingRpcRequest {
-  resolve: (value: unknown) => void;
-  reject: (reason: unknown) => void;
-  timer?: ReturnType<typeof setTimeout>;
-}
-
-const DEFAULT_RPC_TIMEOUT_MS = 30_000;
-const PROMPT_RPC_TIMEOUT_MS = 24 * 60 * 60 * 1000;
-
-class AcpRpcClient {
-  private nextId = 1;
-  private readonly pending = new Map<string | number, PendingRpcRequest>();
-  private notificationHandler:
-    | ((method: string, params: unknown) => void)
-    | null = null;
-  private requestHandler:
-    | ((id: string | number, method: string, params: unknown) => void)
-    | null = null;
-  private closeHandler:
-    | ((info: { code: number | null; stderr?: string }) => void)
-    | null = null;
-  private readonly unsubs: Array<() => void> = [];
-  private closed = false;
-
-  constructor(readonly transport: AcpTransport) {
-    this.unsubs.push(
-      transport.onMessage((msg) => this.handleMessage(msg)),
-      transport.onError((err) => this.handleTransportError(err)),
-      transport.onClose((info) => this.handleTransportClose(info)),
-    );
-  }
-
-  onNotification(handler: (method: string, params: unknown) => void): void {
-    this.notificationHandler = handler;
-  }
-
-  onServerRequest(
-    handler: (id: string | number, method: string, params: unknown) => void,
-  ): void {
-    this.requestHandler = handler;
-  }
-
-  onClose(
-    handler: (info: { code: number | null; stderr?: string }) => void,
-  ): void {
-    this.closeHandler = handler;
-  }
-
-  private handleMessage(msg: JsonRpcMessage): void {
-    if (typeof msg.method === "string") {
-      if (msg.id !== undefined && msg.id !== null) {
-        this.requestHandler?.(msg.id, msg.method, msg.params);
-      } else {
-        this.notificationHandler?.(msg.method, msg.params);
-      }
-      return;
-    }
-
-    if (msg.id !== undefined && msg.id !== null) {
-      const entry = this.pending.get(msg.id);
-      if (!entry) return;
-      this.pending.delete(msg.id);
-      if (entry.timer) clearTimeout(entry.timer);
-      if (msg.error) {
-        entry.reject(
-          new AcpRpcError(msg.error.code, msg.error.message, msg.error.data),
-        );
-      } else {
-        entry.resolve(msg.result);
-      }
-    }
-  }
-
-  private handleTransportError(_err: Error): void {
-    // Non-fatal framing errors do not kill active pending RPCs unless the transport closes.
-  }
-
-  private handleTransportClose(info: {
-    code: number | null;
-    stderr?: string;
-  }): void {
-    if (this.closed) return;
-    this.closed = true;
-    const detail = info.stderr ? `: ${info.stderr.slice(-400)}` : "";
-    const err = new Error(
-      `ACP transport closed (code=${String(info.code)})${detail}`,
-    );
-    for (const [, entry] of this.pending) {
-      if (entry.timer) clearTimeout(entry.timer);
-      entry.reject(err);
-    }
-    this.pending.clear();
-    this.closeHandler?.(info);
-  }
-
-  request<T = unknown>(
-    method: string,
-    params?: unknown,
-    timeoutMs: number = DEFAULT_RPC_TIMEOUT_MS,
-  ): Promise<T> {
-    if (this.closed) {
-      return Promise.reject(
-        new Error(`ACP client is closed; cannot invoke ${method}`),
-      );
-    }
-    const id = this.nextId++;
-    return new Promise<T>((resolve, reject) => {
-      const entry: PendingRpcRequest = {
-        resolve: resolve as (v: unknown) => void,
-        reject,
-      };
-      if (timeoutMs > 0 && Number.isFinite(timeoutMs)) {
-        entry.timer = setTimeout(() => {
-          if (!this.pending.delete(id)) return;
-          reject(
-            new Error(`ACP request "${method}" timed out after ${timeoutMs}ms`),
-          );
-        }, timeoutMs);
-      }
-      // Register BEFORE transport.send so sync-response transports (HTTP/Desktop) resolve cleanly.
-      this.pending.set(id, entry);
-
-      void this.transport
-        .send({ jsonrpc: "2.0", id, method, params })
-        .catch((err) => {
-          if (!this.pending.delete(id)) return;
-          if (entry.timer) clearTimeout(entry.timer);
-          reject(err);
-        });
-    });
-  }
-
-  async notify(method: string, params?: unknown): Promise<void> {
-    if (this.closed) return;
-    await this.transport.send({ jsonrpc: "2.0", method, params });
-  }
-
-  async respond(id: string | number, result: unknown): Promise<void> {
-    if (this.closed) return;
-    await this.transport.send({ jsonrpc: "2.0", id, result });
-  }
-
-  async respondError(
-    id: string | number,
-    code: number,
-    message: string,
-  ): Promise<void> {
-    if (this.closed) return;
-    await this.transport.send({
-      jsonrpc: "2.0",
-      id,
-      error: { code, message },
-    });
-  }
-
-  async close(): Promise<void> {
-    this.closed = true;
-    for (const [, entry] of this.pending) {
-      if (entry.timer) clearTimeout(entry.timer);
-      entry.reject(new Error("ACP client closed"));
-    }
-    this.pending.clear();
-    for (const unsub of this.unsubs) unsub();
-    this.unsubs.length = 0;
-    await this.transport.close();
-  }
-}
-
-export interface AcpPresetCommand {
-  command: string;
-  args: readonly string[];
-  apiKeyEnvVar?: string;
-  nativeMidTurnSteer?: boolean;
-}
-
-const KNOWN_ACP_PRESETS: Record<string, AcpPresetCommand> = {
-  antigravity: {
-    command: "agy",
-    args: ["acp", "--process-per-session"],
-    apiKeyEnvVar: "GEMINI_API_KEY",
-    nativeMidTurnSteer: true,
-  },
-  agy: {
-    command: "agy",
-    args: ["acp", "--process-per-session"],
-    apiKeyEnvVar: "GEMINI_API_KEY",
-    nativeMidTurnSteer: true,
-  },
-  gemini: {
-    command: "gemini",
-    args: ["--acp"],
-    apiKeyEnvVar: "GEMINI_API_KEY",
-    nativeMidTurnSteer: false,
-  },
-  "gemini-cli": {
-    command: "gemini",
-    args: ["--acp"],
-    apiKeyEnvVar: "GEMINI_API_KEY",
-    nativeMidTurnSteer: false,
-  },
-  opencode: {
-    command: "opencode",
-    args: ["acp"],
-    nativeMidTurnSteer: true,
-  },
-  goose: {
-    command: "goose",
-    args: ["acp"],
-    nativeMidTurnSteer: false,
-  },
-  cursor: {
-    command: "agent",
-    args: ["acp"],
-    apiKeyEnvVar: "CURSOR_API_KEY",
-    nativeMidTurnSteer: false,
-  },
-  "cursor-cli": {
-    command: "agent",
-    args: ["acp"],
-    apiKeyEnvVar: "CURSOR_API_KEY",
-    nativeMidTurnSteer: false,
-  },
-  droid: {
-    command: "droid",
-    args: ["exec", "--output-format", "acp"],
-    apiKeyEnvVar: "FACTORY_API_KEY",
-    nativeMidTurnSteer: false,
-  },
-  "factory-droid": {
-    command: "droid",
-    args: ["exec", "--output-format", "acp"],
-    apiKeyEnvVar: "FACTORY_API_KEY",
-    nativeMidTurnSteer: false,
-  },
-  hermes: {
-    command: "hermes",
-    args: ["acp"],
-    nativeMidTurnSteer: false,
-  },
-  openclaw: {
-    command: "openclaw",
-    args: ["acp"],
-    nativeMidTurnSteer: false,
-  },
-  claude: {
-    command: "npx",
-    args: ["-y", "@agentclientprotocol/claude-agent-acp"],
-    apiKeyEnvVar: "ANTHROPIC_API_KEY",
-    nativeMidTurnSteer: false,
-  },
-  "claude-code": {
-    command: "npx",
-    args: ["-y", "@agentclientprotocol/claude-agent-acp"],
-    apiKeyEnvVar: "ANTHROPIC_API_KEY",
-    nativeMidTurnSteer: false,
-  },
-  codex: {
-    command: "npx",
-    args: ["-y", "@agentclientprotocol/codex-acp"],
-    apiKeyEnvVar: "OPENAI_API_KEY",
-    nativeMidTurnSteer: false,
-  },
-  pi: {
-    command: "npx",
-    args: ["-y", "pi-acp"],
-    nativeMidTurnSteer: false,
-  },
+export {
+  ACP_ERROR_AUTH_REQUIRED,
+  ACP_ERROR_METHOD_NOT_FOUND,
+  ACP_ERROR_SESSION_NOT_FOUND,
+  type AcpPresetCommand,
+  AcpRpcError,
+  KNOWN_ACP_PRESETS,
+  resolveAcpCommand,
 };
 
-export function resolveAcpCommand(
-  ctx: DriverConnectionContext,
-): AcpPresetCommand {
-  const cfg = ctx.commandConfig;
-  const key = (cfg?.manifestId ?? ctx.slug).toLowerCase();
-  const preset = KNOWN_ACP_PRESETS[key];
-
-  if (cfg?.command && cfg.command !== "$DETECTED") {
-    return {
-      command: cfg.command,
-      args: cfg.args ?? [],
-      apiKeyEnvVar: preset?.apiKeyEnvVar,
-      nativeMidTurnSteer: preset?.nativeMidTurnSteer,
-    };
-  }
-  if (cfg?.acpAdapterPackage) {
-    return {
-      command: "npx",
-      args: ["-y", cfg.acpAdapterPackage, ...(cfg.args ?? [])],
-      apiKeyEnvVar: preset?.apiKeyEnvVar,
-      nativeMidTurnSteer: preset?.nativeMidTurnSteer,
-    };
-  }
-  if (preset) {
-    return {
-      ...preset,
-      args: cfg?.args && cfg.args.length > 0 ? cfg.args : preset.args,
-    };
-  }
-  throw new Error(
-    `ACP driver "${ctx.slug}" requires commandConfig.command, commandConfig.acpAdapterPackage, or a known manifestId.`,
-  );
-}
+const PROMPT_RPC_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 
 function buildChildEnvForAcp(
   ctx: DriverConnectionContext,
@@ -431,10 +84,13 @@ function buildMcpServersForSession(
   const callbackUrl = input.callbacks.mcpSessionUrl?.trim();
   if (!callbackUrl) return [];
 
+  // Sandboxed containers, remote HTTP agents, and desktop bridges MUST receive HTTP MCP
+  // configs and NEVER host `process.execPath` / host `MCP_STDIO_BRIDGE_PATH`.
   const supportsHttpMcp =
     init.agentCapabilities?.mcpCapabilities?.http === true ||
     ctx.executionLocality === "remote_http" ||
-    ctx.executionLocality === "desktop_bridge";
+    ctx.executionLocality === "desktop_bridge" ||
+    ctx.executionLocality === "sandbox";
 
   if (supportsHttpMcp) {
     return [
@@ -456,7 +112,7 @@ function buildMcpServersForSession(
     ];
   }
 
-  // Stdio-only local MCP CLI: inject bundled bun stdio-to-Streamable-HTTP bridge.
+  // Stdio-only local host MCP CLI: inject bundled bun stdio-to-Streamable-HTTP bridge.
   return [
     {
       name: "supabots_callback",
@@ -474,292 +130,6 @@ function buildMcpServersForSession(
   ];
 }
 
-function preferredModesForPermission(
-  mode: DriverStartInput["permissionMode"],
-): readonly string[] {
-  switch (mode) {
-    case "read_only":
-      return ["plan", "ask", "read-only", "default"];
-    case "worktree_auto":
-      return ["accept-edits", "auto_edit", "acceptEdits", "code", "default"];
-    case "full_auto_sandbox":
-      return ["auto", "yolo", "bypassPermissions", "accept-edits", "default"];
-    case "ask_always":
-      return ["default", "ask"];
-  }
-}
-
-function pickFirstMatchingValue(
-  preferred: readonly string[],
-  available: readonly string[],
-): string | undefined {
-  const lowerMap = new Map(available.map((v) => [v.toLowerCase(), v]));
-  for (const candidate of preferred) {
-    const exact = lowerMap.get(candidate.toLowerCase());
-    if (exact) return exact;
-  }
-  return undefined;
-}
-
-function extractAutoReview(meta: unknown): boolean | undefined {
-  if (!meta || typeof meta !== "object") return undefined;
-  const ag = (meta as Record<string, unknown>).antigravity;
-  if (!ag || typeof ag !== "object") return undefined;
-  const ar = (ag as Record<string, unknown>).autoReview;
-  if (typeof ar === "boolean") return ar;
-  if (ar && typeof ar === "object") {
-    const rec = ar as Record<string, unknown>;
-    if (typeof rec.autoApproved === "boolean") return rec.autoApproved;
-    if (typeof rec.approved === "boolean") return rec.approved;
-    const decision = String(
-      rec.decision ?? rec.outcome ?? rec.status ?? "",
-    ).toLowerCase();
-    if (
-      decision === "approve" ||
-      decision === "approved" ||
-      decision === "auto_approved" ||
-      decision === "allow"
-    ) {
-      return true;
-    }
-    if (
-      decision === "escalate" ||
-      decision === "deny" ||
-      decision === "rejected"
-    ) {
-      return false;
-    }
-  }
-  return undefined;
-}
-
-function extractTextFromContent(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (!content || typeof content !== "object") return "";
-  if (Array.isArray(content)) {
-    return content.map(extractTextFromContent).filter(Boolean).join("");
-  }
-  const rec = content as Record<string, unknown>;
-  if (rec.type === "text" && typeof rec.text === "string") return rec.text;
-  if (rec.type === "content" && rec.content) {
-    return extractTextFromContent(rec.content);
-  }
-  if (typeof rec.text === "string") return rec.text;
-  return "";
-}
-
-function extractDiffFromContent(
-  content: unknown,
-):
-  | { path: string; oldText?: string; newText?: string; unified?: string }
-  | undefined {
-  const items = Array.isArray(content) ? content : content ? [content] : [];
-  for (const item of items) {
-    if (!item || typeof item !== "object") continue;
-    const rec = item as Record<string, unknown>;
-    if (rec.type === "diff" && typeof rec.path === "string") {
-      return {
-        path: rec.path,
-        ...(typeof rec.oldText === "string" ? { oldText: rec.oldText } : {}),
-        ...(typeof rec.newText === "string" ? { newText: rec.newText } : {}),
-        ...(typeof rec.unified === "string" ? { unified: rec.unified } : {}),
-      };
-    }
-  }
-  return undefined;
-}
-
-function mapToolKindToPermissionKind(
-  kind: string | undefined,
-  meta: unknown,
-): "command" | "edit" | "network" | "mcp" | "other" {
-  if (meta && typeof meta === "object") {
-    const geminiMeta = (meta as Record<string, unknown>)["gemini-cli"];
-    if (
-      geminiMeta &&
-      typeof geminiMeta === "object" &&
-      "mcp" in (geminiMeta as Record<string, unknown>)
-    ) {
-      return "mcp";
-    }
-  }
-  switch ((kind ?? "").toLowerCase()) {
-    case "execute":
-    case "command":
-    case "bash":
-    case "terminal":
-      return "command";
-    case "edit":
-    case "write":
-    case "delete":
-    case "move":
-      return "edit";
-    case "fetch":
-    case "network":
-    case "http":
-      return "network";
-    case "mcp":
-      return "mcp";
-    default:
-      return "other";
-  }
-}
-
-function mapPermissionOptionKind(
-  kind: string | undefined,
-): "allow_once" | "allow_always" | "deny" {
-  switch ((kind ?? "").toLowerCase()) {
-    case "allow_always":
-      return "allow_always";
-    case "allow_once":
-      return "allow_once";
-    default:
-      return "deny";
-  }
-}
-
-function normalizeAcpUpdate(
-  update: Record<string, unknown>,
-  ts: number,
-): BgAgentEvent[] {
-  const variant = String(update.sessionUpdate ?? update.type ?? "");
-  switch (variant) {
-    case "agent_message_chunk": {
-      const delta = extractTextFromContent(update.content ?? update.text);
-      return delta
-        ? [{ type: "text.delta", channel: "output", delta, ts }]
-        : [];
-    }
-    case "agent_thought_chunk": {
-      const delta = extractTextFromContent(update.content ?? update.text);
-      return delta
-        ? [{ type: "text.delta", channel: "thought", delta, ts }]
-        : [];
-    }
-    case "tool_call":
-    case "tool_call_update": {
-      const callId = String(update.toolCallId ?? update.id ?? "tool");
-      const name = String(update.name ?? update.title ?? "tool");
-      const kind = typeof update.kind === "string" ? update.kind : undefined;
-      const rawStatus = String(update.status ?? "").toLowerCase();
-      let phase: "started" | "updated" | "completed" | "failed";
-      if (rawStatus === "completed" || rawStatus === "done") {
-        phase = "completed";
-      } else if (rawStatus === "failed" || rawStatus === "error") {
-        phase = "failed";
-      } else if (variant === "tool_call" || rawStatus === "pending") {
-        phase = "started";
-      } else {
-        phase = "updated";
-      }
-
-      const diff = extractDiffFromContent(update.content);
-      const output =
-        extractTextFromContent(update.content) ||
-        (typeof update.rawOutput === "string"
-          ? update.rawOutput
-          : update.rawOutput !== undefined
-            ? JSON.stringify(update.rawOutput)
-            : undefined);
-      const autoReviewed = extractAutoReview(update._meta);
-
-      return [
-        {
-          type: "tool.activity",
-          callId,
-          name,
-          ...(kind ? { kind } : {}),
-          phase,
-          ...(update.rawInput !== undefined ? { input: update.rawInput } : {}),
-          ...(output ? { output } : {}),
-          ...(diff ? { diff } : {}),
-          ...(autoReviewed !== undefined ? { autoReviewed } : {}),
-          ts,
-        },
-      ];
-    }
-    case "plan": {
-      const rawSteps = Array.isArray(update.entries)
-        ? update.entries
-        : Array.isArray(update.steps)
-          ? update.steps
-          : [];
-      const steps = rawSteps.map((s, idx) => {
-        const rec = (s && typeof s === "object" ? s : {}) as Record<
-          string,
-          unknown
-        >;
-        const rawSt = String(rec.status ?? "pending").toLowerCase();
-        const status: "pending" | "in_progress" | "completed" | "failed" =
-          rawSt === "in_progress" || rawSt === "running"
-            ? "in_progress"
-            : rawSt === "completed" || rawSt === "done"
-              ? "completed"
-              : rawSt === "failed" || rawSt === "error"
-                ? "failed"
-                : "pending";
-        return {
-          id: String(rec.id ?? `step_${idx + 1}`),
-          title: String(rec.content ?? rec.title ?? ""),
-          status,
-        };
-      });
-      return [{ type: "plan.updated", steps, ts }];
-    }
-    case "usage_update": {
-      const usageObj = (
-        update.usage && typeof update.usage === "object" ? update.usage : update
-      ) as Record<string, unknown>;
-      const num = (v: unknown): number | undefined =>
-        typeof v === "number" && Number.isFinite(v) ? v : undefined;
-      const costObj = update.cost as Record<string, unknown> | undefined;
-      const rawCostUsd =
-        num(costObj?.amount) ?? num(usageObj.costUsd) ?? num(usageObj.cost_usd);
-      const costUsdMicros =
-        num(usageObj.costUsdMicros) ??
-        (rawCostUsd !== undefined
-          ? Math.round(rawCostUsd * 1_000_000)
-          : undefined);
-
-      return [
-        {
-          type: "usage",
-          inputTokens: num(usageObj.inputTokens ?? usageObj.input_tokens),
-          outputTokens: num(usageObj.outputTokens ?? usageObj.output_tokens),
-          cachedTokens: num(
-            usageObj.cachedTokens ??
-              usageObj.cached_tokens ??
-              usageObj.cacheReadTokens,
-          ),
-          reasoningTokens: num(
-            usageObj.reasoningTokens ??
-              usageObj.thinkingTokens ??
-              usageObj.thinking_tokens,
-          ),
-          ...(costUsdMicros !== undefined ? { costUsdMicros } : {}),
-          contextWindow: num(
-            usageObj.contextWindow ?? usageObj.context_window ?? update.size,
-          ),
-          ...(typeof update.model === "string" ? { model: update.model } : {}),
-          ts,
-        },
-      ];
-    }
-    case "state_update": {
-      const st = String(update.state ?? "").toLowerCase();
-      if (st === "waiting_permission") {
-        return [{ type: "status", status: "waiting_permission", ts }];
-      }
-      if (st === "waiting_input") {
-        return [{ type: "status", status: "waiting_input", ts }];
-      }
-      return [];
-    }
-    default:
-      return [];
-  }
-}
-
 interface ActiveAcpSession {
   connectionId: string;
   externalSessionId: string;
@@ -768,7 +138,7 @@ interface ActiveAcpSession {
   initResult: AcpInitializeResult;
   nativeMidTurnSteer: boolean;
   onEvent: (e: BgAgentEvent) => void;
-  pendingPermissions: Map<string, PendingPermission>;
+  pendingPermissions: Map<string, PendingAcpPermission>;
   replayingHistory: boolean;
   turnActive: boolean;
   turnGeneration: number;
@@ -776,12 +146,6 @@ interface ActiveAcpSession {
   terminalEmitted: boolean;
   activeSignal?: AbortSignal;
   abortCleanup?: () => void;
-}
-
-function createAbortError(message = "Background agent run aborted."): Error {
-  const err = new Error(message);
-  err.name = "AbortError";
-  return err;
 }
 
 export type AcpDriverId = "acp_stdio" | "desktop_acp" | "acp_remote";
@@ -801,7 +165,7 @@ export class AcpDriver implements BackgroundAgentDriver {
 
   constructor(id: AcpDriverId = "acp_stdio", options: AcpDriverOptions = {}) {
     this.id = id;
-    this.rpcTimeoutMs = options.rpcTimeoutMs ?? DEFAULT_RPC_TIMEOUT_MS;
+    this.rpcTimeoutMs = options.rpcTimeoutMs ?? DEFAULT_ACP_RPC_TIMEOUT_MS;
     this.dockerBinary = options.dockerBinary;
   }
 
@@ -862,7 +226,7 @@ export class AcpDriver implements BackgroundAgentDriver {
       const containerId = ctx.commandConfig?.sandboxContainerId;
       if (!containerId) {
         throw new Error(
-          `sandbox executionLocality requires commandConfig.sandboxContainerId.`,
+          "sandbox executionLocality requires commandConfig.sandboxContainerId.",
         );
       }
       return {
@@ -1341,12 +705,8 @@ export class AcpDriver implements BackgroundAgentDriver {
     session.client.onNotification((method, params) => {
       if (method !== "session/update") return;
       if (session.replayingHistory) return;
-      if (!params || typeof params !== "object") return;
-      const rec = params as Record<string, unknown>;
-      const update =
-        rec.update && typeof rec.update === "object"
-          ? (rec.update as Record<string, unknown>)
-          : rec;
+      if (!isRecord(params)) return;
+      const update = isRecord(params.update) ? params.update : params;
       const events = normalizeAcpUpdate(update, Date.now());
       for (const ev of events) {
         session.onEvent(ev);
@@ -1364,12 +724,8 @@ export class AcpDriver implements BackgroundAgentDriver {
           .catch(() => {});
         return;
       }
-      const rec = (
-        params && typeof params === "object" ? params : {}
-      ) as Record<string, unknown>;
-      const toolCall = (
-        rec.toolCall && typeof rec.toolCall === "object" ? rec.toolCall : {}
-      ) as Record<string, unknown>;
+      const rec = isRecord(params) ? params : {};
+      const toolCall = isRecord(rec.toolCall) ? rec.toolCall : {};
       const rawOptions = Array.isArray(rec.options)
         ? (rec.options as AcpPermissionOption[])
         : [];
@@ -1380,10 +736,7 @@ export class AcpDriver implements BackgroundAgentDriver {
       });
 
       const rawInput = toolCall.rawInput;
-      const inputRec =
-        rawInput && typeof rawInput === "object"
-          ? (rawInput as Record<string, unknown>)
-          : undefined;
+      const inputRec = isRecord(rawInput) ? rawInput : undefined;
       const command =
         typeof inputRec?.command === "string"
           ? inputRec.command
@@ -1391,7 +744,7 @@ export class AcpDriver implements BackgroundAgentDriver {
             ? inputRec.cmd
             : undefined;
       const locations = Array.isArray(toolCall.locations)
-        ? (toolCall.locations as Array<Record<string, unknown>>)
+        ? toolCall.locations.filter(isRecord)
         : [];
       const firstLocPath =
         typeof locations[0]?.path === "string" ? locations[0].path : undefined;
@@ -1579,12 +932,11 @@ export class AcpDriver implements BackgroundAgentDriver {
     let session: ActiveAcpSession | undefined;
     let newlyCreatedClient: AcpRpcClient | null = null;
 
-    const onStartupAbort = () => {
+    const cleanupStartupAbort = bindAbortSignal(input.signal, () => {
       if (newlyCreatedClient) {
         void newlyCreatedClient.close().catch(() => {});
       }
-    };
-    input.signal.addEventListener("abort", onStartupAbort, { once: true });
+    });
 
     // Reuse an already-open session transport when resuming the same sessionId on this connection.
     if (input.externalSessionId && !input.forkFromExternalSessionId) {
@@ -1667,7 +1019,7 @@ export class AcpDriver implements BackgroundAgentDriver {
         newlyCreatedClient = null;
       }
 
-      input.signal.removeEventListener("abort", onStartupAbort);
+      cleanupStartupAbort();
       if (input.signal.aborted) {
         throw createAbortError();
       }
@@ -1677,16 +1029,12 @@ export class AcpDriver implements BackgroundAgentDriver {
 
       // Wire per-run AbortSignal cleanly so aborts send session/cancel and clean listeners.
       activeSession.abortCleanup?.();
-      const onAbort = () => {
+      activeSession.abortCleanup = bindAbortSignal(input.signal, () => {
         void this.cancelRun(ctx, {
           externalSessionId: activeSession.externalSessionId,
           externalRunId: activeSession.externalRunId,
         });
-      };
-      input.signal.addEventListener("abort", onAbort, { once: true });
-      activeSession.abortCleanup = () => {
-        input.signal.removeEventListener("abort", onAbort);
-      };
+      });
 
       const ts = Date.now();
       activeSession.onEvent({
@@ -1715,7 +1063,7 @@ export class AcpDriver implements BackgroundAgentDriver {
         attachRequired: false,
       };
     } catch (error) {
-      input.signal.removeEventListener("abort", onStartupAbort);
+      cleanupStartupAbort();
       if (newlyCreatedClient) {
         await newlyCreatedClient.close().catch(() => {});
       }

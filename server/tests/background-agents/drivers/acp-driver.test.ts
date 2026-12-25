@@ -9,12 +9,15 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { BUILTIN_BACKGROUND_AGENT_MANIFESTS } from "@openbot/shared/background-agents";
 import {
   ACP_ERROR_SESSION_NOT_FOUND,
   AcpDriver,
   type AcpRpcError,
   createAcpRemoteDriver,
   createDesktopAcpDriver,
+  KNOWN_ACP_PRESETS,
+  resolveAcpCommand,
 } from "../../../src/background-agents/drivers/acp-driver";
 import { WorkspaceConfinementError } from "../../../src/background-agents/drivers/env-guard";
 import { MCP_STDIO_BRIDGE_PATH } from "../../../src/background-agents/drivers/mcp-stdio-bridge";
@@ -23,45 +26,36 @@ import type {
   DriverConnectionContext,
   DriverStartInput,
 } from "../../../src/background-agents/drivers/types";
+import { createTestStartInput, waitForCondition } from "./test-helpers";
 
 function makeInput(
   cwd: string,
   overrides: Partial<DriverStartInput> = {},
 ): DriverStartInput {
-  return {
-    sessionId: "bgs_acp_1",
-    runId: "bgr_acp_1",
-    idempotencyKey: "idem-acp-1",
-    prompt: "Fix the failing auth test",
-    cwd,
-    model: "gemini-4-neon",
-    effort: "high",
-    permissionMode: "worktree_auto",
-    callbacks: {
-      mcpSessionUrl:
-        "http://127.0.0.1:9999/api/background-agents/mcp/bgs_acp_1",
-      webhookUrl:
-        "http://127.0.0.1:9999/api/background-agents/callbacks/bgs_acp_1",
-      claudeHookBaseUrl:
-        "http://127.0.0.1:9999/api/background-agents/hooks/claude/bgs_acp_1",
-      ephemeralToken: "ephem-tok-acp",
-      runAssertion: "assert-acp-1",
+  return createTestStartInput(
+    {
+      sessionId: "bgs_acp_1",
+      runId: "bgr_acp_1",
+      idempotencyKey: "idem-acp-1",
+      prompt: "Fix the failing auth test",
+      cwd,
+      model: "gemini-4-neon",
+      effort: "high",
+      callbacks: {
+        ephemeralToken: "ephem-tok-acp",
+        runAssertion: "assert-acp-1",
+      },
+      ...overrides,
     },
-    signal: new AbortController().signal,
-    ...overrides,
-  };
+    "http://127.0.0.1:9999",
+  );
 }
 
 async function waitFor(
   predicate: () => boolean,
   timeoutMs = 3_000,
 ): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (predicate()) return;
-    await Bun.sleep(15);
-  }
-  throw new Error(`Condition not met within ${timeoutMs}ms`);
+  await waitForCondition(predicate, timeoutMs);
 }
 
 /**
@@ -1238,5 +1232,164 @@ process.exit(await proc.exited);
     ).toBe(true);
 
     await driver.disposeConnection(rpcCtx.connectionId);
+  });
+
+  test("sandbox locality always injects HTTP MCP (never host process.execPath or MCP_STDIO_BRIDGE_PATH), even when agent lacks http mcp capability", async () => {
+    const fakeDocker = path.join(tmpRoot, "fake-docker-mcp");
+    writeFileSync(
+      fakeDocker,
+      `#!${process.execPath}
+const args = process.argv.slice(2);
+const idx = args.indexOf("sandbox-mcp-1");
+const inner = args.slice(idx + 1);
+const proc = Bun.spawn(inner, {
+  env: { ...process.env, FAKE_ACP_MODE: "gemini" },
+  stdin: "inherit",
+  stdout: "inherit",
+  stderr: "inherit",
+});
+process.exit(await proc.exited);
+`,
+      "utf8",
+    );
+    chmodSync(fakeDocker, 0o755);
+
+    const driver = new AcpDriver("acp_stdio", { dockerBinary: fakeDocker });
+    const ctx: DriverConnectionContext = {
+      connectionId: "conn_sandbox_http_mcp",
+      slug: "gemini-cli",
+      name: "Sandbox Gemini",
+      driver: "acp_stdio",
+      executionLocality: "sandbox",
+      authMode: "none",
+      commandConfig: {
+        command: process.execPath,
+        args: [fakeAcpScript],
+        sandboxContainerId: "sandbox-mcp-1",
+        allowedWorkspaces: [workspaceDir],
+      },
+    };
+
+    const events: BgAgentEvent[] = [];
+    await driver.startOrResumeRun(
+      ctx,
+      makeInput(workspaceDir, { prompt: "DUMP_RECORDED" }),
+      (e) => events.push(e),
+    );
+    await waitFor(() => events.some((e) => e.type === "run.terminal"));
+
+    const recordedEv = events.find(
+      (e): e is Extract<BgAgentEvent, { type: "text.delta" }> =>
+        e.type === "text.delta" &&
+        e.channel === "thought" &&
+        e.delta.startsWith("RECORDED:"),
+    );
+    expect(recordedEv).toBeDefined();
+    const recorded = JSON.parse(
+      recordedEv!.delta.slice("RECORDED:".length),
+    ) as Array<{
+      method: string;
+      params: { mcpServers?: Array<Record<string, unknown>> };
+    }>;
+    const sessionNew = recorded.find((r) => r.method === "session/new");
+    expect(sessionNew).toBeDefined();
+    expect(sessionNew?.params.mcpServers).toHaveLength(1);
+    const mcp = sessionNew!.params.mcpServers![0]!;
+    expect(mcp.type).toBe("http");
+    expect(mcp.url).toBe(
+      "http://127.0.0.1:9999/api/background-agents/mcp/bgs_acp_1",
+    );
+    expect(JSON.stringify(mcp)).not.toContain(MCP_STDIO_BRIDGE_PATH);
+    expect(JSON.stringify(mcp)).not.toContain(process.execPath);
+
+    await driver.disposeConnection(ctx.connectionId);
+  });
+
+  test("KNOWN_ACP_PRESETS and resolveAcpCommand are derived from BUILTIN_BACKGROUND_AGENT_MANIFESTS and remote transport strips lowercase authorization", async () => {
+    // Every local-capable built-in manifest registers an ACP preset
+    for (const manifest of BUILTIN_BACKGROUND_AGENT_MANIFESTS) {
+      if (manifest.local || manifest.distribution?.npx) {
+        expect(KNOWN_ACP_PRESETS[manifest.id]).toBeDefined();
+      }
+    }
+
+    // Aliases & pinned npx versions come straight from manifests
+    const claudePreset = resolveAcpCommand({
+      connectionId: "c1",
+      slug: "claude-code",
+      name: "Claude",
+      driver: "acp_stdio",
+      executionLocality: "local_host",
+      authMode: "consumer_oauth",
+    });
+    expect(claudePreset.command).toBe("npx");
+    expect(claudePreset.args[0]).toBe("-y");
+    const claudeManifest = BUILTIN_BACKGROUND_AGENT_MANIFESTS.find(
+      (m) => m.id === "claude-code",
+    );
+    expect(claudePreset.args[1]).toBe(
+      claudeManifest?.local?.spawn.args[1] ??
+        "@agentclientprotocol/claude-agent-acp@0.12.0",
+    );
+
+    const openclawPreset = resolveAcpCommand({
+      connectionId: "c2",
+      slug: "openclaw",
+      name: "OpenClaw",
+      driver: "acp_stdio",
+      executionLocality: "local_host",
+      authMode: "none",
+    });
+    expect(openclawPreset.command).toBe("openclaw");
+    expect(openclawPreset.args).toEqual(["acp"]);
+
+    // AcpRemoteHttpTransport strips lowercase authorization from customHeaders
+    const capturedHeaders: Record<string, string>[] = [];
+    const srv = Bun.serve({
+      port: 0,
+      async fetch(req) {
+        const hdrs: Record<string, string> = {};
+        req.headers.forEach((v, k) => {
+          hdrs[k.toLowerCase()] = v;
+        });
+        capturedHeaders.push(hdrs);
+        const body = (await req.json()) as { id: number };
+        return Response.json({
+          jsonrpc: "2.0",
+          id: body.id,
+          result: {
+            protocolVersion: 1,
+            agentInfo: { name: "Remote ACP", version: "1.0.0" },
+            agentCapabilities: {},
+          },
+        });
+      },
+    });
+    try {
+      const remoteDriver = createAcpRemoteDriver();
+      const probe = await remoteDriver.probe({
+        connectionId: "conn_remote_hdrs",
+        slug: "remote-acp",
+        name: "Remote ACP",
+        driver: "acp_remote",
+        executionLocality: "remote_http",
+        authMode: "service_token",
+        endpointUrl: `http://127.0.0.1:${srv.port}/acp`,
+        secrets: { outboundToken: "real-acp-token" },
+        remoteConfig: {
+          customHeaders: {
+            authorization: "Bearer spoofed-lowercase",
+            "content-type": "text/plain",
+            "X-Safe-Header": "kept",
+          },
+        },
+      });
+      expect(probe.ok).toBe(true);
+      expect(capturedHeaders[0]?.authorization).toBe("Bearer real-acp-token");
+      expect(capturedHeaders[0]?.["content-type"]).toBe("application/json");
+      expect(capturedHeaders[0]?.["x-safe-header"]).toBe("kept");
+    } finally {
+      srv.stop(true);
+    }
   });
 });

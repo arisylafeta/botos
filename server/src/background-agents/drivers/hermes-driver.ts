@@ -1,3 +1,21 @@
+import { HERMES_PROFILE_REGEX } from "@openbot/shared/background-agents";
+import {
+  detectSupabotsMcpToolset,
+  type HermesWatchState,
+  mapHermesSseEvent,
+  mapPermissionReplyToHermesChoice,
+  parseHermesUsageEvent,
+  trackHermesSessionRotation,
+} from "./hermes-sse-mapper";
+import {
+  buildDriverSessionKey,
+  buildRemoteHeaders,
+  readHttpErrorBody,
+  sleepWithAbort,
+} from "./shared/http-utils";
+import { asNonEmptyString, isRecord } from "./shared/json-utils";
+import { buildBackgroundPromptEnvelope } from "./shared/prompt-envelope";
+import { iterateSseFrames } from "./shared/stream-utils";
 import type {
   BackgroundAgentDriver,
   BgAgentEvent,
@@ -10,11 +28,11 @@ import type {
 } from "./types";
 
 /**
- * Strict Hermes profile identifier validation.
+ * Strict Hermes profile identifier validation (canonical regex from `@openbot/shared/background-agents`).
  * Profiles are ONLY ever interpolated as a URL prefix (`/p/<profile>`) and never
  * placed into JSON request bodies.
  */
-export const HERMES_PROFILE_PATTERN = /^[a-zA-Z0-9._-]{1,64}$/;
+export const HERMES_PROFILE_PATTERN = HERMES_PROFILE_REGEX;
 
 /** Hermes `api_server.py` enforces `API_SERVER_KEY` >= 16 chars (`has_usable_secret`). */
 export const HERMES_MIN_TOKEN_LENGTH = 16;
@@ -144,40 +162,18 @@ export function buildHermesSessionKey(
   sessionId: string,
   botId?: string,
 ): string {
-  const scope = botId && botId.trim().length > 0 ? botId.trim() : "bg";
-  const raw = `supabots:${scope}:${sessionId}`;
-  return raw.length <= 256 ? raw : raw.slice(0, 256);
+  return buildDriverSessionKey(sessionId, botId, 256);
 }
 
 /**
  * Builds the `[SupaBots Background Context]` instructions envelope sent to Hermes
- * `POST /v1/runs`, always identifying the calling Bot and giving clear one-call
- * callback/reply instructions.
+ * `POST /v1/runs`, skipping duplicate wrapping if `input.instructions` already
+ * contains the runtime's canonical `[SupaBots Background Context]` block.
  */
 export function buildHermesPromptEnvelope(input: DriverStartInput): string {
-  const botLabel = input.bot
-    ? `${input.bot.name} (id: ${input.bot.id})`
-    : "SupaBots (background session)";
-  const lines = [
-    "[SupaBots Background Context]",
-    `session_id: ${input.sessionId}`,
-    `run_id: ${input.runId}`,
-    `caller_bot: ${botLabel}`,
-  ];
-  if (input.bot) {
-    lines.push(`bot_id: ${input.bot.id}`);
-    lines.push(`bot_name: ${input.bot.name}`);
-  }
-  lines.push(
-    `Reply instructions: You were messaged by ${botLabel}. To report progress, ask a clarifying question, or deliver your final answer directly to ${input.bot?.name ?? "the calling Bot"} in one call, invoke mcp_supabots_report_progress, mcp_supabots_ask_bot, mcp_supabots_deliver_result, or mcp_supabots_notify_bot with session_id="${input.sessionId}".`,
-  );
-
-  const envelope = lines.join("\n");
-  const extra = input.instructions?.trim();
-  if (!extra) {
-    return envelope;
-  }
-  return `${envelope}\n\n${extra}`;
+  return buildBackgroundPromptEnvelope(input, {
+    mcpToolPrefix: "mcp_supabots_",
+  });
 }
 
 /**
@@ -226,396 +222,15 @@ function getBearerToken(ctx: DriverConnectionContext): string {
   return token;
 }
 
-function buildHeaders(
+function buildHermesHeaders(
   ctx: DriverConnectionContext,
   token: string,
   extra?: Record<string, string>,
 ): Record<string, string> {
-  const headers: Record<string, string> = {};
-  const reservedLower = new Set<string>(["authorization"]);
-  if (extra) {
-    for (const k of Object.keys(extra)) {
-      reservedLower.add(k.toLowerCase());
-    }
-  }
-  if (ctx.remoteConfig?.customHeaders) {
-    for (const [k, v] of Object.entries(ctx.remoteConfig.customHeaders)) {
-      if (
-        typeof k === "string" &&
-        typeof v === "string" &&
-        !reservedLower.has(k.toLowerCase())
-      ) {
-        headers[k] = v;
-      }
-    }
-  }
-  headers.Authorization = `Bearer ${token}`;
-  if (extra) {
-    for (const [k, v] of Object.entries(extra)) {
-      headers[k] = v;
-    }
-  }
-  return headers;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function asString(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
-function asNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value)
-    ? value
-    : undefined;
-}
-
-function detectSupabotsMcpToolset(payload: unknown): boolean {
-  const items: unknown[] = Array.isArray(payload)
-    ? payload
-    : isRecord(payload)
-      ? Array.isArray(payload.data)
-        ? payload.data
-        : Array.isArray(payload.toolsets)
-          ? payload.toolsets
-          : []
-      : [];
-
-  for (const item of items) {
-    if (typeof item === "string") {
-      if (item === "mcp_supabots" || item.startsWith("mcp_supabots_")) {
-        return true;
-      }
-      continue;
-    }
-    if (!isRecord(item)) {
-      continue;
-    }
-    if (item.enabled === false || item.configured === false) {
-      continue;
-    }
-    const name = asString(item.name);
-    if (name && (name === "mcp_supabots" || name.startsWith("mcp_supabots_"))) {
-      return true;
-    }
-    if (Array.isArray(item.tools)) {
-      for (const tool of item.tools) {
-        if (typeof tool === "string" && tool.startsWith("mcp_supabots_")) {
-          return true;
-        }
-      }
-    }
-  }
-
-  if (isRecord(payload) && Array.isArray(payload.tools)) {
-    for (const tool of payload.tools) {
-      if (typeof tool === "string" && tool.startsWith("mcp_supabots_")) {
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
-
-function mapHermesApprovalChoices(rawChoices: unknown): Array<{
-  id: string;
-  label: string;
-  kind: "allow_once" | "allow_always" | "deny";
-}> {
-  const list = Array.isArray(rawChoices)
-    ? rawChoices.filter((c): c is string => typeof c === "string")
-    : ["once", "session", "always", "deny"];
-
-  const mapped: Array<{
-    id: string;
-    label: string;
-    kind: "allow_once" | "allow_always" | "deny";
-  }> = [];
-
-  for (const choice of list) {
-    switch (choice) {
-      case "once":
-        mapped.push({ id: "once", label: "Allow once", kind: "allow_once" });
-        break;
-      case "session":
-        mapped.push({
-          id: "session",
-          label: "Allow for session",
-          kind: "allow_always",
-        });
-        break;
-      case "always":
-        mapped.push({
-          id: "always",
-          label: "Always allow",
-          kind: "allow_always",
-        });
-        break;
-      case "deny":
-        mapped.push({ id: "deny", label: "Deny", kind: "deny" });
-        break;
-      default:
-        mapped.push({
-          id: choice,
-          label: choice,
-          kind: choice.includes("deny") ? "deny" : "allow_once",
-        });
-        break;
-    }
-  }
-
-  if (mapped.length === 0) {
-    return [
-      { id: "once", label: "Allow once", kind: "allow_once" },
-      { id: "deny", label: "Deny", kind: "deny" },
-    ];
-  }
-  return mapped;
-}
-
-function inferPermissionKind(
-  payload: Record<string, unknown>,
-): "command" | "edit" | "network" | "mcp" | "other" {
-  if (typeof payload.command === "string") {
-    return "command";
-  }
-  const tool = (
-    asString(payload.tool) ??
-    asString(payload.tool_name) ??
-    ""
-  ).toLowerCase();
-  if (tool.startsWith("mcp_")) return "mcp";
-  if (
-    tool.includes("write") ||
-    tool.includes("edit") ||
-    tool.includes("patch")
-  ) {
-    return "edit";
-  }
-  if (tool.includes("http") || tool.includes("fetch") || tool.includes("web")) {
-    return "network";
-  }
-  if (
-    tool.includes("terminal") ||
-    tool.includes("bash") ||
-    tool.includes("exec")
-  ) {
-    return "command";
-  }
-  return "other";
-}
-
-function mapPermissionReplyToHermesChoice(reply: PermissionReply): string {
-  if (reply.decision === "deny" || reply.decision === "cancel") {
-    return "deny";
-  }
-  if (
-    reply.optionId === "once" ||
-    reply.optionId === "session" ||
-    reply.optionId === "always" ||
-    reply.optionId === "deny"
-  ) {
-    return reply.optionId;
-  }
-  switch (reply.decision) {
-    case "allow_once":
-      return "once";
-    case "allow_session":
-      return "session";
-    case "allow_always":
-      return "always";
-  }
-}
-
-function parseUsageEvent(
-  usage: unknown,
-  model: string | undefined,
-  ts: number,
-): Extract<BgAgentEvent, { type: "usage" }> | null {
-  if (!isRecord(usage)) return null;
-  const inputTokens = asNumber(usage.input_tokens);
-  const outputTokens = asNumber(usage.output_tokens);
-  const cachedTokens =
-    asNumber(usage.cache_read_tokens) ?? asNumber(usage.cached_tokens);
-  const reasoningTokens = asNumber(usage.reasoning_tokens);
-  const costUsd = asNumber(usage.cost_usd);
-  const costUsdMicros =
-    costUsd !== undefined ? Math.round(costUsd * 1_000_000) : undefined;
-
-  if (
-    inputTokens === undefined &&
-    outputTokens === undefined &&
-    cachedTokens === undefined &&
-    reasoningTokens === undefined &&
-    costUsdMicros === undefined
-  ) {
-    return null;
-  }
-
-  return {
-    type: "usage",
-    inputTokens,
-    outputTokens,
-    cachedTokens,
-    reasoningTokens,
-    costUsdMicros,
-    model,
-    ts,
-  };
-}
-
-interface ParsedSseFrame {
-  id?: string;
-  event?: string;
-  data: string;
-}
-
-async function* readSseFrames(
-  body: ReadableStream<Uint8Array>,
-  signal?: AbortSignal,
-): AsyncGenerator<ParsedSseFrame> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let frameId: string | undefined;
-  let frameEvent: string | undefined;
-  let dataLines: string[] = [];
-
-  const flushFrame = (): ParsedSseFrame | null => {
-    if (dataLines.length === 0) {
-      frameId = undefined;
-      frameEvent = undefined;
-      return null;
-    }
-    const frame: ParsedSseFrame = {
-      id: frameId,
-      event: frameEvent,
-      data: dataLines.join("\n"),
-    };
-    frameId = undefined;
-    frameEvent = undefined;
-    dataLines = [];
-    return frame;
-  };
-
-  const onAbort = () => {
-    void reader.cancel().catch(() => {});
-  };
-  if (signal) {
-    if (signal.aborted) {
-      onAbort();
-      return;
-    }
-    signal.addEventListener("abort", onAbort, { once: true });
-  }
-
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) {
-        buffer += decoder.decode();
-        break;
-      }
-      buffer += decoder.decode(value, { stream: true });
-
-      let newlineIdx = buffer.indexOf("\n");
-      while (newlineIdx !== -1) {
-        let line = buffer.slice(0, newlineIdx);
-        buffer = buffer.slice(newlineIdx + 1);
-        if (line.endsWith("\r")) {
-          line = line.slice(0, -1);
-        }
-
-        if (line === "") {
-          const frame = flushFrame();
-          if (frame) yield frame;
-        } else if (line.startsWith(":")) {
-          // SSE comment (: open, : keepalive, : stream closed)
-        } else {
-          const colonIdx = line.indexOf(":");
-          const field = colonIdx === -1 ? line : line.slice(0, colonIdx);
-          let val = colonIdx === -1 ? "" : line.slice(colonIdx + 1);
-          if (val.startsWith(" ")) {
-            val = val.slice(1);
-          }
-          if (field === "id") {
-            frameId = val;
-          } else if (field === "event") {
-            frameEvent = val;
-          } else if (field === "data") {
-            dataLines.push(val);
-          }
-        }
-        newlineIdx = buffer.indexOf("\n");
-      }
-    }
-
-    if (buffer.length > 0) {
-      let line = buffer;
-      if (line.endsWith("\r")) {
-        line = line.slice(0, -1);
-      }
-      if (line.startsWith("data:")) {
-        let val = line.slice(5);
-        if (val.startsWith(" ")) val = val.slice(1);
-        dataLines.push(val);
-      }
-    }
-    const trailing = flushFrame();
-    if (trailing) yield trailing;
-  } finally {
-    signal?.removeEventListener("abort", onAbort);
-    reader.releaseLock();
-  }
-}
-
-async function readErrorBody(res: Response): Promise<string> {
-  try {
-    const text = await res.text();
-    if (!text) return `${res.status} ${res.statusText}`;
-    try {
-      const parsed = JSON.parse(text) as unknown;
-      if (isRecord(parsed)) {
-        if (
-          isRecord(parsed.error) &&
-          typeof parsed.error.message === "string"
-        ) {
-          return parsed.error.message;
-        }
-        if (typeof parsed.message === "string") {
-          return parsed.message;
-        }
-        if (typeof parsed.error === "string") {
-          return parsed.error;
-        }
-      }
-    } catch {
-      // Plain text error body
-    }
-    return text.slice(0, 300);
-  } catch {
-    return `${res.status} ${res.statusText}`;
-  }
-}
-
-function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal?.aborted || ms <= 0) {
-      resolve();
-      return;
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
+  return buildRemoteHeaders({
+    customHeaders: ctx.remoteConfig?.customHeaders,
+    bearerToken: token,
+    extra,
   });
 }
 
@@ -670,7 +285,9 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
     }
 
     const fetchFn = ctx.fetchFn ?? fetch;
-    const headers = buildHeaders(ctx, token, { Accept: "application/json" });
+    const headers = buildHermesHeaders(ctx, token, {
+      Accept: "application/json",
+    });
 
     let capRes: Response;
     try {
@@ -685,7 +302,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
     }
 
     if (capRes.status === 401 || capRes.status === 403) {
-      const detail = await readErrorBody(capRes);
+      const detail = await readHttpErrorBody(capRes);
       return {
         ok: false,
         status: "needs_auth",
@@ -696,7 +313,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
     }
 
     if (capRes.status === 404) {
-      const detail = await readErrorBody(capRes);
+      const detail = await readHttpErrorBody(capRes);
       return {
         ok: false,
         status: "error",
@@ -708,7 +325,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
     }
 
     if (!capRes.ok) {
-      const detail = await readErrorBody(capRes);
+      const detail = await readHttpErrorBody(capRes);
       return {
         ok: false,
         status: "error",
@@ -719,7 +336,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
 
     let capBody: Record<string, unknown> = {};
     try {
-      const parsed = (await capRes.json()) as unknown;
+      const parsed: unknown = await capRes.json();
       if (isRecord(parsed)) capBody = parsed;
     } catch {
       return {
@@ -731,7 +348,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
     }
 
     const features = isRecord(capBody.features) ? capBody.features : {};
-    const modelName = asString(capBody.model);
+    const modelName = asNonEmptyString(capBody.model);
     const capabilities: DriverCapabilities = {
       ...DEFAULT_HERMES_CAPABILITIES,
       streaming:
@@ -760,7 +377,9 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
     };
 
     const version =
-      asString(capBody.version) ?? asString(capBody.platform) ?? undefined;
+      asNonEmptyString(capBody.version) ??
+      asNonEmptyString(capBody.platform) ??
+      undefined;
 
     let mcpCallbackVerified = false;
     try {
@@ -769,7 +388,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
         headers,
       });
       if (toolsetsRes.status === 401 || toolsetsRes.status === 403) {
-        const detail = await readErrorBody(toolsetsRes);
+        const detail = await readHttpErrorBody(toolsetsRes);
         return {
           ok: false,
           status: "needs_auth",
@@ -780,7 +399,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
         };
       }
       if (toolsetsRes.ok) {
-        const toolsetsPayload = (await toolsetsRes.json()) as unknown;
+        const toolsetsPayload: unknown = await toolsetsRes.json();
         mcpCallbackVerified = detectSupabotsMcpToolset(toolsetsPayload);
       }
     } catch {
@@ -817,7 +436,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
       try {
         const forkRes = await fetchFn(forkUrl, {
           method: "POST",
-          headers: buildHeaders(ctx, token, {
+          headers: buildHermesHeaders(ctx, token, {
             "Content-Type": "application/json",
             Accept: "application/json",
           }),
@@ -825,10 +444,11 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
           signal: input.signal,
         });
         if (forkRes.ok) {
-          const forkBody = (await forkRes.json()) as unknown;
+          const forkBody: unknown = await forkRes.json();
           if (isRecord(forkBody)) {
             targetSessionId =
-              asString(forkBody.id) ?? asString(forkBody.session_id);
+              asNonEmptyString(forkBody.id) ??
+              asNonEmptyString(forkBody.session_id);
           }
         }
       } catch {
@@ -853,7 +473,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
 
     const res = await fetchFn(runsUrl, {
       method: "POST",
-      headers: buildHeaders(ctx, token, {
+      headers: buildHermesHeaders(ctx, token, {
         "Content-Type": "application/json",
         Accept: "application/json",
         "Idempotency-Key": idempotencyKey,
@@ -864,7 +484,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
     });
 
     if (res.status === 401 || res.status === 403) {
-      const detail = await readErrorBody(res);
+      const detail = await readHttpErrorBody(res);
       throw new HermesDriverError(
         `${profileAuthInstructions(profile)} (${detail})`,
         { status: res.status, code: "needs_auth" },
@@ -872,16 +492,17 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
     }
 
     if (!res.ok) {
-      const detail = await readErrorBody(res);
+      const detail = await readHttpErrorBody(res);
       throw new HermesDriverError(
         `Hermes POST /v1/runs failed (HTTP ${res.status}): ${detail}`,
         { status: res.status },
       );
     }
 
-    const rawBody = (await res.json()) as unknown;
+    const rawBody: unknown = await res.json();
     const body = isRecord(rawBody) ? rawBody : {};
-    const externalRunId = asString(body.run_id) ?? asString(body.id);
+    const externalRunId =
+      asNonEmptyString(body.run_id) ?? asNonEmptyString(body.id);
     if (!externalRunId) {
       throw new HermesDriverError(
         "Hermes POST /v1/runs response missing run_id.",
@@ -894,7 +515,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
       res.headers.get("X-Hermes-Session-Id")?.trim() || undefined;
     const externalSessionId =
       rotatedHeaderSessionId ??
-      asString(body.session_id) ??
+      asNonEmptyString(body.session_id) ??
       targetSessionId ??
       externalRunId;
 
@@ -946,301 +567,15 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
       profile,
     );
 
-    let currentSessionId = ref.externalSessionId;
-    let lastCursor = ref.cursor;
-    let terminalEmitted = false;
+    const state: HermesWatchState = {
+      currentSessionId: ref.externalSessionId,
+      externalRunId: ref.externalRunId,
+      lastCursor: ref.cursor,
+      terminalEmitted: false,
+      toolSeq: 0,
+      activeToolsByName: new Map(),
+    };
     let consecutiveErrors = 0;
-    let toolSeq = 0;
-    const activeToolsByName = new Map<string, string[]>();
-
-    const trackSessionRotation = (
-      candidate: string | null | undefined,
-      model?: string,
-    ) => {
-      const trimmed = candidate?.trim();
-      if (trimmed && trimmed !== currentSessionId) {
-        currentSessionId = trimmed;
-        onEvent({
-          type: "session.bound",
-          externalSessionId: currentSessionId,
-          externalRunId: ref.externalRunId,
-          model,
-          ts: Date.now(),
-        });
-      }
-    };
-
-    const handleParsedEvent = (
-      eventName: string,
-      payload: Record<string, unknown>,
-      frameId?: string,
-    ) => {
-      const rawTs = asNumber(payload.timestamp);
-      const ts =
-        rawTs !== undefined
-          ? rawTs < 1e12
-            ? Math.round(rawTs * 1000)
-            : Math.round(rawTs)
-          : Date.now();
-
-      const seqCandidate =
-        frameId !== undefined && frameId !== ""
-          ? frameId
-          : payload.seq !== undefined && payload.seq !== null
-            ? String(payload.seq)
-            : undefined;
-      if (seqCandidate !== undefined && seqCandidate !== lastCursor) {
-        lastCursor = seqCandidate;
-        onEvent({ type: "cursor", cursor: lastCursor, ts });
-      }
-
-      const payloadSessionId = asString(payload.session_id);
-      const runtime = isRecord(payload.runtime) ? payload.runtime : undefined;
-      const runtimeModel = runtime ? asString(runtime.model) : undefined;
-      if (payloadSessionId) {
-        trackSessionRotation(payloadSessionId, runtimeModel);
-      }
-
-      switch (eventName) {
-        case "message.delta": {
-          const delta =
-            typeof payload.delta === "string"
-              ? payload.delta
-              : typeof payload.text === "string"
-                ? payload.text
-                : undefined;
-          if (delta) {
-            onEvent({
-              type: "text.delta",
-              channel: "output",
-              delta,
-              ts,
-            });
-          }
-          break;
-        }
-        case "message.interim": {
-          if (
-            payload.already_streamed !== true &&
-            typeof payload.text === "string" &&
-            payload.text.length > 0
-          ) {
-            onEvent({
-              type: "text.delta",
-              channel: "output",
-              delta: payload.text,
-              ts,
-            });
-          }
-          break;
-        }
-        case "reasoning.available": {
-          if (typeof payload.text === "string" && payload.text.length > 0) {
-            onEvent({
-              type: "text.delta",
-              channel: "thought",
-              delta: payload.text,
-              ts,
-            });
-          }
-          break;
-        }
-        case "tool.started": {
-          const toolName = asString(payload.tool) ?? "tool";
-          const callId =
-            asString(payload.call_id) ??
-            asString(payload.tool_call_id) ??
-            `hermes-tool-${++toolSeq}`;
-          const stack = activeToolsByName.get(toolName) ?? [];
-          stack.push(callId);
-          activeToolsByName.set(toolName, stack);
-          const preview = asString(payload.preview);
-          onEvent({
-            type: "tool.activity",
-            callId,
-            name: toolName,
-            phase: "started",
-            input: preview ? { preview } : undefined,
-            ts,
-          });
-          break;
-        }
-        case "tool.completed": {
-          const toolName = asString(payload.tool) ?? "tool";
-          const stack = activeToolsByName.get(toolName);
-          const popped = stack?.pop();
-          const callId =
-            asString(payload.call_id) ??
-            asString(payload.tool_call_id) ??
-            popped ??
-            `hermes-tool-${++toolSeq}`;
-          onEvent({
-            type: "tool.activity",
-            callId,
-            name: toolName,
-            phase: payload.error ? "failed" : "completed",
-            output:
-              typeof payload.preview === "string" ? payload.preview : undefined,
-            ts,
-          });
-          break;
-        }
-        case "approval.request": {
-          const requestId =
-            asString(payload.request_id) ??
-            asString(payload.id) ??
-            `hermes-approval-${seqCandidate ?? ++toolSeq}`;
-          const command = asString(payload.command);
-          const toolName =
-            asString(payload.tool) ?? asString(payload.tool_name) ?? "exec";
-          const title =
-            asString(payload.title) ??
-            (command ? `Run command: ${command}` : "Hermes approval requested");
-          onEvent({
-            type: "status",
-            status: "waiting_permission",
-            label: title,
-            ts,
-          });
-          onEvent({
-            type: "permission.requested",
-            requestId,
-            toolName,
-            kind: inferPermissionKind(payload),
-            title,
-            command,
-            filePath: asString(payload.file_path) ?? asString(payload.path),
-            rawInput: payload,
-            options: mapHermesApprovalChoices(payload.choices),
-            ts,
-          });
-          break;
-        }
-        case "approval.responded": {
-          onEvent({
-            type: "status",
-            status: "running",
-            label: "Approval resolved",
-            ts,
-          });
-          break;
-        }
-        case "run.steered": {
-          onEvent({
-            type: "status",
-            status: "running",
-            label: "Steered",
-            ts,
-          });
-          break;
-        }
-        case "run.completed": {
-          const usageEvent = parseUsageEvent(payload.usage, runtimeModel, ts);
-          if (usageEvent) {
-            onEvent(usageEvent);
-          }
-          onEvent({
-            type: "run.terminal",
-            outcome: "completed",
-            summary:
-              typeof payload.output === "string" ? payload.output : undefined,
-            ts,
-          });
-          terminalEmitted = true;
-          break;
-        }
-        case "run.failed": {
-          onEvent({
-            type: "run.terminal",
-            outcome: "failed",
-            error:
-              asString(payload.error) ??
-              asString(payload.turn_exit_reason) ??
-              "Hermes run failed",
-            summary:
-              typeof payload.output === "string" ? payload.output : undefined,
-            ts,
-          });
-          terminalEmitted = true;
-          break;
-        }
-        case "run.cancelled":
-        case "run.interrupted": {
-          onEvent({
-            type: "run.terminal",
-            outcome: "cancelled",
-            error: asString(payload.error),
-            ts,
-          });
-          terminalEmitted = true;
-          break;
-        }
-        default: {
-          if (eventName.startsWith("subagent.")) {
-            const callId =
-              asString(payload.subagent_id) ??
-              asString(payload.delegation_id) ??
-              asString(payload.child_session_id) ??
-              `hermes-subagent-${seqCandidate ?? ++toolSeq}`;
-            const subStatus = asString(payload.status)?.toLowerCase();
-            let phase: "started" | "updated" | "completed" | "failed";
-            if (
-              eventName === "subagent.start" ||
-              eventName === "subagent.started"
-            ) {
-              phase = "started";
-            } else if (
-              eventName === "subagent.complete" ||
-              eventName === "subagent.completed"
-            ) {
-              phase =
-                subStatus === "failed" || subStatus === "error"
-                  ? "failed"
-                  : "completed";
-            } else if (
-              eventName === "subagent.failed" ||
-              eventName === "subagent.error"
-            ) {
-              phase = "failed";
-            } else {
-              phase = "updated";
-            }
-            const inputPayload: Record<string, unknown> = {};
-            for (const key of [
-              "goal",
-              "model",
-              "depth",
-              "task_count",
-              "task_index",
-              "child_session_id",
-              "preview",
-            ]) {
-              if (payload[key] !== undefined) {
-                inputPayload[key] = payload[key];
-              }
-            }
-            const output =
-              asString(payload.summary) ??
-              asString(payload.output_tail) ??
-              asString(payload.preview);
-            onEvent({
-              type: "tool.activity",
-              callId,
-              name: asString(payload.tool) ?? "subagent",
-              kind: "subagent",
-              phase,
-              input:
-                phase === "started" && Object.keys(inputPayload).length > 0
-                  ? inputPayload
-                  : undefined,
-              output: phase !== "started" ? output : undefined,
-              ts,
-            });
-          }
-          break;
-        }
-      }
-    };
 
     const pollRunStatus = async (): Promise<
       "terminal" | "active" | "unavailable"
@@ -1248,29 +583,40 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
       try {
         const res = await fetchFn(statusUrl, {
           method: "GET",
-          headers: buildHeaders(ctx, token, { Accept: "application/json" }),
+          headers: buildHermesHeaders(ctx, token, {
+            Accept: "application/json",
+          }),
           signal,
         });
         if (res.status === 401 || res.status === 403) {
-          const detail = await readErrorBody(res);
+          const detail = await readHttpErrorBody(res);
           throw new HermesDriverError(
             `${profileAuthInstructions(profile)} (${detail})`,
             { status: res.status, code: "needs_auth" },
           );
         }
-        if (!res.ok) {
-          return "unavailable";
-        }
-        trackSessionRotation(res.headers.get("X-Hermes-Session-Id"));
-        const raw = (await res.json()) as unknown;
+        if (!res.ok) return "unavailable";
+        trackHermesSessionRotation(
+          state,
+          res.headers.get("X-Hermes-Session-Id"),
+          onEvent,
+        );
+        const raw: unknown = await res.json();
         if (!isRecord(raw)) return "unavailable";
         const runtime = isRecord(raw.runtime) ? raw.runtime : undefined;
-        const model = runtime ? asString(runtime.model) : asString(raw.model);
-        trackSessionRotation(asString(raw.session_id), model);
-        const status = asString(raw.status);
+        const model = runtime
+          ? asNonEmptyString(runtime.model)
+          : asNonEmptyString(raw.model);
+        trackHermesSessionRotation(
+          state,
+          asNonEmptyString(raw.session_id),
+          onEvent,
+          model,
+        );
+        const status = asNonEmptyString(raw.status);
         const ts = Date.now();
         if (status === "completed") {
-          const usageEvent = parseUsageEvent(raw.usage, model, ts);
+          const usageEvent = parseHermesUsageEvent(raw.usage, model, ts);
           if (usageEvent) onEvent(usageEvent);
           onEvent({
             type: "run.terminal",
@@ -1278,28 +624,28 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
             summary: typeof raw.output === "string" ? raw.output : undefined,
             ts,
           });
-          terminalEmitted = true;
+          state.terminalEmitted = true;
           return "terminal";
         }
         if (status === "failed") {
           onEvent({
             type: "run.terminal",
             outcome: "failed",
-            error: asString(raw.error) ?? "Hermes run failed",
+            error: asNonEmptyString(raw.error) ?? "Hermes run failed",
             summary: typeof raw.output === "string" ? raw.output : undefined,
             ts,
           });
-          terminalEmitted = true;
+          state.terminalEmitted = true;
           return "terminal";
         }
         if (status === "cancelled" || status === "interrupted") {
           onEvent({
             type: "run.terminal",
             outcome: "cancelled",
-            error: asString(raw.error),
+            error: asNonEmptyString(raw.error),
             ts,
           });
-          terminalEmitted = true;
+          state.terminalEmitted = true;
           return "terminal";
         }
         return "active";
@@ -1311,10 +657,12 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
       }
     };
 
-    while (!signal.aborted && !terminalEmitted) {
-      const reqHeaders = buildHeaders(ctx, token, {
+    while (!signal.aborted && !state.terminalEmitted) {
+      const reqHeaders = buildHermesHeaders(ctx, token, {
         Accept: "text/event-stream",
-        ...(lastCursor !== undefined ? { "Last-Event-ID": lastCursor } : {}),
+        ...(state.lastCursor !== undefined
+          ? { "Last-Event-ID": state.lastCursor }
+          : {}),
       });
 
       let res: Response;
@@ -1339,7 +687,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
       }
 
       if (res.status === 401 || res.status === 403) {
-        const detail = await readErrorBody(res);
+        const detail = await readHttpErrorBody(res);
         throw new HermesDriverError(
           `${profileAuthInstructions(profile)} (${detail})`,
           { status: res.status, code: "needs_auth" },
@@ -1349,24 +697,26 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
       if (!res.ok) {
         const polled = await pollRunStatus();
         if (polled === "terminal") return;
-        const detail = await readErrorBody(res);
+        const detail = await readHttpErrorBody(res);
         throw new HermesDriverError(
           `Hermes GET /v1/runs/${ref.externalRunId}/events failed (HTTP ${res.status}): ${detail}`,
           { status: res.status },
         );
       }
 
-      trackSessionRotation(res.headers.get("X-Hermes-Session-Id"));
+      trackHermesSessionRotation(
+        state,
+        res.headers.get("X-Hermes-Session-Id"),
+        onEvent,
+      );
 
       let receivedFrameThisAttempt = false;
       if (res.body) {
         try {
-          for await (const frame of readSseFrames(res.body, signal)) {
+          for await (const frame of iterateSseFrames(res.body, signal)) {
             if (signal.aborted) return;
             const rawData = frame.data.trim();
-            if (!rawData || rawData === "[DONE]") {
-              continue;
-            }
+            if (!rawData || rawData === "[DONE]") continue;
             let parsed: unknown;
             try {
               parsed = JSON.parse(rawData);
@@ -1374,14 +724,13 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
               continue;
             }
             if (!isRecord(parsed)) continue;
-            const eventName = asString(parsed.event) ?? frame.event ?? "";
+            const eventName =
+              asNonEmptyString(parsed.event) ?? frame.event ?? "";
             if (!eventName) continue;
             receivedFrameThisAttempt = true;
             consecutiveErrors = 0;
-            handleParsedEvent(eventName, parsed, frame.id);
-            if (terminalEmitted) {
-              return;
-            }
+            mapHermesSseEvent(state, eventName, parsed, onEvent, frame.id);
+            if (state.terminalEmitted) return;
           }
         } catch (err) {
           if (signal.aborted) return;
@@ -1397,15 +746,11 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
         }
       }
 
-      if (signal.aborted || terminalEmitted) {
-        return;
-      }
+      if (signal.aborted || state.terminalEmitted) return;
 
       // Stream ended without a terminal event; check durable run status before reconnecting.
       const polled = await pollRunStatus();
-      if (polled === "terminal" || signal.aborted) {
-        return;
-      }
+      if (polled === "terminal" || signal.aborted) return;
 
       consecutiveErrors = receivedFrameThisAttempt ? 1 : consecutiveErrors + 1;
       if (consecutiveErrors > this.maxReconnectAttempts) {
@@ -1435,7 +780,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
 
     const res = await fetchFn(url, {
       method: "POST",
-      headers: buildHeaders(ctx, token, {
+      headers: buildHermesHeaders(ctx, token, {
         "Content-Type": "application/json",
         Accept: "application/json",
       }),
@@ -1443,7 +788,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
     });
 
     if (!res.ok) {
-      const detail = await readErrorBody(res);
+      const detail = await readHttpErrorBody(res);
       throw new HermesDriverError(
         `Hermes POST /v1/runs/${ref.externalRunId}/steer failed (HTTP ${res.status}): ${detail}`,
         { status: res.status },
@@ -1474,7 +819,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
 
     const res = await fetchFn(url, {
       method: "POST",
-      headers: buildHeaders(ctx, token, {
+      headers: buildHermesHeaders(ctx, token, {
         "Content-Type": "application/json",
         Accept: "application/json",
       }),
@@ -1482,7 +827,7 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
     });
 
     if (!res.ok) {
-      const detail = await readErrorBody(res);
+      const detail = await readHttpErrorBody(res);
       throw new HermesDriverError(
         `Hermes POST /v1/runs/${ref.externalRunId}/approval failed (HTTP ${res.status}): ${detail}`,
         { status: res.status },
@@ -1505,13 +850,13 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
 
     const res = await fetchFn(url, {
       method: "POST",
-      headers: buildHeaders(ctx, token, {
+      headers: buildHermesHeaders(ctx, token, {
         Accept: "application/json",
       }),
     });
 
     if (!res.ok) {
-      const detail = await readErrorBody(res);
+      const detail = await readHttpErrorBody(res);
       throw new HermesDriverError(
         `Hermes POST /v1/runs/${ref.externalRunId}/stop failed (HTTP ${res.status}): ${detail}`,
         { status: res.status },
@@ -1525,5 +870,3 @@ export function createHermesGatewayDriver(
 ): HermesGatewayDriver {
   return new HermesGatewayDriver(opts);
 }
-
-export const hermesGatewayDriver = new HermesGatewayDriver();

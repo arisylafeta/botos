@@ -18,40 +18,37 @@ import type {
   DriverConnectionContext,
   DriverStartInput,
 } from "../../../src/background-agents/drivers/types";
+import { createTestStartInput, waitForCondition } from "./test-helpers";
 
 function makeInput(
   cwd: string,
   overrides: Partial<DriverStartInput> = {},
 ): DriverStartInput {
-  return {
-    sessionId: "bgs_cli_1",
-    runId: "bgr_cli_1",
-    idempotencyKey: "idem-cli-1",
-    prompt: "Lint and fix tests",
-    cwd,
-    permissionMode: "worktree_auto",
-    callbacks: {
-      mcpSessionUrl: "http://127.0.0.1:9999/mcp/bgs_cli_1",
-      webhookUrl: "http://127.0.0.1:9999/callbacks/bgs_cli_1",
-      claudeHookBaseUrl: "http://127.0.0.1:9999/hooks/bgs_cli_1",
-      ephemeralToken: "tok-cli",
-      runAssertion: "assert-cli",
+  return createTestStartInput(
+    {
+      sessionId: "bgs_cli_1",
+      runId: "bgr_cli_1",
+      idempotencyKey: "idem-cli-1",
+      prompt: "Lint and fix tests",
+      cwd,
+      callbacks: {
+        mcpSessionUrl: "http://127.0.0.1:9999/mcp/bgs_cli_1",
+        webhookUrl: "http://127.0.0.1:9999/callbacks/bgs_cli_1",
+        claudeHookBaseUrl: "http://127.0.0.1:9999/hooks/bgs_cli_1",
+        ephemeralToken: "tok-cli",
+        runAssertion: "assert-cli",
+      },
+      ...overrides,
     },
-    signal: new AbortController().signal,
-    ...overrides,
-  };
+    "http://127.0.0.1:9999",
+  );
 }
 
 async function waitFor(
   predicate: () => boolean,
   timeoutMs = 3_000,
 ): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (predicate()) return;
-    await Bun.sleep(15);
-  }
-  throw new Error(`Condition not met within ${timeoutMs}ms`);
+  await waitForCondition(predicate, timeoutMs);
 }
 
 describe("CliJsonlDriver", () => {

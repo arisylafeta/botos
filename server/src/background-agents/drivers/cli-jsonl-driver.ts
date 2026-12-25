@@ -1,5 +1,20 @@
 import { buildSafeChildEnv, resolveDriverWorkspace } from "./env-guard";
-import { getByPath } from "./http-async-driver";
+import {
+  asNumber,
+  createAbortError,
+  getByPath,
+  isRecord,
+} from "./shared/json-utils";
+import {
+  bindAbortSignal,
+  runQuickCommand,
+  spawnPipedSubprocess,
+  terminateSubprocess,
+} from "./shared/process-utils";
+import {
+  readStrictLfLines,
+  writeJsonLineToSubprocess,
+} from "./shared/stream-utils";
 import type {
   BackgroundAgentDriver,
   BgAgentEvent,
@@ -61,7 +76,6 @@ const DEFAULT_CLI_CAPABILITIES: DriverCapabilities = {
   resumableWatchCursor: false,
 };
 
-const MAX_STDERR_BYTES = 16_384;
 const SEMVER_RE = /([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/;
 
 function renderArgTemplate(
@@ -218,17 +232,13 @@ function normalizeJsonlRecord(
       if (typeof record.delta === "string") delta = record.delta;
       else if (typeof record.text === "string") delta = record.text;
       else if (typeof record.content === "string") delta = record.content;
-      else if (record.message && typeof record.message === "object") {
-        const msg = record.message as Record<string, unknown>;
+      else if (isRecord(record.message)) {
+        const msg = record.message;
         if (typeof msg.content === "string") delta = msg.content;
         else if (Array.isArray(msg.content)) {
           delta = msg.content
             .map((p) =>
-              p &&
-              typeof p === "object" &&
-              typeof (p as Record<string, unknown>).text === "string"
-                ? String((p as Record<string, unknown>).text)
-                : "",
+              isRecord(p) && typeof p.text === "string" ? p.text : "",
             )
             .join("");
         }
@@ -280,16 +290,14 @@ function normalizeJsonlRecord(
     }
 
     case "usage": {
-      const num = (v: unknown) =>
-        typeof v === "number" && Number.isFinite(v) ? v : undefined;
-      const costUsd = num(
+      const costUsd = asNumber(
         record.costUsd ?? record.cost_usd ?? record.total_cost_usd,
       );
       events.push({
         type: "usage",
-        inputTokens: num(record.inputTokens ?? record.input_tokens),
-        outputTokens: num(record.outputTokens ?? record.output_tokens),
-        cachedTokens: num(record.cachedTokens ?? record.cached_tokens),
+        inputTokens: asNumber(record.inputTokens ?? record.input_tokens),
+        outputTokens: asNumber(record.outputTokens ?? record.output_tokens),
+        cachedTokens: asNumber(record.cachedTokens ?? record.cached_tokens),
         ...(costUsd !== undefined
           ? { costUsdMicros: Math.round(costUsd * 1_000_000) }
           : {}),
@@ -322,9 +330,7 @@ function normalizeJsonlRecord(
     case "result":
     case "done":
     case "completed": {
-      const num = (v: unknown) =>
-        typeof v === "number" && Number.isFinite(v) ? v : undefined;
-      const costUsd = num(
+      const costUsd = asNumber(
         record.total_cost_usd ?? record.cost_usd ?? record.costUsd,
       );
       if (costUsd !== undefined) {
@@ -411,32 +417,9 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
 
     const env = buildSafeChildEnv(cfg.envAllowlist, undefined, ctx.authMode);
     const versionArgs = cfg.versionArgs ?? ["--version"];
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const proc = Bun.spawn([command, ...versionArgs], {
-        env,
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-
-      const timedOut = await Promise.race([
-        proc.exited.then(() => false),
-        new Promise<boolean>((resolve) => {
-          timer = setTimeout(() => resolve(true), 5_000);
-        }),
-      ]);
-      if (timer) {
-        clearTimeout(timer);
-        timer = undefined;
-      }
-
-      if (timedOut) {
-        try {
-          proc.kill("SIGKILL");
-        } catch {
-          // Ignore kill race
-        }
+      const out = await runQuickCommand([command, ...versionArgs], env, 5_000);
+      if (out.timedOut) {
         return {
           ok: false,
           status: "offline",
@@ -444,17 +427,10 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
           error: `Probe timed out for "${command}"`,
         };
       }
-
-      const [stdoutText, stderrText] = await Promise.all([
-        new Response(proc.stdout).text().catch(() => ""),
-        new Response(proc.stderr).text().catch(() => ""),
-      ]);
-      const combined = `${stdoutText}\n${stderrText}`;
-      const match = SEMVER_RE.exec(combined);
-
+      const match = SEMVER_RE.exec(`${out.stdout}\n${out.stderr}`);
       return {
-        ok: proc.exitCode === 0,
-        status: proc.exitCode === 0 ? "online" : "error",
+        ok: out.exitCode === 0,
+        status: out.exitCode === 0 ? "online" : "error",
         binaryPath: command,
         ...(match ? { version: match[1] } : {}),
         capabilities: {
@@ -462,12 +438,11 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
           nativeMidTurnSteer: cfg.promptMode === "stdin",
           costTelemetry: cfg.jsonl?.costUsdPath ? "exact" : "none",
         },
-        ...(proc.exitCode !== 0
-          ? { error: `Version probe exited with code ${String(proc.exitCode)}` }
+        ...(out.exitCode !== 0
+          ? { error: `Version probe exited with code ${String(out.exitCode)}` }
           : {}),
       };
     } catch (error) {
-      if (timer) clearTimeout(timer);
       return {
         ok: false,
         status: "offline",
@@ -483,9 +458,7 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
     onEvent: (e: BgAgentEvent) => void,
   ): Promise<DriverRunHandle> {
     if (input.signal.aborted) {
-      const err = new Error("CLI JSONL run aborted before start.");
-      err.name = "AbortError";
-      throw err;
+      throw createAbortError("CLI JSONL run aborted before start.");
     }
 
     const cfg = this.getConfig(ctx);
@@ -542,12 +515,10 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
       ctx.authMode,
     );
 
-    const proc = Bun.spawn([command, ...args], {
+    const { proc, stderrPromise } = spawnPipedSubprocess({
+      argv: [command, ...args],
       cwd: confinedCwd,
       env,
-      stdin: "pipe",
-      stdout: "pipe",
-      stderr: "pipe",
     });
 
     const externalRunId = input.runId;
@@ -566,16 +537,12 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
     };
     this.active.set(this.runKey(ctx.connectionId, externalRunId), activeEntry);
 
-    const onAbort = () => {
+    activeEntry.abortCleanup = bindAbortSignal(input.signal, () => {
       void this.cancelRun(ctx, {
         externalSessionId: activeEntry.externalSessionId,
         externalRunId,
       });
-    };
-    input.signal.addEventListener("abort", onAbort, { once: true });
-    activeEntry.abortCleanup = () => {
-      input.signal.removeEventListener("abort", onAbort);
-    };
+    });
 
     const ts = Date.now();
     onEvent({
@@ -589,14 +556,16 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
 
     if (promptMode === "stdin") {
       if (!activeEntry.cancelled && !input.signal.aborted) {
-        const payload = `${JSON.stringify({
-          type: "prompt",
-          prompt: fullPrompt,
-          sessionId: externalSessionId,
-          runId: externalRunId,
-        })}\n`;
-        proc.stdin.write(payload);
-        await proc.stdin.flush();
+        writeJsonLineToSubprocess(
+          proc,
+          {
+            type: "prompt",
+            prompt: fullPrompt,
+            sessionId: externalSessionId,
+            runId: externalRunId,
+          },
+          "CLI JSONL",
+        );
       }
     } else {
       try {
@@ -615,33 +584,9 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
       onEvent(ev);
     };
 
-    let stderrTail = "";
-    const pumpStderr = async () => {
-      const reader = proc.stderr.getReader();
-      const decoder = new TextDecoder();
-      try {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          stderrTail += decoder.decode(value, { stream: true });
-          if (stderrTail.length > MAX_STDERR_BYTES) {
-            stderrTail = stderrTail.slice(stderrTail.length - MAX_STDERR_BYTES);
-          }
-        }
-        stderrTail += decoder.decode();
-      } catch {
-        // Ignore stderr close race
-      } finally {
-        reader.releaseLock();
-      }
-    };
-
-    const pumpStdout = async () => {
-      const reader = proc.stdout.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      const handleLine = (line: string) => {
+    const stdoutDone = readStrictLfLines(
+      proc.stdout,
+      (line) => {
         const trimmed = line.trim();
         if (!trimmed) return;
         const now = Date.now();
@@ -658,15 +603,9 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
           });
           return;
         }
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-          return;
-        }
+        if (!isRecord(parsed)) return;
 
-        const norm = normalizeJsonlRecord(
-          parsed as Record<string, unknown>,
-          cfg.jsonl,
-          now,
-        );
+        const norm = normalizeJsonlRecord(parsed, cfg.jsonl, now);
         if (norm.sessionId && norm.sessionId !== externalSessionId) {
           externalSessionId = norm.sessionId;
           activeEntry.externalSessionId = norm.sessionId;
@@ -695,33 +634,16 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
             ts: now,
           });
         }
-      };
+      },
+      { ignoreReadErrors: true },
+    );
 
-      try {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          // Strict LF-only splitting (never splits on \u2028 or \u2029).
-          let nl = buffer.indexOf("\n");
-          while (nl !== -1) {
-            const line = buffer.slice(0, nl).replace(/\r$/, "");
-            buffer = buffer.slice(nl + 1);
-            handleLine(line);
-            nl = buffer.indexOf("\n");
-          }
-        }
-        const tail = (buffer + decoder.decode()).replace(/\r$/, "");
-        if (tail.trim()) handleLine(tail);
-      } finally {
-        reader.releaseLock();
-      }
-    };
-
-    void Promise.allSettled([pumpStdout(), pumpStderr(), proc.exited]).then(
-      ([, , exitRes]) => {
+    void Promise.allSettled([stdoutDone, stderrPromise, proc.exited]).then(
+      ([, stderrRes, exitRes]) => {
         activeEntry.abortCleanup?.();
         this.active.delete(this.runKey(ctx.connectionId, externalRunId));
+        const stderrTail =
+          stderrRes.status === "fulfilled" ? stderrRes.value : "";
         const exitCode = exitRes.status === "fulfilled" ? exitRes.value : null;
         if (activeEntry.cancelled || input.signal.aborted) {
           emitTerminalOnce({
@@ -772,9 +694,11 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
         `cli_jsonl run "${ref.externalRunId}" does not support stdin steering.`,
       );
     }
-    const line = `${JSON.stringify({ type: "steer", instruction, mode })}\n`;
-    entry.proc.stdin.write(line);
-    await entry.proc.stdin.flush();
+    writeJsonLineToSubprocess(
+      entry.proc,
+      { type: "steer", instruction, mode },
+      "CLI JSONL",
+    );
   }
 
   async resolvePermission(
@@ -788,57 +712,27 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
     );
   }
 
-  private async terminateProcess(entry: ActiveCliProcess): Promise<void> {
+  private async terminateEntry(entry: ActiveCliProcess): Promise<void> {
     entry.cancelled = true;
     entry.abortCleanup?.();
-    if (entry.stdinOpen) {
-      entry.stdinOpen = false;
-      try {
-        entry.proc.stdin.end();
-      } catch {
-        // Ignore already closed
-      }
-    }
-    try {
-      entry.proc.kill(entry.cancelSignal);
-    } catch {
-      return;
-    }
-
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const exited = await Promise.race([
-        entry.proc.exited.then(() => true),
-        new Promise<boolean>((resolve) => {
-          timer = setTimeout(() => resolve(false), 400);
-        }),
-      ]);
-      if (timer) {
-        clearTimeout(timer);
-        timer = undefined;
-      }
-      if (!exited) {
-        try {
-          entry.proc.kill("SIGKILL");
-        } catch {
-          // Process already exited
-        }
-        await entry.proc.exited.catch(() => {});
-      }
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
+    const closeStdin = entry.stdinOpen;
+    entry.stdinOpen = false;
+    await terminateSubprocess(entry.proc, {
+      signal: entry.cancelSignal,
+      graceMs: 500,
+      closeStdin,
+    });
   }
 
   async cancelRun(
     ctx: DriverConnectionContext,
     ref: { externalSessionId: string; externalRunId: string },
   ): Promise<void> {
-    const entry = this.active.get(
-      this.runKey(ctx.connectionId, ref.externalRunId),
-    );
+    const key = this.runKey(ctx.connectionId, ref.externalRunId);
+    const entry = this.active.get(key);
     if (!entry) return;
-    await this.terminateProcess(entry);
+    this.active.delete(key);
+    await this.terminateEntry(entry);
   }
 
   async disposeConnection(connectionId: string): Promise<void> {
@@ -850,7 +744,7 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
       }
     }
     await Promise.allSettled(
-      matching.map((entry) => this.terminateProcess(entry)),
+      matching.map((entry) => this.terminateEntry(entry)),
     );
   }
 }
