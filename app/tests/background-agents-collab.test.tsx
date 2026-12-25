@@ -407,7 +407,7 @@ describe("/board ActionCard support for sourceKind: background_agent (BGA prefix
       view.container.querySelector('[data-slot="action-card-bga-badge"]'),
     ).toBeTruthy();
 
-    fireEvent.click(view.getByRole("button", { name: /Open for details/i }));
+    fireEvent.click(view.getByRole("button", { name: /^Details$/i }));
     fireEvent.click(view.getByRole("button", { name: "Mission Control" }));
     expect(openedMissionControl).toBe(1);
 
