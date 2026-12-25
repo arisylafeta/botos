@@ -1,14 +1,21 @@
 import {
+  type Icon,
+  IconBell,
+  IconBrain,
+  IconBuildingBank,
   IconCheck,
   IconChevronRight,
   IconFilter,
   IconFolder,
-  IconLayoutGrid,
+  IconHome,
   IconLogout,
+  IconPalette,
   IconPlus,
   IconSearch,
   IconSettings,
+  IconShieldCheck,
   IconTrash,
+  IconUsers,
   IconX,
 } from "@tabler/icons-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -21,7 +28,7 @@ import {
 } from "@tanstack/react-router";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type * as React from "react";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NewBotSheet } from "@/components/agents/new-bot-sheet";
 import {
   BgStatusDot,
@@ -72,6 +79,8 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { agentListQueryOptions } from "@/lib/agents/queries";
+import { currentUserQueryOptions } from "@/lib/auth/queries";
+import { isOrganizationAdmin } from "@/lib/auth/roles";
 import { useSignOutOffered } from "@/lib/auth/sign-out-offered";
 import {
   isActiveBackgroundSession,
@@ -92,6 +101,7 @@ import {
   normalizeChannelSearch,
 } from "@/lib/channels/queries";
 import { useChannelEvents } from "@/lib/channels/use-channel-events";
+import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { appConfig } from "@/lib/generated/application-config";
 import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
 import { type NavigationItem, useNavigationItems } from "@/lib/navigation";
@@ -99,6 +109,7 @@ import {
   useOrganizationChoices,
   useWaitingInvitationCount,
 } from "@/lib/organizations/queries";
+import { primitive, VAULT } from "@/lib/primitives";
 import { relativeTimeShort } from "@/lib/relative-time";
 import { useHiddenChannels } from "@/lib/settings/hidden-channels";
 import {
@@ -660,119 +671,129 @@ function SearchResults({
   );
 }
 
-/**
- * Compact circular Workspace / Apps button in the sidebar footer. Opens a dense Liquid Glass
- * dropdown with all primary workspace destinations while keeping Bots attention notifications and
- * live recording status visible via a corner indicator on the button.
- */
-/** The Capabilities menu's groups, in order. Anything not named here gets a group of its own at the end. */
-const APP_MENU_GROUPS: readonly (readonly NavigationItem["id"][])[] = [
-  ["board", "voice-chats"],
-  [
-    "routines",
-    "background-agents",
-    "connections",
-    "skills",
-    "memory",
-    "browser",
-  ],
-];
+const ACCORDION_STORAGE_PREFIX = "supabots.sidebar.accordion.";
 
-function appMenuGroups(items: readonly NavigationItem[]): NavigationItem[][] {
-  const named = new Set(APP_MENU_GROUPS.flat());
-  return [
-    ...APP_MENU_GROUPS.map((ids) =>
-      items.filter((item) => ids.includes(item.id)),
-    ),
-    items.filter((item) => !named.has(item.id)),
-  ].filter((group) => group.length > 0);
+function readAccordionStoredOpen(key: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return (
+      window.localStorage.getItem(`${ACCORDION_STORAGE_PREFIX}${key}`) ===
+      "open"
+    );
+  } catch {
+    return false;
+  }
 }
 
-function WorkspaceAppsMenu({
-  items,
-  hasActiveBackgroundRuns = false,
-}: {
-  items: NavigationItem[];
-  hasActiveBackgroundRuns?: boolean;
-}) {
-  const recording = useLiveRecording();
-  const pathname = useRouterState({
-    select: (state) => state.location.pathname,
-  });
-  const renderNavItem = (item: NavigationItem) => {
-    const isActive = pathname === item.to || pathname.startsWith(`${item.to}/`);
-    return (
-      <DropdownMenuItem
-        aria-current={isActive ? "page" : undefined}
-        className={cn(
-          isActive &&
-            "bg-foreground/[0.06] font-medium text-foreground [&_svg]:text-foreground!",
-        )}
-        key={item.id}
-        render={<Link to={item.to} />}
-      >
-        <item.icon className="size-4 shrink-0" stroke={1.75} />
-        <span className="truncate">{item.label}</span>
-        {item.id === "background-agents" && hasActiveBackgroundRuns ? (
-          <span className="ml-auto flex shrink-0 items-center">
-            <BgStatusDot pulse tone="accent" />
-          </span>
-        ) : null}
-        {item.id === "skills" && recording ? (
-          <span className="ml-auto flex shrink-0 items-center">
-            <RecordingDot {...recording} />
-          </span>
-        ) : null}
-      </DropdownMenuItem>
+function writeAccordionStoredOpen(key: string, open: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      `${ACCORDION_STORAGE_PREFIX}${key}`,
+      open ? "open" : "closed",
     );
+  } catch {
+    // Ignore storage quota / private mode failures.
+  }
+}
+
+/**
+ * Collapsible sidebar navigation section (Capabilities, Settings): collapsed by default,
+ * auto-expands whenever the current route lives inside it, and persists manual toggles in
+ * localStorage.
+ */
+function useCollapsibleNavSection(
+  key: string,
+  routeMatches: boolean,
+): [boolean, () => void] {
+  const [open, setOpen] = useState<boolean>(
+    () => routeMatches || readAccordionStoredOpen(key),
+  );
+
+  useEffect(() => {
+    if (routeMatches) {
+      setOpen(true);
+    }
+  }, [routeMatches]);
+
+  const toggle = () => {
+    setOpen((prev) => {
+      const next = !prev;
+      writeAccordionStoredOpen(key, next);
+      return next;
+    });
   };
 
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <GlassIconButton
-            aria-label="Workspace apps"
-            className="relative"
-            icon={<IconLayoutGrid className="size-4" stroke={1.75} />}
-            size="sm"
-          >
-            {/* Always mounted so browser attention notifications keep firing when the menu is closed. */}
-            <span className="pointer-events-none absolute -top-0.5 -right-0.5 flex items-center justify-center">
-              <BotsNavBadge onIcon />
-            </span>
-            {recording ? (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute right-0.5 bottom-0.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
-              />
-            ) : null}
-          </GlassIconButton>
-        }
-      />
-      <DropdownMenuContent
-        align="start"
-        className="w-48"
-        side="top"
-        sideOffset={8}
-      >
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="px-2">Capabilities</DropdownMenuLabel>
-        </DropdownMenuGroup>
-        {/*
-         * Who works (Bots, Agents), what they do and know (Routines, Memory, Skills, Voice chats),
-         * what they reach (Connections). Empty groups are dropped before separators go in, so a
-         * missing entry (Memory in the personal edition) never leaves a doubled or trailing rule.
-         */}
-        {appMenuGroups(items).map((group) => (
-          <Fragment key={group[0]?.id}>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>{group.map(renderNavItem)}</DropdownMenuGroup>
-          </Fragment>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  return [open, toggle];
+}
+
+const COMPACT_NAV_ROW_CLASS =
+  "flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-[13px] text-foreground/80 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[40px]";
+
+const COMPACT_NAV_ACTIVE_CLASS =
+  "bg-sidebar-accent/80 font-medium text-foreground hover:bg-sidebar-accent/80";
+
+type SidebarSettingsItem = {
+  id: string;
+  label: string;
+  icon: Icon;
+  to:
+    | "/settings"
+    | "/settings/notifications"
+    | "/settings/vault"
+    | "/settings/models"
+    | "/settings/computer"
+    | "/settings/approvals"
+    | "/settings/activity";
+  hash?: string;
+  personalOrAdmin?: boolean;
+};
+
+const SIDEBAR_SETTINGS_ITEMS: readonly SidebarSettingsItem[] = [
+  { id: "general", label: "General", icon: IconSettings, to: "/settings" },
+  {
+    id: "theme",
+    label: "Theme",
+    icon: IconPalette,
+    to: "/settings",
+    hash: "theme",
+  },
+  {
+    id: "notifications",
+    label: "Notifications",
+    icon: IconBell,
+    to: "/settings/notifications",
+  },
+  { id: "vault", label: VAULT.label, icon: VAULT.icon, to: "/settings/vault" },
+  {
+    id: "models",
+    label: "AI & Models",
+    icon: IconBrain,
+    to: "/settings/models",
+  },
+  {
+    id: "computer",
+    label: primitive("computer").label,
+    icon: primitive("computer").icon,
+    to: "/settings/computer",
+  },
+  {
+    id: "approvals",
+    label: primitive("approvals").label,
+    icon: primitive("approvals").icon,
+    to: "/settings/approvals",
+  },
+  {
+    id: "activity",
+    label: "Activity & Audit",
+    icon: primitive("activity").icon,
+    to: "/settings/activity",
+    personalOrAdmin: true,
+  },
+];
+
+function isRouteMatch(pathname: string, to: string): boolean {
+  return pathname === to || pathname.startsWith(`${to}/`);
 }
 
 /** A conversation with more than one Bot in it. Those get their own Groups section. */
@@ -1052,7 +1073,10 @@ export function aliasesOfItem(item: RosterItem | undefined): string[] {
   return item?.kind === "bot" && item.channel ? [item.channel.id] : [];
 }
 
-export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+export function AppSidebar({
+  className,
+  ...props
+}: React.ComponentProps<typeof Sidebar>) {
   const emphasis = useMessageListEmphasis();
   const signOut = useSignOut();
   const signOutOffered = useSignOutOffered();
@@ -1070,6 +1094,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const hasActiveBgRuns = bgSessions.some((session) =>
     isActiveBackgroundSession(session),
   );
+  const currentUser = useQuery(currentUserQueryOptions()).data;
+  const deploymentCapabilities = useQuery(
+    deploymentCapabilitiesQueryOptions(),
+  ).data;
+  const isAdmin = isOrganizationAdmin(currentUser?.role);
+  const edition = deploymentCapabilities?.edition ?? "team";
+  const recording = useLiveRecording();
   // One socket for the app, opened where the roster is kept live.
   useChannelEvents();
   const [search, setSearch] = useState("");
@@ -1304,6 +1335,27 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const primaryNavigation = navigation.filter(
     (item) => item.section === "primary",
   );
+  const capabilityItems: readonly NavigationItem[] = primaryNavigation.filter(
+    (item) => item.id !== "board",
+  );
+  const visibleSettingsItems = SIDEBAR_SETTINGS_ITEMS.filter(
+    (item) => !item.personalOrAdmin || edition === "personal" || isAdmin,
+  );
+  const homeActive =
+    activeRouteInfo.pathname === "/" ||
+    isRouteMatch(activeRouteInfo.pathname, "/board");
+  const capabilitiesRouteActive = capabilityItems.some((item) =>
+    isRouteMatch(activeRouteInfo.pathname, item.to),
+  );
+  const [capabilitiesOpen, toggleCapabilities] = useCollapsibleNavSection(
+    "capabilities",
+    capabilitiesRouteActive,
+  );
+  // Settings renders its own SettingsSidebar on /settings*, so these rows are launch entries.
+  const [settingsOpen, toggleSettings] = useCollapsibleNavSection(
+    "settings",
+    false,
+  );
   const searchVisible = searchOpen || searching;
   const pinnedOpen = !(collapsed.pinned ?? false);
   const chatsOpen = !(collapsed.chats ?? false);
@@ -1333,11 +1385,18 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   );
 
   return (
-    <Sidebar variant="sidebar" {...props}>
+    <Sidebar
+      className={cn(
+        "[&_[data-slot=sidebar-inner]]:bg-sidebar/[0.93] [&_[data-slot=sidebar-inner]]:backdrop-blur-xl",
+        className,
+      )}
+      variant="sidebar"
+      {...props}
+    >
       <SidebarHeader className="gap-0 px-2 py-1.5">
         <SidebarMenu>
           <SidebarMenuItem className="flex h-9 flex-row items-center gap-1.5">
-            {/* Compact top bar: quiet brand mark on the left, circular filter & new-bot actions on the right. */}
+            {/* Compact top bar: quiet brand mark on the left, circular search & new actions on the right. */}
             <SidebarMenuButton
               className="h-8 font-semibold text-sm leading-tight tracking-[-0.02em]"
               render={(props) => (
@@ -1360,11 +1419,36 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               }
               onClick={toggleSearch}
             />
-            <GlassIconButton
-              aria-label="New Bot"
-              icon={<IconPlus className="size-4" stroke={1.75} />}
-              onClick={() => setCreatingBot(true)}
-            />
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <GlassIconButton
+                    aria-label="New"
+                    icon={<IconPlus className="size-4" stroke={1.75} />}
+                    title="New"
+                  />
+                }
+              />
+              <DropdownMenuContent align="end" className="w-44" sideOffset={8}>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>New</DropdownMenuLabel>
+                  <DropdownMenuItem
+                    className={userMenuItemClassName}
+                    onClick={() => setCreatingBot(true)}
+                  >
+                    <IconPlus className="size-4 shrink-0" stroke={1.75} />
+                    New Bot
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className={userMenuItemClassName}
+                    onClick={() => setCreatingGroup(true)}
+                  >
+                    <IconUsers className="size-4 shrink-0" stroke={1.75} />
+                    New Group
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </SidebarMenuItem>
         </SidebarMenu>
         {/*
@@ -1445,6 +1529,27 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       >
         <SidebarMenu>
           <SidebarGroup className="gap-2 py-0">
+            {/* Keep Home (and BotsNavBadge's notification listeners) mounted while searching. */}
+            <Link
+              aria-current={homeActive ? "page" : undefined}
+              className={cn(
+                "flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 font-medium text-[13.5px] text-foreground/80 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[44px]",
+                homeActive && COMPACT_NAV_ACTIVE_CLASS,
+                searching && "hidden",
+              )}
+              onClick={() => setOpenMobile(false)}
+              to="/board"
+            >
+              <IconHome
+                className={cn(
+                  "size-4 shrink-0",
+                  homeActive ? "text-foreground" : "text-muted-foreground",
+                )}
+                stroke={1.75}
+              />
+              <span className="min-w-0 flex-1 truncate">Home</span>
+              <BotsNavBadge />
+            </Link>
             {searching ? (
               searchable ? (
                 <SearchResults
@@ -1712,9 +1817,85 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         onNavigate={() => setOpenMobile(false)}
         sessions={bgSessions}
       />
+      <nav
+        aria-label="Workspace navigation"
+        className="flex max-h-[45%] shrink-0 flex-col gap-1 overflow-y-auto overscroll-y-contain border-sidebar-border/45 border-t px-2 py-2"
+      >
+        <SectionAccordion
+          onToggle={toggleCapabilities}
+          open={capabilitiesOpen}
+          title="Capabilities"
+          trailing={
+            !capabilitiesOpen && recording ? (
+              <span
+                aria-hidden="true"
+                className="mr-1 size-2 rounded-full bg-destructive"
+              />
+            ) : !capabilitiesOpen && hasActiveBgRuns ? (
+              <BgStatusDot pulse tone="accent" />
+            ) : undefined
+          }
+        >
+          {capabilityItems.map((item) => {
+            const active = isRouteMatch(activeRouteInfo.pathname, item.to);
+            return (
+              <Link
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  COMPACT_NAV_ROW_CLASS,
+                  active && COMPACT_NAV_ACTIVE_CLASS,
+                )}
+                key={item.id}
+                onClick={() => setOpenMobile(false)}
+                to={item.to}
+              >
+                <item.icon
+                  className={cn(
+                    "size-4 shrink-0",
+                    active ? "text-foreground" : "text-muted-foreground",
+                  )}
+                  stroke={1.75}
+                />
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                {item.id === "background-agents" && hasActiveBgRuns ? (
+                  <span className="ml-auto flex shrink-0 items-center">
+                    <BgStatusDot pulse tone="accent" />
+                  </span>
+                ) : null}
+                {item.id === "skills" && recording ? (
+                  <span className="ml-auto flex shrink-0 items-center">
+                    <RecordingDot {...recording} />
+                  </span>
+                ) : null}
+              </Link>
+            );
+          })}
+        </SectionAccordion>
+        <SectionAccordion
+          onToggle={toggleSettings}
+          open={settingsOpen}
+          title="Settings"
+        >
+          {visibleSettingsItems.map((item) => (
+            <Link
+              className={COMPACT_NAV_ROW_CLASS}
+              hash={item.hash}
+              key={item.id}
+              onClick={() => setOpenMobile(false)}
+              to={item.to}
+            >
+              <item.icon
+                className="size-4 shrink-0 text-muted-foreground"
+                stroke={1.75}
+              />
+              <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            </Link>
+          ))}
+        </SectionAccordion>
+      </nav>
       <SidebarFooter className="border-sidebar-border/45 border-t px-2 py-2">
-        <div className="flex items-center gap-1">
-          <div className="min-w-0 flex-1">
+        <SidebarMenu>
+          <SidebarMenuItem>
             <AccountMenu>
               <DropdownMenuContent
                 align="start"
@@ -1735,6 +1916,49 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     switching={switchOrganization}
                   />
                 ) : null}
+                {isAdmin ? (
+                  <>
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel className="px-2">
+                        Workspace
+                      </DropdownMenuLabel>
+                      <DropdownMenuItem
+                        className={userMenuItemClassName}
+                        nativeButton={false}
+                        onClick={() => setOpenMobile(false)}
+                        render={<Link to="/settings/people" />}
+                      >
+                        <IconUsers className="size-4 shrink-0" stroke={1.75} />
+                        People
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className={userMenuItemClassName}
+                        nativeButton={false}
+                        onClick={() => setOpenMobile(false)}
+                        render={<Link to="/settings/boundaries" />}
+                      >
+                        <IconShieldCheck
+                          className="size-4 shrink-0"
+                          stroke={1.75}
+                        />
+                        Boundaries &amp; Permissions
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className={userMenuItemClassName}
+                        nativeButton={false}
+                        onClick={() => setOpenMobile(false)}
+                        render={<Link to="/settings/sso" />}
+                      >
+                        <IconBuildingBank
+                          className="size-4 shrink-0"
+                          stroke={1.75}
+                        />
+                        Identity Providers
+                      </DropdownMenuItem>
+                    </DropdownMenuGroup>
+                    {signOutOffered ? <DropdownMenuSeparator /> : null}
+                  </>
+                ) : null}
                 {signOutOffered ? (
                   <DropdownMenuItem
                     className={userMenuItemClassName}
@@ -1748,23 +1972,8 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 ) : null}
               </DropdownMenuContent>
             </AccountMenu>
-          </div>
-          <WorkspaceAppsMenu
-            hasActiveBackgroundRuns={hasActiveBgRuns}
-            items={primaryNavigation}
-          />
-          <GlassIconButton aria-label="Settings" asChild>
-            <Link
-              aria-label="Settings"
-              to="/settings"
-              activeProps={{
-                className: "text-foreground",
-              }}
-            >
-              <IconSettings className="size-4" stroke={1.75} />
-            </Link>
-          </GlassIconButton>
-        </div>
+          </SidebarMenuItem>
+        </SidebarMenu>
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>

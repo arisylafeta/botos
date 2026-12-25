@@ -1,8 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
+  isChatRoute,
+  isProseScrimRoute,
+} from "../src/components/layout/ambient-backdrop";
+import {
+  alpineDither,
   BUILT_IN_IDS,
   BUILT_IN_THEME_PACKS,
   dither,
+  iosFrost,
+  pixelRidge,
   tokyoNight,
 } from "../src/lib/themes/built-in";
 import { contrastRatio, parseHex } from "../src/lib/themes/color";
@@ -17,7 +24,9 @@ import {
   serializeThemePack,
 } from "../src/lib/themes/schema";
 import {
+  DEFAULT_CALM_CHAT,
   MOTION_SCALE,
+  parseCalmChatBackdrop,
   parseCustomPacks,
   parseMotionLevel,
   removeCustomPack,
@@ -36,8 +45,11 @@ const withColor = (value: string): string =>
   });
 
 describe("built-in theme packs", () => {
-  test("ship the six engines plus Winter Snowfall, with unique ids", () => {
+  test("ship Alpine Dither, iOS Frost, Pixel Ridge, the six engines, and Winter Snowfall with unique ids", () => {
     expect(BUILT_IN_THEME_PACKS.map((p) => p.id)).toEqual([
+      "alpine-dither",
+      "ios-frost",
+      "pixel-ridge",
       "dither",
       "faulty-terminal",
       "dark-veil",
@@ -47,6 +59,101 @@ describe("built-in theme packs", () => {
       "winter-snowfall",
     ]);
     expect(BUILT_IN_IDS.size).toBe(BUILT_IN_THEME_PACKS.length);
+  });
+
+  test("Alpine Dither draws the alpine-dither engine and round-trips cleanly", () => {
+    expect(BACKDROP_ENGINES).toContain("alpine-dither");
+    expect(alpineDither.id).toBe("alpine-dither");
+    expect(alpineDither.name).toBe("Alpine Dither");
+    expect(alpineDither.author).toBe("Supabots");
+    expect(alpineDither.backdrop.engine).toBe("alpine-dither");
+    const result = parseThemePackJson(serializeThemePack(alpineDither));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.pack).toEqual(alpineDither);
+  });
+
+  test("Alpine Dither clears 4.5:1 for every text pair in dark and light", () => {
+    for (const mode of ["dark", "light"] as const) {
+      const t = alpineDither.tokens[mode];
+      for (const surface of [
+        t.background,
+        t.sidebar,
+        t.card,
+        t.sidebarAccent,
+      ]) {
+        expect(contrastRatio(t.foreground, surface)).toBeGreaterThanOrEqual(
+          4.5,
+        );
+        expect(
+          contrastRatio(t.mutedForeground, surface),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(
+        contrastRatio(t.primaryForeground, t.primary),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test("iOS Frost draws the ios-frost engine, round-trips cleanly, and clears 4.5:1 in dark and light", () => {
+    expect(BACKDROP_ENGINES).toContain("ios-frost");
+    expect(iosFrost.id).toBe("ios-frost");
+    expect(iosFrost.name).toBe("iOS Frost");
+    expect(iosFrost.author).toBe("Supabots");
+    expect(iosFrost.backdrop.engine).toBe("ios-frost");
+    const result = parseThemePackJson(serializeThemePack(iosFrost));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.pack).toEqual(iosFrost);
+
+    for (const mode of ["dark", "light"] as const) {
+      const t = iosFrost.tokens[mode];
+      for (const surface of [
+        t.background,
+        t.sidebar,
+        t.card,
+        t.sidebarAccent,
+      ]) {
+        expect(contrastRatio(t.foreground, surface)).toBeGreaterThanOrEqual(
+          4.5,
+        );
+        expect(
+          contrastRatio(t.mutedForeground, surface),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(
+        contrastRatio(t.primaryForeground, t.primary),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test("Pixel Ridge draws the pixel-ridge engine, round-trips cleanly, and clears 4.5:1 in dark and light", () => {
+    expect(BACKDROP_ENGINES).toContain("pixel-ridge");
+    expect(pixelRidge.id).toBe("pixel-ridge");
+    expect(pixelRidge.name).toBe("Pixel Ridge");
+    expect(pixelRidge.author).toBe("Supabots");
+    expect(pixelRidge.backdrop.engine).toBe("pixel-ridge");
+    const result = parseThemePackJson(serializeThemePack(pixelRidge));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.pack).toEqual(pixelRidge);
+
+    for (const mode of ["dark", "light"] as const) {
+      const t = pixelRidge.tokens[mode];
+      for (const surface of [
+        t.background,
+        t.sidebar,
+        t.card,
+        t.sidebarAccent,
+      ]) {
+        expect(contrastRatio(t.foreground, surface)).toBeGreaterThanOrEqual(
+          4.5,
+        );
+        expect(
+          contrastRatio(t.mutedForeground, surface),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(
+        contrastRatio(t.primaryForeground, t.primary),
+      ).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   test("Tokyo Night draws the tokyo-leds engine with a violet second hue per mode", () => {
@@ -301,6 +408,35 @@ describe("custom packs", () => {
     expect(parseMotionLevel("off")).toBe("off");
     expect(parseMotionLevel("loud")).toBe("subtle");
     expect(parseMotionLevel(null)).toBe("subtle");
+  });
+
+  test("calm chat backdrop defaults to false and parses stored booleans", () => {
+    expect(DEFAULT_CALM_CHAT).toBe(false);
+    expect(parseCalmChatBackdrop(null)).toBe(false);
+    expect(parseCalmChatBackdrop("true")).toBe(true);
+    expect(parseCalmChatBackdrop("false")).toBe(false);
+    expect(parseCalmChatBackdrop("invalid")).toBe(false);
+  });
+
+  test("isChatRoute matches chat conversations without hiding Home or bot management", () => {
+    expect(isChatRoute("/channel/general")).toBe(true);
+    expect(isChatRoute("/bot")).toBe(true);
+    expect(isChatRoute("/bot/123")).toBe(true);
+    expect(isChatRoute("/group/team")).toBe(true);
+    expect(isChatRoute("/board")).toBe(false);
+    expect(isChatRoute("/bots")).toBe(false);
+    expect(isChatRoute("/bots/alpha/setup")).toBe(false);
+    expect(isChatRoute("/settings/appearance")).toBe(false);
+  });
+
+  test("isProseScrimRoute applies readability scrim on chat and settings while keeping Home unmasked", () => {
+    expect(isProseScrimRoute("/channel/general")).toBe(true);
+    expect(isProseScrimRoute("/bot")).toBe(true);
+    expect(isProseScrimRoute("/group/team")).toBe(true);
+    expect(isProseScrimRoute("/settings")).toBe(true);
+    expect(isProseScrimRoute("/settings/appearance")).toBe(true);
+    expect(isProseScrimRoute("/board")).toBe(false);
+    expect(isProseScrimRoute("/bots")).toBe(false);
   });
 });
 

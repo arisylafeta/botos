@@ -2,6 +2,7 @@ import {
   IconColorSwatch,
   IconCopy,
   IconDownload,
+  IconEyeOff,
   IconPencil,
   IconPlus,
   IconTrash,
@@ -15,7 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { SegmentedTabs, useConfirm } from "@/components/liquid";
+import { GlassSwitch, SegmentedTabs, useConfirm } from "@/components/liquid";
 import { useTheme } from "@/components/theme-provider";
 import { Button } from "@/components/ui/button";
 import {
@@ -73,6 +74,7 @@ import {
   resolvePack,
   saveCustomPack,
   setActivePack,
+  setCalmChatBackdrop,
   setMotionLevel,
   uniquePackId,
   useThemePackState,
@@ -82,6 +84,9 @@ import { useActiveSkin } from "@/skins/registry";
 
 const ENGINE_LABELS: Record<BackdropEngine, string> = {
   none: "No backdrop",
+  "alpine-dither": "Alpine dither",
+  "ios-frost": "iOS frost",
+  "pixel-ridge": "Pixel ridge",
   dither: "Dither",
   "faulty-terminal": "Faulty terminal",
   "dark-veil": "Dark veil",
@@ -96,12 +101,6 @@ const MOTION_OPTIONS = MOTION_LEVELS.map((value) => ({
   value,
   label: value === "off" ? "Off" : value === "subtle" ? "Subtle" : "Vivid",
 })) satisfies ReadonlyArray<{ value: MotionLevel; label: string }>;
-
-const MOTION_COPY: Record<MotionLevel, string> = {
-  off: "No animated backdrop behind your chats.",
-  subtle: "A faint texture, kept well behind the text.",
-  vivid: "A livelier backdrop. Text stays readable.",
-};
 
 type DialogState =
   | { open: false }
@@ -119,7 +118,8 @@ type DialogState =
  * standard palette or the classic skin chosen above.
  */
 export function ThemePackPicker() {
-  const { activePackId, customPacks, motionLevel } = useThemePackState();
+  const { activePackId, customPacks, motionLevel, calmChatBackdrop } =
+    useThemePackState();
   const { dark } = useTheme();
   const mode = dark ? "dark" : "light";
   const skin = useActiveSkin();
@@ -182,41 +182,39 @@ export function ThemePackPicker() {
 
   return (
     <>
-      <Item size="sm">
-        <ItemMedia variant="icon">
-          <IconColorSwatch />
+      <Item className="min-h-10 py-2.5" size="sm">
+        <ItemMedia className="size-5 bg-transparent text-muted-foreground">
+          <IconColorSwatch className="size-4" stroke={1.75} />
         </ItemMedia>
         <ItemContent>
           <ItemTitle>Theme pack</ItemTitle>
         </ItemContent>
         {/* Two pills: on a phone they take their own line and may wrap, never clip. */}
-        <ItemActions className="flex-wrap max-sm:basis-full max-sm:pl-11">
+        <ItemActions className="flex-wrap max-sm:basis-full max-sm:pl-8">
           <Button onClick={openCreate} size="sm" variant="outline">
-            <IconPlus data-icon="inline-start" />
-            Create theme
+            <IconPlus data-icon="inline-start" stroke={1.75} />
+            Create
           </Button>
           <Button onClick={openImport} size="sm" variant="outline">
-            <IconUpload data-icon="inline-start" />
-            Import JSON
+            <IconUpload data-icon="inline-start" stroke={1.75} />
+            Import
           </Button>
         </ItemActions>
       </Item>
       <div
         aria-label="Theme pack"
-        className="grid grid-cols-2 gap-2 px-3 pb-3 max-[360px]:grid-cols-1"
+        className="grid grid-cols-2 gap-2 px-3 pb-3 max-[360px]:grid-cols-1 sm:grid-cols-3"
         role="radiogroup"
       >
         <PackCard
           active={!active}
-          caption={skin.id === "openbot" ? "Standard palette" : skin.name}
-          name="Default"
+          name={skin.id === "openbot" ? "Default" : skin.name}
           onSelect={chooseDefault}
           preview={DEFAULT_PREVIEW[mode]}
         />
         {BUILT_IN_THEME_PACKS.map((pack) => (
           <PackCard
             active={active?.id === pack.id}
-            caption={pack.description}
             engine={pack.backdrop.engine}
             key={pack.id}
             name={pack.name}
@@ -227,7 +225,6 @@ export function ThemePackPicker() {
         {customPacks.map((pack) => (
           <PackCard
             active={active?.id === pack.id}
-            caption={`Custom · ${pack.description}`}
             engine={pack.backdrop.engine}
             key={pack.id}
             name={pack.name}
@@ -240,22 +237,36 @@ export function ThemePackPicker() {
         ))}
       </div>
       <Separator />
-      <Item size="sm">
-        <ItemMedia variant="icon">
-          <IconWaveSine />
+      <Item className="min-h-10 py-2.5" size="sm">
+        <ItemMedia className="size-5 bg-transparent text-muted-foreground">
+          <IconWaveSine className="size-4" stroke={1.75} />
         </ItemMedia>
         <ItemContent>
           <ItemTitle>Backdrop motion</ItemTitle>
-          <ItemDescription className="line-clamp-none">
-            {MOTION_COPY[motionLevel]}
-          </ItemDescription>
         </ItemContent>
-        <ItemActions className="max-sm:basis-full max-sm:pl-11">
+        <ItemActions className="max-sm:basis-full max-sm:pl-8">
           <SegmentedTabs
             aria-label="Backdrop motion"
             onValueChange={setMotionLevel}
             options={MOTION_OPTIONS}
             value={motionLevel}
+          />
+        </ItemActions>
+      </Item>
+      <Separator />
+      <Item className="min-h-10 py-2.5" size="sm">
+        <ItemMedia className="size-5 bg-transparent text-muted-foreground">
+          <IconEyeOff className="size-4" stroke={1.75} />
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle>Calm chat backdrop</ItemTitle>
+          <ItemDescription>Hide wallpaper inside chats.</ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <GlassSwitch
+            aria-label="Calm chat backdrop"
+            checked={calmChatBackdrop}
+            onCheckedChange={setCalmChatBackdrop}
           />
         </ItemActions>
       </Item>
@@ -279,7 +290,6 @@ type Preview = Pick<
 
 function PackCard({
   name,
-  caption,
   preview,
   engine,
   active,
@@ -289,7 +299,6 @@ function PackCard({
   onDelete,
 }: {
   name: string;
-  caption: string;
   preview: Preview;
   engine?: BackdropEngine;
   active: boolean;
@@ -305,32 +314,36 @@ function PackCard({
       <button
         aria-checked={active}
         className={cn(
-          "flex w-full min-w-0 cursor-pointer flex-col gap-1.5 rounded-[12px] border border-border bg-card/40 p-1.5 text-left outline-none transition-[background-color,box-shadow] duration-150 hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
-          active && "ring-2 ring-ring",
+          "flex w-full min-w-0 cursor-pointer flex-col gap-1.5 rounded-[12px] border border-border bg-card/[0.97] p-1.5 text-left shadow-xs outline-none transition-[background-color,box-shadow,border-color] duration-150 hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
+          active && "border-ring/60 ring-2 ring-ring",
         )}
         onClick={onSelect}
         role="radio"
         type="button"
       >
         <Swatch engine={engine} preview={preview} />
-        <span className="flex min-w-0 flex-col px-1 pb-0.5">
-          <span className="truncate font-medium text-[13px] text-foreground">
+        <span className="flex min-w-0 items-center justify-between gap-1 px-1 pb-0.5">
+          <span className="truncate font-medium text-[12.5px] text-foreground leading-4">
             {name}
           </span>
-          <span className="truncate text-[12px] text-muted-foreground">
-            {caption}
-          </span>
+          {active ? (
+            <span
+              aria-hidden
+              className="size-1.5 shrink-0 rounded-full"
+              style={{ background: preview.ring }}
+            />
+          ) : null}
         </span>
       </button>
       {custom ? (
-        <div className="absolute top-2.5 right-2.5 flex gap-0.5 rounded-full bg-popover/80 p-0.5 opacity-0 shadow-sm backdrop-blur-md transition-opacity duration-150 focus-within:opacity-100 group-hover/pack:opacity-100 [@media(hover:none)]:opacity-100">
+        <div className="absolute top-2 right-2 flex gap-0.5 rounded-full border border-border bg-card/[0.97] p-0.5 opacity-0 shadow-xs transition-opacity duration-150 focus-within:opacity-100 group-hover/pack:opacity-100 [@media(hover:none)]:opacity-100">
           <Button
             aria-label={`Edit ${name}`}
             onClick={onEdit}
             size="icon-xs"
             variant="ghost"
           >
-            <IconPencil />
+            <IconPencil stroke={1.75} />
           </Button>
           <Button
             aria-label={`Export ${name}`}
@@ -338,7 +351,7 @@ function PackCard({
             size="icon-xs"
             variant="ghost"
           >
-            <IconDownload />
+            <IconDownload stroke={1.75} />
           </Button>
           <Button
             aria-label={`Delete ${name}`}
@@ -347,7 +360,7 @@ function PackCard({
             size="icon-xs"
             variant="ghost"
           >
-            <IconTrash />
+            <IconTrash stroke={1.75} />
           </Button>
         </div>
       ) : null}
@@ -355,7 +368,7 @@ function PackCard({
   );
 }
 
-/** A thumbnail of the palette: sidebar strip, canvas, two lines of text, the accent dot. */
+/** Compact visual preview of the theme palette and landscape/backdrop texture. */
 function Swatch({
   preview,
   engine,
@@ -363,18 +376,63 @@ function Swatch({
   preview: Preview;
   engine?: BackdropEngine;
 }) {
+  const isAlpine = engine === "alpine-dither";
+  const isDither = engine === "dither";
+  const isSkyline = engine === "tokyo-leds";
+
   return (
     <span
       aria-hidden
-      className="relative flex h-14 overflow-hidden rounded-[6px] border border-border"
+      className="relative flex h-12 overflow-hidden rounded-[8px] border border-border"
       style={{ background: preview.background }}
     >
+      {isAlpine ? (
+        <svg
+          className="pointer-events-none absolute inset-0 size-full opacity-35"
+          preserveAspectRatio="none"
+          viewBox="0 0 120 48"
+        >
+          <title>Alpine ridge preview</title>
+          <path
+            d="M0 48 L22 24 L40 34 L68 12 L94 30 L120 18 L120 48 Z"
+            fill={preview.ring}
+          />
+          <path
+            d="M0 48 L34 32 L58 38 L86 22 L120 36 L120 48 Z"
+            fill={preview.foreground}
+            fillOpacity="0.45"
+          />
+        </svg>
+      ) : isDither ? (
+        <span
+          className="pointer-events-none absolute inset-0 opacity-25"
+          style={{
+            backgroundImage: `radial-gradient(${preview.ring} 1px, transparent 1px)`,
+            backgroundSize: "5px 5px",
+          }}
+        />
+      ) : isSkyline ? (
+        <span className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-end gap-1 px-2 opacity-35">
+          <span
+            className="h-4 w-2 rounded-t-[1px]"
+            style={{ background: preview.ring }}
+          />
+          <span
+            className="h-7 w-2.5 rounded-t-[1px]"
+            style={{ background: preview.foreground }}
+          />
+          <span
+            className="h-5 w-2 rounded-t-[1px]"
+            style={{ background: preview.ring }}
+          />
+        </span>
+      ) : null}
       <span
-        className="flex w-1/4 flex-col gap-1 p-1.5"
+        className="relative z-10 flex w-[28%] flex-col gap-1 border-r border-border/60 p-1.5"
         style={{ background: preview.sidebar }}
       >
         <span
-          className="h-1 w-full rounded-full opacity-30"
+          className="h-1 w-full rounded-full opacity-35"
           style={{ background: preview.foreground }}
         />
         <span
@@ -386,7 +444,7 @@ function Swatch({
           style={{ background: preview.foreground }}
         />
       </span>
-      <span className="flex flex-1 flex-col justify-center gap-1 px-2">
+      <span className="relative z-10 flex flex-1 flex-col justify-center gap-1 px-2">
         <span
           className="h-1 w-3/5 rounded-full opacity-45"
           style={{ background: preview.foreground }}
@@ -397,17 +455,9 @@ function Swatch({
         />
       </span>
       <span
-        className="absolute top-1.5 right-1.5 size-2 rounded-full"
+        className="absolute top-1.5 right-1.5 z-10 size-2 rounded-full"
         style={{ background: preview.ring }}
       />
-      {engine && engine !== "none" ? (
-        <span
-          className="absolute right-1.5 bottom-1 font-mono text-[9px] leading-none opacity-60"
-          style={{ color: preview.foreground }}
-        >
-          {engine}
-        </span>
-      ) : null}
     </span>
   );
 }
@@ -545,8 +595,7 @@ function ThemePackDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            Theme packs use the botos-theme/v1 format, so you can share them as
-            JSON.
+            Share or back up custom Supabots themes as JSON.
           </DialogDescription>
         </DialogHeader>
         <SegmentedTabs

@@ -15,7 +15,6 @@ import {
   Item,
   ItemActions,
   ItemContent,
-  ItemDescription,
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
@@ -33,54 +32,47 @@ const THEMES = [
   { value: "dark", label: "Dark" },
 ] as const satisfies ReadonlyArray<{ value: ThemePreference; label: string }>;
 
+/**
+ * Settings v2.1 flat surface: nearly-opaque card, zero heavy backdrop-blur frost,
+ * crisp hairline border, subtle shadow, monochrome icons, and tightly bunched rows.
+ */
+const SETTINGS_ROWS_CLASS =
+  "mt-2 bg-none bg-card/[0.97] backdrop-blur-none border border-border shadow-xs [&_[data-slot=item]]:min-h-10 [&_[data-slot=item]]:py-2.5 [&_[data-slot=item-media]]:size-5 [&_[data-slot=item-media]]:bg-transparent [&_[data-slot=item-media]]:text-muted-foreground [&_[data-slot=item]:has([data-slot=item-media])+[data-slot=separator][data-orientation=horizontal]]:ml-11";
+
 function RouteComponent() {
   const { theme, setTheme, dark } = useTheme();
-  /*
-   * The measurements that used to be written out here now live in `PageShell`, which Skills, Admin
-   * and this screen all render through. The reason they match is no longer that somebody remembered
-   * to copy them.
-   *
-   * Connected accounts used to be a section below. It is its own screen now: a connector can need
-   * more from a person than one switch, and a section cannot grow a page's worth of that.
-   */
   return (
     <PageShell
       info="Set your name, how Supabots looks, and the instructions every Bot follows."
       title="General"
     >
-      {/*
-       * What OpenBot and every Bot know of the person, first: their name and how they want things done. Both are free
-       * text, so both are a summary that opens a dialog.
-       */}
-      <PageSection title="About you">
-        <PageRows>
+      <PageSection className="mt-5 md:mt-6" title="About you">
+        <PageRows className={SETTINGS_ROWS_CLASS}>
           <NameRow />
           <Separator />
           <StandingInstructionsRow />
         </PageRows>
       </PageSection>
-      <PageSection title="Appearance">
-        <PageRows>
-          {/*
-           * Three named choices, so a segmented control rather than a switch: a switch says on or
-           * off, and "off" is not what the light theme is. System follows the device and is where
-           * everybody starts.
-           */}
+      <PageSection
+        className="mt-5 scroll-mt-4 md:mt-6"
+        id="theme"
+        title="Appearance"
+      >
+        <PageRows className={SETTINGS_ROWS_CLASS}>
           <Item size="sm">
-            <ItemMedia variant="icon">
+            <ItemMedia className="size-5 bg-transparent text-muted-foreground">
               {theme === "system" ? (
-                <IconDeviceDesktop />
+                <IconDeviceDesktop className="size-4" stroke={1.75} />
               ) : dark ? (
-                <IconMoon />
+                <IconMoon className="size-4" stroke={1.75} />
               ) : (
-                <IconSun />
+                <IconSun className="size-4" stroke={1.75} />
               )}
             </ItemMedia>
             <ItemContent>
               <ItemTitle>Theme</ItemTitle>
             </ItemContent>
-            {/* On a phone the control takes its own line, as Conversation list's does. */}
-            <ItemActions className="max-sm:basis-full max-sm:pl-11">
+            <ItemActions className="max-sm:basis-full max-sm:pl-8">
               <SegmentedTabs
                 aria-label="Theme"
                 onValueChange={setTheme}
@@ -93,20 +85,16 @@ function RouteComponent() {
           <ThemePackPicker />
         </PageRows>
       </PageSection>
-      {/*
-       * Drawn from the same registry the listeners match against, so this list is what the keys
-       * actually do rather than what somebody remembered they did. Read-only on purpose: these
-       * are not rebindable, and a row with nothing to click says so by having nothing to click.
-       */}
-      {/* Not on a phone: nothing there to press them with. */}
-      <PageSection className="max-sm:hidden" title="Keyboard shortcuts">
-        <PageRows>
+      <PageSection
+        className="mt-5 max-sm:hidden md:mt-6"
+        title="Keyboard shortcuts"
+      >
+        <PageRows className={SETTINGS_ROWS_CLASS}>
           {HOTKEYS.map((hotkey, index) => (
             <React.Fragment key={hotkey.id}>
               <Item size="sm">
                 <ItemContent>
                   <ItemTitle>{hotkey.label}</ItemTitle>
-                  <ItemDescription>{hotkey.description}</ItemDescription>
                 </ItemContent>
                 <ItemActions>
                   <span className="flex gap-1">

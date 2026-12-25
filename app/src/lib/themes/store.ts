@@ -22,12 +22,14 @@ import {
 export const ACTIVE_KEY = "botos.theme-pack.active.v1";
 export const CUSTOM_KEY = "botos.theme-pack.custom.v1";
 export const MOTION_KEY = "botos.theme-pack.motion.v1";
+export const CALM_CHAT_KEY = "botos.theme-pack.calm-chat.v1";
 export const BOOT_CSS_KEY = "botos.theme-pack.boot-css.v1";
 export const STYLE_ELEMENT_ID = "botos-theme-pack-style";
 
 export const MOTION_LEVELS = ["off", "subtle", "vivid"] as const;
 export type MotionLevel = (typeof MOTION_LEVELS)[number];
 export const DEFAULT_MOTION: MotionLevel = "subtle";
+export const DEFAULT_CALM_CHAT = false;
 
 /**
  * How much of a pack's `intensity` each motion level draws. Subtle is a whisper behind the chat;
@@ -43,6 +45,7 @@ export type ThemePackState = {
   activePackId: string | null;
   customPacks: readonly BotOSThemePack[];
   motionLevel: MotionLevel;
+  calmChatBackdrop: boolean;
 };
 
 /* ── Pure helpers (tested without a DOM) ───────────────────────────────────────────────────────── */
@@ -88,6 +91,12 @@ export function parseCustomPacks(raw: string | null): BotOSThemePack[] {
 
 export function parseMotionLevel(raw: string | null): MotionLevel {
   return MOTION_LEVELS.find((level) => level === raw) ?? DEFAULT_MOTION;
+}
+
+export function parseCalmChatBackdrop(raw: string | null): boolean {
+  if (raw === "false") return false;
+  if (raw === "true") return true;
+  return DEFAULT_CALM_CHAT;
 }
 
 export function resolvePack(
@@ -151,6 +160,7 @@ function readState(): ThemePackState {
     activePackId: resolvePack(storedActive, customPacks) ? storedActive : null,
     customPacks,
     motionLevel: parseMotionLevel(getItem(MOTION_KEY)),
+    calmChatBackdrop: parseCalmChatBackdrop(getItem(CALM_CHAT_KEY)),
   };
 }
 
@@ -199,6 +209,11 @@ export function setMotionLevel(level: MotionLevel) {
   commit({ ...state, motionLevel: level });
 }
 
+export function setCalmChatBackdrop(calm: boolean) {
+  setItem(CALM_CHAT_KEY, calm === DEFAULT_CALM_CHAT ? null : String(calm));
+  commit({ ...state, calmChatBackdrop: calm });
+}
+
 /** Save (add or replace) a custom pack. Refuses a built-in's id so a copy never shadows it. */
 export function saveCustomPack(pack: BotOSThemePack): BotOSThemePack {
   const result = validateThemePack(pack);
@@ -225,7 +240,8 @@ function onStorage(event: StorageEvent) {
   if (
     event.key === ACTIVE_KEY ||
     event.key === CUSTOM_KEY ||
-    event.key === MOTION_KEY
+    event.key === MOTION_KEY ||
+    event.key === CALM_CHAT_KEY
   ) {
     commit(readState());
   }
@@ -248,6 +264,7 @@ const SERVER_STATE: ThemePackState = {
   activePackId: null,
   customPacks: [],
   motionLevel: DEFAULT_MOTION,
+  calmChatBackdrop: DEFAULT_CALM_CHAT,
 };
 
 export function useThemePackState(): ThemePackState {
@@ -261,6 +278,10 @@ export function useActiveThemePack(): BotOSThemePack | null {
 
 export function useMotionLevel(): MotionLevel {
   return useThemePackState().motionLevel;
+}
+
+export function useCalmChatBackdrop(): boolean {
+  return useThemePackState().calmChatBackdrop;
 }
 
 export { BUILT_IN_THEME_PACKS };

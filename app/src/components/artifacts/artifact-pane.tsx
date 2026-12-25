@@ -1,17 +1,23 @@
 import {
+  type Icon,
+  IconArrowsMaximize,
+  IconArrowsMinimize,
   IconCheck,
-  IconChevronRight,
+  IconChevronDown,
+  IconHome,
   IconLock,
   IconPin,
   IconPinnedOff,
   IconPlus,
   IconRefresh,
+  IconSearch,
   IconTerminal2,
   IconUsers,
   IconWorld,
   IconX,
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   type ReactNode,
   useCallback,
@@ -21,6 +27,7 @@ import {
   useState,
 } from "react";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
+import { IconWaveform } from "@/components/icons/waveform";
 import { ShimmerBar } from "@/components/liquid";
 import {
   DropdownMenu,
@@ -44,9 +51,11 @@ import {
   updateArtifactMetadata,
   workspaceArtifactsQueryOptions,
 } from "@/lib/artifacts";
+import { artifactKindLabel } from "@/lib/artifacts/kind-label";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { useNoBotComputers } from "@/lib/deployment/queries";
 import { ArtifactLinkProvider } from "@/lib/markdown";
+import { primitive } from "@/lib/primitives";
 import { cn } from "@/lib/utils";
 import { ArtifactIcon } from "./artifact-icon";
 import { ArtifactWidgetFrame } from "./artifact-widget-frame";
@@ -87,6 +96,8 @@ export type ArtifactPaneProps = {
   onSelectArtifact: (artifactId: string) => void;
   onSelectLauncher?: () => void;
   onClose: () => void;
+  maximized?: boolean;
+  onToggleMaximize?: () => void;
   sendToChannel?: SendToChannelFn;
 };
 
@@ -98,11 +109,61 @@ const QUIET_ICON_BUTTON_CLASS =
 const POPOVER_ROW_CLASS =
   "flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-[13px] font-normal text-foreground outline-none transition-colors hover:bg-foreground/[0.07] active:bg-foreground/[0.10] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50";
 
-const LAUNCHER_ROW_CLASS =
-  "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-[10px] px-2.5 py-2 text-left outline-none transition-colors hover:bg-foreground/[0.06] active:bg-foreground/[0.09] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring)";
+const LAUNCHER_QUICK_ACTION_CLASS =
+  "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-[13px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11 motion-reduce:transition-none";
 
-const LAUNCHER_ICON_BADGE_CLASS =
-  "liquid-inset flex size-8 shrink-0 items-center justify-center rounded-[8px] text-foreground/85";
+const LAUNCHER_SECTION_BAR_CLASS =
+  "flex w-full cursor-pointer items-center gap-1.5 rounded-lg bg-foreground/[0.04] px-2.5 py-1.5 font-medium text-[12px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11 motion-reduce:transition-none";
+
+const LAUNCHER_LIST_ROW_CLASS =
+  "flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left outline-none transition-colors hover:bg-foreground/[0.05] active:bg-foreground/[0.08] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) max-md:min-h-[44px] motion-reduce:transition-none";
+
+type LauncherDestination = {
+  id: "routines" | "skills" | "connections" | "memory" | "voice-chats";
+  label: string;
+  to: "/routines" | "/skills" | "/connections" | "/memory" | "/voice-chats";
+  icon: Icon;
+};
+
+const LAUNCHER_MORE_ITEMS: readonly LauncherDestination[] = [
+  {
+    id: "routines",
+    label: primitive("routines").label,
+    to: "/routines",
+    icon: primitive("routines").icon,
+  },
+  {
+    id: "skills",
+    label: primitive("skills").label,
+    to: "/skills",
+    icon: primitive("skills").icon,
+  },
+  {
+    id: "connections",
+    label: "Connections",
+    to: "/connections",
+    icon: primitive("apps").icon,
+  },
+  {
+    id: "memory",
+    label: primitive("memory").label,
+    to: "/memory",
+    icon: primitive("memory").icon,
+  },
+  {
+    id: "voice-chats",
+    label: "Voice chats",
+    to: "/voice-chats",
+    icon: IconWaveform,
+  },
+];
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+}
 
 function mergeAvailableArtifacts(
   availableArtifacts: readonly ArtifactSummary[] | undefined,
@@ -121,13 +182,6 @@ function mergeAvailableArtifacts(
     list.push(item);
   }
   return list;
-}
-
-function artifactKindLabel(kind: ArtifactSummary["kind"]): string {
-  if (kind === "widget") return "Widget";
-  if (kind === "doc") return "Document";
-  if (kind === "sheet") return "Sheet";
-  return "Artifact";
 }
 
 type KeptAliveEntry = {
@@ -474,6 +528,8 @@ export function ArtifactPaneHeader({
   onCloseTerminal,
   onUnpinArtifact,
   onClose,
+  maximized = false,
+  onToggleMaximize,
   onInspectArtifact,
   inspectedArtifactId,
 }: {
@@ -495,6 +551,8 @@ export function ArtifactPaneHeader({
   onCloseTerminal?: () => void;
   onUnpinArtifact?: (artifactId: string) => void;
   onClose: () => void;
+  maximized?: boolean;
+  onToggleMaximize?: () => void;
   onInspectArtifact?: (
     artifactId: string,
     anchor: HTMLElement,
@@ -523,7 +581,10 @@ export function ArtifactPaneHeader({
         data-slot="detail-pane-title"
         role="tablist"
       >
-        {!showBrowser && !showTerminal && tabs.length === 0 ? (
+        {!showBrowser &&
+        !showTerminal &&
+        tabs.length === 0 &&
+        activeTab.kind !== "launcher" ? (
           <span className="px-2 font-medium text-[13px] text-muted-foreground">
             Artifacts
           </span>
@@ -581,6 +642,27 @@ export function ArtifactPaneHeader({
             />
           );
         })}
+
+        {activeTab.kind === "launcher" ? (
+          <div
+            className="relative inline-flex max-w-[12.5rem] shrink-0 items-center rounded-full bg-foreground/[0.11] text-foreground transition-colors motion-reduce:transition-none"
+            data-slot="launcher-tab-pill"
+          >
+            <button
+              aria-selected={true}
+              className="inline-flex min-w-0 flex-1 cursor-default select-none items-center gap-1.5 rounded-full px-3 py-1 font-medium text-[13px] text-foreground leading-5 outline-none focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset"
+              role="tab"
+              type="button"
+            >
+              <IconPlus
+                aria-hidden="true"
+                className="size-[15px] shrink-0"
+                stroke={1.75}
+              />
+              <span className="truncate">New tab</span>
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <div className="flex shrink-0 items-center gap-0.5">
@@ -676,6 +758,33 @@ export function ArtifactPaneHeader({
           </DropdownMenuContent>
         </DropdownMenu>
 
+        {onToggleMaximize ? (
+          <button
+            aria-label={
+              maximized ? "Restore artifact pane" : "Maximize artifact pane"
+            }
+            aria-pressed={maximized}
+            className={QUIET_ICON_BUTTON_CLASS}
+            onClick={onToggleMaximize}
+            title={maximized ? "Restore width" : "Expand pane"}
+            type="button"
+          >
+            {maximized ? (
+              <IconArrowsMinimize
+                aria-hidden="true"
+                className="size-4"
+                stroke={1.75}
+              />
+            ) : (
+              <IconArrowsMaximize
+                aria-hidden="true"
+                className="size-4"
+                stroke={1.75}
+              />
+            )}
+          </button>
+        ) : null}
+
         <button
           aria-label="Close artifact pane"
           className={QUIET_ICON_BUTTON_CLASS}
@@ -690,8 +799,9 @@ export function ArtifactPaneHeader({
 }
 
 /**
- * Clean empty-state launcher shown when the Artifact Pane opens with no active tab.
- * Reuses the exact same Browser, Terminal, and saved workspace artifact data as the `+` picker.
+ * Capy-inspired New Tab / Pages launcher shown when `activeTab.kind === "launcher"`.
+ * Combines live search, an inline quick-action strip, collapsible workspace Pages,
+ * and collapsible More workspace destinations without stacked card chrome.
  */
 function ArtifactPaneLauncher({
   hasComputer,
@@ -714,147 +824,332 @@ function ArtifactPaneLauncher({
   onSelectTerminal: () => void;
   onSelectArtifact: (artifactId: string) => void;
 }) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [pagesOpen, setPagesOpen] = useState(true);
+  const [moreOpen, setMoreOpen] = useState(true);
+  const launcherRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const container = launcherRef.current;
+    if (!container) return;
+    if (window.matchMedia?.("(pointer: fine)")?.matches) {
+      container.focus({ preventScroll: true });
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === "/" &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !isEditableTarget(event.target)
+      ) {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    container.addEventListener("keydown", handleKeyDown);
+    return () => {
+      container.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const filteredArtifacts = useMemo(() => {
+    if (!normalizedQuery) return artifacts;
+    return artifacts.filter((item) => {
+      const kindLabel = artifactKindLabel(item.kind).toLowerCase();
+      return (
+        item.title.toLowerCase().includes(normalizedQuery) ||
+        item.kind.toLowerCase().includes(normalizedQuery) ||
+        kindLabel.includes(normalizedQuery)
+      );
+    });
+  }, [artifacts, normalizedQuery]);
+
+  const filteredMoreItems = useMemo(() => {
+    if (!normalizedQuery) return LAUNCHER_MORE_ITEMS;
+    return LAUNCHER_MORE_ITEMS.filter(
+      (item) =>
+        item.label.toLowerCase().includes(normalizedQuery) ||
+        item.id.toLowerCase().includes(normalizedQuery),
+    );
+  }, [normalizedQuery]);
+
+  const SkillsIcon = primitive("skills").icon;
+  const ConnectionsIcon = primitive("apps").icon;
+  const RoutinesIcon = primitive("routines").icon;
+
   return (
     <div
-      className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-5"
+      className="min-h-0 flex-1 overflow-y-auto px-4 py-4 outline-none sm:px-5"
       data-slot="artifact-pane-launcher"
+      ref={launcherRef}
+      tabIndex={-1}
     >
-      <div className="mx-auto flex w-full max-w-md flex-col gap-5">
-        {hasComputer ? (
-          <section aria-label="Computer" className="flex flex-col gap-2">
-            <h2 className="px-1 font-medium text-muted-foreground text-xs">
-              Computer
-            </h2>
-            <div className="liquid-surface flex flex-col gap-0.5 rounded-[14px] p-1.5">
+      <div className="mx-auto flex w-full max-w-lg flex-col gap-3">
+        {/* Search bar */}
+        <div className="liquid-field flex h-9 w-full items-center gap-2 rounded-lg border border-hairline bg-foreground/[0.04] px-2.5 transition-colors focus-within:bg-foreground/[0.06] focus-within:ring-2 focus-within:ring-(--focus-ring) max-md:h-11 motion-reduce:transition-none">
+          <IconSearch
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground"
+            stroke={1.75}
+          />
+          <input
+            aria-label="Search pages, tools, and tabs"
+            className="min-w-0 flex-1 bg-transparent text-[13.5px] text-foreground outline-none placeholder:text-muted-foreground/75 max-md:text-base"
+            onChange={(event) => setSearchQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && searchQuery) {
+                event.preventDefault();
+                setSearchQuery("");
+              }
+            }}
+            placeholder="Search pages, tools, and tabs"
+            ref={searchInputRef}
+            type="text"
+            value={searchQuery}
+          />
+          {searchQuery ? (
+            <button
+              aria-label="Clear search"
+              className="relative inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-2 max-md:after:content-['']"
+              onClick={() => {
+                setSearchQuery("");
+                searchInputRef.current?.focus();
+              }}
+              type="button"
+            >
+              <IconX aria-hidden="true" className="size-3.5" stroke={2} />
+            </button>
+          ) : (
+            <kbd className="pointer-events-none shrink-0 rounded border border-hairline px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground leading-none">
+              /
+            </kbd>
+          )}
+        </div>
+
+        {/* Inline horizontal quick-action strip */}
+        <div
+          className="flex flex-wrap items-center gap-1 px-1"
+          data-slot="launcher-quick-actions"
+        >
+          {hasComputer ? (
+            <>
               <button
-                className={LAUNCHER_ROW_CLASS}
+                className={LAUNCHER_QUICK_ACTION_CLASS}
                 onClick={onSelectBrowser}
                 type="button"
               >
-                <span className={LAUNCHER_ICON_BADGE_CLASS}>
-                  <IconWorld
-                    aria-hidden="true"
-                    className="size-4 shrink-0"
-                    stroke={1.75}
-                  />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium text-foreground text-sm leading-5">
-                    Browser
-                  </span>
-                  <span className="block truncate text-muted-foreground text-xs leading-4">
-                    Live web view
-                  </span>
-                </span>
-                <IconChevronRight
+                <IconWorld
                   aria-hidden="true"
-                  className="size-4 shrink-0 text-muted-foreground/60"
+                  className="size-4 shrink-0"
                   stroke={1.75}
                 />
+                <span>Browser</span>
               </button>
-
               <button
-                className={LAUNCHER_ROW_CLASS}
+                className={LAUNCHER_QUICK_ACTION_CLASS}
                 onClick={onSelectTerminal}
                 type="button"
               >
-                <span className={LAUNCHER_ICON_BADGE_CLASS}>
-                  <IconTerminal2
-                    aria-hidden="true"
-                    className="size-4 shrink-0"
-                    stroke={1.75}
-                  />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium text-foreground text-sm leading-5">
-                    Terminal
-                  </span>
-                  <span className="block truncate text-muted-foreground text-xs leading-4">
-                    Command line
-                  </span>
-                </span>
-                <IconChevronRight
+                <IconTerminal2
                   aria-hidden="true"
-                  className="size-4 shrink-0 text-muted-foreground/60"
+                  className="size-4 shrink-0"
                   stroke={1.75}
                 />
+                <span>Terminal</span>
               </button>
-            </div>
-          </section>
-        ) : null}
+            </>
+          ) : null}
 
-        <section aria-label="Saved Artifacts" className="flex flex-col gap-2">
-          <h2 className="px-1 font-medium text-muted-foreground text-xs">
-            Saved Artifacts
-          </h2>
-          <div className="liquid-surface flex flex-col gap-0.5 rounded-[14px] p-1.5">
-            {artifactsError ? (
-              <div
-                className="liquid-inset flex items-center justify-between gap-3 rounded-[10px] px-3 py-2.5 text-xs"
-                role="alert"
-              >
-                <span className="text-muted-foreground">
-                  Couldn't load saved artifacts.
-                </span>
-                {onRetryArtifacts ? (
+          <Link className={LAUNCHER_QUICK_ACTION_CLASS} to="/board">
+            <IconHome
+              aria-hidden="true"
+              className="size-4 shrink-0"
+              stroke={1.75}
+            />
+            <span>Home</span>
+          </Link>
+
+          <Link className={LAUNCHER_QUICK_ACTION_CLASS} to="/skills">
+            <SkillsIcon
+              aria-hidden="true"
+              className="size-4 shrink-0"
+              stroke={1.75}
+            />
+            <span>{primitive("skills").label}</span>
+          </Link>
+
+          <Link className={LAUNCHER_QUICK_ACTION_CLASS} to="/connections">
+            <ConnectionsIcon
+              aria-hidden="true"
+              className="size-4 shrink-0"
+              stroke={1.75}
+            />
+            <span>Connections</span>
+          </Link>
+
+          {!hasComputer ? (
+            <Link className={LAUNCHER_QUICK_ACTION_CLASS} to="/routines">
+              <RoutinesIcon
+                aria-hidden="true"
+                className="size-4 shrink-0"
+                stroke={1.75}
+              />
+              <span>{primitive("routines").label}</span>
+            </Link>
+          ) : null}
+        </div>
+
+        {/* Collapsible Pages section */}
+        <section
+          aria-label="Pages"
+          className="flex flex-col gap-1"
+          data-slot="launcher-pages-section"
+        >
+          <button
+            aria-expanded={pagesOpen}
+            className={LAUNCHER_SECTION_BAR_CLASS}
+            onClick={() => setPagesOpen((open) => !open)}
+            type="button"
+          >
+            <span>Pages</span>
+            <span
+              className="text-muted-foreground/75 tabular-nums"
+              data-slot="launcher-pages-count"
+            >
+              {filteredArtifacts.length}
+            </span>
+            <IconChevronDown
+              aria-hidden="true"
+              className={cn(
+                "size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
+                !pagesOpen && "-rotate-90",
+              )}
+              stroke={1.75}
+            />
+          </button>
+
+          {pagesOpen ? (
+            <div className="flex flex-col gap-0.5">
+              {artifactsError ? (
+                <div
+                  className="flex items-center justify-between gap-3 rounded-lg bg-foreground/[0.04] px-3 py-2 text-xs"
+                  role="alert"
+                >
+                  <span className="text-muted-foreground">
+                    Couldn't load pages.
+                  </span>
+                  {onRetryArtifacts ? (
+                    <button
+                      className="inline-flex min-h-7 shrink-0 cursor-pointer items-center rounded-full bg-foreground/[0.08] px-3 font-medium text-foreground text-xs outline-none transition-colors hover:bg-foreground/[0.12] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50"
+                      disabled={retryingArtifacts}
+                      onClick={onRetryArtifacts}
+                      type="button"
+                    >
+                      {retryingArtifacts ? "Retrying…" : "Retry"}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {loadingArtifacts && artifacts.length === 0 ? (
+                <div className="flex flex-col gap-1.5 px-1 py-1">
+                  <ShimmerBar h={36} round w="100%" />
+                  <ShimmerBar h={36} round w="82%" />
+                </div>
+              ) : artifacts.length === 0 && !artifactsError ? (
+                <p className="px-2.5 py-2.5 text-[12.5px] text-muted-foreground">
+                  No pages yet — ask a Bot to create a doc, sheet, CRM, or
+                  dashboard.
+                </p>
+              ) : filteredArtifacts.length === 0 && !artifactsError ? (
+                <p className="px-2.5 py-2 text-[12.5px] text-muted-foreground">
+                  No matching pages.
+                </p>
+              ) : (
+                filteredArtifacts.map((item) => (
                   <button
-                    className="inline-flex min-h-8 shrink-0 cursor-pointer items-center rounded-full bg-foreground/[0.08] px-3 font-medium text-foreground text-xs outline-none transition-colors hover:bg-foreground/[0.12] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50"
-                    disabled={retryingArtifacts}
-                    onClick={onRetryArtifacts}
+                    className={LAUNCHER_LIST_ROW_CLASS}
+                    key={item.id}
+                    onClick={() => onSelectArtifact(item.id)}
                     type="button"
                   >
-                    {retryingArtifacts ? "Retrying…" : "Retry"}
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-
-            {loadingArtifacts && artifacts.length === 0 ? (
-              <div className="flex flex-col gap-2 p-2">
-                <ShimmerBar h={32} round w="100%" />
-                <ShimmerBar h={32} round w="85%" />
-              </div>
-            ) : artifacts.length === 0 && !artifactsError ? (
-              <div className="liquid-inset rounded-[10px] px-3.5 py-4 text-center text-muted-foreground text-xs">
-                No saved artifacts yet
-              </div>
-            ) : (
-              artifacts.map((item) => (
-                <button
-                  className={LAUNCHER_ROW_CLASS}
-                  key={item.id}
-                  onClick={() => onSelectArtifact(item.id)}
-                  type="button"
-                >
-                  <span className={LAUNCHER_ICON_BADGE_CLASS}>
                     <ArtifactIcon
-                      className="size-4 shrink-0"
+                      className="size-4 shrink-0 text-muted-foreground"
                       icon={item.icon}
                       kind={item.kind}
                       stroke={1.75}
                     />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium text-foreground text-sm leading-5">
-                      {item.title}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium text-[13.5px] text-foreground leading-5">
+                        {item.title}
+                      </span>
+                      <span className="block truncate text-[12px] text-muted-foreground leading-4 tabular-nums">
+                        {artifactKindLabel(item.kind)} · v{item.latestVersion}
+                      </span>
                     </span>
-                    <span className="block truncate text-muted-foreground text-xs leading-4 tabular-nums">
-                      {artifactKindLabel(item.kind)}
-                      {item.latestVersion > 1
-                        ? ` · v${item.latestVersion}`
-                        : ""}
-                    </span>
-                  </span>
-                  <IconChevronRight
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground/60"
-                    stroke={1.75}
-                  />
-                </button>
-              ))
-            )}
-          </div>
+                  </button>
+                ))
+              )}
+            </div>
+          ) : null}
         </section>
+
+        {/* Collapsible More section */}
+        {!normalizedQuery || filteredMoreItems.length > 0 ? (
+          <section
+            aria-label="More"
+            className="flex flex-col gap-1"
+            data-slot="launcher-more-section"
+          >
+            <button
+              aria-expanded={moreOpen}
+              className={LAUNCHER_SECTION_BAR_CLASS}
+              onClick={() => setMoreOpen((open) => !open)}
+              type="button"
+            >
+              <span>More</span>
+              <IconChevronDown
+                aria-hidden="true"
+                className={cn(
+                  "size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
+                  !moreOpen && "-rotate-90",
+                )}
+                stroke={1.75}
+              />
+            </button>
+
+            {moreOpen ? (
+              <div className="flex flex-col gap-0.5">
+                {filteredMoreItems.map((item) => {
+                  const ItemIcon = item.icon;
+                  return (
+                    <Link
+                      className={cn(
+                        LAUNCHER_LIST_ROW_CLASS,
+                        "text-[13.5px] text-foreground",
+                      )}
+                      key={item.id}
+                      to={item.to}
+                    >
+                      <ItemIcon
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-muted-foreground"
+                        stroke={1.75}
+                      />
+                      <span className="min-w-0 flex-1 truncate">
+                        {item.label}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
       </div>
     </div>
   );
@@ -971,6 +1266,8 @@ export function ArtifactPane({
   onSelectArtifact,
   onSelectLauncher,
   onClose,
+  maximized,
+  onToggleMaximize,
   sendToChannel,
 }: ArtifactPaneProps) {
   const queryClient = useQueryClient();
@@ -1565,6 +1862,8 @@ export function ArtifactPane({
         loadingArtifacts={workspaceArtifactsQuery.isPending}
         onAddMenuOpenChange={setAddMenuOpen}
         onClose={onClose}
+        maximized={maximized}
+        onToggleMaximize={onToggleMaximize}
         onCloseBrowser={() => handleCloseComputerTab("browser")}
         onCloseTerminal={() => handleCloseComputerTab("terminal")}
         onInspectArtifact={handleInspectArtifact}
