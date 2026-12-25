@@ -174,6 +174,8 @@ const FORBIDDEN_SUBAGENT_TOOLS = new Set<string>(
     "save_memory",
     "delete_memory",
     "update_memory",
+    "message_background_agent",
+    "cancel_background_agent",
   ].map((name) => name.toLowerCase()),
 );
 

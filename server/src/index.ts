@@ -116,7 +116,20 @@ import { createRoleRepository } from "./auth/guards";
 import { createIdentityProviderStore } from "./auth/identity-provider-store";
 import { createOrganizationAuth } from "./auth/organization";
 import { organizationUserStore } from "./auth/organization-store";
-import { createBgAgentRegistryStore } from "./background-agents";
+import {
+  BG_AGENT_CALLBACK_KIND,
+  BG_AGENT_CONTROL_KIND,
+  BG_AGENT_DISPATCH_KIND,
+  BG_AGENT_WATCH_KIND,
+  createBackgroundAgentRunners,
+  createBackgroundAgentRuntime,
+  createBackgroundAgentToolsForRun,
+  createBgAgentRegistryStore,
+  createBgCallbackIngress,
+  createDriverRegistry,
+  createMcpCallbackServer,
+  resolveAddressedBackgroundAgent,
+} from "./background-agents";
 import {
   buildGoalJudgePrompt,
   createBotGoalController,
@@ -433,7 +446,11 @@ import { createVoiceSummarizer } from "./voice/summary";
 import { createTinyFishGrantedTools } from "./web/tinyfish-tools";
 import { readAuditEvent, readWhatIfVocabulary } from "./what-if";
 import { repeatAfterEach } from "./work/loop";
-import { createWorkQueue, type WorkOfferedListener } from "./work/queue";
+import {
+  createWorkQueue,
+  startWorkOfferedListener,
+  type WorkOfferedListener,
+} from "./work/queue";
 
 const config = loadConfig();
 initLangfuseTelemetry();
@@ -1768,6 +1785,17 @@ const handoffDesk = createHandoffDesk({
     validateAttachmentsForHandoff(database, scope, ids),
   // The asking conversation, told it is now waiting on the Bot it asked. See `onOffered`.
   onOffered: (threadId) => channelStore.signalWork(threadId),
+  // Cross-resolution safety net: redirect `message_bot` to `message_background_agent` when a Bot names a Background Agent.
+  findBackgroundAgent: async (actor, fromBotId, target) => {
+    const reachable = await backgroundAgentRuntime.listReachableAgentsForBot(
+      actor,
+      fromBotId,
+    );
+    const matched = resolveAddressedBackgroundAgent(reachable, target);
+    return matched.kind === "found"
+      ? { id: matched.agent.id, name: matched.agent.name }
+      : null;
+  },
 });
 
 void recordAuditEvent(bootAuditStore, {
@@ -2580,9 +2608,57 @@ const goalContinuation = createGoalContinuationService({
   onTurnComplete: (event) => {
     void notifyPushForTurn(event);
   },
+  hasActiveBackgroundAgents: (userId, botId) =>
+    backgroundAgentRuntime.hasActiveBackgroundAgentsForBot(userId, botId),
 });
 publishGoalUpdated = goalContinuation.publishGoalUpdated;
 resolveGoalJudgeThreadId = goalContinuation.getLastThreadId;
+
+const backgroundAgentDriverRegistry = createDriverRegistry();
+const backgroundAgentRuntime = createBackgroundAgentRuntime({
+  database,
+  queue: createWorkQueue(database),
+  driverRegistry: backgroundAgentDriverRegistry,
+  encryptionKey: config.keyEncryptionKey,
+  auditStore: bootAuditStore,
+  actionCards: {
+    store: actionCardStore,
+    events: actionCardEvents,
+  },
+  goalsStore: botGoalsStore,
+  callbackBaseUrl: config.publicUrl ?? `http://127.0.0.1:${port}`,
+  fetchFn: agentFetch,
+  resolveDirectThread: async (ownerUserId, botId) => {
+    const actor = await actorFor(ownerUserId);
+    const channel = await channelStore.direct(actor, botId);
+    return channel
+      ? { threadId: channel.threadId, channelId: channel.id }
+      : null;
+  },
+  onThreadWorkChanged: (threadId) => channelStore.signalWork(threadId),
+  onGoalWaitBarrierCleared: async ({ userId, botId, threadId, channelId }) => {
+    const goal = await botGoalsStore
+      .getLatestForOwner(userId, botId)
+      .catch(() => null);
+    if (goal?.status !== "active" || goal.wait_barrier) return;
+    await goalContinuation.kickoffIfIdle(userId, botId, goal, {
+      threadId,
+      channelId,
+    });
+  },
+});
+const backgroundAgentIngress = createBgCallbackIngress({
+  runtime: backgroundAgentRuntime,
+  isOwnerActive: async (ownerUserId) => {
+    const person = await peopleStore.find(ownerUserId);
+    return Boolean(person && !person.revoked);
+  },
+});
+const backgroundAgentMcp = createMcpCallbackServer({
+  runtime: backgroundAgentRuntime,
+  ingress: backgroundAgentIngress,
+  databaseUrl: config.databaseUrl,
+});
 const artifactStore = createArtifactStore(database);
 const artifactEvents = createArtifactEventHub();
 
@@ -2743,6 +2819,64 @@ const actorAgentResolver = createActorAgentResolver({
       onGoalUpdated: (userId, targetBotId, goal) =>
         goalContinuation.publishGoalUpdated(userId, targetBotId, goal),
     }),
+  backgroundAgentToolsForBot:
+    (actorId, initiator, depth, scope) => async (botId, input) => {
+      if (!config.backgroundAgentsEnabled) {
+        return { tools: [], promptSection: null };
+      }
+      const actor = await actorFor(actorId);
+      const [mappingRow] = await database
+        .select({ channelId: intelligenceChannelMappings.channelId })
+        .from(intelligenceChannelMappings)
+        .where(
+          and(
+            eq(intelligenceChannelMappings.threadId, input.threadId),
+            eq(intelligenceChannelMappings.userId, actorId),
+          ),
+        )
+        .limit(1);
+      const bgPrivateShareCheck = createPrivateShareCheck({
+        approvals: approvalService.store,
+      });
+      const resolved = await createBackgroundAgentToolsForRun({
+        runtime: backgroundAgentRuntime,
+        actor,
+        botId,
+        threadId: input.threadId,
+        channelId: mappingRow?.channelId ?? null,
+        runId: input.runId,
+        initiator: initiator ?? PERSON_INITIATOR,
+        depth: depth ?? 0,
+        maxDepth: Math.max(1, config.handoff.maxDepth || 3),
+        maxPerRun: Math.max(1, config.handoff.maxPerRun || 5),
+        suppressMutations: Boolean(scope?.checkIn || scope?.groupId),
+        isMultiBotGroup: Boolean(scope?.groupId),
+        approvalGate: approvalService.gate,
+        privateShare: {
+          check: bgPrivateShareCheck,
+          audienceFor: async (_callerId, targetAgent) => {
+            if (
+              !targetAgent.ownerUserId ||
+              targetAgent.ownerUserId === actorId
+            ) {
+              return null;
+            }
+            return {
+              kind: "handoff",
+              id: targetAgent.ownerUserId,
+              recipientUserIds: [targetAgent.ownerUserId],
+              label: targetAgent.name,
+            };
+          },
+        },
+        validateAttachments: (attachmentScope, ids) =>
+          validateAttachmentsForHandoff(database, attachmentScope, ids),
+      });
+      return {
+        tools: resolved.tools,
+        promptSection: resolved.promptSection,
+      };
+    },
   asksEveryStepForActor: (actorId) => async (input) =>
     (await approvalService.store.asksEveryChange?.(actorId, input.threadId)) ===
     true,
@@ -3488,6 +3622,106 @@ repeatAfterEach(
   60 * 60 * 1_000,
 );
 
+const bgCallbackTurnRunner = createChatTurnRunner({
+  store: chatStore,
+  streamBus: chatStreamBus,
+  workerId: chatWorkerId,
+  contextKind: "background_agent_callback",
+  onTurnComplete: (event) => {
+    if (event.ctx.groupId) {
+      void notifyPushForTurn(event);
+      return;
+    }
+    return goalContinuation.handleTurnComplete(event);
+  },
+  prepareRunInput: prepareProductRunInput,
+  onKnownStop: productTelemetry.stopKnown,
+  admission: serverTurnAdmission,
+  components: componentCatalog,
+  buildAgentFor,
+  // Background Agent tools are attached once via `agent-builder.ts` — NEVER duplicated here!
+  toolsForTurn: async ({ ownerUserId, agentId, threadId }) => {
+    const [mappingRow] = await database
+      .select({ channelId: intelligenceChannelMappings.channelId })
+      .from(intelligenceChannelMappings)
+      .where(
+        and(
+          eq(intelligenceChannelMappings.threadId, threadId),
+          eq(intelligenceChannelMappings.userId, ownerUserId),
+        ),
+      )
+      .limit(1);
+    return createActionCardTools({
+      store: actionCardStore,
+      events: actionCardEvents,
+      presence: channelPresence,
+      notifyPush: notifyPushForActionCard,
+      ownerUserId,
+      botId: agentId,
+      channelId: mappingRow?.channelId ?? null,
+    });
+  },
+});
+
+const backgroundAgentRunners = createBackgroundAgentRunners({
+  runtime: backgroundAgentRuntime,
+  queue: createWorkQueue(database),
+  owner: workOwner("bg-agents"),
+  runBotCallbackTurn: bgCallbackTurnRunner,
+});
+
+const bgAgentSweeps: Array<{ stop: () => void }> = [];
+let bgWorkOfferedListener: WorkOfferedListener | undefined;
+
+if (config.backgroundAgentsEnabled) {
+  const safeSweep = (label: string, fn: () => Promise<unknown>) => async () => {
+    try {
+      await fn();
+    } catch (error) {
+      console.warn(
+        `[background-agents:${label}] sweep failed:`,
+        error instanceof Error ? error.message : error,
+      );
+    }
+  };
+  bgAgentSweeps.push(
+    repeatAfterEach(
+      safeSweep("control", () => backgroundAgentRunners.sweepControl()),
+      1_000,
+    ),
+    repeatAfterEach(
+      safeSweep("callback", () => backgroundAgentRunners.sweepCallbacks()),
+      1_500,
+    ),
+    repeatAfterEach(
+      safeSweep("dispatch", () => backgroundAgentRunners.sweepDispatch()),
+      1_500,
+    ),
+    repeatAfterEach(
+      safeSweep("watch", () => backgroundAgentRunners.sweepWatch()),
+      2_000,
+    ),
+    repeatAfterEach(
+      safeSweep("reap", () => backgroundAgentRunners.sweepReap()),
+      30_000,
+    ),
+  );
+  bgWorkOfferedListener = await startWorkOfferedListener(
+    config.databaseUrl,
+    (kind) => {
+      if (kind === BG_AGENT_CONTROL_KIND) {
+        void backgroundAgentRunners.sweepControl().catch(() => {});
+      } else if (kind === BG_AGENT_CALLBACK_KIND) {
+        void backgroundAgentRunners.sweepCallbacks().catch(() => {});
+      } else if (kind === BG_AGENT_DISPATCH_KIND) {
+        void backgroundAgentRunners.sweepDispatch().catch(() => {});
+      } else if (kind === BG_AGENT_WATCH_KIND) {
+        void backgroundAgentRunners.sweepWatch().catch(() => {});
+      }
+    },
+  );
+}
+
 /*
  * Naming conversations, in the API process rather than `worker/`, which the single-image container
  * does not run. Its own loop, so a slow model never delays a hop.
@@ -3974,6 +4208,14 @@ const app = createApp(
             storedApprovals.get(ownerUserId, approvalId),
           decide: (ownerUserId, approvalId, decision) =>
             approvalService.decide(ownerUserId, approvalId, decision),
+        },
+        backgroundAgents: {
+          findSessionForCard: (input) =>
+            backgroundAgentRuntime.findSessionForActionCard(input),
+          resolveCardAction: (input) =>
+            backgroundAgentRuntime.resolveActionCard(input),
+          steerRunningSession: (input) =>
+            backgroundAgentRuntime.steerFromActionCard(input),
         },
         resolveSteerThread: async (ownerUserId, card) => {
           const actor = await actorFor(ownerUserId);
@@ -4525,6 +4767,9 @@ const app = createApp(
     },
     backgroundAgents: {
       store: backgroundAgentStore,
+      runtime: backgroundAgentRuntime,
+      ingress: backgroundAgentIngress,
+      mcp: backgroundAgentMcp,
       registryFetchOptions: {
         allowPrivateHosts: config.computer?.allowPrivateHosts === true,
         allowedHosts: config.agentEndpointAllowedHosts,
@@ -4617,6 +4862,9 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     if (firstAutoApproveSweep) clearTimeout(firstAutoApproveSweep);
     if (autoApproveTimer) clearInterval(autoApproveTimer);
     for (const sweep of deliverySweeps) sweep.stop();
+    for (const sweep of bgAgentSweeps) sweep.stop();
+    backgroundAgentRunners.stop();
+    backgroundAgentRuntime.streamBus.dispose();
     void Promise.allSettled([
       productTelemetry.flush(),
       shutdownLangfuse(),
@@ -4624,6 +4872,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
       policyListener.stop(),
       // Started only where handing work between Bots is switched on, so it is often not there.
       workOfferedListener?.stop() ?? Promise.resolve(),
+      bgWorkOfferedListener?.stop() ?? Promise.resolve(),
       Promise.resolve(retentionSweeps.stop()),
       embeddedThreads?.close() ?? Promise.resolve(),
     ]).finally(() => process.exit(0));

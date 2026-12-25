@@ -195,6 +195,14 @@ export type TodoToolForBot = (botId: string) => PiRuntimeTool | null;
 
 export type GoalToolForBot = (botId: string) => PiRuntimeTool | null;
 
+export type BackgroundAgentToolsForRun = (
+  botId: string,
+  input: AgentRunInput,
+) => Promise<{
+  tools: GrantedTool[];
+  promptSection: string | null;
+}>;
+
 export type AsksEveryStepForRun = (input: AgentRunInput) => Promise<boolean>;
 
 export type OnSubagentApprovalSuspended = (
@@ -625,6 +633,7 @@ function buildSystemPrompt(
     hasSubagentTool?: boolean;
     hasTodoTool?: boolean;
     hasGoalTool?: boolean;
+    backgroundAgentsGuidance?: string | null;
   },
 ): string {
   const personal = currentEdition() === "personal";
@@ -669,6 +678,14 @@ function buildSystemPrompt(
   if (options?.hasGoalTool) {
     sections.push(
       ...promptSection("bot_goal_crafting", START_BOT_GOAL_GUIDANCE),
+    );
+  }
+  if (options?.backgroundAgentsGuidance?.trim()) {
+    sections.push(
+      ...promptSection(
+        "background_agents",
+        options.backgroundAgentsGuidance.trim(),
+      ),
     );
   }
   if (options?.toolGuidance?.trim()) {
@@ -793,6 +810,7 @@ export async function buildAgents(
   asksEveryStepForRun?: AsksEveryStepForRun,
   onSubagentApprovalSuspended?: OnSubagentApprovalSuspended,
   goalToolForBot?: GoalToolForBot,
+  backgroundAgentTools?: BackgroundAgentToolsForRun,
 ): Promise<Record<string, AbstractAgent>> {
   const entries: Record<string, AbstractAgent> = {};
 
@@ -914,7 +932,7 @@ export async function buildAgents(
                         effectiveModel.provider,
                       ).catch(() => null)
                     : null;
-              const [handoffTools, dynamicTurnTools, vendors, apps] =
+              const [handoffTools, dynamicTurnTools, bgResult, vendors, apps] =
                 await Promise.all([
                   allowsTools && handoff
                     ? handoff(agent.id, runInput).catch(() => [])
@@ -922,6 +940,12 @@ export async function buildAgents(
                   allowsTools && turnTools
                     ? turnTools(agent.id, runInput).catch(() => [])
                     : [],
+                  allowsTools && backgroundAgentTools
+                    ? backgroundAgentTools(agent.id, runInput).catch(() => ({
+                        tools: [],
+                        promptSection: null,
+                      }))
+                    : Promise.resolve({ tools: [], promptSection: null }),
                   loadVendors ? loadVendors().catch(() => []) : [],
                   loadApps
                     ? (loadApps(agent.id).catch(() => undefined) as Promise<
@@ -958,12 +982,19 @@ export async function buildAgents(
                   ? goalToolForBot(agent.id)
                   : null;
 
-              // Reserve priority slots for built-in runtime tools (subagents, Bot Todos, Bot Goals)
-              // BEFORE `fitTurnTools` fills up to the provider tool ceiling (e.g. 128), so heavy
-              // MCP/Composio grants can never silently crowd them out.
+              // Reserve priority slots for built-in runtime tools (subagents, Bot Todos, Bot Goals,
+              // and Background Agent tools) BEFORE `fitTurnTools` fills up to the provider tool
+              // ceiling (e.g. 128), so heavy MCP/Composio grants can never silently crowd them out.
               const inputToolNames = new Set(
                 (runInput.tools ?? []).map((tool) => tool.name),
               );
+              const bgPiTools = allowsTools
+                ? buildPiTools(
+                    bgResult.tools.filter(
+                      (tool) => !inputToolNames.has(tool.name),
+                    ),
+                  )
+                : [];
               const wantsSubagentTool =
                 !asksEveryStep &&
                 allowsTools &&
@@ -975,7 +1006,8 @@ export async function buildAgents(
               const reservedRuntimeSlots =
                 (wantsSubagentTool ? 1 : 0) +
                 (wantsTodoTool ? 1 : 0) +
-                (wantsGoalTool ? 1 : 0);
+                (wantsGoalTool ? 1 : 0) +
+                bgPiTools.length;
 
               const modelLimit = toolLimitFor(effectiveModel);
               const effectiveLimit = modelLimit?.limit ?? MODEL_TOOL_LIMIT;
@@ -1048,6 +1080,18 @@ export async function buildAgents(
               if (includeGoalTool && goalTool) {
                 turnPiTools.push(goalTool);
               }
+              let includedBgToolCount = 0;
+              for (const bgTool of bgPiTools) {
+                if (
+                  !turnPiTools.some((tool) => tool.name === bgTool.name) &&
+                  totalUniqueTools() < limitForRefusal.limit
+                ) {
+                  turnPiTools.push(bgTool);
+                  includedBgToolCount += 1;
+                }
+              }
+              const backgroundAgentsGuidance =
+                includedBgToolCount > 0 ? bgResult.promptSection : null;
               const nextAgent = new PiAgUiAgent({
                 agentId: agent.id,
                 provider: effectiveModel.provider,
@@ -1073,6 +1117,7 @@ export async function buildAgents(
                     hasSubagentTool: includeSubagentTool,
                     hasTodoTool: includeTodoTool,
                     hasGoalTool: includeGoalTool,
+                    backgroundAgentsGuidance,
                   },
                 ),
                 tools: turnPiTools,
@@ -1227,6 +1272,7 @@ export async function resolveRuntimeAgents(
   asksEveryStepForRun?: AsksEveryStepForRun,
   onSubagentApprovalSuspended?: OnSubagentApprovalSuspended,
   goalToolForBot?: GoalToolForBot,
+  backgroundAgentTools?: BackgroundAgentToolsForRun,
 ): Promise<Record<string, AbstractAgent>> {
   const all = await loadAgents();
   if (all.length === 0) {
@@ -1273,5 +1319,6 @@ export async function resolveRuntimeAgents(
     asksEveryStepForRun,
     onSubagentApprovalSuspended,
     goalToolForBot,
+    backgroundAgentTools,
   );
 }

@@ -10,7 +10,7 @@ import {
   type PatchBotGoalInput,
 } from "@openbot/shared/bot-dock";
 import { redactSecrets } from "@openbot/shared/run-error";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import type { Database } from "../db/client";
 import { type BotGoalRow, botGoals } from "../db/schema/bot-dock";
 
@@ -65,6 +65,21 @@ export type BotGoalsStore = {
   clearWaitBarrierForOwner(
     userId: string,
     botId: string,
+  ): Promise<GoalSnapshot | null>;
+  /** Sets a wait barrier on the active goal for `(userId, botId)` without consuming `turns_used`. */
+  setWaitBarrierForOwner(
+    userId: string,
+    botId: string,
+    barrier: GoalWaitBarrier,
+  ): Promise<GoalSnapshot | null>;
+  /**
+   * Lifts the active wait barrier ONLY when `wait_barrier.target === target`, so unrelated
+   * `"until"`, `"approval"`, or `"subagents"` barriers are never clobbered.
+   */
+  clearWaitBarrierIfMatches(
+    userId: string,
+    botId: string,
+    target: string,
   ): Promise<GoalSnapshot | null>;
 };
 
@@ -333,7 +348,7 @@ export function createBotGoalsStore(
         .orderBy(desc(botGoals.updatedAt))
         .limit(1);
 
-      if (!current || !current.waitBarrier) return null;
+      if (!current?.waitBarrier) return null;
 
       const [updated] = await database
         .update(botGoals)
@@ -343,6 +358,62 @@ export function createBotGoalsStore(
             eq(botGoals.id, current.id),
             eq(botGoals.userId, userId),
             eq(botGoals.status, "active"),
+          ),
+        )
+        .returning();
+
+      return updated ? toGoalSnapshot(updated) : null;
+    },
+
+    async setWaitBarrierForOwner(userId, botId, barrier) {
+      const [current] = await database
+        .select()
+        .from(botGoals)
+        .where(
+          and(
+            eq(botGoals.userId, userId),
+            eq(botGoals.botId, botId),
+            eq(botGoals.status, "active"),
+          ),
+        )
+        .orderBy(desc(botGoals.updatedAt))
+        .limit(1);
+
+      if (!current) return null;
+
+      const [updated] = await database
+        .update(botGoals)
+        .set({
+          waitBarrier: barrier,
+          lastVerdict: "wait",
+          lastReason: redactSecrets(barrier.reason).slice(0, 600),
+          updatedAt: now(),
+        })
+        .where(
+          and(
+            eq(botGoals.id, current.id),
+            eq(botGoals.userId, userId),
+            eq(botGoals.status, "active"),
+          ),
+        )
+        .returning();
+
+      return updated ? toGoalSnapshot(updated) : null;
+    },
+
+    async clearWaitBarrierIfMatches(userId, botId, target) {
+      // Single atomic UPDATE ... WHERE checking the exact JSONB barrier type & target
+      // to eliminate SELECT-then-UPDATE TOCTOU races against concurrent approval/until barriers.
+      const [updated] = await database
+        .update(botGoals)
+        .set({ waitBarrier: null, updatedAt: now() })
+        .where(
+          and(
+            eq(botGoals.userId, userId),
+            eq(botGoals.botId, botId),
+            eq(botGoals.status, "active"),
+            sql`${botGoals.waitBarrier}->>'type' = 'session'`,
+            sql`${botGoals.waitBarrier}->>'target' = ${target}`,
           ),
         )
         .returning();
