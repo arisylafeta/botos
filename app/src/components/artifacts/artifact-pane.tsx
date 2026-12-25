@@ -1,5 +1,6 @@
 import {
   IconCheck,
+  IconChevronRight,
   IconLock,
   IconPin,
   IconPinnedOff,
@@ -37,6 +38,7 @@ import {
   workspaceArtifactsQueryOptions,
 } from "@/lib/artifacts";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
+import { useNoBotComputers } from "@/lib/deployment/queries";
 import { cn } from "@/lib/utils";
 import { ArtifactIcon } from "./artifact-icon";
 import { ArtifactWidgetFrame } from "./artifact-widget-frame";
@@ -60,6 +62,7 @@ const TAB_INSPECT_HINT =
   "Double-click or right-click for version, sharing & refresh";
 
 export type ArtifactPaneActiveTab =
+  | { kind: "launcher" }
   | { kind: "browser" }
   | { kind: "terminal" }
   | { kind: "artifact"; artifactId: string };
@@ -91,6 +94,38 @@ const QUIET_ICON_BUTTON_CLASS =
 
 const POPOVER_ROW_CLASS =
   "flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-[13px] font-normal text-foreground outline-none transition-colors hover:bg-foreground/[0.07] active:bg-foreground/[0.10] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50";
+
+const LAUNCHER_ROW_CLASS =
+  "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-[10px] px-2.5 py-2 text-left outline-none transition-colors hover:bg-foreground/[0.06] active:bg-foreground/[0.09] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring)";
+
+const LAUNCHER_ICON_BADGE_CLASS =
+  "liquid-inset flex size-8 shrink-0 items-center justify-center rounded-[8px] text-foreground/85";
+
+function mergeAvailableArtifacts(
+  availableArtifacts: readonly ArtifactSummary[] | undefined,
+  tabs: readonly ArtifactSummary[],
+): ArtifactSummary[] {
+  const seen = new Set<string>();
+  const list: ArtifactSummary[] = [];
+  for (const item of availableArtifacts ?? tabs) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    list.push(item);
+  }
+  for (const item of tabs) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    list.push(item);
+  }
+  return list;
+}
+
+function artifactKindLabel(kind: ArtifactSummary["kind"]): string {
+  if (kind === "widget") return "Widget";
+  if (kind === "doc") return "Document";
+  if (kind === "sheet") return "Sheet";
+  return "Artifact";
+}
 
 type KeptAliveEntry = {
   id: string;
@@ -354,21 +389,10 @@ export function ArtifactPaneHeader({
     hasComputer && (showTerminalTab || activeTab.kind === "terminal");
 
   // Merge workspace artifacts with currently open/pinned tabs (deduplicated) for the `+` picker.
-  const pickerArtifacts = useMemo(() => {
-    const seen = new Set<string>();
-    const list: ArtifactSummary[] = [];
-    for (const item of availableArtifacts ?? tabs) {
-      if (seen.has(item.id)) continue;
-      seen.add(item.id);
-      list.push(item);
-    }
-    for (const item of tabs) {
-      if (seen.has(item.id)) continue;
-      seen.add(item.id);
-      list.push(item);
-    }
-    return list;
-  }, [availableArtifacts, tabs]);
+  const pickerArtifacts = useMemo(
+    () => mergeAvailableArtifacts(availableArtifacts, tabs),
+    [availableArtifacts, tabs],
+  );
 
   return (
     <div
@@ -381,6 +405,11 @@ export function ArtifactPaneHeader({
         data-slot="detail-pane-title"
         role="tablist"
       >
+        {!hasComputer && tabs.length === 0 ? (
+          <span className="px-2 font-medium text-[13px] text-muted-foreground">
+            Artifacts
+          </span>
+        ) : null}
         {hasComputer ? (
           <button
             aria-selected={activeTab.kind === "browser"}
@@ -548,6 +577,150 @@ export function ArtifactPaneHeader({
 }
 
 /**
+ * Clean empty-state launcher shown when the Artifact Pane opens with no active tab.
+ * Reuses the exact same Browser, Terminal, and saved workspace artifact data as the `+` picker.
+ */
+function ArtifactPaneLauncher({
+  hasComputer,
+  artifacts,
+  loadingArtifacts,
+  onSelectBrowser,
+  onSelectTerminal,
+  onSelectArtifact,
+}: {
+  hasComputer: boolean;
+  artifacts: readonly ArtifactSummary[];
+  loadingArtifacts: boolean;
+  onSelectBrowser: () => void;
+  onSelectTerminal: () => void;
+  onSelectArtifact: (artifactId: string) => void;
+}) {
+  return (
+    <div
+      className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-5"
+      data-slot="artifact-pane-launcher"
+    >
+      <div className="mx-auto flex w-full max-w-md flex-col gap-5">
+        {hasComputer ? (
+          <section aria-label="Computer" className="flex flex-col gap-2">
+            <h2 className="px-1 font-medium text-muted-foreground text-xs">
+              Computer
+            </h2>
+            <div className="liquid-surface flex flex-col gap-0.5 rounded-[14px] p-1.5">
+              <button
+                className={LAUNCHER_ROW_CLASS}
+                onClick={onSelectBrowser}
+                type="button"
+              >
+                <span className={LAUNCHER_ICON_BADGE_CLASS}>
+                  <IconWorld
+                    aria-hidden="true"
+                    className="size-4 shrink-0"
+                    stroke={1.75}
+                  />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-foreground text-sm leading-5">
+                    Browser
+                  </span>
+                  <span className="block truncate text-muted-foreground text-xs leading-4">
+                    Live web view
+                  </span>
+                </span>
+                <IconChevronRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground/60"
+                  stroke={1.75}
+                />
+              </button>
+
+              <button
+                className={LAUNCHER_ROW_CLASS}
+                onClick={onSelectTerminal}
+                type="button"
+              >
+                <span className={LAUNCHER_ICON_BADGE_CLASS}>
+                  <IconTerminal2
+                    aria-hidden="true"
+                    className="size-4 shrink-0"
+                    stroke={1.75}
+                  />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-foreground text-sm leading-5">
+                    Terminal
+                  </span>
+                  <span className="block truncate text-muted-foreground text-xs leading-4">
+                    Command line
+                  </span>
+                </span>
+                <IconChevronRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground/60"
+                  stroke={1.75}
+                />
+              </button>
+            </div>
+          </section>
+        ) : null}
+
+        <section aria-label="Saved Artifacts" className="flex flex-col gap-2">
+          <h2 className="px-1 font-medium text-muted-foreground text-xs">
+            Saved Artifacts
+          </h2>
+          <div className="liquid-surface flex flex-col gap-0.5 rounded-[14px] p-1.5">
+            {loadingArtifacts && artifacts.length === 0 ? (
+              <div className="flex flex-col gap-2 p-2">
+                <ShimmerBar h={32} round w="100%" />
+                <ShimmerBar h={32} round w="85%" />
+              </div>
+            ) : artifacts.length === 0 ? (
+              <div className="liquid-inset rounded-[10px] px-3.5 py-4 text-center text-muted-foreground text-xs">
+                No saved artifacts yet
+              </div>
+            ) : (
+              artifacts.map((item) => (
+                <button
+                  className={LAUNCHER_ROW_CLASS}
+                  key={item.id}
+                  onClick={() => onSelectArtifact(item.id)}
+                  type="button"
+                >
+                  <span className={LAUNCHER_ICON_BADGE_CLASS}>
+                    <ArtifactIcon
+                      className="size-4 shrink-0"
+                      icon={item.icon}
+                      kind={item.kind}
+                      stroke={1.75}
+                    />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-foreground text-sm leading-5">
+                      {item.title}
+                    </span>
+                    <span className="block truncate text-muted-foreground text-xs leading-4 tabular-nums">
+                      {artifactKindLabel(item.kind)}
+                      {item.latestVersion > 1
+                        ? ` · v${item.latestVersion}`
+                        : ""}
+                    </span>
+                  </span>
+                  <IconChevronRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground/60"
+                    stroke={1.75}
+                  />
+                </button>
+              ))
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Isolated per-artifact mounted instance kept alive across tab switches.
  * Preserves B1 cross-tab isolation: each artifact owns its own query,
  * `useArtifactSync(artifactId)` controller, `frameSession`, and `mountNonce`.
@@ -668,6 +841,8 @@ export function ArtifactPane({
 }: ArtifactPaneProps) {
   const queryClient = useQueryClient();
   const { data: currentUser } = useQuery(currentUserQueryOptions());
+  const noComputers = useNoBotComputers() === true;
+  const hasComputer = Boolean(agentId) && !noComputers;
 
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [openedTerminalChannel, setOpenedTerminalChannel] = useState<
@@ -680,7 +855,7 @@ export function ArtifactPane({
 
   const workspaceArtifactsQuery = useQuery({
     ...workspaceArtifactsQueryOptions(),
-    enabled: addMenuOpen,
+    enabled: addMenuOpen || activeTab.kind === "launcher",
   });
 
   const activeArtifactId =
@@ -1099,6 +1274,11 @@ export function ArtifactPane({
     setInspectorState(null);
   };
 
+  const availableLauncherArtifacts = useMemo(
+    () => mergeAvailableArtifacts(workspaceArtifactsQuery.data, tabs),
+    [workspaceArtifactsQuery.data, tabs],
+  );
+
   return (
     <div
       className="flex h-full min-h-0 flex-1 flex-col bg-sidebar"
@@ -1108,7 +1288,7 @@ export function ArtifactPane({
         activeTab={activeTab}
         addMenuOpen={addMenuOpen}
         availableArtifacts={workspaceArtifactsQuery.data}
-        hasComputer={Boolean(agentId)}
+        hasComputer={hasComputer}
         inspectedArtifactId={inspectedArtifactId}
         loadingArtifacts={workspaceArtifactsQuery.isPending}
         onAddMenuOpenChange={setAddMenuOpen}
@@ -1332,7 +1512,16 @@ export function ArtifactPane({
         ) : null}
       </Popover>
 
-      {activeTab.kind === "browser" || activeTab.kind === "terminal" ? (
+      {activeTab.kind === "launcher" ? (
+        <ArtifactPaneLauncher
+          artifacts={availableLauncherArtifacts}
+          hasComputer={hasComputer}
+          loadingArtifacts={workspaceArtifactsQuery.isPending}
+          onSelectArtifact={onSelectArtifact}
+          onSelectBrowser={onSelectBrowser}
+          onSelectTerminal={onSelectTerminal}
+        />
+      ) : activeTab.kind === "browser" || activeTab.kind === "terminal" ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {agentId ? (
             <ComputerViewPanel

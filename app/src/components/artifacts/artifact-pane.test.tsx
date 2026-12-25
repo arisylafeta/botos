@@ -714,4 +714,69 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
       ).toBe(0);
     });
   });
+
+  test("renders clean Empty Launcher with Browser, Terminal, and Saved Artifacts, and handles empty state", async () => {
+    const savedA = makeSummary({
+      id: "art_saved_1",
+      title: "Q4 Budget",
+      kind: "sheet",
+      icon: "table",
+      latestVersion: 2,
+    });
+    installMockApi({ artifacts: [savedA] });
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        initialActiveTab={{ kind: "launcher" }}
+        initialPinned={[]}
+      />,
+    );
+
+    const launcher = await waitFor(() => {
+      const el = document.querySelector('[data-slot="artifact-pane-launcher"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+
+    // Browser, Terminal, and Saved Artifacts are all clickable in the launcher.
+    expect(launcher.textContent).toContain("Browser");
+    expect(launcher.textContent).toContain("Terminal");
+    await waitFor(() => {
+      expect(launcher.textContent).toContain("Q4 Budget");
+    });
+
+    // Clicking a saved artifact opens it immediately in the pane.
+    fireEvent.click(view.getByRole("button", { name: /Q4 Budget/i }));
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-slot="artifact-pane-launcher"]'),
+      ).toBeNull();
+      expect(
+        document.querySelector('[data-artifact-instance="art_saved_1"]'),
+      ).not.toBeNull();
+    });
+
+    view.unmount();
+
+    // When no saved artifacts exist and no agentId is present, hides Computer and shows quiet empty hint.
+    installMockApi({ artifacts: [] });
+    const emptyView = renderWithQuery(
+      <StatefulPaneHarness
+        initialActiveTab={{ kind: "launcher" }}
+        initialPinned={[]}
+      />,
+    );
+    const emptyLauncher = await waitFor(() => {
+      const el = document.querySelector('[data-slot="artifact-pane-launcher"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(emptyLauncher.textContent).not.toContain("Browser");
+    expect(emptyLauncher.textContent).not.toContain("Terminal");
+    await waitFor(() => {
+      expect(emptyLauncher.textContent).toContain("No saved artifacts yet");
+    });
+    emptyView.unmount();
+  });
 });

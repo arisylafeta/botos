@@ -179,7 +179,15 @@ afterEach(() => {
   cleanup();
 });
 
-function installMockApi(recordedRequests: string[]) {
+function installMockApi(
+  recordedRequests: string[],
+  options?: {
+    pinnedArtifacts?: unknown[];
+    workspaceArtifacts?: unknown[];
+  },
+) {
+  const pinnedList = options?.pinnedArtifacts ?? [ARTIFACT_SUMMARY];
+  const workspaceList = options?.workspaceArtifacts ?? [ARTIFACT_SUMMARY];
   const jsonResponse = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
       status,
@@ -242,7 +250,10 @@ function installMockApi(recordedRequests: string[]) {
       return jsonResponse({ messages: PERSISTED_MESSAGES, activeRun: null });
     }
     if (url.pathname === "/api/artifacts" && method === "GET") {
-      return jsonResponse({ artifacts: [ARTIFACT_SUMMARY] });
+      if (url.searchParams.has("channelId")) {
+        return jsonResponse({ artifacts: pinnedList });
+      }
+      return jsonResponse({ artifacts: workspaceList });
     }
     if (url.pathname === `/api/artifacts/${ARTIFACT_ID}` && method === "GET") {
       return jsonResponse({ artifact: ARTIFACT_SNAPSHOT });
@@ -326,6 +337,13 @@ describe("Artifact opening flow on /bot and /channel/$channelId", () => {
         watch: true,
       },
     );
+    expect(validate({ agent: AGENT_ID, pane: "artifacts" })).toEqual({
+      agent: AGENT_ID,
+      pane: "artifacts",
+    });
+    expect(validate({ agent: AGENT_ID, pane: "other" })).toEqual({
+      agent: AGENT_ID,
+    });
   });
 
   test("/bot renders Open in Artifact Pane, opens ArtifactPane on click, mints signed frame URL, and mounts sandboxed iframe", async () => {
@@ -423,5 +441,88 @@ describe("Artifact opening flow on /bot and /channel/$channelId", () => {
         req.startsWith(`POST /api/artifacts/${ARTIFACT_ID}/frame-url`),
       ),
     ).toBe(true);
+  });
+
+  test("/channel/$channelId opens Empty Launcher (pane=artifacts) instead of Browser when 0 artifacts are pinned, and slides from right on phone", async () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(max-width: 639px)",
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+
+    try {
+      const requests: string[] = [];
+      installMockApi(requests, {
+        pinnedArtifacts: [],
+        workspaceArtifacts: [ARTIFACT_SUMMARY],
+      });
+
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const router = buildTestRouter(`/channel/${CHANNEL_ID}`);
+
+      const view = render(
+        <MotionConfig reducedMotion="always">
+          <QueryClientProvider client={queryClient}>
+            <RouterProvider router={router} />
+          </QueryClientProvider>
+        </MotionConfig>,
+      );
+
+      const paneBtn = await waitFor(() =>
+        view.getByRole("button", { name: /^Open Artifact Pane$/i }),
+      );
+      fireEvent.click(paneBtn);
+
+      await waitFor(() => {
+        const search = router.state.location.search as {
+          pane?: string;
+          watch?: boolean;
+        };
+        expect(search.pane).toBe("artifacts");
+        expect(search.watch).toBeUndefined();
+      });
+
+      const launcher = await waitFor(() => {
+        const el = document.querySelector(
+          '[data-slot="artifact-pane-launcher"]',
+        );
+        expect(el).not.toBeNull();
+        return el as HTMLElement;
+      });
+
+      // On phone (< 640px), the Artifact Pane sheet slides in from the right, not the bottom.
+      const sheetContent = document.querySelector(
+        '[data-slot="sheet-content"]',
+      );
+      expect(sheetContent?.getAttribute("data-side")).toBe("right");
+      expect(document.querySelector('[data-slot="sheet-grabber"]')).toBeNull();
+
+      // Saved artifact is listed in the launcher; clicking it opens the artifact immediately.
+      await waitFor(() => {
+        expect(launcher.textContent).toContain("Portfolio dashboard");
+      });
+      fireEvent.click(
+        view.getByRole("button", { name: /Portfolio dashboard/i }),
+      );
+
+      await waitFor(() => {
+        const search = router.state.location.search as {
+          artifact?: string;
+          pane?: string;
+        };
+        expect(search.artifact).toBe(ARTIFACT_ID);
+        expect(search.pane).toBeUndefined();
+      });
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });

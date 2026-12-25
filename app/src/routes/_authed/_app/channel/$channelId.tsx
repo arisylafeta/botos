@@ -62,6 +62,8 @@ const chatSearchSchema = z.object({
   details: z.boolean().optional(),
   /** Opens a workspace artifact tab in the unified Artifact Pane. */
   artifact: z.string().min(1).optional(),
+  /** Opens the unified Artifact Pane in its empty launcher state when no tab is open yet. */
+  pane: z.enum(["artifacts"]).optional(),
 });
 
 const HEADING_ENTRANCE_SECONDS = 0.14;
@@ -73,7 +75,7 @@ export const Route = createFileRoute("/_authed/_app/channel/$channelId")({
 
 function RouteComponent() {
   const { channelId } = Route.useParams();
-  const { settings, watch, view, details, artifact } = Route.useSearch();
+  const { settings, watch, view, details, artifact, pane } = Route.useSearch();
   const channel = useQuery(channelQueryOptions(channelId));
   const pinnedArtifactsQuery = useQuery(
     channelArtifactsQueryOptions(channelId),
@@ -101,7 +103,8 @@ function RouteComponent() {
   const isWatching = watch === true;
   const activeArtifactId = artifact ?? null;
   const isArtifactOpen = activeArtifactId !== null;
-  const isArtifactPaneOpen = isArtifactOpen || isWatching;
+  const isLauncherOpen = pane === "artifacts" && !isArtifactOpen && !isWatching;
+  const isArtifactPaneOpen = isArtifactOpen || isWatching || isLauncherOpen;
   // A task's own conversation: its details open beside it.
   const { data: task } = useQuery({
     ...taskListQueryOptions(),
@@ -171,6 +174,7 @@ function RouteComponent() {
           settings: undefined,
           details: undefined,
           artifact: undefined,
+          pane: undefined,
           watch: true,
           view: "browser",
         }),
@@ -193,7 +197,14 @@ function RouteComponent() {
   // Settings, browser, terminal, task details, and artifacts share one pane; opening one clears the others' URL flags.
   const show = useCallback(
     (
-      next: "settings" | "watch" | "browser" | "terminal" | "details" | null,
+      next:
+        | "settings"
+        | "watch"
+        | "browser"
+        | "terminal"
+        | "details"
+        | "launcher"
+        | null,
     ) => {
       const openingComputer =
         next === "watch" || next === "browser" || next === "terminal";
@@ -207,6 +218,7 @@ function RouteComponent() {
           view: next === "browser" || next === "terminal" ? next : undefined,
           details: next === "details" ? true : undefined,
           artifact: undefined,
+          pane: next === "launcher" ? "artifacts" : undefined,
         }),
       });
     },
@@ -223,6 +235,7 @@ function RouteComponent() {
           watch: undefined,
           view: undefined,
           details: undefined,
+          pane: undefined,
           artifact: artifactId,
         }),
       });
@@ -230,15 +243,16 @@ function RouteComponent() {
     [autoWatch, isWatching, navigate],
   );
 
-  const canOpenPane = isArtifactOpen
-    ? true
-    : (isSettingsOpen || isWatching || isShowingDetails) &&
-      agentId !== undefined;
+  const canOpenPane =
+    isArtifactOpen || isLauncherOpen
+      ? true
+      : (isSettingsOpen || isWatching || isShowingDetails) &&
+        agentId !== undefined;
 
   return (
     <DetailPanel
       accessibleTitle={
-        isArtifactOpen
+        isArtifactOpen || isLauncherOpen
           ? "Artifacts"
           : activeComputerTab === "terminal"
             ? "Terminal"
@@ -251,6 +265,7 @@ function RouteComponent() {
       hideHeader={isArtifactPaneOpen}
       maxWidth={ARTIFACT_PANEL_MAX_WIDTH}
       minWidth={ARTIFACT_PANEL_MIN_WIDTH}
+      mobileSide={isArtifactPaneOpen ? "right" : "bottom"}
       onClose={() => show(null)}
       open={canOpenPane}
       resizable={isArtifactPaneOpen}
@@ -269,7 +284,9 @@ function RouteComponent() {
             activeTab={
               activeArtifactId
                 ? { kind: "artifact", artifactId: activeArtifactId }
-                : { kind: activeComputerTab }
+                : isWatching
+                  ? { kind: activeComputerTab }
+                  : { kind: "launcher" }
             }
             agentId={agentId}
             channelId={channelId}
@@ -327,7 +344,7 @@ function RouteComponent() {
                 } else {
                   const first = pinnedArtifacts[0];
                   if (first) void openArtifact(first.id);
-                  else void show("browser");
+                  else void show("launcher");
                 }
               }}
               size="sm"
@@ -348,13 +365,12 @@ function RouteComponent() {
               }
               aria-pressed={isArtifactPaneOpen}
               className="inline-flex max-md:relative max-md:after:absolute max-md:after:-inset-1.5"
-              disabled={agentId === undefined}
               icon={<IconStack2 className="size-4" stroke={1.75} />}
               onClick={() => {
                 if (isArtifactPaneOpen) {
                   void show(null);
                 } else {
-                  void show("browser");
+                  void show("launcher");
                 }
               }}
             />
