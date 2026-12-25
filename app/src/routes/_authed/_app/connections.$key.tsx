@@ -5,7 +5,7 @@ import {
   IconPlugOff,
   IconUsers,
 } from "@tabler/icons-react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useParams } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { IdentityConnectionPage } from "@/components/connections/identity-connection-page";
@@ -29,6 +29,7 @@ import {
   useBrokeredAccount,
 } from "@/components/plugins/brokered-account-row";
 import { GrantList } from "@/components/plugins/grant-list";
+import { OAuthBotPermissions } from "@/components/plugins/oauth-bot-permissions";
 import { AppMark, LogoTile } from "@/components/plugins/plugin-logo";
 import { RoutinesConnectionPage } from "@/components/routines/routines-connection-page";
 import { Button } from "@/components/ui/button";
@@ -64,7 +65,10 @@ import {
   hasAppConnectPending,
 } from "@/lib/plugins/app-connect-handoff";
 import { useConnectionEnding } from "@/lib/plugins/connection-ending";
-import { connectAccountMutationOptions } from "@/lib/plugins/mutations";
+import {
+  connectAccountMutationOptions,
+  disconnectBrokeredMutationOptions,
+} from "@/lib/plugins/mutations";
 import {
   directoryProvider,
   disconnectSiblingsNotice,
@@ -242,6 +246,13 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
   const setup = useQuery(appSetupQueryOptions());
   const connections = useQuery(connectionsQueryOptions());
   const [notice, setNotice] = useState<string | null>(null);
+
+  const queryClient = useQueryClient();
+  const disconnect = useMutation({
+    ...disconnectBrokeredMutationOptions(queryClient),
+    onError: (thrown: Error) => setNotice(thrown.message),
+    onMutate: () => setNotice(null),
+  });
 
   const connect = useMutation({
     ...connectAccountMutationOptions(),
@@ -721,6 +732,18 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
     );
   }
 
+  const connectionMeta = connection as
+    | (typeof connection & {
+        accountLabel?: string | null;
+        canDisconnect?: boolean;
+      })
+    | undefined;
+  const accountLabel = connectionMeta?.accountLabel?.trim() || null;
+  const canDisconnect =
+    Boolean(connection) &&
+    !connection?.revoked &&
+    connectionMeta?.canDisconnect !== false;
+
   return (
     <PageShell
       backButton={back}
@@ -739,7 +762,9 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
             <ItemContent className={HEAD_ROW.content}>
               {/* Not "Connect your account": the row is also the connected state, and a title has to
                   read for both. */}
-              <ItemTitle className={HEAD_ROW.title}>Your account</ItemTitle>
+              <ItemTitle className={HEAD_ROW.title}>
+                {accountLabel ?? "Your account"}
+              </ItemTitle>
               <ItemDescription className={HEAD_ROW.sentence}>
                 {!enabled
                   ? "Not available yet. An admin has to turn this on first."
@@ -758,49 +783,43 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                  */
                 <>
                   <StatusPill tone="success">Connected</StatusPill>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          aria-label="Account actions"
-                          size="icon-sm"
-                          type="button"
-                          variant="ghost"
-                        >
-                          <IconDots />
-                        </Button>
-                      }
-                    />
-                    {/*
-                     * `w-auto`, because the default is `w-(--anchor-width)` — the width of the
-                     * trigger, which here is a 32px button. Left alone, the one item inside wraps
-                     * onto several lines and a destructive action becomes hard to read at the
-                     * moment it most needs to be legible.
-                     */}
-                    <DropdownMenuContent align="end" className="w-auto">
-                      <DropdownMenuGroup>
-                        <DropdownMenuItem
-                          onClick={() =>
-                            /*
-                             * NOT BUILT YET, and it says so rather than appearing to work.
-                             *
-                             * Withdrawing is three acts — revoke at the vendor, revoke the vault
-                             * credential, delete the row — and none exist. An item that closed the
-                             * menu and changed nothing would report that access had been withdrawn
-                             * when it had not, which is the one outcome worse than not offering it.
-                             */
-                            setNotice(
-                              `You can't disconnect here yet. To stop access now, remove Supabots in your ${app.vendor} account's third-party access settings.`,
-                            )
-                          }
-                          className="whitespace-nowrap"
-                          variant="destructive"
-                        >
-                          Disconnect your {app.title} account
-                        </DropdownMenuItem>
-                      </DropdownMenuGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  {canDisconnect ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            aria-label="Account actions"
+                            disabled={disconnect.isPending}
+                            size="icon-sm"
+                            type="button"
+                            variant="ghost"
+                          >
+                            <IconDots />
+                          </Button>
+                        }
+                      />
+                      {/*
+                       * `w-auto`, because the default is `w-(--anchor-width)` — the width of the
+                       * trigger, which here is a 32px button. Left alone, the one item inside wraps
+                       * onto several lines and a destructive action becomes hard to read at the
+                       * moment it most needs to be legible.
+                       */}
+                      <DropdownMenuContent align="end" className="w-auto">
+                        <DropdownMenuGroup>
+                          <DropdownMenuItem
+                            className="whitespace-nowrap"
+                            disabled={disconnect.isPending}
+                            onClick={() => disconnect.mutate(key)}
+                            variant="destructive"
+                          >
+                            {disconnect.isPending
+                              ? "Disconnecting…"
+                              : `Disconnect your ${app.title} account`}
+                          </DropdownMenuItem>
+                        </DropdownMenuGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : null}
                 </>
               ) : (
                 <>
@@ -828,6 +847,15 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
           </Item>
         </PageRows>
       </PageSection>
+
+      {connection && !connection.revoked && server ? (
+        <OAuthBotPermissions
+          appKey={key}
+          appTitle={app.title}
+          isAdmin={isOrganizationAdmin(me.data)}
+          server={server}
+        />
+      ) : null}
 
       {connection ? (
         <PageSection

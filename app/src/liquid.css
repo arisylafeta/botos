@@ -38,7 +38,7 @@
   ); /* 22: dialogs, sheets, command menu */
 
   /* Glass edges and depth. */
-  --glass-hairline: color-mix(in oklch, var(--foreground) 8%, transparent);
+  --glass-hairline: color-mix(in oklab, var(--foreground) 8%, transparent);
   /* Edge light: glass catches light along its top edge and, fainter, all the way round. */
   --glass-highlight:
     inset 0 1px 0 rgb(255 255 255 / 0.95),
@@ -66,8 +66,8 @@
   --glass-blur-bar: 20px;
 
   /* How much of each surface's own colour shows; the rest is what lies behind it. */
-  --glass-pane-fill: color-mix(in oklch, var(--background) 62%, transparent);
-  --glass-card-fill: color-mix(in oklch, var(--card) 66%, transparent);
+  --glass-pane-fill: color-mix(in oklab, var(--background) 62%, transparent);
+  --glass-card-fill: color-mix(in oklab, var(--card) 66%, transparent);
   /*
    * Frost: the composer, and chat surfaces while a backdrop moves behind them. Dense enough that an
    * animated scene blurs into an even tint and never reads through the text on top. In oklab: an
@@ -78,18 +78,18 @@
   /* A card is lit from above: more of its own colour at the top, more of the page at the foot. */
   --glass-card-surface: linear-gradient(
     to bottom,
-    color-mix(in oklch, var(--card) 78%, transparent),
-    color-mix(in oklch, var(--card) 54%, transparent)
+    color-mix(in oklab, var(--card) 78%, transparent),
+    color-mix(in oklab, var(--card) 54%, transparent)
   );
   --glass-card-surface-hover: linear-gradient(
     to bottom,
-    color-mix(in oklch, var(--card) 96%, transparent),
-    color-mix(in oklch, var(--card) 74%, transparent)
+    color-mix(in oklab, var(--card) 96%, transparent),
+    color-mix(in oklab, var(--card) 74%, transparent)
   );
   --glass-rail-fill: linear-gradient(
     to bottom,
-    color-mix(in oklch, var(--card) 46%, transparent),
-    color-mix(in oklch, var(--card) 26%, transparent)
+    color-mix(in oklab, var(--card) 46%, transparent),
+    color-mix(in oklab, var(--card) 26%, transparent)
   );
   --glass-float-fill: rgb(248 248 250 / 0.72);
   /* User-controllable ambient tint & shimmer strength (0 = calm Grok Bot default). */
@@ -97,15 +97,15 @@
   --glass-shimmer-opacity: 1;
   /* The accent, deep enough to carry a white knob or white text. */
   --glass-accent: color-mix(in oklch, var(--ring) 90%, black);
-  --glass-inset-fill: color-mix(in oklch, var(--foreground) 3.5%, transparent);
-  --glass-field-fill: color-mix(in oklch, var(--foreground) 4%, transparent);
-  --glass-chrome-fill: color-mix(in oklch, var(--sidebar) 55%, transparent);
-  --glass-scrim: color-mix(in oklch, var(--glass-shade) 24%, transparent);
+  --glass-inset-fill: color-mix(in oklab, var(--foreground) 3.5%, transparent);
+  --glass-field-fill: color-mix(in oklab, var(--foreground) 4%, transparent);
+  --glass-chrome-fill: color-mix(in oklab, var(--sidebar) 55%, transparent);
+  --glass-scrim: color-mix(in oklab, var(--glass-shade) 24%, transparent);
   --glass-blur-scrim: 10px;
 
   /* Interaction fills: hover, press, selected. */
-  --surface-hover: color-mix(in oklch, var(--foreground) 4%, transparent);
-  --surface-pressed: color-mix(in oklch, var(--foreground) 7%, transparent);
+  --surface-hover: color-mix(in oklab, var(--foreground) 4%, transparent);
+  --surface-pressed: color-mix(in oklab, var(--foreground) 7%, transparent);
   --surface-selected: var(--sidebar-accent);
 
   /*
@@ -195,33 +195,33 @@
   --glass-shadow-flat:
     0 1px 2px rgb(0 0 0 / 0.24), 0 4px 10px -4px rgb(0 0 0 / 0.4);
   --glass-shadow-calm: 0 1px 2px rgb(0 0 0 / 0.18);
-  --glass-pane-fill: color-mix(in oklch, var(--background) 58%, transparent);
-  --glass-card-fill: color-mix(in oklch, var(--foreground) 5.5%, transparent);
+  --glass-pane-fill: color-mix(in oklab, var(--background) 58%, transparent);
+  --glass-card-fill: color-mix(in oklab, var(--foreground) 5.5%, transparent);
   --glass-frost-fill: color-mix(in oklab, var(--card) 80%, transparent);
   --glass-card-surface: linear-gradient(
     to bottom,
-    color-mix(in oklch, var(--foreground) 7.5%, transparent),
-    color-mix(in oklch, var(--foreground) 3.5%, transparent)
+    color-mix(in oklab, var(--foreground) 7.5%, transparent),
+    color-mix(in oklab, var(--foreground) 3.5%, transparent)
   );
   --glass-card-surface-hover: linear-gradient(
     to bottom,
-    color-mix(in oklch, var(--foreground) 11%, transparent),
-    color-mix(in oklch, var(--foreground) 6%, transparent)
+    color-mix(in oklab, var(--foreground) 11%, transparent),
+    color-mix(in oklab, var(--foreground) 6%, transparent)
   );
   --glass-rail-fill: linear-gradient(
     to bottom,
-    color-mix(in oklch, var(--foreground) 6%, transparent),
-    color-mix(in oklch, var(--foreground) 2.5%, transparent)
+    color-mix(in oklab, var(--foreground) 6%, transparent),
+    color-mix(in oklab, var(--foreground) 2.5%, transparent)
   );
   --glass-float-fill: rgb(36 36 42 / 0.66);
   --glass-accent: color-mix(in oklch, var(--ring) 82%, black);
-  --glass-inset-fill: color-mix(in oklch, var(--foreground) 5%, transparent);
-  --glass-field-fill: color-mix(in oklch, var(--foreground) 6%, transparent);
+  --glass-inset-fill: color-mix(in oklab, var(--foreground) 5%, transparent);
+  --glass-field-fill: color-mix(in oklab, var(--foreground) 6%, transparent);
   --glass-scrim: rgb(0 0 0 / 0.5);
   /* The accent itself on dark surfaces: any see-through tint sinks into the glass (70% measured 3.1:1). */
   --focus-ring: var(--ring);
-  --surface-hover: color-mix(in oklch, var(--foreground) 6%, transparent);
-  --surface-pressed: color-mix(in oklch, var(--foreground) 9%, transparent);
+  --surface-hover: color-mix(in oklab, var(--foreground) 6%, transparent);
+  --surface-pressed: color-mix(in oklab, var(--foreground) 9%, transparent);
   --wash-b: oklch(from var(--ring) calc(l - 0.12) c calc(h + 58));
   --wash-c: oklch(from var(--ring) calc(l - 0.1) calc(c * 0.9) calc(h - 62));
   --wash-d: oklch(from var(--ring) calc(l - 0.16) calc(c * 0.8) calc(h + 24));
