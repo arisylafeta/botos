@@ -182,13 +182,13 @@ function ConnectedBrowserRow({
             </Button>
             {/* Red, as every destructive answer is (`useConfirm`'s `destructive` tone). */}
             <Button
-              className="liquid-button-danger text-white"
               disabled={revoke.isPending}
               onClick={() =>
                 revoke.mutate(connection.id, {
                   onSuccess: () => setAsking(false),
                 })
               }
+              variant="danger"
             >
               {revoke.isPending ? "Disconnecting…" : "Disconnect"}
             </Button>

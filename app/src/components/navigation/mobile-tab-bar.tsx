@@ -41,7 +41,8 @@ const COMPOSER_ROUTES = /^\/(board|channel|group|start|s|bot)(\/|$)/;
 const CHAT_ROUTES = /^\/(channel|group|start|s|bot)(\/|$)/;
 
 /** Routes that support toggling `?pane=artifacts` in place. */
-const ARTIFACT_PANE_ROUTES = /^\/(board|bot)(\/|$)|^\/channel\/[^/]+(\/|$)/;
+const ARTIFACT_PANE_ROUTES =
+  /^\/(board|bot)(\/|$)|^\/channel\/(?!new(\/|$))[^/]+(\/|$)/;
 
 type Tab = {
   key: "chat" | "home";
@@ -389,7 +390,10 @@ export function MobileTabBar() {
       ? TABS[0]
       : undefined;
 
-  const artifactsPaneOpen = search?.pane === "artifacts";
+  const artifactsPaneOpen =
+    search?.pane === "artifacts" ||
+    Boolean(search?.artifact) ||
+    Boolean(search?.watch);
   const pillTransition = reduceMotion ? INSTANT : PILL_SPRING;
   const morphTransition = reduceMotion ? INSTANT : DOCK_MORPH_SPRING;
 
@@ -397,10 +401,20 @@ export function MobileTabBar() {
     if (ARTIFACT_PANE_ROUTES.test(pathname)) {
       void navigate({
         to: ".",
-        search: ((prev: Record<string, unknown>) => ({
-          ...prev,
-          pane: prev.pane === "artifacts" ? undefined : "artifacts",
-        })) as never,
+        search: ((prev: Record<string, unknown>) => {
+          const isOpen =
+            prev.pane === "artifacts" ||
+            Boolean(prev.artifact) ||
+            Boolean(prev.watch);
+          return isOpen
+            ? {
+                ...prev,
+                pane: undefined,
+                artifact: undefined,
+                watch: undefined,
+              }
+            : { ...prev, pane: "artifacts" };
+        }) as never,
       });
     } else {
       void navigate({
@@ -614,7 +628,7 @@ export function MobileTabBar() {
               animate={{ opacity: 1, scale: 1 }}
               aria-expanded={false}
               aria-label="Expand navigation"
-              className="inline-flex size-10 shrink-0 touch-manipulation select-none items-center justify-center rounded-full text-foreground outline-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] transition-[scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.94] active:duration-instant motion-reduce:scale-100!"
+              className="inline-flex size-11 shrink-0 touch-manipulation select-none items-center justify-center rounded-full text-foreground outline-none [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] transition-[scale] duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.94] active:duration-instant motion-reduce:scale-100!"
               data-slot="mobile-tab-bar-orb"
               exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.85 }}
               initial={reduceMotion ? false : { opacity: 0, scale: 0.85 }}

@@ -120,13 +120,11 @@ export function useConfirm(): UseConfirm {
               {asked?.options.cancelLabel ?? "Cancel"}
             </Button>
             <Button
-              className={
-                asked?.options.tone === "destructive"
-                  ? "liquid-button-danger text-white"
-                  : undefined
-              }
               data-tone={asked?.options.tone ?? "default"}
               onClick={() => answer(true)}
+              variant={
+                asked?.options.tone === "destructive" ? "danger" : "default"
+              }
             >
               {asked?.options.confirmLabel}
             </Button>

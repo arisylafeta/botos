@@ -31,6 +31,7 @@ import type {
 import {
   ArtifactPane,
   type ArtifactPaneActiveTab,
+  clearArtifactPaneTabCache,
   MAX_KEPT_ALIVE_ARTIFACTS,
   TAB_LONG_PRESS_MS,
 } from "./artifact-pane";
@@ -142,6 +143,7 @@ afterAll(() => {
 });
 
 afterEach(() => {
+  clearArtifactPaneTabCache();
   cleanup();
 });
 
@@ -929,6 +931,7 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     computerView.unmount();
 
     // When no pages exist and no agentId is present, hides Browser/Terminal and shows calm empty state.
+    clearArtifactPaneTabCache();
     installMockApi({ artifacts: [] });
     const emptyView = renderWithQuery(
       <StatefulPaneHarness
@@ -1498,7 +1501,9 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     const blankTab = view.getByRole("tab", { name: "New tab" });
     expect(blankTab.getAttribute("aria-selected")).toBe("true");
     const blankTabPill = blankTab.closest('[data-slot="launcher-tab-pill"]');
-    expect(blankTabPill?.className).toContain("bg-primary/15");
+    expect(blankTabPill?.className).toContain(
+      "bg-primary text-primary-foreground",
+    );
     expect(blankTabPill?.className).toContain("text-primary");
     // Existing tabs remain intact in the tab bar.
     expect(view.getByRole("tab", { name: "Browser" })).not.toBeNull();

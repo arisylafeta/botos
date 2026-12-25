@@ -25,7 +25,11 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { appConfig } from "@/lib/generated/application-config";
 import { queryClient } from "@/query-client";
+
+const WELCOME_HEADING = `Welcome to ${appConfig.brand.productName}`;
+
 import type { RouterContext } from "@/router-context";
 import { Route as OnboardingRoute } from "@/routes/_authed/onboarding";
 import {
@@ -277,7 +281,7 @@ const reelScenes = (view: ReturnType<typeof render>) =>
 test("arriving without a step writes the first one into the address, in place", async () => {
   const view = open("/onboarding");
 
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
   await waitFor(() => expect(searchOf(view).step).toBe("welcome"));
   // In place: nothing behind it to go Back to inside onboarding.
   expect(view.history.length).toBe(1);
@@ -286,7 +290,7 @@ test("arriving without a step writes the first one into the address, in place", 
 // "Hand work to Bots" was read with "Hand" as a noun. "Give" can only be the verb.
 test("Welcome says to give work to Bots in plain words", async () => {
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
   expect(
     view.getByText(
       "Give work to Bots in plain words. They tell you when it's done.",
@@ -297,7 +301,7 @@ test("Welcome says to give work to Bots in plain words", async () => {
 
 test("Continue adds a step to the address and to history, and saves it", async () => {
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
 
   fireEvent.click(await continueButton(view));
 
@@ -309,17 +313,17 @@ test("Continue adds a step to the address and to history, and saves it", async (
 
 test("somebody whose name isn't known has two steps: Welcome, then the name", async () => {
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
 
   expect(stepNames(await openSteps(view))).toEqual([
-    "Welcome to OpenBot",
+    WELCOME_HEADING,
     "What should we call you?",
   ]);
 });
 
 test("on every step, its name in the list of steps is its heading", async () => {
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
 
   const seen: string[] = [];
   for (;;) {
@@ -343,12 +347,12 @@ test("on every step, its name in the list of steps is its heading", async () => 
     fireEvent.click(await continueButton(view));
     await waitFor(() => expect(searchOf(view).step).not.toBe(step));
   }
-  expect(seen).toEqual(["Welcome to OpenBot", "What should we call you?"]);
+  expect(seen).toEqual([WELCOME_HEADING, "What should we call you?"]);
 });
 
 test("Welcome asks when Bots should ask, with Extra vigilant beside the words, not in the picture", async () => {
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
 
   const permissions = view.getByRole("heading", {
     name: "Choose when Bots ask",
@@ -374,7 +378,7 @@ test("Welcome asks when Bots should ask, with Extra vigilant beside the words, n
  */
 test("Welcome says what always asks before the switch, and the switch says what it adds, in a few lines", async () => {
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
 
   const ask = await view.findByRole("switch", {
     name: "Extra vigilant",
@@ -405,7 +409,7 @@ test("Welcome says what always asks before the switch, and the switch says what 
 
 test("switching Extra vigilant on Welcome saves it, and moves nothing on", async () => {
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
 
   const ask = await view.findByRole("switch", {
     name: "Extra vigilant",
@@ -428,7 +432,7 @@ test("switching Extra vigilant on Welcome saves it, and moves nothing on", async
 
 test("with a Bot computer, the intro plays all three scenes", async () => {
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
   await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
   expect(reelScenes(view)).toBe(3);
@@ -437,7 +441,7 @@ test("with a Bot computer, the intro plays all three scenes", async () => {
 test("without a Bot computer, the intro leaves the computer scene out", async () => {
   checklist = { audience: "member", rows: [NO_COMPUTER] };
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
 
   await waitFor(() => expect(reelScenes(view)).toBe(2));
   expect(view.container.querySelector('[data-scene="computer"]')).toBeNull();
@@ -445,7 +449,7 @@ test("without a Bot computer, the intro leaves the computer scene out", async ()
 
 test("Continue and Back start the new step's picture at the top of its pane", async () => {
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
   const pane = () =>
     view.container.querySelector("[data-onboarding-demo]") as HTMLElement;
   pane().scrollTop = 120;
@@ -458,32 +462,32 @@ test("Continue and Back start the new step's picture at the top of its pane", as
 
   pane().scrollTop = 120;
   fireEvent.click(back(view));
-  const welcome = await heading(view, "Welcome to OpenBot");
+  const welcome = await heading(view, WELCOME_HEADING);
   await waitFor(() => expect(document.activeElement).toBe(welcome));
   expect(pane().scrollTop).toBe(0);
 });
 
 test("browser Back goes to the step before, not out of onboarding", async () => {
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
   fireEvent.click(await continueButton(view));
   await heading(view, "What should we call you?");
 
   await act(async () => view.history.back());
 
-  expect(await heading(view, "Welcome to OpenBot")).toBeTruthy();
+  expect(await heading(view, WELCOME_HEADING)).toBeTruthy();
   expect(searchOf(view).step).toBe("welcome");
 });
 
 test("Back after Continue returns through history, so Forward still works", async () => {
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
   fireEvent.click(await continueButton(view));
   await heading(view, "What should we call you?");
 
   fireEvent.click(back(view));
 
-  expect(await heading(view, "Welcome to OpenBot")).toBeTruthy();
+  expect(await heading(view, WELCOME_HEADING)).toBeTruthy();
   expect(view.history.canGoBack()).toBe(false);
   await act(async () => view.history.forward());
   expect(await heading(view, "What should we call you?")).toBeTruthy();
@@ -495,14 +499,14 @@ test("Back on a step opened by reload replaces it with the step before", async (
 
   fireEvent.click(back(view));
 
-  expect(await heading(view, "Welcome to OpenBot")).toBeTruthy();
+  expect(await heading(view, WELCOME_HEADING)).toBeTruthy();
   expect(searchOf(view).step).toBe("welcome");
   expect(view.history.length).toBe(1);
 });
 
 test("on a desktop, a step already passed can be picked from the list", async () => {
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
 
   // The name step has not been seen yet, so the list only names it.
   const ahead = await openSteps(view);
@@ -517,7 +521,7 @@ test("on a desktop, a step already passed can be picked from the list", async ()
     within(await openSteps(view)).getByRole("button", { name: /Welcome/ }),
   );
 
-  expect(await heading(view, "Welcome to OpenBot")).toBeTruthy();
+  expect(await heading(view, WELCOME_HEADING)).toBeTruthy();
   expect(searchOf(view).step).toBe("welcome");
   // It has seen the name step, so the list leads back to it.
   fireEvent.click(
@@ -546,13 +550,13 @@ test("arriving with no step opens the one the server saved", async () => {
 test("a step that isn't one is ignored", async () => {
   const view = open("/onboarding?step=nonsense");
 
-  expect(await heading(view, "Welcome to OpenBot")).toBeTruthy();
+  expect(await heading(view, WELCOME_HEADING)).toBeTruthy();
   await waitFor(() => expect(searchOf(view).step).toBe("welcome"));
 });
 
 test("after a reload, Back still returns through history, not a second entry", async () => {
   const first = open("/onboarding?step=welcome");
-  await heading(first, "Welcome to OpenBot");
+  await heading(first, WELCOME_HEADING);
   fireEvent.click(await continueButton(first));
   await heading(first, "What should we call you?");
   const history = first.history;
@@ -564,7 +568,7 @@ test("after a reload, Back still returns through history, not a second entry", a
   await heading(reloaded, "What should we call you?");
   fireEvent.click(back(reloaded));
 
-  expect(await heading(reloaded, "Welcome to OpenBot")).toBeTruthy();
+  expect(await heading(reloaded, WELCOME_HEADING)).toBeTruthy();
   expect(history.length).toBe(2);
   expect(history.canGoBack()).toBe(false);
 });
@@ -616,12 +620,12 @@ test.each([
     saved = stored;
     const view = open(path);
 
-    expect(await heading(view, "Welcome to OpenBot")).toBeTruthy();
+    expect(await heading(view, WELCOME_HEADING)).toBeTruthy();
     await waitFor(() => expect(searchOf(view).step).toBe("welcome"));
     await waitFor(() => expect(saved).toBe(1));
     expect(saves).not.toContain(2);
     expect(stepNames(await openSteps(view))).toEqual([
-      "Welcome to OpenBot",
+      WELCOME_HEADING,
       "What should we call you?",
     ]);
   },
@@ -635,7 +639,7 @@ test.each([
 test("somebody whose name is known sees only Welcome, and Get started opens the app", async () => {
   named = "Maya";
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
 
   const start = await ready(view, "Get started");
   expect(footerButtons(view)).toEqual(["Get started"]);
@@ -657,7 +661,7 @@ test("a name step in the address, once the name is known, opens the last step th
   named = "Maya";
   const view = open("/onboarding?step=name");
 
-  expect(await heading(view, "Welcome to OpenBot")).toBeTruthy();
+  expect(await heading(view, WELCOME_HEADING)).toBeTruthy();
   await waitFor(() => expect(searchOf(view).step).toBe("welcome"));
   expect(
     view.queryByRole("heading", { name: "What should we call you?" }),
@@ -668,7 +672,7 @@ test("a completion that fails on the last step says so, stays, and can be presse
   named = "Maya";
   completeFail = true;
   const view = open("/onboarding?step=welcome");
-  await heading(view, "Welcome to OpenBot");
+  await heading(view, WELCOME_HEADING);
 
   fireEvent.click(await ready(view, "Get started"));
 

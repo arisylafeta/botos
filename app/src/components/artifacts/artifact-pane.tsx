@@ -638,7 +638,7 @@ export function ArtifactPaneHeader({
             className={cn(
               "group/tab relative inline-flex max-w-[12.5rem] shrink-0 items-center rounded-full transition-colors motion-reduce:transition-none",
               isLauncherSelected
-                ? "bg-primary/15 text-primary"
+                ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground/90",
             )}
             data-slot="launcher-tab-pill"
@@ -648,7 +648,7 @@ export function ArtifactPaneHeader({
               className={cn(
                 "inline-flex min-w-0 flex-1 cursor-pointer select-none items-center gap-1.5 rounded-full py-1 text-[13px] leading-5 outline-none transition-colors [-webkit-touch-callout:none] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset motion-reduce:transition-none",
                 isLauncherSelected
-                  ? "pl-3 font-medium text-primary"
+                  ? "pl-3 font-medium text-primary-foreground"
                   : "pl-2.5 font-normal",
                 onCloseBlankTab
                   ? "pr-1.5"
@@ -1197,6 +1197,13 @@ function ArtifactTabInstance({
  * - Recently opened artifacts stay mounted in isolated `<ArtifactTabInstance>` containers
  *   (bounded MRU per channel) so switching tabs is instant with zero iframe reloads.
  */
+const openUnpinnedByChannel = new Map<string, ArtifactSummary[]>();
+
+/** Clear persisted unpinned tabs between isolated unit tests. */
+export function clearArtifactPaneTabCache() {
+  openUnpinnedByChannel.clear();
+}
+
 export function ArtifactPane({
   channelId,
   channelName,
@@ -1228,7 +1235,20 @@ export function ArtifactPane({
   const [openUnpinnedState, setOpenUnpinnedState] = useState<{
     channelId: string;
     items: ArtifactSummary[];
-  }>(() => ({ channelId, items: [] }));
+  }>(() => ({
+    channelId,
+    items: openUnpinnedByChannel.get(channelId) ?? [],
+  }));
+  useEffect(() => {
+    if (openUnpinnedState.channelId === channelId) {
+      openUnpinnedByChannel.set(channelId, openUnpinnedState.items);
+    } else {
+      setOpenUnpinnedState({
+        channelId,
+        items: openUnpinnedByChannel.get(channelId) ?? [],
+      });
+    }
+  }, [channelId, openUnpinnedState.channelId, openUnpinnedState.items]);
   const [openedTerminalChannel, setOpenedTerminalChannel] = useState<
     string | null
   >(() => (activeTab.kind === "terminal" ? channelId : null));

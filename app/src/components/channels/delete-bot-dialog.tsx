@@ -95,10 +95,10 @@ export function DeleteBotDialog({
               Cancel
             </Button>
             <Button
-              className="liquid-button-danger text-white"
               data-tone="destructive"
               disabled={deleteBot.isPending}
               onClick={confirm}
+              variant="danger"
             >
               {deleteBot.isPending ? "Deleting…" : "Delete Bot"}
             </Button>

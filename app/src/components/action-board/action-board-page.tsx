@@ -598,7 +598,7 @@ export function ActionBoardView({
       </div>
 
       {/* Bottom Floating Tempered Composer Dock */}
-      <div className="shrink-0 px-4 pt-2 pb-4 max-md:pb-[calc(var(--safe-bottom-tab-bar)+4.75rem)] max-md:[[data-keyboard-open]_&]:pb-2 sm:px-6">
+      <div className="shrink-0 px-4 pt-2 pb-4 max-md:pb-[var(--safe-bottom-tab-bar)] max-md:[[data-keyboard-open]_&]:pb-2 sm:px-6">
         {composer}
       </div>
 
@@ -606,7 +606,7 @@ export function ActionBoardView({
       <div
         aria-live="polite"
         className={cn(
-          "liquid-float pointer-events-none fixed right-5 bottom-5 z-50 flex max-w-[360px] items-center gap-2 rounded-full px-4 py-2.5 text-[12.5px] font-medium text-foreground transition-all duration-200 max-md:inset-x-4 max-md:right-auto max-md:bottom-[calc(var(--safe-bottom-tab-bar)+10.5rem)]",
+          "liquid-float pointer-events-none fixed right-5 bottom-5 z-50 flex max-w-[360px] items-center gap-2 rounded-full px-4 py-2.5 text-[12.5px] font-medium text-foreground transition-all duration-200 max-md:inset-x-4 max-md:right-auto max-md:bottom-[calc(var(--safe-bottom-tab-bar)+5.75rem)]",
           toast ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0",
         )}
       >

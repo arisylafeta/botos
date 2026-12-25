@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 const buttonVariants = cva(
   // Flat Surface B controls on the 4px grid: crisp rounded-md, subtle press feedback, one focus ring.
   // Surface A scenic glass buttons live in `components/liquid` (`PrimaryButton`, `SecondaryGlassButton`, `GlassIconButton`).
-  "group/button inline-flex shrink-0 items-center justify-center rounded-md border bg-clip-padding text-[12px] font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,opacity,scale] duration-fast ease-out outline-none select-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:not-aria-[haspopup]:scale-[0.97] active:duration-instant motion-reduce:scale-100! disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+  "group/button relative inline-flex shrink-0 items-center justify-center rounded-md border bg-clip-padding text-[12px] font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,opacity,scale] duration-fast ease-out outline-none select-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:not-aria-[haspopup]:scale-[0.97] active:duration-instant motion-reduce:scale-100! disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 max-md:after:absolute max-md:after:-inset-y-2 max-md:after:-inset-x-1 max-md:after:content-[''] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
   {
     variants: {
       variant: {
@@ -21,7 +21,7 @@ const buttonVariants = cva(
         destructive:
           "border-destructive/25 text-destructive hover:bg-destructive/10 active:bg-destructive/15 focus-visible:ring-destructive/25",
         danger:
-          "border-transparent bg-destructive text-white hover:bg-destructive/90",
+          "border-transparent bg-destructive text-white hover:bg-destructive/90 dark:bg-[#c5221f] dark:hover:bg-[#b31b18]",
         link: "rounded-xs border-transparent text-foreground underline underline-offset-4 decoration-foreground/30 hover:decoration-foreground active:scale-100!",
       },
       size: {

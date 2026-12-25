@@ -953,13 +953,6 @@ export function AppSidebar({
                     <IconPlus className="size-4 shrink-0" stroke={1.75} />
                     New Bot
                   </DropdownMenuItem>
-                  <DropdownMenuItem
-                    className={userMenuItemClassName}
-                    onClick={() => setCreatingGroup(true)}
-                  >
-                    <IconUsers className="size-4 shrink-0" stroke={1.75} />
-                    New Group
-                  </DropdownMenuItem>
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
