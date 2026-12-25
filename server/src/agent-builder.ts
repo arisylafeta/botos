@@ -30,7 +30,10 @@ import {
 } from "@openbot/shared/model-providers";
 import { MODEL_TOOL_LIMIT } from "@openbot/shared/model-tool-limit";
 import { runTimeZone } from "@openbot/shared/person-time-zone";
-import { PI_KEY_PROVIDER_REGISTRY } from "@openbot/shared/provider-registry";
+import {
+  getPiKeyProviderEntry,
+  PI_KEY_PROVIDER_REGISTRY,
+} from "@openbot/shared/provider-registry";
 import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import type { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { HeadlessToolsMiddleware } from "@openbot/toolkit/headless-tools";
@@ -275,12 +278,12 @@ export function resolveModelForRun(
   const isCustomOpenAIGateway =
     baseModel.provider === "openai" &&
     Boolean(environment.OPENAI_BASE_URL?.trim());
+  const baseUsesSlashModelIds =
+    getPiKeyProviderEntry(baseModel.provider)?.slashModelIds === true;
   if (
     parsed.provider &&
     parsed.modelId &&
-    !(
-      baseModel.provider === "openrouter" && parsed.provider !== "openrouter"
-    ) &&
+    !(baseUsesSlashModelIds && parsed.provider !== baseModel.provider) &&
     !(isCustomOpenAIGateway && parsed.provider !== "openai")
   ) {
     return {

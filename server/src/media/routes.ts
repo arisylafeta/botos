@@ -67,11 +67,13 @@ export function createMediaSettingsRoutes(deps: MediaSettingsRouteDeps) {
   }
 
   routes.get("/api/media/settings", deps.requireUser, async (context) => {
+    context.header("Cache-Control", "no-store");
     const canEdit = context.var.actor.role === "admin";
     return context.json(await buildResponse(canEdit));
   });
 
   routes.patch("/api/media/settings", deps.requireUser, async (context) => {
+    context.header("Cache-Control", "no-store");
     const denied = requireAdmin(context);
     if (denied) return denied;
 

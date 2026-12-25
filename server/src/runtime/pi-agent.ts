@@ -26,7 +26,6 @@ import {
   type ToolCall as PiToolCall,
   type ToolResultMessage as PiToolResultMessage,
   type UserMessage as PiUserMessage,
-  streamSimple,
   type TextContent,
   type TSchema,
   Type,
@@ -35,6 +34,10 @@ import {
 import { sanitizeSeededHistory } from "@openbot/toolkit/history-sanitize";
 import { Observable, of } from "rxjs";
 import { z } from "zod";
+import {
+  createBedrockBearerStreamFn,
+  isBedrockBearerModel,
+} from "./bedrock-stream";
 import {
   createGoogleOAuthStreamFn,
   isGoogleOAuthBearerModel,
@@ -913,13 +916,9 @@ export class PiAgUiAgent extends AbstractAgent {
           const webOAuthResolver = this.options.resolveWebOAuthToken;
           const bedrockStreamFn: StreamFn | undefined =
             !this.options.streamFn &&
-            resolvedModel.api === "bedrock-converse-stream" &&
+            isBedrockBearerModel(resolvedModel, resolvedApiKey) &&
             resolvedApiKey
-              ? (model, context, streamOptions) =>
-                  streamSimple(model, context, {
-                    ...streamOptions,
-                    bearerToken: resolvedApiKey,
-                  } as Parameters<typeof streamSimple>[2])
+              ? createBedrockBearerStreamFn(resolvedApiKey)
               : undefined;
           const effectiveStreamFn =
             this.options.streamFn ??

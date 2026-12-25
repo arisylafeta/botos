@@ -1,9 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import {
+  type Api,
+  type BedrockOptions,
+  createAssistantMessageEventStream,
+  type Model,
+  registerApiProvider,
+  unregisterApiProviders,
+} from "@mariozechner/pi-ai";
+import {
   PI_KEY_PROVIDER_IDS,
   vaultKeyIdForProvider,
 } from "@openbot/shared/provider-registry";
 import { Hono, type MiddlewareHandler } from "hono";
+import { resolveModelForRun } from "../src/agent-builder";
 import type { AuditEventInput, AuditStore } from "../src/audit";
 import type { AppVariables } from "../src/auth/guards";
 import { CHAT_CSRF_HEADER, CHAT_CSRF_VALUE } from "../src/chat/types";
@@ -18,8 +27,15 @@ import {
   resolveModelApiKey,
   resolveVaultProviderApiKey,
 } from "../src/credentials";
-import { createModelCatalogue } from "../src/model-catalogue";
+import { createMemoryMediaSettingsStore } from "../src/media/media-settings";
+import { createMediaSettingsRoutes } from "../src/media/routes";
+import { createModelCatalogue, parseListing } from "../src/model-catalogue";
 import { createProviderKeyRoutes } from "../src/provider-keys";
+import {
+  buildBedrockStreamOptions,
+  createBedrockBearerStreamFn,
+  isBedrockBearerModel,
+} from "../src/runtime/bedrock-stream";
 import {
   type PiProviderId,
   resolvePiProviderAuth,
@@ -648,5 +664,278 @@ describe("Pi runtime auth & model catalogue integration for all key-first Pi pro
       false,
     );
     expect(afterDelete.models.some((m) => m.provider === "groq")).toBe(true);
+  });
+
+  test("Bedrock bearer StreamFn forwards bearerToken directly through pi-ai stream without streamSimple stripping", () => {
+    const claudeModel: Model<Api> = {
+      id: "us.anthropic.claude-sonnet-4-20250514-v1:0",
+      name: "Claude Sonnet 4",
+      api: "bedrock-converse-stream",
+      provider: "amazon-bedrock",
+      baseUrl: "https://bedrock-runtime.us-east-1.amazonaws.com",
+      reasoning: true,
+      input: ["text"],
+      cost: { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 },
+      contextWindow: 200_000,
+      maxTokens: 64_000,
+    };
+    const adaptiveModel: Model<Api> = {
+      ...claudeModel,
+      id: "us.anthropic.claude-opus-4-6-v1",
+      name: "Claude Opus 4.6",
+    };
+
+    expect(isBedrockBearerModel(claudeModel, "bedrock-vault-token")).toBe(true);
+    expect(isBedrockBearerModel(claudeModel, "")).toBe(false);
+    expect(
+      isBedrockBearerModel(
+        { ...claudeModel, api: "openai-completions" },
+        "bedrock-vault-token",
+      ),
+    ).toBe(false);
+
+    // Non-adaptive Claude adjusts maxTokens + thinkingBudgets while preserving bearerToken
+    const nonAdaptiveOpts = buildBedrockStreamOptions(
+      claudeModel,
+      { reasoning: "medium", cacheRetention: "short" },
+      "bedrock-vault-token-123",
+    );
+    expect(nonAdaptiveOpts.bearerToken).toBe("bedrock-vault-token-123");
+    expect(nonAdaptiveOpts.reasoning).toBe("medium");
+    expect(nonAdaptiveOpts.maxTokens).toBe(32_000 + 8192);
+    expect(nonAdaptiveOpts.thinkingBudgets?.medium).toBe(8192);
+    expect(nonAdaptiveOpts.cacheRetention).toBe("short");
+
+    // Adaptive Claude keeps base maxTokens (<= 32000) and forwards bearerToken
+    const adaptiveOpts = buildBedrockStreamOptions(
+      adaptiveModel,
+      { reasoning: "high" },
+      "bedrock-vault-token-456",
+    );
+    expect(adaptiveOpts.bearerToken).toBe("bedrock-vault-token-456");
+    expect(adaptiveOpts.maxTokens).toBe(32_000);
+    expect(adaptiveOpts.reasoning).toBe("high");
+
+    // Default dispatch calls pi-ai `stream(...)` directly (never `streamSimple`), preserving `bearerToken`
+    const testApi = "test-bedrock-bearer-api" as Api;
+    let capturedStreamOpts: BedrockOptions | undefined;
+    let calledStreamSimple = false;
+    registerApiProvider(
+      {
+        api: testApi,
+        stream: (_model, _context, options) => {
+          capturedStreamOpts = options as BedrockOptions;
+          return createAssistantMessageEventStream();
+        },
+        streamSimple: () => {
+          calledStreamSimple = true;
+          return createAssistantMessageEventStream();
+        },
+      },
+      "test-bedrock-bearer",
+    );
+    try {
+      const fn = createBedrockBearerStreamFn("aws-bedrock-secret-bearer");
+      fn(
+        { ...claudeModel, api: testApi },
+        { messages: [] },
+        { reasoning: "low", sessionId: "sess-1" },
+      );
+      expect(calledStreamSimple).toBe(false);
+      expect(capturedStreamOpts?.bearerToken).toBe("aws-bedrock-secret-bearer");
+      expect(capturedStreamOpts?.sessionId).toBe("sess-1");
+      expect(capturedStreamOpts?.reasoning).toBe("low");
+      expect(capturedStreamOpts?.thinkingBudgets?.low).toBe(2048);
+    } finally {
+      unregisterApiProviders("test-bedrock-bearer");
+    }
+  });
+
+  test("resolveModelForRun preserves primary-provider slash model IDs across all slash-ID Pi providers", () => {
+    const cases: Array<{ provider: PiProviderId; model: string }> = [
+      {
+        provider: "vercel-ai-gateway",
+        model: "anthropic/claude-sonnet-4.5",
+      },
+      {
+        provider: "together",
+        model: "meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8",
+      },
+      {
+        provider: "fireworks",
+        model: "accounts/fireworks/models/deepseek-v3p1",
+      },
+      {
+        provider: "huggingface",
+        model: "deepseek-ai/DeepSeek-V3.2",
+      },
+      {
+        provider: "groq",
+        model: "meta-llama/llama-4-scout-17b-16e-instruct",
+      },
+      {
+        provider: "openrouter",
+        model: "anthropic/claude-sonnet-4.5",
+      },
+    ];
+
+    for (const { provider, model } of cases) {
+      const resolved = resolveModelForRun(
+        { provider, defaultModel: model, pinned: false },
+        { model },
+      );
+      expect(resolved.provider).toBe(provider);
+      expect(resolved.defaultModel).toBe(model);
+
+      // Single transport prefix (`<provider>/<vendor>/<model>`) still strips only the primary prefix
+      const prefixed = resolveModelForRun(
+        { provider, defaultModel: model, pinned: false },
+        { model: `${provider}/${model}` },
+      );
+      expect(prefixed.provider).toBe(provider);
+      expect(prefixed.defaultModel).toBe(model);
+    }
+
+    // Explicit secondary override.provider still switches providers cleanly
+    const switched = resolveModelForRun(
+      {
+        provider: "vercel-ai-gateway",
+        defaultModel: "anthropic/claude-sonnet-4.5",
+        pinned: false,
+      },
+      { provider: "anthropic", model: "claude-sonnet-4-5" },
+    );
+    expect(switched.provider).toBe("anthropic");
+    expect(switched.defaultModel).toBe("claude-sonnet-4-5");
+  });
+
+  test("non-/models Pi providers as primary provider load curated pi-ai fallback models when configured and stay unlisted without a key", async () => {
+    const configured = createModelCatalogue({
+      model: { provider: "minimax", defaultModel: "MiniMax-M2.7" },
+      apiKey: async () => "mm-primary-vault-key",
+      environment: {},
+      capabilitiesUrl: null,
+      fetch: (async () => {
+        throw new Error("should not fetch /models for minimax");
+      }) as unknown as typeof fetch,
+    });
+
+    const configuredResult = await configured.read();
+    expect(configuredResult.choosable).toBe(true);
+    expect(configuredResult.models.length).toBeGreaterThan(1);
+    expect(configuredResult.models.some((m) => m.id === "MiniMax-M2.7")).toBe(
+      true,
+    );
+    const configuredAvailable = await configured.available();
+    expect(configuredAvailable.listed).toBe(true);
+
+    const unconfigured = createModelCatalogue({
+      model: { provider: "minimax", defaultModel: "MiniMax-M2.7" },
+      apiKey: async () => null,
+      environment: {},
+      capabilitiesUrl: null,
+      fetch: (async () => {
+        throw new Error("should not fetch /models for unconfigured minimax");
+      }) as unknown as typeof fetch,
+    });
+
+    const unconfiguredResult = await unconfigured.read();
+    expect(unconfiguredResult.choosable).toBe(false);
+    expect(unconfiguredResult.models.map((m) => m.id)).toEqual([
+      "MiniMax-M2.7",
+    ]);
+    const unconfiguredAvailable = await unconfigured.available();
+    expect(unconfiguredAvailable.listed).toBe(false);
+  });
+
+  test("parseListing parses Together AI top-level JSON arrays and filters non-chat model types", () => {
+    const togetherPayload = [
+      {
+        id: "meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8",
+        display_name: "Llama 4 Maverick 17B",
+        type: "chat",
+        created: 1_743_000_000,
+      },
+      {
+        id: "Qwen/Qwen3-235B-A22B-Instruct",
+        display_name: "Qwen 3 235B",
+        type: "language",
+        created: 1_744_000_000,
+      },
+      {
+        id: "togethercomputer/m2-bert-80M-32k-retrieval",
+        display_name: "M2-BERT",
+        type: "embedding",
+        created: 1_700_000_000,
+      },
+      {
+        id: "black-forest-labs/FLUX.1-schnell",
+        display_name: "FLUX.1 Schnell",
+        type: "image",
+        created: 1_720_000_000,
+      },
+      {
+        id: "meta-llama/Llama-Guard-3-11B-Vision-Turbo",
+        type: "moderation",
+      },
+    ];
+
+    const parsed = parseListing(togetherPayload, Date.now());
+    expect(parsed).toHaveLength(5);
+
+    const byId = new Map(parsed.map((entry) => [entry.id, entry]));
+    expect(
+      byId.get("meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8"),
+    ).toMatchObject({
+      label: "Llama 4 Maverick 17B",
+      created: 1_743_000_000,
+    });
+    expect(
+      byId.get("meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8")?.chat,
+    ).toBeUndefined();
+    expect(byId.get("Qwen/Qwen3-235B-A22B-Instruct")?.chat).toBeUndefined();
+    expect(byId.get("togethercomputer/m2-bert-80M-32k-retrieval")?.chat).toBe(
+      false,
+    );
+    expect(byId.get("black-forest-labs/FLUX.1-schnell")?.chat).toBe(false);
+    expect(byId.get("meta-llama/Llama-Guard-3-11B-Vision-Turbo")?.chat).toBe(
+      false,
+    );
+  });
+
+  test("GET and PATCH /api/media/settings send Cache-Control: no-store", async () => {
+    const vault = createFakeVault();
+    const app = new Hono<{ Variables: AppVariables }>();
+    app.route(
+      "/",
+      createMediaSettingsRoutes({
+        requireUser: async (c, next) => {
+          c.set("actor", {
+            id: "admin-1",
+            email: "admin@example.com",
+            name: "Admin",
+            role: "admin",
+          });
+          await next();
+        },
+        store: createMemoryMediaSettingsStore(),
+        credentialService: vault.credentialService,
+        env: {},
+      }),
+    );
+
+    const getRes = await app.request("/api/media/settings");
+    expect(getRes.status).toBe(200);
+    expect(getRes.headers.get("cache-control")).toBe("no-store");
+
+    const patchRes = await app.request("/api/media/settings", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        providerKey: { provider: "opencode", apiKey: "oc-media-route-secret" },
+      }),
+    });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.headers.get("cache-control")).toBe("no-store");
   });
 });

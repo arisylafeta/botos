@@ -43,6 +43,10 @@ import { HANDOFF_TOOL } from "../agents/handoff-tool";
 import { PAUSE_TOOLS } from "../chat/types";
 import { REFUSAL_MARKER } from "../plugins/tools";
 import {
+  createBedrockBearerStreamFn,
+  isBedrockBearerModel,
+} from "./bedrock-stream";
+import {
   createGoogleOAuthStreamFn,
   isGoogleOAuthBearerModel,
   streamGoogleOAuth,
@@ -1138,7 +1142,10 @@ export function createDelegateSubagentTool(
                     Promise.resolve(null),
                 )
               : streamGoogleOAuth
-            : streamSimple);
+            : isBedrockBearerModel(resolvedAuth.model, resolvedAuth.apiKey) &&
+                resolvedAuth.apiKey
+              ? createBedrockBearerStreamFn(resolvedAuth.apiKey)
+              : streamSimple);
 
         // Force 5m prompt-cache TTL (`cacheRetention: "short"`) on short-lived children.
         // Also short-circuit immediately if the sub-agent has already been stopped/aborted

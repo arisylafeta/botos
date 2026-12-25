@@ -800,18 +800,23 @@ function anthropicEfforts(capabilities: unknown): string[] | undefined {
 }
 
 /**
- * Reads a listing in any of the shapes the sources answer with: `data[]` (OpenAI, Anthropic, any
- * gateway, the ChatGPT plan's harness) or `models[]` (xAI's language models, Google's native list),
- * keeping whatever each says about thinking, price and retirement. Skips anything without an id.
+ * Reads a listing in any of the shapes the sources answer with: a top-level array (Together AI),
+ * `data[]` (OpenAI, Anthropic, any gateway, the ChatGPT plan's harness) or `models[]` (xAI's
+ * language models, Google's native list), keeping whatever each says about thinking, price and
+ * retirement. Skips anything without an id.
  */
 export function parseListing(body: unknown, now: number): Entry[] {
   const record =
-    body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-  const data = Array.isArray(record.data)
-    ? record.data
-    : Array.isArray(record.models)
-      ? record.models
-      : [];
+    body && typeof body === "object" && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {};
+  const data = Array.isArray(body)
+    ? body
+    : Array.isArray(record.data)
+      ? record.data
+      : Array.isArray(record.models)
+        ? record.models
+        : [];
   const entries: Entry[] = [];
   for (const raw of data) {
     if (!raw || typeof raw !== "object") continue;
@@ -842,6 +847,8 @@ export function parseListing(body: unknown, now: number): Entry[] {
     ].find((value): value is string => typeof value === "string" && !!value);
     const outputs = item.output_modalities;
     const methods = item.supportedGenerationMethods;
+    const itemType =
+      typeof item.type === "string" ? item.type.trim().toLowerCase() : "";
     const price =
       typeof item.prompt_text_token_price === "number"
         ? // xAI prices in ten-thousandths of a dollar per million tokens.
@@ -861,7 +868,8 @@ export function parseListing(body: unknown, now: number): Entry[] {
         ? { defaultEffort: defaultEffort.toLowerCase() }
         : {}),
       ...((Array.isArray(outputs) && !outputs.includes("text")) ||
-      (Array.isArray(methods) && !methods.includes("generateContent"))
+      (Array.isArray(methods) && !methods.includes("generateContent")) ||
+      (itemType && NON_CHAT_MODEL_TYPES.has(itemType))
         ? { chat: false }
         : {}),
       ...(pastDate(item.shutdown_date, now) ||
@@ -899,6 +907,7 @@ const NON_CHAT_MODEL_TYPES = new Set([
   "video",
   "realtime",
   "rerank",
+  "moderation",
 ]);
 
 /** Reads models.dev's `api.json`. Anything malformed is skipped, never thrown. */
@@ -1670,18 +1679,26 @@ export function createModelCatalogue(options: {
           }
         }
       }
+      let primaryKey: string | null = null;
       if (!asked) {
-        const key =
+        primaryKey =
           source === "chatgpt" || source === "claude"
             ? null
             : await options.apiKey();
-        asked = listingRequest(options.model, source, environment, key);
+        asked = listingRequest(options.model, source, environment, primaryKey);
       }
       if (!asked) {
+        const hasPrimaryPiKey =
+          Boolean(getPiKeyProviderEntry(primaryProvider)) &&
+          Boolean(
+            primaryKey?.trim() ||
+              envCredentialForProvider(primaryProvider, environment),
+          );
         if (
           !options.model.plan &&
           (primaryProvider === "openai-codex" ||
-            primaryProvider === "github-copilot")
+            primaryProvider === "github-copilot" ||
+            hasPrimaryPiKey)
         ) {
           return { entries: [], fromFallback: true };
         }

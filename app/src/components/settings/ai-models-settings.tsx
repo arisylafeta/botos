@@ -1856,7 +1856,11 @@ function ProviderKeyDialog({
             size="sm"
             type="submit"
           >
-            {update.isPending ? "Saving…" : "Save to Vault"}
+            {update.isPending
+              ? "Saving…"
+              : hasVaultKey
+                ? "Update key"
+                : "Save to Vault"}
           </PrimaryButton>
         </DialogFooter>
       </form>
