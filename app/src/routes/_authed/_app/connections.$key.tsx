@@ -1,6 +1,7 @@
 import {
   IconAppsOff,
   IconArrowUpRight,
+  IconChevronDown,
   IconDots,
   IconPlugOff,
   IconUsers,
@@ -81,6 +82,7 @@ import {
   personalConnections,
 } from "@/lib/plugins/queries";
 import { searchTextEntry } from "@/lib/search-text";
+import { cn } from "@/lib/utils";
 
 /**
  * Whether this app is from the directory AND reached AS THIS PERSON.
@@ -246,6 +248,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
   const setup = useQuery(appSetupQueryOptions());
   const connections = useQuery(connectionsQueryOptions());
   const [notice, setNotice] = useState<string | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const queryClient = useQueryClient();
   const { confirm, dialog: confirmDialog } = useConfirm();
@@ -732,17 +735,11 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
     );
   }
 
-  const connectionMeta = connection as
-    | (typeof connection & {
-        accountLabel?: string | null;
-        canDisconnect?: boolean;
-      })
-    | undefined;
-  const accountLabel = connectionMeta?.accountLabel?.trim() || null;
+  const accountLabel = connection?.accountLabel?.trim() || null;
   const canDisconnect =
     Boolean(connection) &&
     !connection?.revoked &&
-    connectionMeta?.canDisconnect !== false;
+    connection?.canDisconnect !== false;
 
   const disconnecting = disconnect.isPending || ending;
 
@@ -867,32 +864,47 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
       ) : null}
 
       {connection ? (
-        <PageSection
-          description={`Review the permissions recorded by ${app.vendor}. They may include fewer permissions than Supabots requested.`}
-          title="Access"
-        >
-          <PageRows>
-            <Item size="sm">
-              <ItemContent>
-                <ItemTitle>Allowed</ItemTitle>
-                <ItemDescription className="line-clamp-none break-words">
-                  {connection.scope || `${app.vendor} didn't say.`}
-                </ItemDescription>
-              </ItemContent>
-            </Item>
-            <Separator />
-            <Item size="sm">
-              <ItemContent>
-                <ItemTitle>Connected</ItemTitle>
-              </ItemContent>
-              <ItemActions>
-                <span className="text-muted-foreground text-sm tabular-nums">
-                  {new Date(connection.connectedAt).toLocaleString()}
-                </span>
-              </ItemActions>
-            </Item>
-          </PageRows>
-        </PageSection>
+        <section className="mt-6">
+          <button
+            aria-expanded={detailsOpen}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1 py-1.5 font-medium text-muted-foreground text-xs outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) max-md:min-h-11"
+            onClick={() => setDetailsOpen((open) => !open)}
+            type="button"
+          >
+            <span>Connection details</span>
+            <IconChevronDown
+              aria-hidden="true"
+              className={cn(
+                "size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none",
+                detailsOpen && "rotate-180",
+              )}
+              stroke={2}
+            />
+          </button>
+          {detailsOpen ? (
+            <PageRows className="mt-2">
+              <Item size="sm">
+                <ItemContent>
+                  <ItemTitle>Connected</ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                  <span className="text-muted-foreground text-sm tabular-nums">
+                    {new Date(connection.connectedAt).toLocaleString()}
+                  </span>
+                </ItemActions>
+              </Item>
+              <Separator />
+              <Item size="sm">
+                <ItemContent>
+                  <ItemTitle>OAuth scopes</ItemTitle>
+                  <ItemDescription className="line-clamp-none break-words">
+                    {connection.scope || `${app.vendor} didn't say.`}
+                  </ItemDescription>
+                </ItemContent>
+              </Item>
+            </PageRows>
+          ) : null}
+        </section>
       ) : null}
 
       {confirmDialog}
