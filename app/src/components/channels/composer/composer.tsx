@@ -17,6 +17,7 @@ import {
   type ChangeEvent,
   type DragEvent,
   type FormEvent,
+  type KeyboardEvent,
   type ReactNode,
   type TouchEvent,
   useCallback,
@@ -93,6 +94,8 @@ import { useDictation } from "./use-dictation";
 
 /** One shared empty list, so a box with no commands does not rebuild its triggers per render. */
 const NO_COMMANDS: readonly CommandOption[] = [];
+/** One shared empty list, so streaming re-renders do not allocate a fresh `agents` array and churn PromptArea triggers/cursor. */
+const NO_AGENTS: readonly AgentOption[] = [];
 
 /**
  * The SDK's upload failure, derived rather than imported for the reason `attachments.ts` records
@@ -434,7 +437,7 @@ export function Composer({
   voiceCall,
   modelPicker,
   dock,
-  agents = [],
+  agents = NO_AGENTS,
   commands = NO_COMMANDS,
   onSubmit,
   onQueue,
@@ -1658,8 +1661,35 @@ export function Composer({
     }
     wantsFocus.current = false;
     claimedAutoFocus.current = true;
-    promptAreaRef.current?.focus();
+    const editorHasFocus =
+      typeof document !== "undefined" &&
+      Boolean(
+        document.activeElement?.closest?.('[data-slot="composer-input"]'),
+      );
+    if (!editorHasFocus) {
+      promptAreaRef.current?.focus();
+    }
   }, [autoFocus, disabled, isBusy, dictation.busy]);
+
+  const handleEditorKeyDownCapture = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      if (
+        isBusy &&
+        onSteer &&
+        event.key === "Enter" &&
+        event.shiftKey &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        steerNextSubmitRef.current = true;
+        void submitDraft(valueRef.current);
+      }
+    },
+    [isBusy, onSteer, submitDraft],
+  );
 
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -2042,7 +2072,11 @@ export function Composer({
                       </Popover>
                     ) : null}
                   </div>
-                  <div className="min-w-0 flex-1" data-slot="composer-input">
+                  <div
+                    className="min-w-0 flex-1"
+                    data-slot="composer-input"
+                    onKeyDownCapture={handleEditorKeyDownCapture}
+                  >
                     <PromptArea
                       aria-label="Message"
                       className={cn(
@@ -2131,22 +2165,7 @@ export function Composer({
               <div
                 className="min-w-0"
                 data-slot="composer-input"
-                onKeyDownCapture={(event) => {
-                  if (
-                    isBusy &&
-                    onSteer &&
-                    event.key === "Enter" &&
-                    event.shiftKey &&
-                    !event.metaKey &&
-                    !event.ctrlKey &&
-                    !event.altKey
-                  ) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    steerNextSubmitRef.current = true;
-                    void submitDraft(valueRef.current);
-                  }
-                }}
+                onKeyDownCapture={handleEditorKeyDownCapture}
               >
                 <PromptArea
                   aria-label="Message"

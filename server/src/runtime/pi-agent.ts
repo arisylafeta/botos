@@ -384,6 +384,7 @@ function buildPiTools(
   serverTools: readonly PiRuntimeTool[],
   clientTools: readonly AgUiTool[],
   emitCustomEvent?: (name: string, value: unknown) => void,
+  onClientToolYield?: () => void,
 ): { tools: AgentTool<TSchema>[]; clientToolNames: Set<string> } {
   const byName = new Map<string, AgentTool<TSchema>>();
   const clientToolNames = new Set<string>();
@@ -413,11 +414,14 @@ function buildPiTools(
       label: tool.name,
       description: tool.description,
       parameters: toTypeBoxSchema(tool.parameters),
-      execute: async () => ({
-        content: [{ type: "text", text: "Delegated to AG-UI client." }],
-        details: { delegatedToClient: true },
-        terminate: true,
-      }),
+      execute: async () => {
+        onClientToolYield?.();
+        return {
+          content: [{ type: "text", text: "Delegated to AG-UI client." }],
+          details: { delegatedToClient: true },
+          terminate: true,
+        };
+      },
     });
   }
 
@@ -521,6 +525,8 @@ export class PiAgUiAgent extends AbstractAgent {
   private readonly options: PiAgUiAgentOptions;
   private activeAgent: Agent | undefined;
   private activeAbortController: AbortController | undefined;
+  private unconsumedSteers: string[] = [];
+  private yieldedToClientTools = false;
 
   constructor(options: PiAgUiAgentOptions = {}) {
     super({
@@ -535,6 +541,7 @@ export class PiAgUiAgent extends AbstractAgent {
   }
 
   override abortRun(): void {
+    this.unconsumedSteers = [];
     this.activeAbortController?.abort();
     this.activeAgent?.abort();
     super.abortRun();
@@ -544,13 +551,31 @@ export class PiAgUiAgent extends AbstractAgent {
   steer(text: string): boolean {
     const trimmed = text.trim();
     if (!trimmed || !this.activeAgent) return false;
-    this.activeAgent.steer({
-      role: "user",
-      content: trimmed,
-      timestamp: Date.now(),
-    });
+    this.unconsumedSteers.push(trimmed);
+    if (!this.yieldedToClientTools) {
+      this.activeAgent.steer({
+        role: "user",
+        content: trimmed,
+        timestamp: Date.now(),
+      });
+    }
     return true;
   }
+
+  /**
+   * Drains any steering messages accepted while this step was streaming but not yet delivered
+   * (e.g. because Pi yielded to `HeadlessToolsMiddleware` to run `computer_run_command`).
+   */
+  takeUnconsumedSteers(): string[] {
+    if (this.unconsumedSteers.length === 0) return [];
+    return this.unconsumedSteers.splice(0);
+  }
+
+  /**
+   * Optional hook overridden by `buildAgents` so per-turn headless sandbox tools (e.g.
+   * `computer_run_command`) are also made available to `delegate_subagent` worker sub-agents.
+   */
+  setExtraSubagentTools(_tools: readonly PiRuntimeTool[]): void {}
 
   /** Expose configured provider/model identifiers for structured server error logs. */
   getModelInfo(): { provider?: string; model?: string } {
@@ -864,10 +889,16 @@ export class PiAgUiAgent extends AbstractAgent {
               value,
             } as BaseEvent);
           };
+          this.yieldedToClientTools = false;
+          this.unconsumedSteers = [];
           const { tools: piTools, clientToolNames } = buildPiTools(
             serverTools,
             input.tools ?? [],
             emitCustomEvent,
+            () => {
+              this.yieldedToClientTools = true;
+              localAgent?.clearSteeringQueue();
+            },
           );
 
           const lastMessage = piMessages[piMessages.length - 1];
@@ -920,6 +951,29 @@ export class PiAgUiAgent extends AbstractAgent {
 
             switch (event.type) {
               case "message_start": {
+                if (
+                  event.message.role === "user" &&
+                  this.unconsumedSteers.length > 0
+                ) {
+                  const rawContent = event.message.content;
+                  const textContent =
+                    typeof rawContent === "string"
+                      ? rawContent.trim()
+                      : Array.isArray(rawContent)
+                        ? rawContent
+                            .filter(
+                              (b): b is { type: "text"; text: string } =>
+                                b.type === "text",
+                            )
+                            .map((b) => b.text)
+                            .join("")
+                            .trim()
+                        : "";
+                  const idx = this.unconsumedSteers.indexOf(textContent);
+                  if (idx !== -1) {
+                    this.unconsumedSteers.splice(idx, 1);
+                  }
+                }
                 if (event.message.role === "assistant") {
                   closeReasoningSpan();
                   closeTextSpan();

@@ -144,6 +144,7 @@ export interface DelegateSubagentResult {
 }
 
 export const SUBAGENT_DELEGATION_GUIDANCE = `You can call \`${DELEGATE_SUBAGENT_TOOL}\` to delegate independent research or analysis slices to bounded sub-agents (up to ${MAX_SUBAGENT_CALLS_PER_TURN} per turn, ${MAX_CONCURRENT_SUBAGENTS} concurrent).
+- Always call \`${DELEGATE_SUBAGENT_TOOL}\` (never call the retired legacy tool name \`run_subagent\`, even if older turns in this conversation used it).
 - Call \`${DELEGATE_SUBAGENT_TOOL}\` multiple times in parallel when a task splits into independent slices (e.g. comparing vendors, auditing separate modules, or gathering parallel research), then synthesize the returned summaries into one clear answer.
 - Use \`mode: "research"\` (default, read-only tools) for information gathering and analysis; use \`mode: "worker"\` when the slice needs safe non-interactive app tools or sandbox computer tools (\`computer_*\` for parallel repo audits, builds, and coding inside the isolated sandbox container).
 - Sub-agents run in isolated context with no access to prior chat history, so include every needed detail inside \`task\` and \`context\`. Sub-agents cannot spawn further sub-agents or pause for human approval.

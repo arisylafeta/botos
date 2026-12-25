@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { type BaseEvent, EventType, type RunAgentInput } from "@ag-ui/client";
 import type { StreamFn } from "@mariozechner/pi-agent-core";
 import {
@@ -7,7 +7,7 @@ import {
   createAssistantMessageEventStream,
   type Model,
 } from "@mariozechner/pi-ai";
-import { finalize, lastValueFrom, toArray } from "rxjs";
+import { finalize, lastValueFrom, of, toArray } from "rxjs";
 import { z } from "zod";
 import { buildAgents } from "../../src/agent-builder";
 import { createPiRuntimeAgent, PiAgUiAgent } from "../../src/runtime";
@@ -1000,5 +1000,143 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
     expect(res3.content[0]?.text).toBe(
       "[Tool execution was interrupted before completing.]",
     );
+  });
+
+  test("live steer during client/headless tool call yields cleanly without hallucinating and preserves unconsumed steer", async () => {
+    let llmCalls = 0;
+    let releaseStream: (() => void) | null = null;
+    const streamStarted = new Promise<void>((resolve) => {
+      releaseStream = resolve;
+    });
+
+    const streamFn: StreamFn = () => {
+      llmCalls += 1;
+      const stream = createAssistantMessageEventStream();
+      queueMicrotask(() => {
+        const partial = makeAssistantMessage({
+          content: [
+            {
+              type: "toolCall",
+              id: "tc-cmd-1",
+              name: "computer_run_command",
+              arguments: { command: "ls -la" },
+            },
+          ],
+          stopReason: "toolUse",
+        });
+        stream.push({ type: "start", partial });
+        stream.push({ type: "toolcall_start", contentIndex: 0, partial });
+        releaseStream?.();
+        setTimeout(() => {
+          stream.push({
+            type: "toolcall_end",
+            contentIndex: 0,
+            toolCall: {
+              type: "toolCall",
+              id: "tc-cmd-1",
+              name: "computer_run_command",
+              arguments: { command: "ls -la" },
+            },
+            partial,
+          });
+          stream.push({ type: "done", reason: "toolUse", message: partial });
+          stream.end();
+        }, 15);
+      });
+      return stream;
+    };
+
+    const agent = createPiRuntimeAgent({
+      agentId: "devin",
+      systemPrompt: "You are a developer bot.",
+      model: TEST_MODEL,
+      apiKey: "test-key",
+      streamFn,
+    });
+
+    const runPromise = collectEvents(
+      agent,
+      makeInput({
+        tools: [
+          {
+            name: "computer_run_command",
+            description: "Run shell command",
+            parameters: {
+              type: "object",
+              properties: { command: { type: "string" } },
+              required: ["command"],
+            },
+          },
+        ],
+      }),
+    );
+
+    await streamStarted;
+    expect(agent.steer("focus on auth first")).toBe(true);
+
+    const events = await runPromise;
+    expect(events.some((e) => e.type === EventType.RUN_FINISHED)).toBe(true);
+    // Must yield after the client tool call (1 LLM call, NOT continuing with "Delegated to AG-UI client.")
+    expect(llmCalls).toBe(1);
+    // The steer message must be preserved for HeadlessToolsMiddleware's next segment!
+    expect(agent.takeUnconsumedSteers()).toEqual(["focus on auth first"]);
+    expect(agent.takeUnconsumedSteers()).toEqual([]);
+  });
+
+  test("buildAgents buffers live steers while between Pi steps and injects them on the next run segment", async () => {
+    const seenInputs: RunAgentInput[] = [];
+    const runSpy = spyOn(PiAgUiAgent.prototype, "run").mockImplementation(
+      function (this: PiAgUiAgent, input: RunAgentInput) {
+        seenInputs.push(input);
+        return of({
+          type: EventType.RUN_FINISHED,
+          threadId: input.threadId,
+          runId: input.runId,
+        });
+      },
+    );
+
+    try {
+      const agents = await buildAgents(
+        [
+          {
+            id: "devin",
+            name: "Devin",
+            type: "built_in",
+            systemPrompt: "You are Devin.",
+          },
+        ],
+        { provider: "anthropic", defaultModel: "claude-sonnet-4-5" },
+        "test-key",
+      );
+      const devin = agents.devin as PiAgUiAgent;
+      // Simulate user steering while HeadlessToolsMiddleware is executing computer_run_command (activeTurnAgent === null)
+      expect(devin.steer("skip linting, run unit tests")).toBe(true);
+
+      await lastValueFrom(
+        devin
+          .run(
+            makeInput({
+              messages: [
+                { id: "u-1", role: "user", content: "Check the repo" },
+                {
+                  id: "t-1",
+                  role: "tool",
+                  toolCallId: "tc-1",
+                  content: "exit 0",
+                },
+              ],
+            }),
+          )
+          .pipe(toArray()),
+      );
+
+      expect(seenInputs).toHaveLength(1);
+      const lastMsg = seenInputs[0]?.messages.at(-1);
+      expect(lastMsg?.role).toBe("user");
+      expect(lastMsg?.content).toBe("skip linting, run unit tests");
+    } finally {
+      runSpy.mockRestore();
+    }
   });
 });

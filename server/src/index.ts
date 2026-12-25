@@ -4222,6 +4222,39 @@ const app = createApp(
                   ),
                 );
               }
+              if (agent instanceof PiAgUiAgent && computerTools.length > 0) {
+                const readOnlyComputerTools = new Set([
+                  "computer_read",
+                  "computer_snapshot",
+                  "computer_screenshot",
+                  "computer_scroll",
+                  "computer_list_files",
+                  "computer_read_file",
+                ]);
+                agent.setExtraSubagentTools(
+                  computerTools
+                    .filter(
+                      (tool) =>
+                        !PAUSE_TOOLS.has(tool.definition.name) && !tool.hidden,
+                    )
+                    .map((tool) => ({
+                      name: tool.definition.name,
+                      description: tool.definition.description,
+                      parameters: tool.definition.parameters,
+                      ...(readOnlyComputerTools.has(tool.definition.name)
+                        ? { reads: true }
+                        : {}),
+                      execute: (args, execCtx) =>
+                        tool.execute(args, {
+                          toolCallId:
+                            execCtx?.toolCallId ?? crypto.randomUUID(),
+                          signal:
+                            execCtx?.abortSignal ??
+                            new AbortController().signal,
+                        }),
+                    })),
+                );
+              }
               const isDirectChat =
                 ctx.kind === "chat" || ctx.kind === "approval_resume";
               const basePauseTools =

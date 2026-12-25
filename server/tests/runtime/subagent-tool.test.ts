@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { EventType } from "@ag-ui/client";
 import type { StreamFn } from "@mariozechner/pi-agent-core";
 import {
@@ -8,6 +8,7 @@ import {
   type Model,
 } from "@mariozechner/pi-ai";
 import { ownToolSubject, readToolName } from "@openbot/shared/tool-name";
+import { of } from "rxjs";
 import { z } from "zod";
 import { buildAgents } from "../../src/agent-builder";
 import { REFUSAL_MARKER } from "../../src/plugins/tools";
@@ -16,8 +17,11 @@ import {
   DELEGATE_SUBAGENT_TOOL,
   type DelegateSubagentResult,
   filterToolsForSubagent,
+  PiAgUiAgent,
   type PiRuntimeTool,
+  START_BOT_GOAL_TOOL,
   SUBAGENT_DELEGATION_GUIDANCE,
+  TODO_LIST_TOOL,
   truncateHeadTail,
 } from "../../src/runtime";
 
@@ -481,5 +485,135 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
     expect(
       ownToolSubject(DELEGATE_SUBAGENT_TOOL, { role: "Pricing Researcher" }),
     ).toBe("Pricing Researcher");
+  });
+
+  test("reserves tool-budget slots for delegate_subagent, todo_list, and start_bot_goal even when bot has 140+ tools", async () => {
+    let capturedTools: readonly PiRuntimeTool[] = [];
+    let capturedPrompt = "";
+    const runSpy = spyOn(PiAgUiAgent.prototype, "run").mockImplementation(
+      function (this: PiAgUiAgent, input) {
+        const opts = (
+          this as unknown as {
+            options: {
+              tools?: readonly PiRuntimeTool[];
+              systemPrompt?: string;
+            };
+          }
+        ).options;
+        capturedTools = opts.tools ?? [];
+        capturedPrompt = opts.systemPrompt ?? "";
+        return of({
+          type: EventType.RUN_FINISHED,
+          threadId: input.threadId,
+          runId: input.runId,
+        });
+      },
+    );
+
+    try {
+      const heavyTools = Array.from({ length: 140 }, (_, i) => ({
+        name: `mcp__composio__action_${i}`,
+        description: `Action ${i}`,
+        parameters: z.object({}),
+        execute: async () => ({ ok: true }),
+      }));
+
+      const agents = await buildAgents(
+        [
+          {
+            id: "devin",
+            name: "Devin",
+            type: "built_in",
+            systemPrompt: "You are Devin.",
+          },
+        ],
+        { provider: "anthropic", defaultModel: "claude-sonnet-4-5" },
+        "test-key",
+        undefined,
+        async () => heavyTools,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { kind: "person", id: "user-1", name: "Ari" },
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        () => makeDummyTool(TODO_LIST_TOOL),
+        undefined,
+        undefined,
+        () => makeDummyTool(START_BOT_GOAL_TOOL),
+      );
+
+      const devin = agents.devin as PiAgUiAgent;
+      devin.setExtraSubagentTools([
+        makeDummyTool("computer_read_file", { reads: true }),
+        makeDummyTool("computer_run_command"),
+      ]);
+
+      const inputTools = Array.from({ length: 15 }, (_, i) => ({
+        name: `computer_tool_${i}`,
+        description: `Computer tool ${i}`,
+        parameters: { type: "object", properties: {} },
+      }));
+
+      await new Promise<void>((resolve, reject) => {
+        devin
+          .run({
+            threadId: "t-budget",
+            runId: "r-budget",
+            state: {},
+            messages: [{ id: "m-1", role: "user", content: "Audit repo" }],
+            tools: inputTools,
+            context: [],
+            forwardedProps: {},
+          })
+          .subscribe({
+            complete: () => resolve(),
+            error: reject,
+          });
+      });
+
+      const names = new Set(capturedTools.map((t) => t.name));
+      expect(names.has(DELEGATE_SUBAGENT_TOOL)).toBe(true);
+      expect(names.has(TODO_LIST_TOOL)).toBe(true);
+      expect(names.has(START_BOT_GOAL_TOOL)).toBe(true);
+      expect(capturedPrompt).toContain("delegate_subagent");
+      expect(capturedPrompt).toContain("todo_list");
+      expect(capturedPrompt).toContain("start_bot_goal");
+
+      // Total unique tools across server + client must NEVER exceed 128
+      const totalUnique = new Set([
+        ...capturedTools.map((t) => t.name),
+        ...inputTools.map((t) => t.name),
+      ]);
+      expect(totalUnique.size).toBeLessThanOrEqual(128);
+
+      // Verify research vs worker sandbox filtering for extraSubagentTools
+      const extraTools = [
+        makeDummyTool("computer_read_file", { reads: true }),
+        makeDummyTool("computer_run_command"),
+      ];
+      expect(
+        filterToolsForSubagent(extraTools, "research").map((t) => t.name),
+      ).toEqual(["computer_read_file"]);
+      expect(
+        filterToolsForSubagent(extraTools, "worker").map((t) => t.name),
+      ).toEqual(["computer_read_file", "computer_run_command"]);
+    } finally {
+      runSpy.mockRestore();
+    }
   });
 });

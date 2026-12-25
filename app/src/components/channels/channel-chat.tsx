@@ -491,12 +491,9 @@ export function ChannelChat({
    * `file` parts. A screenshot with no words is a message too. Throwing hands the words and chips
    * back to the box.
    */
-  const submitDraft = useCallback(
-    async (draft: ComposerDraft) => {
-      await sendText(draft.text, chatFilesOf(draft.attachments));
-    },
-    [sendText],
-  );
+  const submitDraft = useCallback(async (draft: ComposerDraft) => {
+    await sendTextRef.current(draft.text, chatFilesOf(draft.attachments));
+  }, []);
 
   /** What the working bar over the composer says; null once the turn is over. */
   const workingLabel = deriveLiveWorkingLabel(chat.messages, chat.isStreaming);

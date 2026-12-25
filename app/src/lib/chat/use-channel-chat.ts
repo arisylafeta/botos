@@ -119,16 +119,16 @@ export function useChannelChat({
       onDataPartRef.current?.(part as { type: string; data?: unknown });
     },
     onFinish: ({ message, isError }) => {
-      // Never overwrite optimistic local messages with server history on error:
-      // if the request failed before Postgres persisted the user message,
-      // keeping the local user message allows 1-click Retry to resend it cleanly.
-      if (isError) return;
-      void refetchRef.current();
       if (botIdRef.current) {
         void queryClient.invalidateQueries({
           queryKey: botDockKeys.bot(botIdRef.current),
         });
       }
+      // Never overwrite optimistic local messages with server history on error:
+      // if the request failed before Postgres persisted the user message,
+      // keeping the local user message allows 1-click Retry to resend it cleanly.
+      if (isError) return;
+      void refetchRef.current();
       const text = message.parts
         .map((part) => (part.type === "text" ? part.text : ""))
         .filter(Boolean)

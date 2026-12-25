@@ -985,24 +985,56 @@ export async function buildAgents(
       // Resolve per-turn dynamic tools (handoffs, picked model, timezone) cleanly before running Pi.
       // Track the active per-turn PiAgUiAgent so `runtimeAgent.abortRun()` immediately aborts
       // both the parent turn and any in-flight child sub-agents (even if Stop fires mid-setup).
+      // Buffer live steering messages sent while HeadlessToolsMiddleware is executing an external
+      // or sandbox tool (when `activeTurnAgent` is between Pi LLM steps) and inject them on the
+      // very next `runtimeAgent.run(nextInput)` step.
       let activeTurnAgent: PiAgUiAgent | null = null;
       let abortRequested = false;
+      const pendingSteerMessages: string[] = [];
+      let extraSubagentTools: readonly PiRuntimeTool[] = [];
       const originalRun = runtimeAgent.run.bind(runtimeAgent);
-      runtimeAgent.steer = (text: string) =>
-        activeTurnAgent ? activeTurnAgent.steer(text) : false;
+      runtimeAgent.setExtraSubagentTools = (tools) => {
+        extraSubagentTools = tools;
+      };
+      runtimeAgent.steer = (text: string) => {
+        const trimmed = text.trim();
+        if (!trimmed) return false;
+        if (activeTurnAgent?.steer(trimmed)) return true;
+        pendingSteerMessages.push(trimmed);
+        return true;
+      };
       runtimeAgent.abortRun = () => {
         abortRequested = true;
+        pendingSteerMessages.length = 0;
         activeTurnAgent?.abortRun();
       };
       runtimeAgent.run = (input) =>
         defer(() => {
           abortRequested = false;
           activeTurnAgent = null;
+          const drainedSteers =
+            pendingSteerMessages.length > 0
+              ? pendingSteerMessages.splice(0)
+              : [];
+          const runInput =
+            drainedSteers.length > 0
+              ? {
+                  ...input,
+                  messages: [
+                    ...(input.messages ?? []),
+                    {
+                      id: `steer-${crypto.randomUUID()}`,
+                      role: "user" as const,
+                      content: drainedSteers.join("\n\n"),
+                    },
+                  ],
+                }
+              : input;
           return from(
             (async () => {
-              const allowsTools = holdsTools ? holdsTools(input) : true;
+              const allowsTools = holdsTools ? holdsTools(runInput) : true;
               const runChoice = pickedModel
-                ? await pickedModel(input).catch(() => null)
+                ? await pickedModel(runInput).catch(() => null)
                 : null;
               const effectiveModel: RuntimeModel = runChoice
                 ? resolveModelForRun(model, runChoice)
@@ -1018,10 +1050,10 @@ export async function buildAgents(
               const [handoffTools, dynamicTurnTools, vendors, apps] =
                 await Promise.all([
                   allowsTools && handoff
-                    ? handoff(agent.id, input).catch(() => [])
+                    ? handoff(agent.id, runInput).catch(() => [])
                     : [],
                   allowsTools && turnTools
-                    ? turnTools(agent.id, input).catch(() => [])
+                    ? turnTools(agent.id, runInput).catch(() => [])
                     : [],
                   loadVendors ? loadVendors().catch(() => []) : [],
                   loadApps
@@ -1033,15 +1065,15 @@ export async function buildAgents(
               const resolvedTurnTools = allowsTools
                 ? [...baseTools, ...handoffTools, ...dynamicTurnTools]
                 : [];
-              const canRequestAppConnect = (input.tools ?? []).some(
+              const canRequestAppConnect = (runInput.tools ?? []).some(
                 (tool) => tool.name === REQUEST_APP_CONNECT_TOOL,
               );
-              const hasArtifactTools = (input.tools ?? []).some(
+              const hasArtifactTools = (runInput.tools ?? []).some(
                 (tool) =>
                   tool.name === "artifact_create" ||
                   tool.name === "artifact_edit",
               );
-              const hasActionCardTools = (input.tools ?? []).some(
+              const hasActionCardTools = (runInput.tools ?? []).some(
                 (tool) =>
                   tool.name === "propose_action_card" ||
                   tool.name === "update_action_card",
@@ -1049,13 +1081,42 @@ export async function buildAgents(
               const hasDiscover = resolvedTurnTools.some(
                 (tool) => tool.name === DISCOVER_APPS_TOOL,
               );
+              const asksEveryStep = asksEveryStepForRun
+                ? await asksEveryStepForRun(runInput).catch(() => false)
+                : false;
+              const todoTool =
+                allowsTools && todoToolForBot ? todoToolForBot(agent.id) : null;
+              const goalTool =
+                allowsTools && initiator?.kind === "person" && goalToolForBot
+                  ? goalToolForBot(agent.id)
+                  : null;
+
+              // Reserve priority slots for built-in runtime tools (subagents, Bot Todos, Bot Goals)
+              // BEFORE `fitTurnTools` fills up to the provider tool ceiling (e.g. 128), so heavy
+              // MCP/Composio grants can never silently crowd them out.
+              const inputToolNames = new Set(
+                (runInput.tools ?? []).map((tool) => tool.name),
+              );
+              const wantsSubagentTool =
+                !asksEveryStep &&
+                allowsTools &&
+                !inputToolNames.has(DELEGATE_SUBAGENT_TOOL);
+              const wantsTodoTool =
+                todoTool !== null && !inputToolNames.has(TODO_LIST_TOOL);
+              const wantsGoalTool =
+                goalTool !== null && !inputToolNames.has(START_BOT_GOAL_TOOL);
+              const reservedRuntimeSlots =
+                (wantsSubagentTool ? 1 : 0) +
+                (wantsTodoTool ? 1 : 0) +
+                (wantsGoalTool ? 1 : 0);
+
               const modelLimit = toolLimitFor(effectiveModel);
               const effectiveLimit = modelLimit?.limit ?? MODEL_TOOL_LIMIT;
               const { kept: fittedTools, later } = fitTurnTools({
                 tools: resolvedTurnTools,
-                inputTools: input.tools,
-                messages: input.messages,
-                limit: effectiveLimit,
+                inputTools: runInput.tools,
+                messages: runInput.messages,
+                limit: Math.max(1, effectiveLimit - reservedRuntimeSlots),
               });
               const toolGuidance = grantedToolGuidance(
                 resolvedTurnTools,
@@ -1068,24 +1129,24 @@ export async function buildAgents(
               const hasSearch =
                 holdsWebSearch(fittedTools) ||
                 fittedTools.some((tool) => tool.name === "web_search");
-              const timeZone = runTimeZone(input.context);
+              const timeZone = runTimeZone(runInput.context);
               const limitForRefusal = modelLimit ?? {
                 provider: OPENBOT_TOOL_LIMIT,
                 limit: effectiveLimit,
               };
               const fittedPiTools = buildPiTools(fittedTools);
               const turnPiTools: PiRuntimeTool[] = [...fittedPiTools];
-              const asksEveryStep = asksEveryStepForRun
-                ? await asksEveryStepForRun(input).catch(() => false)
-                : false;
+              const totalUniqueTools = () => {
+                const names = new Set(turnPiTools.map((tool) => tool.name));
+                for (const name of inputToolNames) names.add(name);
+                return names.size;
+              };
               const includeSubagentTool =
-                !asksEveryStep &&
-                allowsTools &&
+                wantsSubagentTool &&
                 !turnPiTools.some(
                   (tool) => tool.name === DELEGATE_SUBAGENT_TOOL,
                 ) &&
-                turnPiTools.length + (input.tools?.length ?? 0) <
-                  limitForRefusal.limit;
+                totalUniqueTools() < limitForRefusal.limit;
               if (includeSubagentTool) {
                 turnPiTools.push(
                   createDelegateSubagentTool({
@@ -1095,34 +1156,28 @@ export async function buildAgents(
                     apiKey: effectiveApiKey,
                     resolveWebOAuthToken,
                     thinkingLevel: effectiveModel.effort,
-                    parentTools: fittedPiTools,
+                    parentTools: [...fittedPiTools, ...extraSubagentTools],
                     ...(onSubagentApprovalSuspended
                       ? { onApprovalSuspended: onSubagentApprovalSuspended }
                       : {}),
                   }),
                 );
               }
-              const todoTool =
-                allowsTools && todoToolForBot ? todoToolForBot(agent.id) : null;
               const includeTodoTool =
+                wantsTodoTool &&
                 todoTool !== null &&
                 !turnPiTools.some((tool) => tool.name === TODO_LIST_TOOL) &&
-                turnPiTools.length + (input.tools?.length ?? 0) <
-                  limitForRefusal.limit;
+                totalUniqueTools() < limitForRefusal.limit;
               if (includeTodoTool && todoTool) {
                 turnPiTools.push(todoTool);
               }
-              const goalTool =
-                allowsTools && initiator?.kind === "person" && goalToolForBot
-                  ? goalToolForBot(agent.id)
-                  : null;
               const includeGoalTool =
+                wantsGoalTool &&
                 goalTool !== null &&
                 !turnPiTools.some(
                   (tool) => tool.name === START_BOT_GOAL_TOOL,
                 ) &&
-                turnPiTools.length + (input.tools?.length ?? 0) <
-                  limitForRefusal.limit;
+                totalUniqueTools() < limitForRefusal.limit;
               if (includeGoalTool && goalTool) {
                 turnPiTools.push(goalTool);
               }
@@ -1208,9 +1263,54 @@ export async function buildAgents(
                     if (abortRequested) {
                       agentInstance.abortRun();
                     }
-                    const sub = agentInstance.run(input).subscribe(observer);
+                    // Also drain any steer that arrived during async setup above before `run` subscribed.
+                    const setupSteers =
+                      pendingSteerMessages.length > 0
+                        ? pendingSteerMessages.splice(0)
+                        : [];
+                    const finalRunInput =
+                      setupSteers.length > 0
+                        ? {
+                            ...runInput,
+                            messages: [
+                              ...(runInput.messages ?? []),
+                              {
+                                id: `steer-${crypto.randomUUID()}`,
+                                role: "user" as const,
+                                content: setupSteers.join("\n\n"),
+                              },
+                            ],
+                          }
+                        : runInput;
+                    const sub = agentInstance.run(finalRunInput).subscribe({
+                      next: (ev) => observer.next(ev),
+                      error: (err) => {
+                        if (activeTurnAgent === agentInstance) {
+                          activeTurnAgent = null;
+                        }
+                        observer.error(err);
+                      },
+                      complete: () => {
+                        if (!abortRequested) {
+                          const leftover = agentInstance.takeUnconsumedSteers();
+                          if (leftover.length > 0) {
+                            pendingSteerMessages.unshift(...leftover);
+                          }
+                        }
+                        if (activeTurnAgent === agentInstance) {
+                          activeTurnAgent = null;
+                        }
+                        observer.complete();
+                      },
+                    });
                     return () => {
                       sub.unsubscribe();
+                      if (!abortRequested) {
+                        const leftover = agentInstance.takeUnconsumedSteers();
+                        if (leftover.length > 0) {
+                          pendingSteerMessages.unshift(...leftover);
+                        }
+                      }
                       if (activeTurnAgent === agentInstance) {
                         activeTurnAgent = null;
                       }
