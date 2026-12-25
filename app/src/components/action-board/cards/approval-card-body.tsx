@@ -41,7 +41,7 @@ export function ApprovalCardBody({
           <div className="flex flex-col gap-1 text-[11.5px]">
             <div className="flex items-baseline gap-2">
               <span className="shrink-0 text-muted-foreground">To</span>
-              <span className="min-w-0 truncate font-medium text-foreground">
+              <span className="min-w-0 break-words font-medium text-foreground">
                 {preview.to}
               </span>
             </div>
@@ -124,7 +124,7 @@ export function ApprovalCardBody({
               </span>
               <span
                 className={cn(
-                  "min-w-0 truncate text-right font-mono text-[11.5px] tabular-nums",
+                  "min-w-0 break-words text-right font-mono text-[11.5px] tabular-nums",
                   row.tone === "good" &&
                     "font-medium text-emerald-700 dark:text-emerald-400",
                   row.tone === "warn" &&

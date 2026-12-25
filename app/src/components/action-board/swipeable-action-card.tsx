@@ -91,7 +91,7 @@ export function SwipeableActionCard({
   );
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (!dragEnabled) return;
+    if (!dragEnabled || event.pointerType === "mouse") return;
     const target = event.target;
     if (
       target instanceof Element &&
@@ -122,15 +122,15 @@ export function SwipeableActionCard({
 
     const isHorizontal = Math.abs(info.offset.x) > Math.abs(info.offset.y);
     const shouldReject =
-      info.offset.x <= -SWIPE_OFFSET_THRESHOLD ||
-      (isHorizontal &&
-        info.offset.x <= -SWIPE_VELOCITY_MIN_OFFSET &&
-        info.velocity.x <= -SWIPE_VELOCITY_THRESHOLD);
+      isHorizontal &&
+      (info.offset.x <= -SWIPE_OFFSET_THRESHOLD ||
+        (info.offset.x <= -SWIPE_VELOCITY_MIN_OFFSET &&
+          info.velocity.x <= -SWIPE_VELOCITY_THRESHOLD));
     const shouldApprove =
       canApprove &&
+      isHorizontal &&
       (info.offset.x >= SWIPE_OFFSET_THRESHOLD ||
-        (isHorizontal &&
-          info.offset.x >= SWIPE_VELOCITY_MIN_OFFSET &&
+        (info.offset.x >= SWIPE_VELOCITY_MIN_OFFSET &&
           info.velocity.x >= SWIPE_VELOCITY_THRESHOLD));
 
     if (shouldReject) {
