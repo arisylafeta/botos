@@ -1,5 +1,4 @@
 import type { BotBrowserApiState } from "@openbot/shared/bot-browser";
-import { RECORDER_COLLECTS_SHORT } from "@openbot/shared/recorder-disclosure";
 import {
   IconAlertTriangle,
   IconLock,
@@ -17,7 +16,7 @@ import {
   useClearBrowserData,
   useOpenedTab,
 } from "@/components/browser/browser-bar";
-import { NarrationRow } from "@/components/browser/narration";
+import { NarrationRow, NarrationSwitch } from "@/components/browser/narration";
 import {
   type NarrationChoice,
   NarrationChoiceDialog,
@@ -25,8 +24,10 @@ import {
 } from "@/components/browser/narration-choice";
 import {
   narrationLanguage,
+  RecordingBar,
   RecordingMark,
   RecordingRow,
+  StoppedNotice,
   StoppedRow,
   useRecordingWith,
 } from "@/components/browser/recording";
@@ -75,11 +76,14 @@ export function BotBrowserBar({
   botId,
   state,
   onNavigated,
+  toolbarEnd,
   children,
 }: {
   botId: string;
   state: BotBrowserApiState | undefined;
   onNavigated?: () => void;
+  /** Optional compact action at the end of the address toolbar (e.g. inline Record popover). */
+  toolbarEnd?: ReactNode;
   children: ReactNode;
 }) {
   const tabs = useMutation(botBrowserTabsMutationOptions(queryClient, botId));
@@ -127,25 +131,51 @@ export function BotBrowserBar({
         tabs={state !== undefined}
       >
         {state ? (
-          <AddressBar
-            // A new tab, switching to one, or the wheel changing hands starts the bar again from the tab's own address:
-            // an address half typed before the wheel went is not where the browser is when it comes back.
-            key={`${active?.id ?? "none"}:${state.mine}`}
-            address={shownAddress(active)}
-            disabled={!state.open || !active}
-            readOnly={!state.mine}
-            focus={newTab.focus}
-            onFocused={newTab.onFocused}
-            onGo={(url) => {
-              navigate.mutate({ url });
-              // Away to the page, as Chrome's address bar does: the next keys are for the page that opens.
-              onNavigated?.();
-            }}
-            onMove={(action) => navigate.mutate({ action })}
-            // Only for the person holding the wheel, so the browser is never wiped under the Bot. Open or closed: its
-            // data is there either way, and a running recording of theirs is ended by the clear itself.
-            clear={{ disabled: !state.mine, ask: clearing.ask }}
-          />
+          toolbarEnd ? (
+            <div className="flex flex-wrap items-center gap-2 p-2">
+              <AddressBar
+                // A new tab, switching to one, or the wheel changing hands starts the bar again from the tab's own address:
+                // an address half typed before the wheel went is not where the browser is when it comes back.
+                key={`${active?.id ?? "none"}:${state.mine}`}
+                address={shownAddress(active)}
+                className="min-w-48 flex-1 p-0"
+                disabled={!state.open || !active}
+                readOnly={!state.mine}
+                focus={newTab.focus}
+                onFocused={newTab.onFocused}
+                onGo={(url) => {
+                  navigate.mutate({ url });
+                  // Away to the page, as Chrome's address bar does: the next keys are for the page that opens.
+                  onNavigated?.();
+                }}
+                onMove={(action) => navigate.mutate({ action })}
+                // Only for the person holding the wheel, so the browser is never wiped under the Bot. Open or closed: its
+                // data is there either way, and a running recording of theirs is ended by the clear itself.
+                clear={{ disabled: !state.mine, ask: clearing.ask }}
+              />
+              <div className="ml-auto min-w-0">{toolbarEnd}</div>
+            </div>
+          ) : (
+            <AddressBar
+              // A new tab, switching to one, or the wheel changing hands starts the bar again from the tab's own address:
+              // an address half typed before the wheel went is not where the browser is when it comes back.
+              key={`${active?.id ?? "none"}:${state.mine}`}
+              address={shownAddress(active)}
+              disabled={!state.open || !active}
+              readOnly={!state.mine}
+              focus={newTab.focus}
+              onFocused={newTab.onFocused}
+              onGo={(url) => {
+                navigate.mutate({ url });
+                // Away to the page, as Chrome's address bar does: the next keys are for the page that opens.
+                onNavigated?.();
+              }}
+              onMove={(action) => navigate.mutate({ action })}
+              // Only for the person holding the wheel, so the browser is never wiped under the Bot. Open or closed: its
+              // data is there either way, and a running recording of theirs is ended by the clear itself.
+              clear={{ disabled: !state.mine, ask: clearing.ask }}
+            />
+          )
         ) : null}
         {failure ? (
           <p className="flex items-start gap-2 px-3 py-2 text-sm" role="alert">
@@ -292,6 +322,60 @@ function useBotRecording(
 }
 
 /**
+ * Compact toolbar Record control for the minimal maximized Bot browser (mirrors `ScreenBrowser`'s
+ * `RecordingBar`): one pill button at the end of the address bar with zero prose wall on screen.
+ */
+export function BotRecordToolbar({
+  botId,
+  state,
+}: {
+  botId: string;
+  state: BotBrowserApiState;
+}) {
+  const language = narrationLanguage();
+  const listening =
+    state.recordingIsMine && state.recorder?.phase === "recording";
+  const choice = useNarrationChoice();
+  const narration = useNarration({
+    listening,
+    language,
+    chosen: choice.narration === "on",
+    send: (post) => sendBotBrowserNarration(botId, post),
+  });
+  const recording = useBotRecording(botId, state, choice, {
+    beforeStop: narration.finish,
+    answered: (narrate) => {
+      if (narrate) narration.setOn(true);
+    },
+  });
+
+  if (state.recordRefused || recording.theirs) return null;
+
+  return (
+    <>
+      <RecordingBar recording={recording}>
+        {state.mine ? (
+          <NarrationSwitch
+            narration={narration}
+            recording={listening}
+            onChange={(on) => {
+              narration.setOn(on);
+              choice.choose(on);
+            }}
+          />
+        ) : null}
+      </RecordingBar>
+      {recording.stopped ? (
+        <div className="sr-only">
+          <StoppedNotice stopped={recording.stopped} />
+        </div>
+      ) : null}
+      <NarrationChoiceDialog {...recording.question} />
+    </>
+  );
+}
+
+/**
  * Record under the Bot's screen: name the task, Record, do it, Stop. Only while the person holds the wheel, so only
  * they are recorded, never the Bot; the recording goes to their own Learning space, as the Recorder's do from any
  * browser.
@@ -368,17 +452,9 @@ function RecordPanel({
       className="@xl:grid @xl:grid-cols-[minmax(0,1fr)_minmax(22rem,1fr)] @xl:items-start @xl:gap-x-6"
     >
       <div className="min-w-0">
-        <h2 className="font-semibold text-base tracking-[-0.01em]">
+        <h2 className="font-semibold text-sm tracking-[-0.01em]">
           Record a task
         </h2>
-        <p className="mt-1 text-pretty text-muted-foreground text-sm">
-          Do the task in the Bot's browser while you have control. Only what you
-          do is recorded, and it goes to your own Learning space.
-        </p>
-        {/* What the Recorder keeps, said before Record, quieter than what to do. */}
-        <p className="mt-2 text-pretty text-muted-foreground text-xs leading-relaxed">
-          {RECORDER_COLLECTS_SHORT}
-        </p>
       </div>
       <div className="min-w-0">
         <PageRows className="mt-3 @xl:mt-0">

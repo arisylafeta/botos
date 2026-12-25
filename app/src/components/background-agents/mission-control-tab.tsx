@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
 import { PageEmpty, SurfaceCard } from "@/components/layout/page-parts";
 import {
+  InfoTip,
   PrimaryButton,
   SecondaryGlassButton,
   SegmentedTabs,
@@ -330,11 +331,7 @@ export function MissionControlTab({
 
       {sessions.length === 0 ? (
         <PageEmpty icon={IconTerminal2} title="No background runs yet">
-          When a Bot delegates work with{" "}
-          <code className="font-mono text-[12px]">
-            message_background_agent
-          </code>
-          , live progress, Tier-2 decisions, and verified outcomes appear here.
+          Delegated runs, pending approvals, and outcomes appear here.
         </PageEmpty>
       ) : (
         <div className="flex flex-col gap-5">
@@ -344,21 +341,23 @@ export function MissionControlTab({
               aria-label="Needs Decision"
               data-slot="mc-bucket-needs-decision"
             >
-              <div className="mb-2.5 flex flex-wrap items-center gap-2">
+              <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
                 <BgStatusDot tone="warning" />
                 <h2 className="font-semibold text-[13px] tracking-[-0.01em] text-foreground">
                   Needs Decision
                 </h2>
+                <InfoTip label="About Needs Decision">
+                  Permissions, exec approvals, and mid-run questions are
+                  reviewed individually and never bulk-approved.
+                </InfoTip>
                 <span className="text-[11.5px] tabular-nums text-muted-foreground">
-                  {needsDecision.length} blocked · Tier-2 permissions, exec
-                  approvals &amp; mid-run ask_bot (never bulk-approved)
+                  {needsDecision.length} blocked
                 </span>
               </div>
 
               {needsDecision.length === 0 ? (
-                <SurfaceCard className="px-4 py-4 text-[12.5px] text-muted-foreground">
-                  All Tier-2 decisions cleared. Healthy workers continue
-                  autonomously.
+                <SurfaceCard className="px-4 py-3.5 text-[12.5px] text-muted-foreground">
+                  No pending decisions.
                 </SurfaceCard>
               ) : (
                 <div className="flex flex-col gap-2.5">
@@ -563,21 +562,23 @@ export function MissionControlTab({
           {/* Bucket 2: Running (Expandable Step Trace, Callback Log, Mid-Run Steer) */}
           {showRunning ? (
             <section aria-label="Running" data-slot="mc-bucket-running">
-              <div className="mb-2.5 flex flex-wrap items-center gap-2">
+              <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
                 <BgStatusDot pulse tone="accent" />
                 <h2 className="font-semibold text-[13px] tracking-[-0.01em] text-foreground">
                   Running
                 </h2>
+                <InfoTip label="About Running">
+                  Click any row to inspect the step trace, audit callbacks, or
+                  steer mid-run.
+                </InfoTip>
                 <span className="text-[11.5px] tabular-nums text-muted-foreground">
-                  {running.length} active{" "}
-                  {running.length === 1 ? "worker" : "workers"} · click any row
-                  to inspect trace, audit callbacks, or steer mid-turn
+                  {running.length} active
                 </span>
               </div>
 
               {running.length === 0 ? (
-                <SurfaceCard className="px-4 py-4 text-[12.5px] text-muted-foreground">
-                  No background workers actively running right now.
+                <SurfaceCard className="px-4 py-3.5 text-[12.5px] text-muted-foreground">
+                  No active runs.
                 </SurfaceCard>
               ) : (
                 <div className="flex flex-col gap-2">
@@ -821,8 +822,8 @@ export function MissionControlTab({
                         <BgStatusDot tone="accent" />
                         <span className="tabular-nums">
                           {showHealthyOverflow
-                            ? `Showing all ${running.length} running workers`
-                            : `${hiddenRunningCount} more healthy running workers (auto-monitored, 0 alerts · Tier-0 worktree auto-allow)`}
+                            ? `Showing all ${running.length} running`
+                            : `${hiddenRunningCount} more running · 0 alerts`}
                         </span>
                       </span>
                       <Button
@@ -832,9 +833,7 @@ export function MissionControlTab({
                         type="button"
                         variant="ghost"
                       >
-                        {showHealthyOverflow
-                          ? "Collapse healthy fleet"
-                          : "Expand healthy fleet"}
+                        {showHealthyOverflow ? "Show fewer" : "Show all"}
                       </Button>
                     </div>
                   ) : null}
@@ -852,14 +851,13 @@ export function MissionControlTab({
                   Completed
                 </h2>
                 <span className="text-[11.5px] tabular-nums text-muted-foreground">
-                  {completed.length} recent verified{" "}
-                  {completed.length === 1 ? "outcome" : "outcomes"}
+                  {completed.length} recent
                 </span>
               </div>
 
               {completed.length === 0 ? (
-                <SurfaceCard className="px-4 py-4 text-[12.5px] text-muted-foreground">
-                  Completed runs and verified diffs will appear here.
+                <SurfaceCard className="px-4 py-3.5 text-[12.5px] text-muted-foreground">
+                  Completed runs appear here.
                 </SurfaceCard>
               ) : (
                 <div className="flex flex-col gap-2">

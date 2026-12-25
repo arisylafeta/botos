@@ -110,13 +110,12 @@ function IdentityProvidersPage() {
   if (providers.data?.managedHere === false)
     return (
       <PageShell
-        description="People sign in to Supabots as a whole, before they pick an organization."
-        descriptionAsTooltip
+        info="People sign in to Supabots as a whole, before they pick an organization."
         title="Identity providers"
       >
         <PageEmpty icon={IconBuildingBank} title="Set up for all of Supabots">
-          Identity providers and SSO apply to everyone who signs in here, not to
-          one organization. Ask whoever runs Supabots to add or change one.
+          Managed deployment-wide. Contact your deployment admin to make
+          changes.
         </PageEmpty>
       </PageShell>
     );
@@ -168,13 +167,11 @@ function IdentityProvidersPage() {
         // over a list: with none, the empty state offers it instead.
         providers.data?.managedHere && registered.length > 0 ? add : undefined
       }
-      description="Configure your company’s SAML or OpenID Connect provider. Email domains determine which provider people use to sign in."
-      descriptionAsTooltip
+      info="Configure SAML or OpenID Connect providers. Email domains route sign-ins."
       title="Identity providers"
     >
       <PageSection
-        description="Google, Microsoft and Okta are set in the environment. They don't show here."
-        descriptionAsTooltip
+        info="Google, Microsoft, and Okta are configured via environment variables."
         title="Registered"
       >
         {failure ? (
@@ -197,7 +194,7 @@ function IdentityProvidersPage() {
             icon={IconBuildingBank}
             title="No identity providers yet"
           >
-            Use the metadata from your identity team.
+            Add a SAML or OIDC provider.
           </PageEmpty>
         ) : (
           <PageRows>
@@ -268,9 +265,9 @@ function IdentityProvidersPage() {
       <Dialog onOpenChange={setOpen} open={open}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add an identity provider</DialogTitle>
+            <DialogTitle>Add identity provider</DialogTitle>
             <DialogDescription>
-              People at the email domain sign in through it.
+              Routes sign-ins by email domain.
             </DialogDescription>
           </DialogHeader>
           {/* Padded so a field's focus ring is not clipped by the scroller's edge. */}
@@ -314,8 +311,7 @@ function IdentityProvidersPage() {
                   </Field>
                   {/* Said out loud because it is the field that decides who this applies to. */}
                   <FieldDescription className="sm:col-span-2 sm:-mt-1">
-                    Anybody with an address at this domain signs in here.
-                    Separate several with commas.
+                    Comma-separated domains.
                   </FieldDescription>
                 </div>
 
@@ -351,8 +347,7 @@ function IdentityProvidersPage() {
                     <Field>
                       <FieldLabel htmlFor="metadata">Metadata XML</FieldLabel>
                       <FieldDescription>
-                        The file from your identity team. It includes the
-                        signing certificate.
+                        Includes signing certificate.
                       </FieldDescription>
                       <Textarea
                         className="max-h-48 min-h-28 font-mono text-xs leading-relaxed md:text-xs"
@@ -442,7 +437,7 @@ function IdentityProvidersPage() {
 function IdentityProvidersPageInEveryEdition() {
   return (
     <TeamPage
-      description="Configure your company’s SAML or OpenID Connect provider. Email domains determine which provider people use to sign in."
+      description=""
       more="Here, nobody signs in."
       title="Identity providers"
     >

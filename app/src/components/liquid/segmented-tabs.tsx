@@ -98,7 +98,7 @@ export function SegmentedTabs<T extends string>({
     <div
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex max-w-full items-center rounded-full border border-foreground/[0.08] bg-foreground/[0.05] p-0.5 dark:bg-white/[0.05]",
+        "liquid-tab-track inline-flex max-w-full items-center",
         className,
       )}
       data-slot="segmented-tabs"
@@ -133,7 +133,7 @@ export function SegmentedTabs<T extends string>({
             {active ? (
               <motion.span
                 aria-hidden
-                className="-z-10 absolute inset-0 rounded-full bg-background/95 shadow-[0_1px_3px_rgb(0_0_0/0.10),inset_0_1px_0_rgb(255_255_255/0.8)] dark:bg-white/[0.14] dark:shadow-[0_1px_3px_rgb(0_0_0/0.30),inset_0_1px_0_rgb(255_255_255/0.16)]"
+                className="liquid-tab-active -z-10 absolute inset-0 rounded-full"
                 layoutId={`${groupId}-pill`}
                 transition={reduceMotion ? { duration: 0 } : PILL_SPRING}
               />

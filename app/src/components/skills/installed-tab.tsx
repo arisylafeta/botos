@@ -284,7 +284,7 @@ export function InstalledTab({
         icon={IconBook}
         title="No skills installed yet"
       >
-        Install official skills from the Marketplace or write your own.
+        Install from the Marketplace or create your own.
       </PageEmpty>
     );
   }
@@ -297,7 +297,7 @@ export function InstalledTab({
             aria-label="Filter installed skills"
             className="sm:flex-1"
             onValueChange={setQuery}
-            placeholder="Filter installed skills…"
+            placeholder="Search installed skills…"
             value={query}
           />
           {showScopeChips ? (
@@ -320,7 +320,7 @@ export function InstalledTab({
                       "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100",
                       active
                         ? "border-transparent bg-foreground text-background shadow-xs"
-                        : "border-border/50 bg-foreground/[0.04] text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground",
+                        : "liquid-pill text-muted-foreground hover:border-(--tempered-rim-hover) hover:text-foreground",
                     )}
                     key={chip.value}
                     onClick={() => setScope(chip.value)}

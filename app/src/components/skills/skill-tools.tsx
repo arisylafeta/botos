@@ -206,7 +206,7 @@ export function SkillTools({
                   <ItemTitle>{group.title}</ItemTitle>
                   <ItemDescription>
                     {group.unavailable
-                      ? "This skill asks for these, but no app here offers them."
+                      ? "Not offered by any connected app."
                       : count > 0
                         ? group.tools
                             .filter((tool) => held.has(tool.ref))
@@ -242,8 +242,8 @@ export function SkillTools({
               <DialogTitle>{current.title}</DialogTitle>
               <DialogDescription>
                 {current.unavailable
-                  ? "These do nothing until an admin adds the app. Untick one to remove it from the skill."
-                  : "Using this skill loads the tools you tick for that reply."}
+                  ? "Inactive until connected. Uncheck to remove."
+                  : "Loaded when this skill runs."}
               </DialogDescription>
             </DialogHeader>
             <DialogBody className="mt-4 overflow-y-auto">

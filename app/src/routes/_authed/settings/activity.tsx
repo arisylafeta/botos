@@ -37,6 +37,7 @@ function ActivitySettingsPage() {
         <AuditPage
           ask
           bot={bot}
+          description=""
           onClearBot={() => navigate({ to: "/settings/activity" })}
           recording={<RecordingSection />}
         />
@@ -47,7 +48,7 @@ function ActivitySettingsPage() {
   return (
     <AuditPage
       bot={bot}
-      description="See what your Bots did, and which of their actions were allowed, blocked or didn't happen."
+      description=""
       onClearBot={() => navigate({ to: "/settings/activity" })}
     />
   );

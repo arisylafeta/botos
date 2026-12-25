@@ -176,7 +176,7 @@ export function SkillsSettingsPage({
       <PageShell
         action={headerAction}
         className={`@container ${CAPABILITIES_SHELL_CLASS}`}
-        description="Reusable instructions your Bots run with /."
+        info="Reusable instructions your Bots run with /."
         title="Skills"
         width="wide"
       >

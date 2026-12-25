@@ -2,7 +2,11 @@ import { IconCheck, IconCopy, IconRefresh } from "@tabler/icons-react";
 import { useState } from "react";
 import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
 import { SurfaceCard } from "@/components/layout/page-parts";
-import { PrimaryButton, SecondaryGlassButton } from "@/components/liquid";
+import {
+  InfoTip,
+  PrimaryButton,
+  SecondaryGlassButton,
+} from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import type { DetectedLocalAgent } from "@/lib/background-agents";
@@ -57,23 +61,20 @@ export function DetectedLocalBanner({
       data-slot="detected-local-banner"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 px-3.5 py-3 sm:items-center">
-        <div className="flex min-w-0 items-start gap-2.5 sm:items-center">
+        <div className="flex min-w-0 items-center gap-2.5">
           <AgentMarkPlate mark="terminal" name="Local CLI" size="sm" />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold text-[13.5px] tracking-[-0.01em] text-foreground">
-                Detected on this machine
-              </span>
-              <BgStatusPill tone="success">
-                {detected.length} {detected.length === 1 ? "CLI" : "CLIs"} found
-                {" · "}
-                {signedInCount} signed in
-              </BgStatusPill>
-            </div>
-            <p className="mt-0.5 text-[11.5px] text-muted-foreground leading-[1.45]">
-              Inherits local logins safely via ACP / native RPC — zero token
-              extraction, isolated Git worktrees by default.
-            </p>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span className="font-semibold text-[13.5px] tracking-[-0.01em] text-foreground">
+              Detected on this machine
+            </span>
+            <InfoTip label="About local detection">
+              Inherits local logins via ACP or native RPC with no token
+              extraction and isolated Git worktrees by default.
+            </InfoTip>
+            <BgStatusPill tone="success">
+              {detected.length} {detected.length === 1 ? "CLI" : "CLIs"} ·{" "}
+              {signedInCount} signed in
+            </BgStatusPill>
           </div>
         </div>
 

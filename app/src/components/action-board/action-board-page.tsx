@@ -242,7 +242,7 @@ export function ActionBoardView({
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       {/* Minimal Top Bar */}
-      <header className="flex shrink-0 items-center justify-between gap-3 px-4 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] md:px-6 md:pt-4">
+      <header className="flex min-h-14 shrink-0 items-center justify-between gap-3 px-4 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] pb-2 md:h-14 md:px-6 md:py-0">
         <div className="flex min-w-0 items-center gap-2">
           {showSidebarToggle ? <SidebarToggle /> : null}
         </div>
@@ -606,7 +606,7 @@ export function ActionBoardView({
       <div
         aria-live="polite"
         className={cn(
-          "liquid-float pointer-events-none fixed right-5 bottom-5 z-50 flex max-w-[360px] items-center gap-2 rounded-full px-4 py-2.5 text-[12.5px] font-medium text-foreground transition-all duration-200 max-md:bottom-[calc(var(--safe-bottom-tab-bar)+4rem)]",
+          "liquid-float pointer-events-none fixed right-5 bottom-5 z-50 flex max-w-[360px] items-center gap-2 rounded-full px-4 py-2.5 text-[12.5px] font-medium text-foreground transition-all duration-200 max-md:inset-x-4 max-md:right-auto max-md:bottom-[calc(var(--safe-bottom-tab-bar)+10.5rem)]",
           toast ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0",
         )}
       >

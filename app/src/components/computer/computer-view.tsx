@@ -35,7 +35,7 @@ import { useComputerControl } from "@/lib/computers/use-control";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 import { ChannelAvatar } from "../channels/avatar";
-import { BotBrowserBar, BotRecordPanel } from "./bot-browser";
+import { BotBrowserBar, BotRecordPanel, BotRecordToolbar } from "./bot-browser";
 import { ComputerControlButton } from "./computer-controls";
 import { LiveScreen, type LiveScreenHandle } from "./live-screen";
 import { useElementVisible, usePageVisible } from "./preview-visibility";
@@ -172,6 +172,7 @@ function NothingToSee({
   page,
   waiting,
   owner = "the Bot's",
+  minimal = false,
 }: {
   problem: string | null;
   blankBrowser: boolean;
@@ -190,82 +191,124 @@ function NothingToSee({
   settled?: boolean;
   /** The page that turn opened, named when there is no picture of it. */
   page?: { url?: string; title?: string } | undefined;
+  /** Whisper-quiet empty state for the Artifact Pane browser and its maximized window. */
+  minimal?: boolean;
 }) {
   return (
-    <span className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 p-6 text-center text-muted-foreground text-xs">
+    <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-muted-foreground text-xs">
       {settled ? (
         page?.url ? (
           <>
-            <span className="flex size-9 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground">
-              <IconBrowser
-                aria-hidden="true"
-                className="size-4.5"
-                stroke={1.6}
-              />
-            </span>
+            <IconBrowser
+              aria-hidden="true"
+              className="size-5 text-muted-foreground/60"
+              stroke={1.5}
+            />
             <span className="font-medium text-foreground text-sm">
               {page.title || "A page"}
             </span>
             <span className="break-all font-mono text-[11.5px]">
               {hostOf(page.url)}
             </span>
-            <span className="max-w-xs text-pretty">
-              Opened during this turn. The screen has moved on since.
-            </span>
           </>
         ) : null
       ) : problem ? (
-        <>
-          <span className="flex size-9 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+        minimal ? (
+          <>
             <IconAlertTriangle
               aria-hidden="true"
-              className="size-4.5"
-              stroke={1.75}
-            />
-          </span>
-          <span className="font-medium text-foreground text-sm">
-            Can't show the screen right now
-          </span>
-          <span className="max-w-xs text-pretty text-foreground/80">
-            {problem}
-          </span>
-          <span className="max-w-xs text-pretty">
-            The Bot may still be working. If this keeps happening, ask an admin
-            to check its Computer.
-          </span>
-        </>
-      ) : waiting === "starting" ? (
-        <>
-          <span className="flex size-9 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground">
-            <IconDeviceDesktop
-              aria-hidden="true"
-              className="size-4.5"
+              className="size-5 text-destructive/80"
               stroke={1.6}
             />
-          </span>
-          <ShimmerBar h={8} round w="96px" />
-          <span className="max-w-xs text-pretty" role="status">
-            Starting {owner} computer. The first start takes about a minute.
-          </span>
-        </>
+            <span className="max-w-xs text-pretty text-foreground/80">
+              {problem}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="flex size-9 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+              <IconAlertTriangle
+                aria-hidden="true"
+                className="size-4.5"
+                stroke={1.75}
+              />
+            </span>
+            <span className="font-medium text-foreground text-sm">
+              Can't show the screen right now
+            </span>
+            <span className="max-w-xs text-pretty text-foreground/80">
+              {problem}
+            </span>
+            <span className="max-w-xs text-pretty">
+              The Bot may still be working. If this keeps happening, ask an
+              admin to check its Computer.
+            </span>
+          </>
+        )
+      ) : waiting === "starting" ? (
+        minimal ? (
+          <>
+            <IconWorld
+              aria-hidden="true"
+              className="size-5 text-muted-foreground/50"
+              stroke={1.5}
+            />
+            <ShimmerBar h={6} round w="72px" />
+            <span role="status">Starting browser…</span>
+          </>
+        ) : (
+          <>
+            <span className="flex size-9 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground">
+              <IconDeviceDesktop
+                aria-hidden="true"
+                className="size-4.5"
+                stroke={1.6}
+              />
+            </span>
+            <ShimmerBar h={8} round w="96px" />
+            <span className="max-w-xs text-pretty" role="status">
+              Starting {owner} computer. The first start takes about a minute.
+            </span>
+          </>
+        )
       ) : waiting === "asleep" ? (
-        <>
-          <span className="flex size-9 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground">
-            <IconMoon aria-hidden="true" className="size-4.5" stroke={1.6} />
-          </span>
-          <span className="max-w-xs text-pretty" role="status">
-            {capitalise(owner)} computer is off. It starts when the Bot next
-            uses it.
-          </span>
-        </>
+        minimal ? (
+          <>
+            <IconMoon
+              aria-hidden="true"
+              className="size-5 text-muted-foreground/50"
+              stroke={1.5}
+            />
+            <span role="status">Browser is off</span>
+          </>
+        ) : (
+          <>
+            <span className="flex size-9 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground">
+              <IconMoon aria-hidden="true" className="size-4.5" stroke={1.6} />
+            </span>
+            <span className="max-w-xs text-pretty" role="status">
+              {capitalise(owner)} computer is off. It starts when the Bot next
+              uses it.
+            </span>
+          </>
+        )
       ) : blankBrowser ? (
         <>
-          <span className="flex size-9 items-center justify-center rounded-full bg-foreground/[0.05] text-muted-foreground">
-            <IconBrowser aria-hidden="true" className="size-4.5" stroke={1.6} />
-          </span>
-          <span className="text-pretty">
-            Nothing is open in the Bot's browser right now.
-          </span>
+          <IconWorld
+            aria-hidden="true"
+            className="size-5 text-muted-foreground/50"
+            stroke={1.5}
+          />
+          <span>No page open</span>
+        </>
+      ) : minimal ? (
+        <>
+          <IconWorld
+            aria-hidden="true"
+            className="size-5 text-muted-foreground/50"
+            stroke={1.5}
+          />
+          <span>No page open</span>
         </>
       ) : (
         <>
@@ -297,6 +340,7 @@ function BrowserWindow({
   bar,
   aspectRatio,
   onNavigated,
+  toolbarEnd,
   children,
 }: {
   live: boolean;
@@ -307,6 +351,8 @@ function BrowserWindow({
   aspectRatio: number;
   /** An address typed in the bar went: the keyboard goes back to the page. */
   onNavigated: () => void;
+  /** Optional compact control at the end of the address toolbar (e.g. inline Record popover). */
+  toolbarEnd?: ReactNode;
   children: ReactNode;
 }) {
   const space = useRef<HTMLDivElement>(null);
@@ -325,15 +371,24 @@ function BrowserWindow({
       ref={space}
       className="flex min-h-80 min-w-0 flex-1 basis-0 items-start justify-center"
     >
-      {/* Clipped rather than hidden: a hidden overflow would let this shrink below the screen's own floor. */}
+      {/* Matches ScreenBrowser's single tonal rounded well (`liquid-inset rounded-float`). */}
       <div
         ref={frame}
-        className="flex w-full min-w-0 flex-col overflow-clip rounded-card border border-sidebar-border/80 bg-card/50"
+        className="liquid-inset flex w-full min-w-0 flex-col rounded-float"
         style={width === undefined ? undefined : { width }}
       >
-        <BotBrowserBar botId={botId} state={bar} onNavigated={onNavigated}>
-          {/* The page flush under the bar, as in the person's own browser (browser-screen.tsx). */}
-          <div className="bg-background">{children}</div>
+        <BotBrowserBar
+          botId={botId}
+          onNavigated={onNavigated}
+          state={bar}
+          toolbarEnd={toolbarEnd}
+        >
+          {/* The page is a rounded card 8px inside the window's well, matching ScreenBrowser. */}
+          <div className={cn("px-2 pb-2", !bar && "pt-2")}>
+            <div className="overflow-hidden rounded-card border border-hairline bg-background">
+              {children}
+            </div>
+          </div>
         </BotBrowserBar>
       </div>
     </div>
@@ -857,19 +912,39 @@ export function ComputerView({
       <figure
         ref={previewRef}
         className={cn(
-          "@container overflow-hidden rounded-card border border-sidebar-border/80 bg-background",
-          !inPane && "shadow-glass-1",
+          "@container overflow-hidden",
+          inPane
+            ? "liquid-inset flex flex-col rounded-float p-1.5"
+            : "rounded-card border border-sidebar-border/80 bg-background shadow-glass-1",
         )}
       >
         {/*
-          macOS-style 38px browser chrome bar: rounded-full address well holding the figcaption
-          (clean site + path, or Bot name when blank), subtle live dot, and an explicit circular
-          expand button so full-screen driving is always discoverable.
+          Minimal browser chrome bar matching ScreenBrowser: compact Bot avatar + rounded-full
+          domain/URL pill + subtle live dot + crisp circular maximize icon button.
         */}
         {address || name || !settled ? (
-          <div className="flex h-9 shrink-0 items-center gap-2 border-sidebar-border/60 border-b bg-card/50 pr-1.5 pl-2">
+          <div
+            className={cn(
+              "flex shrink-0 items-center gap-1.5",
+              inPane
+                ? "h-8 px-1 pb-1.5"
+                : "h-9 gap-2 border-sidebar-border/60 border-b bg-card/50 pr-1.5 pl-2",
+            )}
+          >
+            {inPane && address ? (
+              <span className="flex shrink-0 items-center">
+                <ChannelAvatar participantIds={[computerId]} size={16} />
+              </span>
+            ) : null}
             {address || name ? (
-              <figcaption className="flex h-6.5 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-foreground/[0.05] px-2.5 text-xs">
+              <figcaption
+                className={cn(
+                  "flex min-w-0 flex-1 items-center gap-1.5 rounded-full px-2.5 text-xs",
+                  inPane
+                    ? "h-7 border border-hairline bg-background/80"
+                    : "h-6.5 bg-foreground/[0.05]",
+                )}
+              >
                 {address ? (
                   <span className="flex min-w-0 flex-1 items-center gap-1.5">
                     {address.secure ? (
@@ -904,7 +979,7 @@ export function ComputerView({
             ) : (
               <span className="flex-1" />
             )}
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1">
               {showScreen && !settled ? (
                 <span
                   aria-hidden="true"
@@ -929,11 +1004,19 @@ export function ComputerView({
           </div>
         ) : null}
 
-        {/* Unobstructed live viewport: zero floating control strip blocking webpage content. */}
-        <div className="relative bg-background">
+        {/* Unobstructed full-bleed viewport: rounded card inside the tonal well when inPane. */}
+        <div
+          className={cn(
+            "relative bg-background",
+            inPane && "overflow-hidden rounded-card border border-hairline",
+          )}
+        >
           <button
             aria-label="Preview of the Bot's screen. Click to expand."
-            className="relative block w-full cursor-pointer bg-muted/40 outline-none after:pointer-events-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-(--focus-ring) focus-visible:after:ring-inset"
+            className={cn(
+              "relative block w-full cursor-pointer outline-none after:pointer-events-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-(--focus-ring) focus-visible:after:ring-inset",
+              inPane ? "bg-background" : "bg-muted/40",
+            )}
             onClick={openExpanded}
             style={frameStyle}
             type="button"
@@ -943,6 +1026,7 @@ export function ComputerView({
             {showScreen ? null : (
               <NothingToSee
                 blankBrowser={blankBrowser}
+                minimal={inPane}
                 owner={owner}
                 page={knownPage}
                 problem={shownProblem}
@@ -953,10 +1037,15 @@ export function ComputerView({
           </button>
         </div>
 
-        {/* Single calm footer bar below the viewport (never overlaid on top of the page). */}
+        {/* Sleek minimal control bar below the viewport. */}
         {!settled && !(driving && !control?.transitioning) ? (
           <div
-            className="flex min-h-10 items-center justify-between gap-2 border-sidebar-border/60 border-t bg-card/40 py-1.5 pr-2 pl-3"
+            className={cn(
+              "flex items-center justify-between gap-2",
+              inPane
+                ? "min-h-9 px-1 pt-1.5"
+                : "min-h-10 border-sidebar-border/60 border-t bg-card/40 py-1.5 pr-2 pl-3",
+            )}
             data-slot="control-strip"
           >
             <span className="flex min-w-0 items-center gap-2 text-xs">
@@ -989,9 +1078,11 @@ export function ComputerView({
                 {controlProblem
                   ? controlProblem
                   : !control
-                    ? "Checking who has control…"
+                    ? inPane
+                      ? "Connecting…"
+                      : "Checking who has control…"
                     : control.transitioning
-                      ? "Finishing the current action…"
+                      ? "Finishing action…"
                       : someoneElse
                         ? "Someone else has control."
                         : `${name ?? "The Bot"} has control`}
@@ -1107,11 +1198,25 @@ export function ComputerView({
 
         {/* Single quiet takeover bar beneath the viewport while driving (never triplicated). */}
         {!settled && driving && !control?.transitioning ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-warning/25 border-t bg-warning/10 px-3 py-2">
-            <span className="min-w-0 flex-1 text-xs leading-snug">
-              <strong className="font-medium">You have control.</strong> The Bot
-              waits until you hand it back. Open the screen to click and type.
-            </span>
+          <div
+            className={cn(
+              "flex flex-wrap items-center justify-between gap-2",
+              inPane
+                ? "min-h-9 px-1 pt-1.5"
+                : "border-warning/25 border-t bg-warning/10 px-3 py-2",
+            )}
+          >
+            {inPane ? (
+              <span className="rounded-full bg-warning/15 px-2.5 py-0.5 font-medium text-warning text-xs">
+                You have control
+              </span>
+            ) : (
+              <span className="min-w-0 flex-1 text-xs leading-snug">
+                <strong className="font-medium">You have control.</strong> The
+                Bot waits until you hand it back. Open the screen to click and
+                type.
+              </span>
+            )}
             <ComputerControlButton
               compact
               computerId={computerId}
@@ -1179,26 +1284,28 @@ export function ComputerView({
                   : "min-h-[calc(100svh-1rem)] sm:min-h-[calc(100svh-2rem)] lg:h-[calc(100svh-2rem)]",
               )}
             >
-              {/* Single clean macOS dialog header bar: no floating orphan X button. */}
+              {/* Thin minimal browser window top bar */}
               <div
                 className={cn(
                   "flex shrink-0 items-center justify-between gap-3",
                   settled
                     ? "mb-2"
-                    : "h-12 border-sidebar-border/60 border-b bg-sidebar/60 px-4",
+                    : "h-11 border-sidebar-border/60 border-b bg-sidebar/60 px-3",
                 )}
               >
-                <div className="flex min-w-0 items-center gap-2.5 text-sm">
+                <div className="flex min-w-0 items-center gap-2 text-sm">
                   {name ? (
-                    <span className="flex shrink-0 items-center gap-1.5 font-medium text-foreground">
-                      <ChannelAvatar participantIds={[computerId]} size={20} />
+                    <span className="flex shrink-0 items-center gap-1.5 font-medium text-foreground text-xs">
+                      <ChannelAvatar participantIds={[computerId]} size={18} />
                       <span>{name}</span>
                     </span>
                   ) : (
-                    <span className="font-medium text-foreground">Browser</span>
+                    <span className="font-medium text-foreground text-xs">
+                      Browser
+                    </span>
                   )}
                   {settled ? null : driving ? (
-                    <span className="truncate rounded-full bg-warning/15 px-2.5 py-0.5 font-medium text-warning text-xs">
+                    <span className="truncate rounded-full bg-warning/15 px-2 py-0.5 font-medium text-[11px] text-warning">
                       You have control
                     </span>
                   ) : someoneElse ? (
@@ -1206,22 +1313,44 @@ export function ComputerView({
                       Someone else has control.
                     </span>
                   ) : control?.requested ? (
-                    <span className="truncate rounded-full bg-warning/15 px-2.5 py-0.5 font-medium text-warning text-xs">
+                    <span className="truncate rounded-full bg-warning/15 px-2 py-0.5 font-medium text-[11px] text-warning">
                       <strong className="font-semibold">
                         The Bot needs you.
                       </strong>
                       {reason ? ` ${reason}` : null}
                     </span>
                   ) : showScreen ? (
-                    <span className="inline-flex items-center gap-1.5 text-muted-foreground text-xs">
-                      <span
-                        aria-hidden="true"
-                        className="size-1.5 rounded-full bg-ring motion-safe:animate-pulse"
-                      />
-                      <span>Live</span>
-                    </span>
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 shrink-0 rounded-full bg-ring motion-safe:animate-pulse"
+                    />
                   ) : null}
                 </div>
+                {!settled && !barState && address ? (
+                  <div className="hidden h-7 min-w-0 max-w-md flex-1 items-center gap-1.5 rounded-full border border-hairline bg-background/80 px-2.5 text-xs sm:flex">
+                    {address.secure ? (
+                      <IconLock
+                        aria-hidden="true"
+                        className="size-3 shrink-0 text-muted-foreground"
+                        stroke={1.75}
+                      />
+                    ) : (
+                      <IconWorld
+                        aria-hidden="true"
+                        className="size-3 shrink-0 text-muted-foreground"
+                        stroke={1.75}
+                      />
+                    )}
+                    <span className="min-w-0 truncate">
+                      <span className="font-medium text-foreground">
+                        {address.host}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {address.rest}
+                      </span>
+                    </span>
+                  </div>
+                ) : null}
                 <div className="flex shrink-0 items-center gap-2">
                   {settled ? null : (
                     <ComputerControlButton compact computerId={computerId} />
@@ -1242,13 +1371,13 @@ export function ComputerView({
               <div
                 className={cn(
                   "flex min-h-0 flex-1 flex-col",
-                  !settled && "lg:flex-row",
+                  !settled && !inPane && "lg:flex-row",
                 )}
               >
                 <div
                   className={cn(
                     "flex min-h-0 min-w-0 flex-1 flex-col",
-                    !settled && "p-3 sm:p-4",
+                    !settled && (inPane ? "p-2 sm:p-3" : "p-3 sm:p-4"),
                   )}
                 >
                   <BrowserWindow
@@ -1257,6 +1386,11 @@ export function ComputerView({
                     botId={computerId}
                     live={!settled}
                     onNavigated={() => screen.current?.focus()}
+                    toolbarEnd={
+                      inPane && barState ? (
+                        <BotRecordToolbar botId={computerId} state={barState} />
+                      ) : undefined
+                    }
                   >
                     <div
                       className={`relative min-h-0 ${settled ? "max-h-[75vh] overflow-auto rounded-row bg-muted" : "w-full overflow-hidden"} ${showLiveScreen ? "bg-black" : settled ? "" : "bg-background"}`}
@@ -1317,6 +1451,7 @@ export function ComputerView({
                         >
                           <NothingToSee
                             blankBrowser={blankBrowser}
+                            minimal={inPane}
                             owner={owner}
                             page={knownPage}
                             problem={shownProblem}
@@ -1330,6 +1465,7 @@ export function ComputerView({
                 </div>
 
                 {!settled &&
+                !inPane &&
                 (control?.transitioning ||
                   botBrowser.data ||
                   botBrowser.error) ? (

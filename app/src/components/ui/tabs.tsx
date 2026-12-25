@@ -29,7 +29,7 @@ const tabsListVariants = cva(
   {
     variants: {
       variant: {
-        default: "liquid-track",
+        default: "liquid-tab-track",
         line: "gap-1 bg-transparent",
       },
     },
@@ -63,7 +63,7 @@ function TabsList({
        */}
       <TabsPrimitive.Indicator
         data-slot="tabs-indicator"
-        className="liquid-tabs-lens absolute top-(--active-tab-top) left-0 -z-10 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) rounded-full group-data-vertical/tabs:rounded-sm"
+        className="liquid-tab-active liquid-tabs-lens absolute top-(--active-tab-top) left-0 -z-10 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) rounded-full group-data-vertical/tabs:rounded-sm"
       />
     </TabsPrimitive.List>
   );

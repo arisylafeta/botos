@@ -34,7 +34,7 @@ const CARD = cn(
 const CARD_BUTTON = "h-7 shrink-0 rounded-full px-3 text-[12px] max-sm:h-8";
 
 const SEE_ALL_PILL =
-  "liquid-focus inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-foreground px-3 font-medium text-[12px] text-background shadow-xs transition-[opacity,transform] duration-fast ease-out hover:opacity-90 active:scale-[0.97] motion-reduce:active:scale-100";
+  "liquid-focus liquid-pill inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 font-medium text-[12px] transition-[border-color,background-color,color,transform] duration-fast ease-out hover:border-(--tempered-rim-hover) hover:text-foreground active:scale-[0.97] motion-reduce:active:scale-100";
 
 const INSTALLED_PREVIEW_LIMIT = 4;
 const MARKETPLACE_PREVIEW_LIMIT = 6;
@@ -216,11 +216,11 @@ export function AllSkillsTab({
           aria-label="Search installed and marketplace skills"
           className="sm:flex-1"
           onValueChange={setQuery}
-          placeholder="Search your skills and the marketplace…"
+          placeholder="Search skills…"
           value={query}
         />
         <Button
-          className="shrink-0 rounded-full max-sm:w-full"
+          className="h-9 shrink-0 rounded-full max-sm:w-full"
           onClick={onImportGitHub}
           size="sm"
           type="button"
@@ -314,7 +314,7 @@ export function AllSkillsTab({
               onRetry={onRetryMarketplace}
               retrying={marketplaceFetching}
             >
-              Couldn't load the Skill Marketplace. Try again in a moment.
+              Couldn't load the marketplace.
             </InlineNotice>
           ) : (
             <>
@@ -424,7 +424,7 @@ export function AllSkillsTab({
                             "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100",
                             active
                               ? "border-transparent bg-foreground text-background shadow-xs"
-                              : "border-border/50 bg-foreground/[0.04] text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground",
+                              : "liquid-pill text-muted-foreground hover:border-(--tempered-rim-hover) hover:text-foreground",
                           )}
                           key={chip.value}
                           onClick={() => setVendorFilter(chip.value)}

@@ -4,6 +4,7 @@ import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { SurfaceCard } from "@/components/layout/page-parts";
 import {
   GlassSwitch,
+  InfoTip,
   PrimaryButton,
   SecondaryGlassButton,
 } from "@/components/liquid";
@@ -124,7 +125,7 @@ export function ConfigureAgentSheet({
       >
         <SheetHeader className="shrink-0 border-hairline border-b px-5 py-4 pr-12">
           <SheetTitle className="font-semibold text-[18px] tracking-[-0.02em]">
-            Configure {agent.name}
+            Configure agent
           </SheetTitle>
         </SheetHeader>
 
@@ -167,13 +168,13 @@ export function ConfigureAgentSheet({
 
           <SurfaceCard className="overflow-hidden border border-border bg-card/[0.97] bg-none p-0 shadow-xs backdrop-blur-none">
             <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-              <div>
-                <div className="font-medium text-[13px] text-foreground">
+              <div className="flex items-center gap-1.5">
+                <span className="font-medium text-[13px] text-foreground">
                   Enabled for delegation
-                </div>
-                <p className="text-[11.5px] text-muted-foreground">
-                  Pause to prevent new dispatches without revoking credentials.
-                </p>
+                </span>
+                <InfoTip label="About delegation">
+                  Pause to stop new dispatches without revoking credentials.
+                </InfoTip>
               </div>
               <GlassSwitch
                 aria-label="Enabled for delegation"
@@ -184,14 +185,14 @@ export function ConfigureAgentSheet({
             </div>
             <Separator className="mx-3.5 w-auto" />
             <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-              <div>
-                <div className="font-medium text-[13px] text-foreground">
+              <div className="flex items-center gap-1.5">
+                <span className="font-medium text-[13px] text-foreground">
                   Allow proactive <code className="font-mono">notify_bot</code>
-                </div>
-                <p className="text-[11.5px] text-muted-foreground">
-                  Lets this worker ping its bound Bot asynchronously (protected
-                  by loop &amp; rate breakers).
-                </p>
+                </span>
+                <InfoTip label="About proactive notifications">
+                  Lets this worker ping its bound Bot asynchronously, protected
+                  by loop and rate limits.
+                </InfoTip>
               </div>
               <GlassSwitch
                 aria-label="Allow proactive notify_bot"
@@ -249,19 +250,18 @@ export function ConfigureAgentSheet({
           </div>
 
           <div className="liquid-inset flex flex-col gap-2 rounded-[12px] p-3 text-[12px] leading-[1.5] text-muted-foreground">
-            <div className="flex items-start gap-2">
-              <IconShieldCheck
-                className="mt-0.5 size-4 shrink-0 text-foreground"
-                stroke={1.8}
-              />
-              <span>
-                <strong className="text-foreground">Callback security:</strong>{" "}
-                Inbound messages require a verified Run Assertion (
-                <code className="font-mono">openbot:bg-agent-run</code>) and are
-                framed as untrusted worker output before waking the Bot.
-              </span>
-            </div>
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <IconShieldCheck
+                  className="size-4 shrink-0 text-foreground"
+                  stroke={1.8}
+                />
+                <strong className="text-foreground">Callback security</strong>
+                <InfoTip label="About callback security">
+                  Inbound callbacks require a verified run assertion and are
+                  framed as untrusted worker output before waking the Bot.
+                </InfoTip>
+              </div>
               <SecondaryGlassButton
                 className="h-7 px-3 text-[11.5px]"
                 disabled={rotatingToken}

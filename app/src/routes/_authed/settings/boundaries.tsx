@@ -78,11 +78,7 @@ function BoundariesPage() {
 
   if (!policy) {
     return (
-      <PageShell
-        description={DESCRIPTION}
-        descriptionAsTooltip
-        title="Boundaries & Permissions"
-      >
+      <PageShell info={DESCRIPTION} title="Boundaries & Permissions">
         <div className="mb-2">
           <BoundariesPermissionsTabs active="boundaries" />
         </div>
@@ -112,8 +108,7 @@ function BoundariesPage() {
   return (
     <PageShell
       action={policy.deny.length === 0 ? undefined : addRule}
-      description={DESCRIPTION}
-      descriptionAsTooltip
+      info={DESCRIPTION}
       title="Boundaries & Permissions"
     >
       <div className="mb-2">
@@ -175,8 +170,8 @@ function BoundariesPage() {
               <ItemTitle>Trial mode</ItemTitle>
               <ItemDescription className="line-clamp-none">
                 {trial
-                  ? "On · matches are recorded, not stopped"
-                  : "Off · matching actions are stopped"}
+                  ? "Record matches without blocking"
+                  : "Block matching actions"}
               </ItemDescription>
             </ItemContent>
             <ItemActions className="max-sm:self-start max-sm:pt-0.5">
@@ -220,10 +215,10 @@ function BoundariesPage() {
                 )}
               >
                 {allowsEverythingElse
-                  ? "Allowed, within each Bot's permissions"
+                  ? "Allowed within Bot permissions"
                   : policy.allow.length === 0
-                    ? "Refused · nothing else is allowed"
-                    : `Only what these allow: ${policy.allow.join(" · ")}`}
+                    ? "Blocked by default"
+                    : `Allowlist: ${policy.allow.join(" · ")}`}
               </ItemDescription>
             </ItemContent>
           </Item>

@@ -39,6 +39,7 @@ import { isOrganizationAdmin } from "@/lib/auth/roles";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { primitive, VAULT } from "@/lib/primitives";
 import { mayOpenSetup, setupChecklistQueryOptions } from "@/lib/setup/queries";
+import { cn } from "@/lib/utils";
 
 const appLinkOptions = { to: "/" } satisfies LinkOptions;
 
@@ -188,7 +189,12 @@ export function SettingsSidebar({
 
   return (
     <Sidebar variant="sidebar" {...props}>
-      <SidebarHeader className={RAIL_HEADER}>
+      <SidebarHeader
+        className={cn(
+          RAIL_HEADER,
+          "flex shrink-0 flex-row items-center py-0 md:h-14",
+        )}
+      >
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton

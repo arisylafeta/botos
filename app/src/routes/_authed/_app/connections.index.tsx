@@ -547,7 +547,7 @@ function RouteComponent() {
         </PrimaryButton>
       }
       className={cn("@container", CAPABILITIES_SHELL_CLASS)}
-      description={
+      info={
         personal
           ? "Add apps and connect your accounts so your Bots can use them."
           : "Connect your accounts so Bots can use apps on your behalf."
@@ -665,10 +665,10 @@ function RouteComponent() {
             title="No apps yet"
           >
             {edition === "team"
-              ? "Apps show up here once an admin turns them on."
+              ? "Ask an admin to enable apps."
               : edition === "personal"
-                ? "Apps show up here once Supabots is set up to reach them."
-                : "Apps show up here once they're turned on."}
+                ? "Finish setup to add apps."
+                : "Enabled apps appear here."}
           </PageEmpty>
         ) : (
           <>
@@ -679,9 +679,7 @@ function RouteComponent() {
                 className="sm:flex-1"
                 onValueChange={setSearch}
                 placeholder={
-                  directoryOn
-                    ? "Search your apps and the app directory"
-                    : "Search connections"
+                  directoryOn ? "Search apps & directory" : "Search connections"
                 }
                 value={search}
               />
@@ -722,8 +720,8 @@ function RouteComponent() {
                 }
               >
                 {filter === "connected"
-                  ? "Apps you connect show up here."
-                  : "Every app here is already connected."}
+                  ? "Connected apps appear here."
+                  : "All apps are connected."}
               </PageEmpty>
             ) : personal || matching.length === 0 ? null : (
               <ConnectionGrid connectApp={connectApp} rows={matching} />
@@ -852,8 +850,8 @@ function RouteComponent() {
                 <ItemTitle className={TITLE}>Vault</ItemTitle>
                 <ItemDescription className={SUMMARY}>
                   {personal
-                    ? "Your saved logins and the keys your apps and models use."
-                    : "Website logins you saved when signing a Bot in."}
+                    ? "Saved logins and API keys."
+                    : "Saved website logins."}
                 </ItemDescription>
               </ItemContent>
               <Chevron />
@@ -1213,12 +1211,12 @@ function DirectorySetupCard({
           <p className="text-balance font-medium text-[13px] leading-[18px] tracking-[-0.005em]">
             {broken
               ? "Composio isn't answering"
-              : "Connect Composio to browse 250+ apps with one-click OAuth"}
+              : "Browse 250+ apps with Composio"}
           </p>
           <p className="text-[11.5px] text-muted-foreground leading-[15px]">
             {broken
-              ? `${detail ? `${detail.replace(/\.$/, "")}. ` : ""}Popular apps are hidden until it does. Check your key in Setup.`
-              : "Gmail, Slack, GitHub, Notion, Linear and more, a press away. Add your Composio key in Setup."}
+              ? `${detail ? `${detail.replace(/\.$/, "")}. ` : ""}Check your key in Setup.`
+              : "Add your Composio key in Setup for one-click OAuth."}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2 max-sm:ml-auto">

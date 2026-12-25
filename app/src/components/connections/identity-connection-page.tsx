@@ -75,7 +75,7 @@ export function IdentityConnectionPage({
   return (
     <PageShell
       backButton={{ label: "Connections", linkProps: { to: "/connections" } }}
-      description={IDENTITY_SUMMARIES[provider]}
+      info={IDENTITY_SUMMARIES[provider]}
       title={title}
     >
       {notice ? (
@@ -114,7 +114,7 @@ function GithubTools() {
   ).some((row) => row.serverId === app.id);
   return (
     <PageSection
-      description="Lets your Bots read and change your repositories as you. You connect this separately from your account above."
+      info="Lets Bots read and modify your repositories as you. Connected separately from your account above."
       title="Tools"
     >
       <PageRows>

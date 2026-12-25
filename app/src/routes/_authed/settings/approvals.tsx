@@ -21,7 +21,7 @@ function ApprovalsSettingsPage() {
 
   return (
     <PageShell
-      description="Choose when your Bots ask before they change things. Rules here apply to all of them."
+      info="Choose when your Bots ask before they change things. Rules here apply to all of them."
       title="Approvals"
     >
       <ApprovalSettings />

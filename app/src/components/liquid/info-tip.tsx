@@ -38,7 +38,7 @@ export function InfoTip({
       <PopoverTrigger
         aria-label={label}
         className={cn(
-          "liquid-press inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground/65 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-(--focus-ring) focus-visible:ring-[3px] data-[popup-open]:bg-foreground/[0.06] data-[popup-open]:text-foreground",
+          "liquid-press relative inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors after:absolute after:-inset-1 after:content-[''] hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-(--focus-ring) focus-visible:ring-[3px] data-[popup-open]:bg-foreground/[0.06] data-[popup-open]:text-foreground max-md:after:-inset-2.5",
           className,
         )}
         data-slot="info-tip"
@@ -48,6 +48,7 @@ export function InfoTip({
       </PopoverTrigger>
       <PopoverContent
         align={align}
+        aria-label={label}
         className="w-auto max-w-[280px] gap-0 rounded-[12px] p-3 font-normal text-[12.5px] text-popover-foreground/90 leading-[18px] [&_a:hover]:text-foreground [&_a]:underline [&_a]:underline-offset-[3px]"
         initialFocus={false}
         side={side}

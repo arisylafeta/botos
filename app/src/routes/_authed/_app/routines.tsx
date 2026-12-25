@@ -22,8 +22,7 @@ function RoutinesPage() {
     <PageShell
       action={<NewRoutineButton />}
       className={`${CAPABILITIES_SHELL_CLASS} [&_[data-slot=item-media]]:size-5 [&_[data-slot=item-media]]:bg-transparent [&_[data-slot=item-media]]:text-muted-foreground [&_[data-slot=item]:has([data-slot=item-media])+[data-slot=separator][data-orientation=horizontal]]:ml-11`}
-      description="Work your Bots do on their own."
-      info="Routines run on a schedule, toward a goal, or by checking in when something changes. Ask a Bot to set one up, or use New routine."
+      info="Work your Bots do on their own — on a schedule, toward a goal, or by checking in when something changes."
       title="Routines"
     >
       {/* The title row has New routine, so the empty list does not repeat it. */}

@@ -47,6 +47,7 @@ export function CheckInsSwitchSection() {
   return (
     <PageSection
       description="A check-in only reads and tells you. One switch stops or starts them for every Bot."
+      descriptionAsTooltip
       title="Check-ins"
     >
       {preferences.isPending ? (
@@ -57,7 +58,7 @@ export function CheckInsSwitchSection() {
           onRetry={() => preferences.refetch()}
           retrying={preferences.isFetching}
         >
-          Couldn't load your check-ins. Try again in a moment.
+          Couldn't load check-ins.
         </InlineNotice>
       ) : (
         <PageRows className="liquid-fade-in">
@@ -66,13 +67,13 @@ export function CheckInsSwitchSection() {
               <IconRadar />
             </ItemMedia>
             <ItemContent className="min-w-0">
-              <ItemTitle>Check-ins from all your Bots</ItemTitle>
+              <ItemTitle>All Bots</ItemTitle>
               <ItemDescription className="line-clamp-none">
                 {byAdmin
-                  ? "Turned off by your admin."
+                  ? "Disabled by admin."
                   : on
-                    ? "Your Bots check what they can read and tell you when something needs you, at most once an hour."
-                    : "None of your Bots check in for you."}
+                    ? "Checks in at most once an hour."
+                    : "Paused for all Bots."}
               </ItemDescription>
             </ItemContent>
             <ItemActions className="gap-2.5">

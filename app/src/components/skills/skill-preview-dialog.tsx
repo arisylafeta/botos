@@ -336,7 +336,7 @@ export function SkillPreviewDialog({
                       className="size-4 shrink-0"
                       stroke={1.75}
                     />
-                    Blocked by static security scanner. Cannot be installed.
+                    Blocked by security scan.
                   </div>
                   <ul className="flex list-disc flex-col gap-1 pl-5 text-foreground">
                     {preview.scan.findings.map((finding, idx) => (
@@ -365,7 +365,7 @@ export function SkillPreviewDialog({
                       className="size-4 shrink-0 text-warning"
                       stroke={1.75}
                     />
-                    Security scanner found warnings. Review carefully.
+                    Security warnings found. Review before installing.
                   </div>
                   <ul className="flex list-disc flex-col gap-1 pl-5 text-foreground">
                     {preview.scan.findings.map((finding, idx) => (
@@ -409,8 +409,7 @@ export function SkillPreviewDialog({
                     className="size-4 shrink-0 text-muted-foreground"
                     stroke={1.75}
                   />
-                  Static scan found no known issues. Review the instructions
-                  below before installing.
+                  No known issues found. Review instructions before installing.
                 </div>
               ) : (
                 <div
@@ -422,8 +421,7 @@ export function SkillPreviewDialog({
                     className="size-4 shrink-0 text-success"
                     stroke={1.75}
                   />
-                  Verified by Supabots. Static security scan passed with zero
-                  issues.
+                  Verified by Supabots. Security scan passed.
                 </div>
               )}
 
@@ -527,8 +525,7 @@ export function SkillPreviewDialog({
 
                 {ownedBots.length === 0 ? (
                   <p className="rounded-xl border border-border/50 bg-inset/75 px-3.5 py-2.5 text-muted-foreground text-xs">
-                    You don't own any Bots yet. Installing saves this skill to
-                    your library so you can assign it later.
+                    No Bots yet. Skill will be saved to your library.
                   </p>
                 ) : (
                   <div className="flex max-h-44 flex-col gap-1 overflow-y-auto rounded-xl border border-border/50 bg-inset/75 p-2">

@@ -214,15 +214,15 @@ export type PillTone = "success" | "danger" | "warning" | "neutral" | "accent";
 
 const PILL_TONE: Record<PillTone, string> = {
   success:
-    "bg-[color-mix(in_oklch,var(--success)_14%,transparent)] text-[color-mix(in_oklch,var(--success)_82%,var(--foreground))]",
+    "bg-[color-mix(in_oklab,var(--success)_14%,transparent)] text-[color-mix(in_oklab,var(--success)_82%,var(--foreground))]",
   danger:
-    "bg-[color-mix(in_oklch,var(--destructive)_12%,transparent)] text-[color-mix(in_oklch,var(--destructive)_85%,var(--foreground))]",
+    "bg-[color-mix(in_oklab,var(--destructive)_12%,transparent)] text-[color-mix(in_oklab,var(--destructive)_85%,var(--foreground))]",
   warning:
-    "bg-[color-mix(in_oklch,var(--warning)_16%,transparent)] text-[color-mix(in_oklch,var(--warning)_70%,var(--foreground))]",
+    "bg-[color-mix(in_oklab,var(--warning)_16%,transparent)] text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]",
   neutral:
-    "bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)] text-muted-foreground",
+    "bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)] text-muted-foreground",
   accent:
-    "bg-[color-mix(in_oklch,var(--ring)_16%,transparent)] text-[color-mix(in_oklch,var(--ring)_60%,var(--foreground))]",
+    "bg-[color-mix(in_oklab,var(--ring)_16%,transparent)] text-[color-mix(in_oklab,var(--ring)_60%,var(--foreground))]",
 };
 
 const PILL_DOT: Record<PillTone, string> = {

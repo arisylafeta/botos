@@ -908,9 +908,9 @@ export function AppSidebar({
       variant="sidebar"
       {...props}
     >
-      <SidebarHeader className="gap-0 px-2 py-1.5">
+      <SidebarHeader className="shrink-0 gap-0 px-2 py-0">
         <SidebarMenu>
-          <SidebarMenuItem className="flex h-9 flex-row items-center gap-1.5">
+          <SidebarMenuItem className="flex h-14 shrink-0 flex-row items-center gap-1.5 py-0">
             {/* Compact top bar: quiet brand mark on the left, circular search & new actions on the right. */}
             <SidebarMenuButton
               className="h-8 font-semibold text-sm leading-tight tracking-[-0.02em]"
