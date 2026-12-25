@@ -81,8 +81,8 @@ const IMMUTABLE_CACHE_HEADERS = {
 };
 const NO_CACHE_HEADERS = {
   "Cache-Control": "no-cache",
-  // Restrict embedded iframes (including sandboxed artifact widgets) to same-origin routes.
-  "Content-Security-Policy": "frame-src 'self'",
+  // Restrict embedded iframes (including sandboxed artifact widgets and PDF blob previews) to same-origin and blob: URLs.
+  "Content-Security-Policy": "frame-src 'self' blob:",
 };
 
 /** Cache headers for static files: immutable for hashed `/assets/*`, no-cache for `index.html`. */

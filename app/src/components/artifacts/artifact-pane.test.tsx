@@ -27,6 +27,12 @@ import {
   MAX_KEPT_ALIVE_ARTIFACTS,
   TAB_LONG_PRESS_MS,
 } from "./artifact-pane";
+import {
+  buildDownloadFilename,
+  decodeTextDataUrl,
+  resolveDownloadAction,
+  resolveSafePdfDownloadUrl,
+} from "./renderers/artifact-renderer-host";
 
 const CHANNEL_1 = "chan_pane_1";
 const CHANNEL_2 = "chan_pane_2";
@@ -57,11 +63,14 @@ function makeSummary(
 function makeSnapshot(
   summary: ArtifactSummary,
   version = summary.latestVersion,
+  sourceTextOverride?: string,
 ): ArtifactSnapshot {
   return {
     ...summary,
     version,
-    sourceText: `<!doctype html><html><body><h1>${summary.title} v${version}</h1></body></html>`,
+    sourceText:
+      sourceTextOverride ??
+      `<!doctype html><html><body><h1>${summary.title} v${version}</h1></body></html>`,
     state: {},
     errors: [],
     collections: [],
@@ -138,6 +147,7 @@ type MockApiState = {
 function installMockApi(options: {
   artifacts: ArtifactSummary[];
   currentUserId?: string;
+  sourceTextById?: Record<string, string>;
 }): MockApiState {
   const byId = new Map(options.artifacts.map((item) => [item.id, { ...item }]));
   const state: MockApiState = {
@@ -219,7 +229,13 @@ function installMockApi(options: {
       const version = versionParam
         ? Number.parseInt(versionParam, 10)
         : item.latestVersion;
-      return jsonResponse({ artifact: makeSnapshot(item, version) });
+      return jsonResponse({
+        artifact: makeSnapshot(
+          item,
+          version,
+          options.sourceTextById?.[artifactId],
+        ),
+      });
     }
 
     if (detailMatch && method === "PATCH") {
@@ -826,5 +842,211 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
       expect(view.container.textContent).toContain("Recovered Report");
     });
     expect(view.queryByRole("alert")).toBeNull();
+  });
+
+  test("renders kind='doc' as rich Markdown by default and toggles cleanly to Source view", async () => {
+    const docArtifact = makeSummary({
+      id: "art_doc_1",
+      title: "AI Portfolio Research",
+      kind: "doc",
+      icon: "file-text",
+    });
+    const markdownSource =
+      "# AI Portfolio Research\n\nQuarterly revenue grew **24%** year-over-year.";
+    installMockApi({
+      artifacts: [docArtifact],
+      sourceTextById: { art_doc_1: markdownSource },
+    });
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        initialActiveTab={{ kind: "artifact", artifactId: "art_doc_1" }}
+        initialPinned={[docArtifact]}
+      />,
+    );
+
+    const host = await waitFor(() => {
+      const el = document.querySelector('[data-slot="artifact-renderer-host"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+
+    expect(host.getAttribute("data-format")).toBe("markdown");
+    expect(host.getAttribute("data-view-mode")).toBe("preview");
+    expect(
+      host.querySelector('[data-slot="artifact-format-badge"]')?.textContent,
+    ).toBe("Document");
+    expect(
+      host.querySelector('[data-slot="artifact-source-preview"]'),
+    ).toBeNull();
+    expect(host.textContent).toContain("AI Portfolio Research");
+
+    // Switching to Source renders raw monospace markdown inside artifact-source-preview.
+    fireEvent.click(view.getByRole("button", { name: "Source" }));
+    const sourcePreview = await waitFor(() => {
+      const el = host.querySelector('[data-slot="artifact-source-preview"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(host.getAttribute("data-view-mode")).toBe("source");
+    expect(sourcePreview.textContent).toBe(markdownSource);
+
+    // Switching back to Preview restores the rich Markdown renderer.
+    fireEvent.click(view.getByRole("button", { name: "Preview" }));
+    await waitFor(() => {
+      expect(host.getAttribute("data-view-mode")).toBe("preview");
+      expect(
+        host.querySelector('[data-slot="artifact-source-preview"]'),
+      ).toBeNull();
+    });
+  });
+
+  test("hover unpin button on an artifact tab unpins cleanly without nested buttons and switches active tab to next pinned artifact", async () => {
+    const artA = makeSummary({ id: "art_a", title: "Widget A" });
+    const artB = makeSummary({ id: "art_b", title: "Widget B" });
+    const api = installMockApi({ artifacts: [artA, artB] });
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        initialActiveTab={{ kind: "artifact", artifactId: "art_a" }}
+        initialPinned={[artA, artB]}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(
+        document.querySelector('iframe[data-artifact-id="art_a"]'),
+      ).not.toBeNull();
+    });
+
+    const unpinA = view.getByRole("button", { name: "Unpin Widget A" });
+    const unpinB = view.getByRole("button", { name: "Unpin Widget B" });
+    // Unpin button is a sibling inside the pill wrapper, never nested inside the tab button.
+    expect(unpinA.closest('[role="tab"]')).toBeNull();
+    // Touch ergonomics: active tab keeps 44px expanded hit area, unselected tabs hide unpin on touch.
+    expect(unpinA.className).toContain("[@media(hover:none)]:opacity-70");
+    expect(unpinA.className).toContain("max-md:after:-inset-2.5");
+    expect(unpinB.className).toContain("[@media(hover:none)]:hidden");
+
+    fireEvent.click(unpinA);
+
+    await waitFor(() => {
+      expect(api.unpinCalls).toEqual([
+        { artifactId: "art_a", channelId: CHANNEL_1 },
+      ]);
+      expect(
+        document.querySelector('[data-artifact-instance="art_a"]'),
+      ).toBeNull();
+      expect(
+        document
+          .querySelector('[data-artifact-instance="art_b"]')
+          ?.getAttribute("aria-hidden"),
+      ).toBe("false");
+    });
+  });
+
+  test("sanitizes download filenames to safe allowlisted extensions, decodes text data URLs, and validates PDF URLs", async () => {
+    expect(buildDownloadFilename("script.sh", "source")).toBe("script.txt");
+    expect(buildDownloadFilename("malware.exe", "markdown")).toBe("malware.md");
+    expect(buildDownloadFilename("vector.svg", "html")).toBe("vector.html");
+    expect(buildDownloadFilename("report.pdf", "pdf")).toBe("report.pdf");
+    expect(buildDownloadFilename("app.tsx", "source")).toBe("app.tsx");
+    expect(buildDownloadFilename("schema.sql", "source")).toBe("schema.sql");
+    expect(buildDownloadFilename("Release Notes v2.0", "markdown")).toBe(
+      "Release-Notes-v2.0.md",
+    );
+    expect(
+      buildDownloadFilename(
+        "budget",
+        "sheet",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      ),
+    ).toBe("budget.xlsx");
+
+    // Raw base64 PDF (no data: prefix) decodes to a binary PDF blob.
+    const rawPdfSnap = makeSnapshot(
+      makeSummary({ id: "art_pdf_raw", title: "Spec.pdf", kind: "doc" }),
+      1,
+      btoa("%PDF-1.4\n"),
+    );
+    const rawPdfAction = resolveDownloadAction(rawPdfSnap, "pdf");
+    expect(rawPdfAction.kind).toBe("blob");
+    if (rawPdfAction.kind === "blob") {
+      expect(rawPdfAction.filename).toBe("Spec.pdf");
+      expect(rawPdfAction.mime).toBe("application/pdf");
+    }
+
+    // URL-only DOCX/PDF opens the safe URL rather than downloading a corrupt text blob.
+    const urlDocxSnap: ArtifactSnapshot = {
+      ...makeSnapshot(
+        makeSummary({
+          id: "art_docx_url",
+          title: "Contract.docx",
+          kind: "doc",
+        }),
+        1,
+        "",
+      ),
+      state: { url: "/api/files/contract.docx" },
+    };
+    expect(resolveDownloadAction(urlDocxSnap, "docx")).toEqual({
+      kind: "url",
+      url: "/api/files/contract.docx",
+    });
+
+    // Invalid binary XLSX without valid base64 or URL returns kind: "none" (never text blob).
+    const brokenXlsxSnap = makeSnapshot(
+      makeSummary({ id: "art_xlsx_bad", title: "broken.xlsx", kind: "sheet" }),
+      1,
+      "not-valid-base64!!!",
+    );
+    expect(resolveDownloadAction(brokenXlsxSnap, "sheet")).toEqual({
+      kind: "none",
+    });
+
+    const encodedMd = `data:text/markdown;base64,${btoa("# Decoded Title\n\nBody text.")}`;
+    expect(decodeTextDataUrl(encodedMd)).toBe("# Decoded Title\n\nBody text.");
+    expect(decodeTextDataUrl("data:text/html,<h1>Hello%20World</h1>")).toBe(
+      "<h1>Hello World</h1>",
+    );
+    expect(
+      decodeTextDataUrl("data:application/pdf;base64,JVBERi0xLjQ="),
+    ).toBeNull();
+
+    expect(resolveSafePdfDownloadUrl("https://example.com/doc.pdf")).toBe(
+      "https://example.com/doc.pdf",
+    );
+    expect(resolveSafePdfDownloadUrl("/api/files/doc.pdf")).toBe(
+      "/api/files/doc.pdf",
+    );
+    expect(resolveSafePdfDownloadUrl("/api/../settings")).toBeNull();
+    expect(resolveSafePdfDownloadUrl("javascript:alert(1)")).toBeNull();
+
+    const dataUrlDoc = makeSummary({
+      id: "art_data_md",
+      title: "Encoded Doc",
+      kind: "doc",
+      icon: "file-text",
+    });
+    installMockApi({
+      artifacts: [dataUrlDoc],
+      sourceTextById: { art_data_md: encodedMd },
+    });
+
+    renderWithQuery(
+      <StatefulPaneHarness
+        initialActiveTab={{ kind: "artifact", artifactId: "art_data_md" }}
+        initialPinned={[dataUrlDoc]}
+      />,
+    );
+
+    const host = await waitFor(() => {
+      const el = document.querySelector('[data-slot="artifact-renderer-host"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(host.textContent).toContain("Decoded Title");
+    expect(host.textContent).not.toContain("data:text/markdown;base64,");
   });
 });

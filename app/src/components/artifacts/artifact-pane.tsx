@@ -42,6 +42,7 @@ import { useNoBotComputers } from "@/lib/deployment/queries";
 import { cn } from "@/lib/utils";
 import { ArtifactIcon } from "./artifact-icon";
 import { ArtifactWidgetFrame } from "./artifact-widget-frame";
+import { ArtifactRendererHost } from "./renderers/artifact-renderer-host";
 import type { SendToChannelFn } from "./widget-bridge";
 
 /** Shared detail-pane sizing constants for the Computer view and unified Artifact Pane. */
@@ -240,18 +241,24 @@ function ArtifactTabButton({
   item,
   selected,
   inspected,
+  canUnpin = false,
+  unpinning = false,
   onSelect,
   onInspect,
+  onUnpin,
 }: {
   item: ArtifactSummary;
   selected: boolean;
   inspected: boolean;
+  canUnpin?: boolean;
+  unpinning?: boolean;
   onSelect: (artifactId: string) => void;
   onInspect?: (
     artifactId: string,
     anchor: HTMLElement,
     options?: { viaLongPress?: boolean },
   ) => void;
+  onUnpin?: (artifactId: string) => void;
 }) {
   const longPressTimerRef = useRef<number | null>(null);
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -267,79 +274,110 @@ function ArtifactTabButton({
 
   useEffect(() => cancelLongPress, [cancelLongPress]);
 
-  return (
-    <button
-      aria-expanded={onInspect && inspected ? true : undefined}
-      aria-haspopup={onInspect ? "dialog" : undefined}
-      aria-selected={selected}
-      className={cn(
-        TAB_BASE_CLASS,
-        "max-w-[11.5rem] select-none [-webkit-touch-callout:none]",
-        selected ? TAB_ACTIVE_CLASS : TAB_INACTIVE_CLASS,
-      )}
-      onClick={(event) => {
-        if (suppressNextClickRef.current) {
-          suppressNextClickRef.current = false;
-          event.preventDefault();
-          event.stopPropagation();
-          return;
-        }
-        onSelect(item.id);
-      }}
-      onContextMenu={(event) => {
-        if (!onInspect) return;
-        event.preventDefault();
-        cancelLongPress();
-        onInspect(item.id, event.currentTarget);
-      }}
-      onDoubleClick={(event) => {
-        if (!onInspect) return;
-        cancelLongPress();
-        onInspect(item.id, event.currentTarget);
-      }}
-      onPointerCancel={cancelLongPress}
-      onPointerDown={(event) => {
-        suppressNextClickRef.current = false;
-        if (!onInspect) return;
-        // Desktop mouse uses double-click / right-click; long-press is for touch / pen.
-        if (event.pointerType === "mouse") return;
-        if (event.button !== undefined && event.button !== 0) return;
+  const showUnpin = canUnpin && Boolean(onUnpin);
 
-        const anchor = event.currentTarget;
-        cancelLongPress();
-        pointerStartRef.current = { x: event.clientX, y: event.clientY };
-        longPressTimerRef.current = window.setTimeout(() => {
-          longPressTimerRef.current = null;
-          pointerStartRef.current = null;
-          suppressNextClickRef.current = true;
-          onInspect(item.id, anchor, { viaLongPress: true });
-        }, TAB_LONG_PRESS_MS);
-      }}
-      onPointerLeave={cancelLongPress}
-      onPointerMove={(event) => {
-        const start = pointerStartRef.current;
-        if (!start || longPressTimerRef.current === null) return;
-        const distance = Math.hypot(
-          event.clientX - start.x,
-          event.clientY - start.y,
-        );
-        if (distance > TAB_LONG_PRESS_MOVE_PX) {
-          cancelLongPress();
-        }
-      }}
-      onPointerUp={cancelLongPress}
-      role="tab"
-      title={`${item.title} — ${TAB_INSPECT_HINT}`}
-      type="button"
+  return (
+    <div
+      className={cn(
+        "group/tab relative inline-flex max-w-[12.5rem] shrink-0 items-center rounded-full transition-colors motion-reduce:transition-none",
+        selected
+          ? "bg-foreground/[0.11] text-foreground"
+          : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground/90",
+      )}
+      data-slot="artifact-tab-pill"
     >
-      <ArtifactIcon
-        className="size-[15px] shrink-0"
-        icon={item.icon}
-        kind={item.kind}
-        stroke={1.75}
-      />
-      <span className="truncate">{item.title}</span>
-    </button>
+      <button
+        aria-expanded={onInspect && inspected ? true : undefined}
+        aria-haspopup={onInspect ? "dialog" : undefined}
+        aria-selected={selected}
+        className={cn(
+          "inline-flex min-w-0 flex-1 cursor-pointer select-none items-center gap-1.5 rounded-full py-1 text-[13px] leading-5 outline-none transition-colors [-webkit-touch-callout:none] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset motion-reduce:transition-none",
+          selected ? "pl-3 font-medium text-foreground" : "pl-2.5 font-normal",
+          showUnpin ? "pr-1.5" : selected ? "pr-3" : "pr-2.5",
+        )}
+        onClick={(event) => {
+          if (suppressNextClickRef.current) {
+            suppressNextClickRef.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
+          onSelect(item.id);
+        }}
+        onContextMenu={(event) => {
+          if (!onInspect) return;
+          event.preventDefault();
+          cancelLongPress();
+          onInspect(item.id, event.currentTarget);
+        }}
+        onDoubleClick={(event) => {
+          if (!onInspect) return;
+          cancelLongPress();
+          onInspect(item.id, event.currentTarget);
+        }}
+        onPointerCancel={cancelLongPress}
+        onPointerDown={(event) => {
+          suppressNextClickRef.current = false;
+          if (!onInspect) return;
+          // Desktop mouse uses double-click / right-click; long-press is for touch / pen.
+          if (event.pointerType === "mouse") return;
+          if (event.button !== undefined && event.button !== 0) return;
+
+          const anchor = event.currentTarget;
+          cancelLongPress();
+          pointerStartRef.current = { x: event.clientX, y: event.clientY };
+          longPressTimerRef.current = window.setTimeout(() => {
+            longPressTimerRef.current = null;
+            pointerStartRef.current = null;
+            suppressNextClickRef.current = true;
+            onInspect(item.id, anchor, { viaLongPress: true });
+          }, TAB_LONG_PRESS_MS);
+        }}
+        onPointerLeave={cancelLongPress}
+        onPointerMove={(event) => {
+          const start = pointerStartRef.current;
+          if (!start || longPressTimerRef.current === null) return;
+          const distance = Math.hypot(
+            event.clientX - start.x,
+            event.clientY - start.y,
+          );
+          if (distance > TAB_LONG_PRESS_MOVE_PX) {
+            cancelLongPress();
+          }
+        }}
+        onPointerUp={cancelLongPress}
+        role="tab"
+        title={`${item.title} — ${TAB_INSPECT_HINT}`}
+        type="button"
+      >
+        <ArtifactIcon
+          className="size-[15px] shrink-0"
+          icon={item.icon}
+          kind={item.kind}
+          stroke={1.75}
+        />
+        <span className="truncate">{item.title}</span>
+      </button>
+
+      {showUnpin ? (
+        <button
+          aria-label={`Unpin ${item.title}`}
+          className={cn(
+            "relative mr-1 inline-flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 outline-none transition-opacity hover:bg-foreground/[0.10] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-40 group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 max-md:size-6 max-md:after:absolute max-md:after:-inset-2.5 max-md:after:content-[''] motion-reduce:transition-none",
+            selected
+              ? "[@media(hover:none)]:opacity-70"
+              : "[@media(hover:none)]:hidden",
+          )}
+          data-slot="artifact-tab-unpin"
+          disabled={unpinning}
+          onClick={() => onUnpin?.(item.id)}
+          title={`Unpin ${item.title}`}
+          type="button"
+        >
+          <IconX aria-hidden="true" className="size-3" stroke={2} />
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -354,6 +392,8 @@ export function ArtifactPaneHeader({
   hasComputer,
   showTerminalTab = false,
   tabs,
+  pinnedArtifactIds,
+  unpinningArtifactId,
   availableArtifacts,
   loadingArtifacts = false,
   addMenuOpen,
@@ -362,6 +402,7 @@ export function ArtifactPaneHeader({
   onSelectBrowser,
   onSelectTerminal,
   onSelectArtifact,
+  onUnpinArtifact,
   onClose,
   onInspectArtifact,
   inspectedArtifactId,
@@ -369,6 +410,8 @@ export function ArtifactPaneHeader({
   hasComputer: boolean;
   showTerminalTab?: boolean;
   tabs: readonly ArtifactSummary[];
+  pinnedArtifactIds?: ReadonlySet<string>;
+  unpinningArtifactId?: string | null;
   availableArtifacts?: readonly ArtifactSummary[];
   loadingArtifacts?: boolean;
   addMenuOpen?: boolean;
@@ -377,6 +420,7 @@ export function ArtifactPaneHeader({
   onSelectBrowser: () => void;
   onSelectTerminal: () => void;
   onSelectArtifact: (artifactId: string) => void;
+  onUnpinArtifact?: (artifactId: string) => void;
   onClose: () => void;
   onInspectArtifact?: (
     artifactId: string,
@@ -457,14 +501,21 @@ export function ArtifactPaneHeader({
         {tabs.map((item) => {
           const selected =
             activeTab.kind === "artifact" && activeTab.artifactId === item.id;
+          const canUnpin = Boolean(
+            onUnpinArtifact &&
+              (!pinnedArtifactIds || pinnedArtifactIds.has(item.id)),
+          );
           return (
             <ArtifactTabButton
+              canUnpin={canUnpin}
               inspected={inspectedArtifactId === item.id}
               item={item}
               key={item.id}
               onInspect={onInspectArtifact}
               onSelect={onSelectArtifact}
+              onUnpin={onUnpinArtifact}
               selected={selected}
+              unpinning={unpinningArtifactId === item.id}
             />
           );
         })}
@@ -831,14 +882,7 @@ function ArtifactTabInstance({
           title={snapshot.title}
         />
       ) : snapshot ? (
-        <div
-          className="min-h-0 flex-1 overflow-y-auto bg-background p-4"
-          data-slot="artifact-source-preview"
-        >
-          <pre className="whitespace-pre-wrap break-words font-mono text-foreground/90 text-xs leading-relaxed">
-            {snapshot.sourceText}
-          </pre>
-        </div>
+        <ArtifactRendererHost reloadKey={reloadKey} snapshot={snapshot} />
       ) : null}
     </div>
   );
@@ -1121,6 +1165,9 @@ export function ArtifactPane({
       unpinArtifact(targetArtifactId, channelId),
     onSuccess: (_result, targetArtifactId) => {
       evictArtifact(targetArtifactId);
+      setInspectorState((prev) =>
+        prev?.artifactId === targetArtifactId ? null : prev,
+      );
       if (channelId) {
         void queryClient.invalidateQueries({
           queryKey: artifactKeys.channelPins(channelId),
@@ -1133,7 +1180,7 @@ export function ArtifactPane({
         const fallback = remaining[0];
         if (fallback) {
           onSelectArtifact(fallback.id);
-        } else if (agentId) {
+        } else if (hasComputer) {
           onSelectBrowser();
         } else {
           onClose();
@@ -1227,7 +1274,7 @@ export function ArtifactPane({
         const fallback = remaining[0];
         if (fallback) {
           onSelectArtifact(fallback.id);
-        } else if (agentId) {
+        } else if (hasComputer) {
           onSelectBrowser();
         } else {
           onClose();
@@ -1236,9 +1283,9 @@ export function ArtifactPane({
     },
     [
       activeArtifactId,
-      agentId,
       channelId,
       evictArtifact,
+      hasComputer,
       onClose,
       onSelectArtifact,
       onSelectBrowser,
@@ -1306,6 +1353,11 @@ export function ArtifactPane({
     [workspaceArtifactsQuery.data, tabs],
   );
 
+  const pinnedArtifactIds = useMemo(
+    () => new Set(pinnedArtifacts.map((item) => item.id)),
+    [pinnedArtifacts],
+  );
+
   return (
     <div
       className="flex h-full min-h-0 flex-1 flex-col bg-sidebar"
@@ -1324,8 +1376,13 @@ export function ArtifactPane({
         onSelectArtifact={onSelectArtifact}
         onSelectBrowser={onSelectBrowser}
         onSelectTerminal={onSelectTerminal}
+        onUnpinArtifact={(artifactId) => unpinMutation.mutate(artifactId)}
+        pinnedArtifactIds={pinnedArtifactIds}
         showTerminalTab={showTerminalTab}
         tabs={tabs}
+        unpinningArtifactId={
+          unpinMutation.isPending ? (unpinMutation.variables ?? null) : null
+        }
       />
 
       <Popover
