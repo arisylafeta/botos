@@ -6,24 +6,22 @@ describe("unified navigation registry", () => {
     const ids = NAVIGATION.map((item) => item.id);
     expect(ids).toEqual([
       "board",
-      "voice-chats",
-      "routines",
-      "background-agents",
       "connections",
       "skills",
+      "routines",
       "memory",
-      "browser",
+      "background-agents",
+      "voice-chats",
       "settings",
     ]);
     expect(NAVIGATION.map((item) => item.to)).toEqual([
       "/board",
-      "/voice-chats",
-      "/routines",
-      "/background-agents",
       "/connections",
       "/skills",
+      "/routines",
       "/memory",
-      "/browser",
+      "/background-agents",
+      "/voice-chats",
       "/settings",
     ]);
   });

@@ -1,3 +1,4 @@
+import { IconSelector } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { ShimmerBar } from "@/components/liquid";
@@ -145,6 +146,11 @@ export function AccountMenu({ children }: { children: ReactNode }) {
           }
         >
           <AccountLabel />
+          <IconSelector
+            aria-hidden="true"
+            className="ml-auto size-3.5 shrink-0 text-muted-foreground/70"
+            stroke={1.75}
+          />
         </TooltipTrigger>
         <TooltipContent align="start" side="top" sideOffset={8}>
           <span className="grid min-w-0 *:break-words">

@@ -29,7 +29,7 @@ const tabsListVariants = cva(
   {
     variants: {
       variant: {
-        default: "liquid-track",
+        default: "liquid-tab-track",
         line: "gap-1 bg-transparent",
       },
     },

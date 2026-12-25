@@ -26,15 +26,16 @@ export function isChatRoute(pathname: string): boolean {
 }
 
 /**
- * True on open-prose routes (chat conversations and Settings) where bright landscape snow or
- * highlights behind text need a subtle readability scrim to preserve WCAG AA >= 4.5:1 contrast.
+ * True on every non-Home route (chat conversations, Settings, Capabilities, and admin screens)
+ * where bright landscape snow or highlights behind text need a subtle readability scrim to
+ * preserve WCAG AA >= 4.5:1 contrast. Only Home (`/board`, `/`) stays 100% unmasked.
  */
 export function isProseScrimRoute(pathname: string): boolean {
-  return (
-    isChatRoute(pathname) ||
-    pathname === "/settings" ||
-    pathname.startsWith("/settings/")
-  );
+  const normalized =
+    pathname.length > 1 && pathname.endsWith("/")
+      ? pathname.slice(0, -1)
+      : pathname;
+  return normalized !== "" && normalized !== "/" && normalized !== "/board";
 }
 
 /**
@@ -155,6 +156,14 @@ function createScene(kind: Exclude<AnyBackdropScene, "none">): Scene {
   switch (kind) {
     case "alpine-dither":
       return alpineDitherScene();
+    case "sunset-peak":
+      return sunsetPeakScene();
+    case "amethyst-ridge":
+      return amethystRidgeScene();
+    case "koi-ascii":
+      return koiAsciiScene();
+    case "ocean-dither":
+      return oceanDitherScene();
     case "ios-frost":
       return iosFrostScene();
     case "pixel-ridge":
@@ -522,14 +531,31 @@ function createGlyphAtlas(cellW: number, cellH: number, font: number) {
   };
 }
 
+type HalftoneMountainPalette = {
+  /** 5 ordered tones for the upper sky & clouds (darkest to brightest). */
+  skyTones: readonly Rgb[];
+  /** 5 ordered tones for the mountain peak & back ridge (deep shadow to lit crest). */
+  peakTones: readonly Rgb[];
+  twigColor: Rgb;
+  skyAlphaDark?: number;
+  skyAlphaLight?: number;
+};
+
+type HalftoneMountainConfig = {
+  resolvePalette: (p: Palette) => HalftoneMountainPalette;
+  /** Subtle warm horizon glow behind the summit (Sunset Peak). */
+  sunsetGlow?: boolean;
+  /** Subtle drifting aurora mist ribbon in the upper sky (Amethyst Ridge). */
+  aurora?: boolean;
+};
+
 /**
- * Alpine Dither: a Capy-inspired halftone alpine mountain peak quantised through a 4×4 ordered
- * Bayer matrix. Upper 60%: misty slate-blue sky with slowly drifting cloud bands. Lower 45%: a
- * crisp snow-capped alpine summit with a lit snow face on the left/upper ridge and a deep
- * slate-blue shadow face on the right ridge, backed by a soft distant ridge. Bottom 15%: delicate
- * silhouetted foreground twigs rising softly from the lower edge.
+ * Parameterized 4×4 Bayer-halftone alpine mountain peak engine shared by Alpine Dither,
+ * Sunset Peak, and Amethyst Ridge. Upper 60%: atmospheric sky with drifting clouds (plus optional
+ * sunset horizon glow or aurora mist). Lower 45%: crisp snow/alpenglow-capped summit with lit left
+ * facet, deep shadow right facet, distant misty back ridge, and foreground silhouetted twigs.
  */
-function alpineDitherScene(): Scene {
+function halftoneMountainScene(config: HalftoneMountainConfig): Scene {
   const field = createField(3, false);
   let mainRidge = new Float32Array(0);
   let backRidge = new Float32Array(0);
@@ -642,7 +668,7 @@ function alpineDitherScene(): Scene {
         backRidge[x] = rows * (0.82 - backElev * 0.35);
       }
 
-      // Main arête spine descending from the summit, separating sunlit snow from shadow face.
+      // Main arête spine descending from the summit, separating sunlit face from shadow face.
       for (let y = 0; y < rows; y++) {
         const down = Math.max(0, (y - peakY) / Math.max(1, rows - peakY));
         const meander =
@@ -655,7 +681,6 @@ function alpineDitherScene(): Scene {
       for (let i = 0; i < twigCount; i++) {
         const r = hash(i * 4999 + 19);
         const u = (i + 0.15 + ((r & 255) / 255) * 0.7) / twigCount;
-        // Denser and slightly taller toward the outer corners, gentler in the middle.
         const edgeWeight = 0.52 + Math.abs(u - 0.5) * 0.95;
         const len =
           rows *
@@ -679,26 +704,13 @@ function alpineDitherScene(): Scene {
     draw(ctx, t, _dt, p) {
       const { cols, rows } = field;
       const gain = Math.max(0.05, p.gain) ** 0.45;
+      const pal = config.resolvePalette(p);
       const peakAlpha = Math.min(0.94, (p.dark ? 0.84 : 0.74) * gain);
-      const skyAlpha = Math.min(0.78, (p.dark ? 0.5 : 0.46) * gain);
-
-      // 5 ordered halftone tones from deep alpine shadow up to crisp sunlit snow.
-      const tones: readonly Rgb[] = p.dark
-        ? [
-            mix(p.bg, [11, 18, 28], 0.82),
-            mix(p.bg, [36, 54, 76], 0.84),
-            mix(p.muted, p.accent, 0.25),
-            mix(p.muted, p.accent, 0.58),
-            mix(p.accent, [240, 248, 255], 0.74),
-          ]
-        : [
-            [70, 90, 114],
-            [108, 130, 156],
-            [152, 174, 198],
-            [198, 214, 230],
-            [248, 251, 255],
-          ];
-      const twigColor: Rgb = p.dark ? [8, 12, 18] : [42, 56, 74];
+      const skyAlpha = Math.min(
+        0.82,
+        (p.dark ? (pal.skyAlphaDark ?? 0.5) : (pal.skyAlphaLight ?? 0.46)) *
+          gain,
+      );
       const twigAlpha = Math.min(0.92, (p.dark ? 0.88 : 0.56) * gain);
 
       const invCols = 1 / Math.max(1, cols - 1);
@@ -721,7 +733,7 @@ function alpineDitherScene(): Scene {
             if (twigMask[idx] > 0) {
               const b = BAYER_4[by + (x & 3)];
               if (twigMask[idx] / 255 > b * 0.65) {
-                put(data, idx, twigColor, twigAlpha);
+                put(data, idx, pal.twigColor, twigAlpha);
                 continue;
               }
             }
@@ -733,9 +745,10 @@ function alpineDitherScene(): Scene {
 
             let tone: number;
             let alpha: number;
+            let activeTones = pal.peakTones;
 
             if (y < mr && y < br) {
-              // Upper sky: smooth misty slate-blue gradient + gentle drifting clouds.
+              activeTones = pal.skyTones;
               const horizonMist = smoothstep(0.04, 0.66, v) * 0.46;
               const cloudWave =
                 0.5 +
@@ -743,7 +756,20 @@ function alpineDitherScene(): Scene {
                   (fsin(u * 3.8 + t * 0.04 + v * 1.2) * 0.65 +
                     fsin(u * 7.4 - t * 0.025 - v * 1.8 + 1.1) * 0.35);
               const clouds = smoothstep(0.34, 0.9, cloudWave) * cloudBand;
-              tone = 0.18 + horizonMist + clouds;
+              let extra = 0;
+              if (config.sunsetGlow) {
+                // Warm low-sun glow radiating softly above the central saddle.
+                const sunDist = (u - 0.5) ** 2 * 2.2 + (v - 0.52) ** 2 * 5.2;
+                extra = Math.exp(-sunDist * 2.6) * 0.34;
+              } else if (config.aurora) {
+                // Slow diagonal aurora mist curtain drifting through the upper sky.
+                const ribbonCenter =
+                  0.22 + fsin(u * 4.2 + t * 0.09) * 0.07 + u * 0.08;
+                const curtain = Math.exp(-(((v - ribbonCenter) / 0.085) ** 2));
+                const shimmer = 0.55 + 0.45 * fsin(u * 11 - t * 0.14 + v * 5.5);
+                extra = curtain * shimmer * 0.32;
+              }
+              tone = Math.min(0.99, 0.16 + horizonMist + clouds + extra);
               alpha = skyAlpha * (0.45 + 0.55 * smoothstep(0, 0.55, v));
             } else if (y < mr) {
               // Distant misty back ridge.
@@ -753,13 +779,11 @@ function alpineDitherScene(): Scene {
                 : 0.36 + 0.24 * Math.exp(-depth * 1.8);
               alpha = peakAlpha * 0.66;
             } else {
-              // Main snow-capped alpine peak — smooth facet shading with zero vertical banding.
+              // Main snow/alpenglow-capped peak — smooth facet shading with zero vertical banding.
               const depth = (y - mr) / Math.max(1, rows * 0.46);
               const dxSpine = (x - spine) * invCols;
-              // Crisp sunlit snow face on the left/upper ridge; deep slate shadow on the right.
               const sunlit = 1 - smoothstep(-0.008, 0.016, dxSpine);
               const snowCap = Math.exp(-depth * 3.1);
-              // Gentle diagonal glacial relief (coupled to depth, not vertical columns).
               const facet =
                 0.5 +
                 0.5 *
@@ -774,7 +798,6 @@ function alpineDitherScene(): Scene {
                 0.07 + rimSnow + shadowFacet + (1 - depth) * 0.08;
               tone = shadowTone + (litTone - shadowTone) * sunlit;
 
-              // Gentle mist near the valley floor so the mountain melts into the bottom edge.
               const valleyMist = smoothstep(0.76, 1.0, v) * 0.15;
               tone = Math.max(
                 0.03,
@@ -784,6 +807,489 @@ function alpineDitherScene(): Scene {
             }
 
             // Uniform 5-tone ordered Bayer dithering with zero flat-band quantization artifacts.
+            const q = Math.min(3.999, Math.max(0, tone * 4));
+            const lo = Math.floor(q);
+            const toneIdx = Math.min(4, lo + (q - lo > threshold ? 1 : 0));
+            put(data, idx, activeTones[toneIdx], alpha);
+          }
+        }
+      });
+    },
+  };
+}
+
+/** Alpine Dither: signature misty slate-blue Bayer-halftone mountain peak. */
+function alpineDitherScene(): Scene {
+  return halftoneMountainScene({
+    resolvePalette(p) {
+      const tones: readonly Rgb[] = p.dark
+        ? [
+            mix(p.bg, [11, 18, 28], 0.82),
+            mix(p.bg, [36, 54, 76], 0.84),
+            mix(p.muted, p.accent, 0.25),
+            mix(p.muted, p.accent, 0.58),
+            mix(p.accent, [240, 248, 255], 0.74),
+          ]
+        : [
+            [70, 90, 114],
+            [108, 130, 156],
+            [152, 174, 198],
+            [198, 214, 230],
+            [248, 251, 255],
+          ];
+      return {
+        skyTones: tones,
+        peakTones: tones,
+        twigColor: p.dark ? [8, 12, 18] : [42, 56, 74],
+      };
+    },
+  });
+}
+
+/**
+ * Sunset Peak: warm amber/coral-orange sky dithering into a deep twilight cobalt-indigo alpine
+ * massif with subtle warm alpenglow along the sunlit ridge.
+ */
+function sunsetPeakScene(): Scene {
+  return halftoneMountainScene({
+    sunsetGlow: true,
+    resolvePalette(p) {
+      return {
+        skyTones: p.dark
+          ? [
+              mix(p.bg, [26, 22, 46], 0.82),
+              [64, 42, 76],
+              [144, 68, 72],
+              mix(p.accent, [238, 118, 66], 0.55),
+              mix(p.accent, [255, 210, 148], 0.65),
+            ]
+          : [
+              [136, 126, 172],
+              [194, 138, 136],
+              [232, 156, 114],
+              [248, 194, 146],
+              [255, 236, 214],
+            ],
+        peakTones: p.dark
+          ? [
+              mix(p.bg, [14, 14, 30], 0.86),
+              [34, 36, 72],
+              mix(p.secondary, [68, 66, 124], 0.5),
+              mix(p.accent, [224, 124, 96], 0.45),
+              mix(p.accent, [255, 220, 176], 0.62),
+            ]
+          : [
+              [54, 52, 92],
+              [88, 82, 130],
+              [136, 116, 152],
+              [218, 154, 122],
+              [254, 232, 206],
+            ],
+        twigColor: p.dark ? [10, 9, 18] : [48, 38, 64],
+        skyAlphaDark: 0.62,
+        skyAlphaLight: 0.56,
+      };
+    },
+  });
+}
+
+/**
+ * Amethyst Ridge: deep velvet violet & lavender-purple halftone mountain peak beneath a subtle
+ * drifting orchid aurora mist.
+ */
+function amethystRidgeScene(): Scene {
+  return halftoneMountainScene({
+    aurora: true,
+    resolvePalette(p) {
+      return {
+        skyTones: p.dark
+          ? [
+              mix(p.bg, [18, 12, 34], 0.84),
+              [46, 30, 78],
+              mix(p.muted, p.accent, 0.34),
+              mix(p.accent, p.secondary, 0.52),
+              mix(p.secondary, [246, 232, 255], 0.6),
+            ]
+          : [
+              [106, 86, 150],
+              [142, 118, 184],
+              [178, 154, 214],
+              [216, 198, 240],
+              [248, 242, 255],
+            ],
+        peakTones: p.dark
+          ? [
+              mix(p.bg, [15, 10, 28], 0.86),
+              [42, 28, 70],
+              [84, 56, 126],
+              mix(p.accent, [186, 138, 246], 0.55),
+              mix(p.accent, [244, 234, 255], 0.72),
+            ]
+          : [
+              [66, 48, 106],
+              [102, 80, 148],
+              [148, 124, 192],
+              [196, 178, 228],
+              [248, 244, 255],
+            ],
+        twigColor: p.dark ? [9, 6, 18] : [48, 34, 78],
+        skyAlphaDark: 0.58,
+        skyAlphaLight: 0.52,
+      };
+    },
+  });
+}
+
+/**
+ * Koi Pond: serene generative ASCII/halftone koi fish gliding smoothly along curved paths with
+ * gentle expanding concentric character ripples over deep slate-teal or pale celadon porcelain.
+ */
+function koiAsciiScene(): Scene {
+  const CELL_W = 12;
+  const CELL_H = 16;
+  const GLYPHS = [
+    "·",
+    "∘",
+    "○",
+    "~",
+    "=",
+    "o",
+    "@",
+    ">",
+    "<",
+    ")",
+    "(",
+  ] as const;
+  const atlas = createGlyphAtlas(CELL_W, CELL_H, 13);
+  let cols = 0;
+  let rows = 0;
+
+  type KoiSpec = {
+    cx: number;
+    cy: number;
+    rx: number;
+    ry: number;
+    fx: number;
+    fy: number;
+    phase: number;
+    speed: number;
+    headInk: number;
+    bodyInk: number;
+    tailInk: number;
+  };
+
+  const KOIS: readonly KoiSpec[] = [
+    {
+      cx: 0.34,
+      cy: 0.42,
+      rx: 0.24,
+      ry: 0.22,
+      fx: 1,
+      fy: 2,
+      phase: 0.4,
+      speed: 0.22,
+      headInk: 2,
+      bodyInk: 3,
+      tailInk: 2,
+    },
+    {
+      cx: 0.68,
+      cy: 0.56,
+      rx: 0.23,
+      ry: 0.24,
+      fx: 2,
+      fy: 1,
+      phase: 2.3,
+      speed: 0.18,
+      headInk: 4,
+      bodyInk: 4,
+      tailInk: 3,
+    },
+    {
+      cx: 0.5,
+      cy: 0.3,
+      rx: 0.3,
+      ry: 0.16,
+      fx: 1,
+      fy: 1,
+      phase: 4.1,
+      speed: 0.15,
+      headInk: 3,
+      bodyInk: 2,
+      tailInk: 3,
+    },
+    {
+      cx: 0.26,
+      cy: 0.72,
+      rx: 0.18,
+      ry: 0.14,
+      fx: 1,
+      fy: 2,
+      phase: 5.2,
+      speed: 0.2,
+      headInk: 1,
+      bodyInk: 0,
+      tailInk: 1,
+    },
+  ];
+
+  const RIPPLE_CENTERS: ReadonlyArray<readonly [number, number, number]> = [
+    [0.22, 0.28, 0.0],
+    [0.74, 0.34, 1.9],
+    [0.48, 0.66, 3.7],
+    [0.82, 0.74, 5.4],
+  ];
+
+  return {
+    resize(w, h) {
+      cols = Math.max(1, Math.ceil(w / CELL_W));
+      rows = Math.max(1, Math.ceil(h / CELL_H));
+    },
+    draw(ctx, t, _dt, p) {
+      const gain = Math.max(0.05, p.gain) ** 0.48;
+      // 5 inks: subtle water, bright ripple/jade koi, coral-orange koi, pearl-white koi, gold koi.
+      const inks: readonly Rgb[] = p.dark
+        ? [
+            mix(p.bg, p.accent, 0.34),
+            mix(p.accent, [175, 245, 238], 0.35),
+            mix(p.secondary, [251, 113, 85], 0.55),
+            [242, 248, 248],
+            [251, 191, 36],
+          ]
+        : [
+            mix(p.bg, p.accent, 0.38),
+            mix(p.accent, [15, 118, 110], 0.6),
+            mix(p.secondary, [234, 88, 12], 0.6),
+            [42, 74, 78],
+            [180, 110, 16],
+          ];
+      atlas.prepare(GLYPHS, inks);
+
+      const baseAlpha = Math.min(0.9, (p.dark ? 0.68 : 0.58) * gain);
+      const waterAlpha = Math.min(0.42, (p.dark ? 0.22 : 0.2) * gain);
+
+      // 1. Subtle drifting water surface dots & gentle currents.
+      ctx.globalAlpha = waterAlpha;
+      for (let row = 0; row < rows; row += 2) {
+        const y = row * CELL_H;
+        for (let col = (row & 2) >> 1; col < cols; col += 3) {
+          const wave = fsin(col * 0.22 + row * 0.16 + t * 0.45);
+          if (wave > 0.42) {
+            atlas.draw(ctx, wave > 0.78 ? 3 : 0, 0, col * CELL_W, y);
+          }
+        }
+      }
+
+      // 2. Gentle expanding concentric ASCII water ripples (`·`, `∘`, `○`).
+      const maxR = Math.max(6, Math.min(cols, rows) * 0.22);
+      for (const [ru, rv, offset] of RIPPLE_CENTERS) {
+        const cycle = ((t * 0.22 + offset) % 7.2) / 7.2;
+        const radius = cycle * maxR;
+        const fade = Math.sin(cycle * Math.PI);
+        if (fade < 0.08 || radius < 1.1) continue;
+        const cx = ru * cols;
+        const cy = rv * rows;
+        const steps = Math.max(12, Math.round(radius * 6));
+        const glyphIdx = cycle < 0.35 ? 2 : cycle < 0.68 ? 1 : 0;
+        ctx.globalAlpha = Math.min(0.62, fade * baseAlpha * 0.62);
+        for (let s = 0; s < steps; s++) {
+          const ang = (s / steps) * Math.PI * 2;
+          const gx = Math.round(cx + Math.cos(ang) * radius * 1.25);
+          const gy = Math.round(cy + Math.sin(ang) * radius * 0.85);
+          if (gx >= 0 && gx < cols && gy >= 0 && gy < rows) {
+            atlas.draw(ctx, glyphIdx, 1, gx * CELL_W, gy * CELL_H);
+          }
+        }
+      }
+
+      // 3. Graceful multi-segment ASCII koi fish gliding along smooth curved paths.
+      const samplePos = (k: KoiSpec, time: number) => {
+        const a = time * k.speed + k.phase;
+        return {
+          x: (k.cx + Math.sin(a * k.fx) * k.rx) * cols,
+          y: (k.cy + Math.cos(a * k.fy + 0.5) * k.ry) * rows,
+        };
+      };
+
+      const SEGMENTS = 7;
+      for (const koi of KOIS) {
+        const head = samplePos(koi, t);
+        const ahead = samplePos(koi, t + 0.14);
+        const movingRight = ahead.x >= head.x;
+        const dx = ahead.x - head.x;
+        const dy = ahead.y - head.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+
+        for (let s = SEGMENTS - 1; s >= 0; s--) {
+          const lag = s * 0.17;
+          const pt = samplePos(koi, t - lag);
+          // Natural sinusoidal tail swish perpendicular to heading.
+          const swish =
+            Math.sin(t * 4.2 + koi.phase - s * 0.85) * (s / SEGMENTS) * 0.55;
+          const gx = Math.round(pt.x + nx * swish);
+          const gy = Math.round(pt.y + ny * swish);
+          if (gx < 0 || gx >= cols || gy < 0 || gy >= rows) continue;
+
+          let glyphIdx: number;
+          let inkIdx: number;
+          let segAlpha: number;
+          if (s === 0) {
+            // Head: `>` or `<`
+            glyphIdx = movingRight ? 7 : 8;
+            inkIdx = koi.headInk;
+            segAlpha = baseAlpha * 0.96;
+          } else if (s === 1) {
+            // Eye / crown: `@`
+            glyphIdx = 6;
+            inkIdx = koi.headInk;
+            segAlpha = baseAlpha * 0.94;
+          } else if (s <= 3) {
+            // Plump midsection: `(` / `)` scales
+            glyphIdx = movingRight ? 10 : 9;
+            inkIdx = s === 2 ? koi.bodyInk : koi.headInk;
+            segAlpha = baseAlpha * 0.88;
+          } else if (s === 4) {
+            // Tapered body: `o`
+            glyphIdx = 5;
+            inkIdx = koi.bodyInk;
+            segAlpha = baseAlpha * 0.78;
+          } else if (s === 5) {
+            // Peduncle: `=`
+            glyphIdx = 4;
+            inkIdx = koi.tailInk;
+            segAlpha = baseAlpha * 0.66;
+          } else {
+            // Flowing tail fin: `~`
+            glyphIdx = 3;
+            inkIdx = koi.tailInk;
+            segAlpha = baseAlpha * 0.54;
+          }
+
+          ctx.globalAlpha = Math.min(0.95, segAlpha);
+          atlas.draw(ctx, glyphIdx, inkIdx, gx * CELL_W, gy * CELL_H);
+        }
+      }
+      ctx.globalAlpha = 1;
+    },
+  };
+}
+
+/**
+ * Ocean Swell: slowly undulating 4×4 Bayer-dithered deep cobalt & cerulean ocean waves with
+ * sunlit foam crests beneath a serene coastal horizon.
+ */
+function oceanDitherScene(): Scene {
+  const LAYERS = 5;
+  const field = createField(3, false);
+  let waveY = new Float32Array(0);
+  let foamAmt = new Float32Array(0);
+
+  return {
+    resize(w, h) {
+      field.resize(w, h);
+      waveY = new Float32Array(LAYERS * field.cols);
+      foamAmt = new Float32Array(LAYERS * field.cols);
+    },
+    draw(ctx, t, _dt, p) {
+      const { cols, rows } = field;
+      const gain = Math.max(0.05, p.gain) ** 0.45;
+      const oceanAlpha = Math.min(0.94, (p.dark ? 0.84 : 0.74) * gain);
+      const skyAlpha = Math.min(0.76, (p.dark ? 0.48 : 0.44) * gain);
+
+      // 5 ordered ocean/sky tones from deep midnight cobalt up to crisp sunlit foam.
+      const tones: readonly Rgb[] = p.dark
+        ? [
+            mix(p.bg, [7, 16, 30], 0.85),
+            [16, 46, 82],
+            mix(p.muted, p.accent, 0.35),
+            mix(p.accent, [104, 206, 250], 0.55),
+            mix(p.secondary, [238, 250, 255], 0.72),
+          ]
+        : [
+            [24, 68, 114],
+            [56, 114, 166],
+            [108, 164, 210],
+            [176, 212, 238],
+            [246, 251, 255],
+          ];
+
+      const invCols = 1 / Math.max(1, cols - 1);
+      const invRows = 1 / Math.max(1, rows - 1);
+
+      // Compute 5 layered parallax ocean swells from horizon (0) to foreground (4).
+      for (let k = 0; k < LAYERS; k++) {
+        const depthT = k / (LAYERS - 1);
+        const baseV = 0.4 + depthT * 0.46;
+        const amp = rows * (0.012 + depthT * 0.026);
+        const freq = 5.4 - depthT * 1.9;
+        const drift = t * (0.28 + depthT * 0.38) * (k & 1 ? -1 : 1);
+        const off = k * cols;
+
+        for (let x = 0; x < cols; x++) {
+          const u = x * invCols;
+          const primary = fsin(u * freq + drift + k * 1.7);
+          const harmonic = fsin(u * freq * 2.15 - drift * 0.7 + k * 0.9) * 0.35;
+          const crest = (primary + harmonic) / 1.35;
+          waveY[off + x] = rows * baseV - crest * amp;
+          // Sunlit foam gathers on the upper wave crests.
+          foamAmt[off + x] = smoothstep(0.15, 0.92, crest);
+        }
+      }
+
+      field.paint(ctx, (data) => {
+        for (let y = 0; y < rows; y++) {
+          const v = y * invRows;
+          const by = (y & 3) * 4;
+          const rowOffset = y * cols;
+
+          for (let x = 0; x < cols; x++) {
+            const idx = rowOffset + x;
+            const u = x * invCols;
+            const threshold = BAYER_4[by + (x & 3)];
+
+            // Find the frontmost (highest k) ocean swell covering this pixel.
+            let hitLayer = -1;
+            for (let k = LAYERS - 1; k >= 0; k--) {
+              if (y >= waveY[k * cols + x]) {
+                hitLayer = k;
+                break;
+              }
+            }
+
+            let tone: number;
+            let alpha: number;
+
+            if (hitLayer < 0) {
+              // Coastal horizon sky with soft central sunlit shimmer.
+              const horizon = smoothstep(0.02, 0.44, v) * 0.56;
+              const sunGlow =
+                Math.exp(-(((u - 0.52) / 0.24) ** 2)) *
+                Math.exp(-(((v - 0.38) / 0.16) ** 2)) *
+                0.28;
+              tone = Math.min(0.95, 0.14 + horizon + sunGlow);
+              alpha = skyAlpha * (0.42 + 0.58 * smoothstep(0, 0.42, v));
+            } else {
+              const depthT = hitLayer / (LAYERS - 1);
+              const crestY = waveY[hitLayer * cols + x];
+              const dy = (y - crestY) / Math.max(1, rows * 0.16);
+              const foam = foamAmt[hitLayer * cols + x];
+              // Crisp foam lip right at the crest, shading down into deep cobalt troughs.
+              const crestFoam = Math.exp(-dy * 4.8) * (0.36 + foam * 0.44);
+              const sunPath =
+                Math.exp(-(((u - 0.52) / (0.14 + depthT * 0.12)) ** 2)) *
+                Math.exp(-dy * 2.2) *
+                0.2;
+              const bodyShade =
+                (0.38 - depthT * 0.22) * Math.exp(-dy * 1.45) + 0.06;
+              tone = Math.min(
+                0.99,
+                Math.max(0.03, bodyShade + crestFoam + sunPath),
+              );
+              alpha = oceanAlpha * (0.76 + depthT * 0.24);
+            }
+
             const q = Math.min(3.999, Math.max(0, tone * 4));
             const lo = Math.floor(q);
             const toneIdx = Math.min(4, lo + (q - lo > threshold ? 1 : 0));

@@ -14,7 +14,7 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { Notice, PrimaryButton } from "@/components/liquid";
+import { InfoTip, Notice, PrimaryButton } from "@/components/liquid";
 import {
   ScheduleWhen,
   useRoutineForm,
@@ -227,20 +227,21 @@ function FormSection({
       <PageSection
         className={className}
         description={description}
+        descriptionAsTooltip
         title={title}
       >
-        <PageCard className="mt-3">{children}</PageCard>
+        <PageCard className="mt-2 border border-border bg-card/[0.97] bg-none shadow-xs backdrop-blur-none">
+          {children}
+        </PageCard>
       </PageSection>
     );
   return (
-    <section className="flex flex-col gap-3">
-      <div className="flex flex-col gap-0.5">
+    <section className="flex flex-col gap-2.5">
+      <div className="flex items-center gap-1">
         <h3 className="font-semibold text-[13px] text-foreground/85 tracking-[-0.006em]">
           {title}
         </h3>
-        <p className="text-pretty text-[12.5px] text-muted-foreground/85 leading-[18px]">
-          {description}
-        </p>
+        <InfoTip label={`About ${title}`}>{description}</InfoTip>
       </div>
       {children}
     </section>
@@ -520,10 +521,12 @@ export function NewRoutineForm({
               const isInvalid = field.name in shown;
               return (
                 <Field data-invalid={isInvalid}>
-                  <FieldLabel htmlFor={field.name}>What to do</FieldLabel>
-                  <FieldDescription>
-                    Write it as one run of the work. Leave the schedule out.
-                  </FieldDescription>
+                  <div className="flex items-center gap-1">
+                    <FieldLabel htmlFor={field.name}>What to do</FieldLabel>
+                    <InfoTip label="About What to do">
+                      Write it as one run of the work. Leave the schedule out.
+                    </InfoTip>
+                  </div>
                   <Textarea
                     disabled={saved}
                     aria-invalid={isInvalid}
@@ -559,7 +562,13 @@ export function NewRoutineForm({
                     const isInvalid = field.name in shown;
                     return (
                       <Field data-invalid={isInvalid}>
-                        <FieldTitle>It should</FieldTitle>
+                        <div className="flex items-center gap-1">
+                          <FieldTitle>It should</FieldTitle>
+                          <InfoTip label="About It should">
+                            Act for you lets the Bot take action. Only tell you
+                            reads and notifies without making changes.
+                          </InfoTip>
+                        </div>
                         {/* Two answers, so both are on show. Once check-ins are off, Only tell
                               you can't be chosen: the field is only still drawn while it is the
                               answer, and the one other answer takes the field away. */}
@@ -578,12 +587,6 @@ export function NewRoutineForm({
                           }))}
                           value={field.state.value}
                         />
-                        {field.state.value === "tell" ? (
-                          <FieldDescription>
-                            It reads and raises what needs you. It changes
-                            nothing.
-                          </FieldDescription>
-                        ) : null}
                         {isInvalid ? (
                           <FieldError id={errorId(field.name)}>
                             {shown[field.name]}
@@ -678,16 +681,11 @@ export function NewRoutineForm({
 
                       {starts === "schedule" ? (
                         <ScheduleWhen
-                          describe={
-                            <>
-                              , your time ({timeZone}). For anything else, like
-                              every other Tuesday, ask the Bot in a
-                              conversation.
-                            </>
-                          }
+                          describe={` (${timeZone})`}
                           disabled={saved}
                           form={form}
                           timeError={shown.time}
+                          tip="For custom schedules like every other Tuesday, ask the Bot in chat."
                         />
                       ) : null}
 
@@ -806,10 +804,10 @@ export function NewRoutineForm({
               inDialog={inDialog}
               description={
                 starts === "now"
-                  ? "Optional. Leave it empty and it is done when the work is."
-                  : "Optional. Leave it empty and it keeps going until you stop it."
+                  ? "Leave empty to finish when the work is done."
+                  : "Leave empty to keep running until you stop it."
               }
-              title="When it's done"
+              title="When it's done (optional)"
             >
               <form.Field name="doneWhen">
                 {(field) => {
@@ -882,12 +880,14 @@ export function NewRoutineForm({
                 <form.Field name="channelId">
                   {(field) => (
                     <Field>
-                      <FieldLabel htmlFor={field.name}>Posts in</FieldLabel>
-                      <FieldDescription>
-                        {field.state.value === NEW_CONVERSATION
-                          ? "Supabots starts a conversation for this routine, named after it."
-                          : "Each run posts in this conversation."}
-                      </FieldDescription>
+                      <div className="flex items-center gap-1">
+                        <FieldLabel htmlFor={field.name}>Posts in</FieldLabel>
+                        <InfoTip label="About Posts in">
+                          {field.state.value === NEW_CONVERSATION
+                            ? "Supabots starts a conversation for this routine, named after it."
+                            : "Each run posts in this conversation."}
+                        </InfoTip>
+                      </div>
                       <Select
                         disabled={saved || !agentId}
                         items={items}
@@ -925,10 +925,7 @@ export function NewRoutineForm({
               const isInvalid = field.name in shown;
               return (
                 <Field data-invalid={isInvalid}>
-                  <FieldLabel htmlFor={field.name}>Name</FieldLabel>
-                  <FieldDescription>
-                    Optional. The Routines page shows it by this name.
-                  </FieldDescription>
+                  <FieldLabel htmlFor={field.name}>Name (optional)</FieldLabel>
                   <Input
                     disabled={saved}
                     aria-invalid={isInvalid}
@@ -961,7 +958,7 @@ export function NewRoutineForm({
     return (
       <>
         <DialogBody>
-          <form {...formProps} className="flex flex-col gap-6" id={formId}>
+          <form {...formProps} className="flex flex-col gap-4" id={formId}>
             {sections}
             {createFromPlan.error ? (
               <Notice>{createFromPlan.error.message}</Notice>
@@ -1029,6 +1026,7 @@ export function NewRoutineForm({
         disabled: createFromPlan.isPending,
       }}
       description="Pick a Bot, say what it should do, and choose when it starts."
+      descriptionAsTooltip
       title="New routine"
     >
       <form {...formProps}>
@@ -1042,7 +1040,7 @@ export function NewRoutineForm({
          * Nothing sticks. Cancel and Create are the pair every New form ends with (Add server, Add
          * credential): an outlined Cancel and the primary, both 40px.
          */}
-        <div className="liquid-card mt-6 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-card p-2 pl-4">
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-x-4 gap-y-2 rounded-[14px] border border-border bg-card/[0.97] bg-none p-2 pl-4 shadow-xs backdrop-blur-none">
           <form.Subscribe selector={(state) => state.values}>
             {(values) => (
               <p className="min-w-0 flex-1 basis-48 truncate py-1.5 text-muted-foreground text-sm">

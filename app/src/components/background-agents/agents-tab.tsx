@@ -175,15 +175,14 @@ export function AgentsTab({
         action={
           agents.length > 0 ? (
             <span className="text-[11.5px] tabular-nums text-muted-foreground">
-              {filtered.length} of {agents.length} shown
-              <span className="hidden sm:inline">
-                {" "}
-                · click any Bot pill for 1-click grants
-              </span>
+              {filtered.length === agents.length
+                ? `${agents.length}`
+                : `${filtered.length} of ${agents.length}`}
             </span>
           ) : null
         }
         className="mt-6 md:mt-7"
+        info="Click any Bot pill on a row to toggle which Bots can delegate to that worker."
         title="Connected workers"
       >
         {agents.length === 0 ? (
@@ -200,8 +199,7 @@ export function AgentsTab({
             icon={IconTerminal2}
             title="No background agents connected yet"
           >
-            Connect a local CLI (Claude Code, Codex, Antigravity, Pi) or a
-            remote gateway (Hermes, OpenClaw, A2A) so your Bots can delegate
+            Connect a local CLI or remote gateway so your Bots can delegate
             long-running work.
           </PageEmpty>
         ) : filtered.length === 0 ? (
@@ -214,8 +212,7 @@ export function AgentsTab({
             icon={IconTerminal2}
             title="No matching background agents"
           >
-            Try clearing your search or switching locality filters to view all
-            connected workers.
+            Clear your search or filter to see all workers.
           </PageEmpty>
         ) : (
           <PageRows>

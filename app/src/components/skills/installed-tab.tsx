@@ -8,8 +8,8 @@ import {
 } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
 import { LoadingRows } from "@/components/layout/loading-rows";
-import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import { PageEmpty } from "@/components/layout/page-shell";
 import { InlineNotice, PrimaryButton, SearchField } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
@@ -33,8 +33,8 @@ type InstalledScope = "all" | "yours" | "workspace";
 const GRID = "grid grid-cols-1 gap-2.5 @min-[34rem]:grid-cols-2";
 
 const CARD_BASE = cn(
-  SURFACE_CARD_CLASSES.default,
-  "flex min-h-[64px] min-w-0 items-center gap-3 px-3.5 py-2.5 transition-[border-color,background-color] duration-fast ease-out",
+  CRISP_CARD_SURFACE,
+  "flex min-h-[58px] min-w-0 items-center gap-3 px-3.5 py-2 transition-[border-color,background-color] duration-fast ease-out",
 );
 
 export function InstalledSkillCard({
@@ -64,7 +64,7 @@ export function InstalledSkillCard({
       <div
         className={cn(
           CARD_BASE,
-          "hover:border-border/80 has-[[data-row-link]:active]:bg-surface-pressed has-[[data-row-link]:hover]:bg-surface-hover/50",
+          "hover:border-border/80 has-[[data-row-link]:active]:bg-[color-mix(in_oklab,var(--card)_90%,var(--foreground))] has-[[data-row-link]:hover]:bg-[color-mix(in_oklab,var(--card)_94%,var(--foreground))]",
         )}
         data-installed-skill={skill.slug}
       >
@@ -135,7 +135,7 @@ export function InstalledSkillCard({
         {...paths.skill(skill.slug)}
         className={cn(
           CARD_BASE,
-          "liquid-focus hover:border-border/80 hover:bg-surface-hover/50 active:bg-surface-pressed",
+          "liquid-focus hover:border-border/80 hover:bg-[color-mix(in_oklab,var(--card)_94%,var(--foreground))] active:bg-[color-mix(in_oklab,var(--card)_90%,var(--foreground))]",
         )}
         data-installed-skill={skill.slug}
       >
@@ -284,7 +284,7 @@ export function InstalledTab({
         icon={IconBook}
         title="No skills installed yet"
       >
-        Install official skills from the Marketplace or write your own.
+        Install from the Marketplace or create your own.
       </PageEmpty>
     );
   }
@@ -297,7 +297,7 @@ export function InstalledTab({
             aria-label="Filter installed skills"
             className="sm:flex-1"
             onValueChange={setQuery}
-            placeholder="Filter installed skills…"
+            placeholder="Search installed skills…"
             value={query}
           />
           {showScopeChips ? (
@@ -320,7 +320,7 @@ export function InstalledTab({
                       "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100",
                       active
                         ? "border-transparent bg-foreground text-background shadow-xs"
-                        : "border-border/50 bg-foreground/[0.04] text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground",
+                        : "liquid-pill text-muted-foreground hover:border-(--tempered-rim-hover) hover:text-foreground",
                     )}
                     key={chip.value}
                     onClick={() => setScope(chip.value)}

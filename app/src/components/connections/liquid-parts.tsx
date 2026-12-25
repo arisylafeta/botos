@@ -7,6 +7,7 @@ import {
   IconRefresh,
 } from "@tabler/icons-react";
 import type * as React from "react";
+import { FLAT_CARD_SURFACE } from "@/components/layout/page-parts";
 import {
   PrimaryButton,
   type PrimaryButtonProps,
@@ -31,6 +32,28 @@ import { cn } from "@/lib/utils";
  * `components/states/inline-notice.tsx` (the whole app's). Once one of those is shared from
  * `components/liquid`, each of these becomes a re-export and no screen changes.
  */
+
+/**
+ * Unified crisp non-frosted Settings v2.1 card surface shared across Capabilities pages:
+ * reuses `FLAT_CARD_SURFACE` from `page-parts` with `bg-none` to clear any gradient fill.
+ */
+export const CRISP_CARD_SURFACE = cn(FLAT_CARD_SURFACE, "bg-none");
+
+/**
+ * Settings v2.1 surface overrides for Capabilities `PageShell` containers:
+ * `PageRows` and `PageEmpty` already apply `FLAT_CARD_SURFACE`; this flattens `SurfaceCard`
+ * instances and enforces compact row cadence while preserving brand logos.
+ */
+export const CAPABILITIES_SHELL_CLASS = [
+  "[&_[data-slot=surface-card]]:bg-none",
+  "[&_[data-slot=surface-card]]:bg-card/[0.97]",
+  "[&_[data-slot=surface-card]]:backdrop-blur-none",
+  "[&_[data-slot=surface-card]]:border",
+  "[&_[data-slot=surface-card]]:border-border",
+  "[&_[data-slot=surface-card]]:shadow-xs",
+  "[&_[data-slot=item]]:min-h-10",
+  "[&_[data-slot=item]]:py-2.5",
+].join(" ");
 
 type Tone = "error" | "warning" | "info" | "success";
 
@@ -90,9 +113,7 @@ export function InlineNotice({
   return (
     <div
       className={cn(
-        quiet
-          ? "liquid-inset rounded-[var(--radius-lg)]"
-          : "liquid-card rounded-card",
+        quiet ? "liquid-inset rounded-[var(--radius-lg)]" : CRISP_CARD_SURFACE,
         "liquid-fade-in flex items-start gap-3 p-2 pl-3.5 text-sm max-sm:flex-wrap",
         className,
       )}
@@ -178,15 +199,15 @@ export type PillTone = "success" | "danger" | "warning" | "neutral" | "accent";
 
 const PILL_TONE: Record<PillTone, string> = {
   success:
-    "bg-[color-mix(in_oklch,var(--success)_14%,transparent)] text-[color-mix(in_oklch,var(--success)_82%,var(--foreground))]",
+    "bg-[color-mix(in_oklab,var(--success)_14%,transparent)] text-[color-mix(in_oklab,var(--success)_82%,var(--foreground))]",
   danger:
-    "bg-[color-mix(in_oklch,var(--destructive)_12%,transparent)] text-[color-mix(in_oklch,var(--destructive)_85%,var(--foreground))]",
+    "bg-[color-mix(in_oklab,var(--destructive)_12%,transparent)] text-[color-mix(in_oklab,var(--destructive)_85%,var(--foreground))]",
   warning:
-    "bg-[color-mix(in_oklch,var(--warning)_16%,transparent)] text-[color-mix(in_oklch,var(--warning)_70%,var(--foreground))]",
+    "bg-[color-mix(in_oklab,var(--warning)_16%,transparent)] text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]",
   neutral:
-    "bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)] text-muted-foreground",
+    "bg-[color-mix(in_oklab,var(--foreground)_6%,transparent)] text-muted-foreground",
   accent:
-    "bg-[color-mix(in_oklch,var(--ring)_16%,transparent)] text-[color-mix(in_oklch,var(--ring)_60%,var(--foreground))]",
+    "bg-[color-mix(in_oklab,var(--ring)_16%,transparent)] text-[color-mix(in_oklab,var(--ring)_60%,var(--foreground))]",
 };
 
 const PILL_DOT: Record<PillTone, string> = {
@@ -315,8 +336,10 @@ export function DelayedShimmer({
  * squeeze on press and the shared focus ring. No lift, and no fill of its own over the card's.
  * On an `Item`, pass it as `className` with no `variant`.
  */
-export const PRESSABLE_CARD =
-  "liquid-card liquid-press liquid-focus rounded-card border-hairline transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-pressed";
+export const PRESSABLE_CARD = cn(
+  CRISP_CARD_SURFACE,
+  "liquid-press liquid-focus transition-colors duration-fast ease-out hover:bg-[color-mix(in_oklab,var(--card)_94%,var(--foreground))] active:bg-[color-mix(in_oklab,var(--card)_90%,var(--foreground))]",
+);
 
 export interface RowAction {
   /** The button's words, and the menu item's. */

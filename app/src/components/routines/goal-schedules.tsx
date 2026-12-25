@@ -75,9 +75,7 @@ export function GoalSchedules({
   if (routines === undefined)
     return (
       <PageSection title="Schedules">
-        <InlineNotice className="mt-3">
-          Couldn't load this goal's schedules. Try again in a moment.
-        </InlineNotice>
+        <InlineNotice className="mt-3">Couldn't load schedules.</InlineNotice>
       </PageSection>
     );
   if (routines.length === 0) return null;
@@ -109,12 +107,12 @@ export function GoalSchedules({
                   <ItemTitle>{routine.schedule}</ItemTitle>
                   <ItemDescription className="line-clamp-none">
                     {completed
-                      ? "The goal is completed, so this schedule won't start it again."
+                      ? "Goal completed"
                       : routine.enabled
                         ? paused
-                          ? `Starts it again when you resume it · ${routine.timezone}`
-                          : `Starts it on a schedule · ${routine.timezone}`
-                        : "Off. This schedule won't start it."}
+                          ? `Paused with goal · ${routine.timezone}`
+                          : routine.timezone
+                        : "Off"}
                   </ItemDescription>
                 </ItemContent>
                 <div className="flex shrink-0 items-center max-sm:order-last max-sm:-mt-1.5 max-sm:basis-full max-sm:pl-11">

@@ -49,9 +49,9 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { saveBackdrop } from "@/lib/settings/backdrop";
 import {
+  alpineDither,
   BUILT_IN_THEME_PACKS,
   DEFAULT_PREVIEW,
-  dither,
 } from "@/lib/themes/built-in";
 import {
   type BuilderBase,
@@ -85,8 +85,12 @@ import { useActiveSkin } from "@/skins/registry";
 const ENGINE_LABELS: Record<BackdropEngine, string> = {
   none: "No backdrop",
   "alpine-dither": "Alpine dither",
-  "ios-frost": "iOS frost",
+  "sunset-peak": "Sunset peak",
+  "amethyst-ridge": "Amethyst ridge",
+  "koi-ascii": "Koi pond",
+  "ocean-dither": "Ocean swell",
   "pixel-ridge": "Pixel ridge",
+  "ios-frost": "iOS frost",
   dither: "Dither",
   "faulty-terminal": "Faulty terminal",
   "dark-veil": "Dark veil",
@@ -128,7 +132,7 @@ export function ThemePackPicker() {
   const active = resolvePack(activePackId, customPacks);
 
   const openCreate = () => {
-    const base = active ?? dither;
+    const base = active ?? alpineDither;
     setEditor({
       open: true,
       view: "builder",
@@ -150,7 +154,12 @@ export function ThemePackPicker() {
       view: "json",
       editingId: null,
       jsonText: "",
-      draft: { ...dither, id: "my-theme", name: "My theme", author: "Custom" },
+      draft: {
+        ...alpineDither,
+        id: "my-theme",
+        name: "My theme",
+        author: "Custom",
+      },
     });
   };
 
@@ -314,7 +323,7 @@ function PackCard({
       <button
         aria-checked={active}
         className={cn(
-          "flex w-full min-w-0 cursor-pointer flex-col gap-1.5 rounded-[12px] border border-border bg-card/[0.97] p-1.5 text-left shadow-xs outline-none transition-[background-color,box-shadow,border-color] duration-150 hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
+          "flex w-full min-w-0 cursor-pointer flex-col gap-1.5 rounded-[12px] border border-border bg-card/[0.97] p-1.5 text-left shadow-xs outline-none transition-[background-color,box-shadow,border-color] duration-150 hover:bg-[color-mix(in_oklab,var(--card)_94%,var(--foreground))] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
           active && "border-ring/60 ring-2 ring-ring",
         )}
         onClick={onSelect}
@@ -368,7 +377,7 @@ function PackCard({
   );
 }
 
-/** Compact visual preview of the theme palette and landscape/backdrop texture. */
+/** Compact visual preview of the theme palette and generative landscape/backdrop art. */
 function Swatch({
   preview,
   engine,
@@ -376,57 +385,13 @@ function Swatch({
   preview: Preview;
   engine?: BackdropEngine;
 }) {
-  const isAlpine = engine === "alpine-dither";
-  const isDither = engine === "dither";
-  const isSkyline = engine === "tokyo-leds";
-
   return (
     <span
       aria-hidden
       className="relative flex h-12 overflow-hidden rounded-[8px] border border-border"
       style={{ background: preview.background }}
     >
-      {isAlpine ? (
-        <svg
-          className="pointer-events-none absolute inset-0 size-full opacity-35"
-          preserveAspectRatio="none"
-          viewBox="0 0 120 48"
-        >
-          <title>Alpine ridge preview</title>
-          <path
-            d="M0 48 L22 24 L40 34 L68 12 L94 30 L120 18 L120 48 Z"
-            fill={preview.ring}
-          />
-          <path
-            d="M0 48 L34 32 L58 38 L86 22 L120 36 L120 48 Z"
-            fill={preview.foreground}
-            fillOpacity="0.45"
-          />
-        </svg>
-      ) : isDither ? (
-        <span
-          className="pointer-events-none absolute inset-0 opacity-25"
-          style={{
-            backgroundImage: `radial-gradient(${preview.ring} 1px, transparent 1px)`,
-            backgroundSize: "5px 5px",
-          }}
-        />
-      ) : isSkyline ? (
-        <span className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-end gap-1 px-2 opacity-35">
-          <span
-            className="h-4 w-2 rounded-t-[1px]"
-            style={{ background: preview.ring }}
-          />
-          <span
-            className="h-7 w-2.5 rounded-t-[1px]"
-            style={{ background: preview.foreground }}
-          />
-          <span
-            className="h-5 w-2 rounded-t-[1px]"
-            style={{ background: preview.ring }}
-          />
-        </span>
-      ) : null}
+      <SwatchBackdropArt engine={engine} preview={preview} />
       <span
         className="relative z-10 flex w-[28%] flex-col gap-1 border-r border-border/60 p-1.5"
         style={{ background: preview.sidebar }}
@@ -460,6 +425,269 @@ function Swatch({
       />
     </span>
   );
+}
+
+/** Mini generative art thumbnail matched to each theme pack's backdrop engine. */
+function SwatchBackdropArt({
+  preview,
+  engine,
+}: {
+  preview: Preview;
+  engine?: BackdropEngine;
+}) {
+  if (engine === "alpine-dither") {
+    return (
+      <svg
+        className="pointer-events-none absolute inset-0 size-full opacity-40"
+        preserveAspectRatio="none"
+        viewBox="0 0 120 48"
+      >
+        <title>Alpine dither preview</title>
+        <path
+          d="M0 48 L22 24 L40 34 L68 12 L94 30 L120 18 L120 48 Z"
+          fill={preview.ring}
+        />
+        <path
+          d="M0 48 L34 32 L58 38 L86 22 L120 36 L120 48 Z"
+          fill={preview.foreground}
+          fillOpacity="0.45"
+        />
+      </svg>
+    );
+  }
+
+  if (engine === "sunset-peak") {
+    return (
+      <>
+        <span
+          className="pointer-events-none absolute inset-0 opacity-45"
+          style={{
+            background: `linear-gradient(180deg, transparent 0%, color-mix(in srgb, ${preview.ring} 75%, transparent) 62%, transparent 100%)`,
+          }}
+        />
+        <svg
+          className="pointer-events-none absolute inset-0 size-full opacity-55"
+          preserveAspectRatio="none"
+          viewBox="0 0 120 48"
+        >
+          <title>Sunset peak preview</title>
+          <circle cx="76" cy="20" fill={preview.ring} fillOpacity="0.7" r="9" />
+          <path
+            d="M0 48 L30 28 L52 34 L76 14 L100 32 L120 24 L120 48 Z"
+            fill="#4338ca"
+            fillOpacity="0.78"
+          />
+          <path
+            d="M76 14 L58 36 L76 34 Z"
+            fill={preview.ring}
+            fillOpacity="0.55"
+          />
+        </svg>
+      </>
+    );
+  }
+
+  if (engine === "amethyst-ridge") {
+    return (
+      <>
+        <span
+          className="pointer-events-none absolute inset-0 opacity-40"
+          style={{
+            background: `radial-gradient(65% 50% at 72% 18%, ${preview.ring}, transparent 72%)`,
+          }}
+        />
+        <svg
+          className="pointer-events-none absolute inset-0 size-full opacity-45"
+          preserveAspectRatio="none"
+          viewBox="0 0 120 48"
+        >
+          <title>Amethyst ridge preview</title>
+          <path
+            d="M28 12 Q62 4 98 15"
+            fill="none"
+            stroke={preview.ring}
+            strokeLinecap="round"
+            strokeOpacity="0.7"
+            strokeWidth="3"
+          />
+          <path
+            d="M0 48 L26 28 L50 35 L74 15 L98 31 L120 22 L120 48 Z"
+            fill={preview.ring}
+            fillOpacity="0.72"
+          />
+          <path
+            d="M0 48 L42 36 L68 24 L104 40 L120 34 L120 48 Z"
+            fill={preview.foreground}
+            fillOpacity="0.32"
+          />
+        </svg>
+      </>
+    );
+  }
+
+  if (engine === "koi-ascii") {
+    return (
+      <svg
+        className="pointer-events-none absolute inset-0 size-full opacity-55"
+        preserveAspectRatio="none"
+        viewBox="0 0 120 48"
+      >
+        <title>Koi pond preview</title>
+        <circle
+          cx="88"
+          cy="18"
+          fill="none"
+          r="9"
+          stroke={preview.ring}
+          strokeDasharray="2 2"
+          strokeOpacity="0.55"
+          strokeWidth="1.2"
+        />
+        <circle
+          cx="88"
+          cy="18"
+          fill="none"
+          r="15"
+          stroke={preview.ring}
+          strokeDasharray="2 3"
+          strokeOpacity="0.3"
+          strokeWidth="1"
+        />
+        <path
+          d="M52 34 Q64 26 76 31 Q82 33 86 30"
+          fill="none"
+          stroke="#fb7185"
+          strokeLinecap="round"
+          strokeWidth="2.8"
+        />
+        <path
+          d="M72 18 Q80 14 88 18"
+          fill="none"
+          stroke="#fbbf24"
+          strokeLinecap="round"
+          strokeWidth="2.2"
+        />
+      </svg>
+    );
+  }
+
+  if (engine === "ocean-dither") {
+    return (
+      <svg
+        className="pointer-events-none absolute inset-0 size-full opacity-50"
+        preserveAspectRatio="none"
+        viewBox="0 0 120 48"
+      >
+        <title>Ocean swell preview</title>
+        <path
+          d="M0 24 Q20 18 40 24 T80 24 T120 24 L120 48 L0 48 Z"
+          fill={preview.ring}
+          fillOpacity="0.4"
+        />
+        <path
+          d="M0 31 Q22 25 44 31 T88 31 T120 31 L120 48 L0 48 Z"
+          fill={preview.ring}
+          fillOpacity="0.65"
+        />
+        <path
+          d="M0 38 Q18 33 36 38 T72 38 T108 38 T120 38 L120 48 L0 48 Z"
+          fill={preview.foreground}
+          fillOpacity="0.35"
+        />
+      </svg>
+    );
+  }
+
+  if (engine === "pixel-ridge") {
+    return (
+      <svg
+        className="pointer-events-none absolute inset-0 size-full opacity-50"
+        preserveAspectRatio="none"
+        shapeRendering="crispEdges"
+        viewBox="0 0 120 48"
+      >
+        <title>Pixel ridge preview</title>
+        <rect
+          fill={preview.foreground}
+          height="2"
+          opacity="0.6"
+          width="2"
+          x="48"
+          y="9"
+        />
+        <rect
+          fill={preview.ring}
+          height="2"
+          opacity="0.75"
+          width="2"
+          x="78"
+          y="7"
+        />
+        <rect
+          fill={preview.foreground}
+          height="2"
+          opacity="0.5"
+          width="2"
+          x="102"
+          y="13"
+        />
+        <path
+          d="M0 48 V36 H20 V30 H32 V24 H44 V30 H60 V22 H72 V16 H84 V22 H96 V28 H120 V48 Z"
+          fill={preview.ring}
+          fillOpacity="0.6"
+        />
+        <path
+          d="M0 48 V40 H36 V34 H56 V40 H88 V32 H108 V38 H120 V48 Z"
+          fill={preview.foreground}
+          fillOpacity="0.4"
+        />
+      </svg>
+    );
+  }
+
+  if (engine === "ios-frost") {
+    return (
+      <span
+        className="pointer-events-none absolute inset-0 opacity-45"
+        style={{
+          background: `radial-gradient(60% 70% at 38% 28%, ${preview.ring}, transparent 70%), radial-gradient(55% 65% at 86% 74%, color-mix(in srgb, ${preview.ring} 55%, ${preview.foreground}), transparent 72%)`,
+        }}
+      />
+    );
+  }
+
+  if (engine === "dither") {
+    return (
+      <span
+        className="pointer-events-none absolute inset-0 opacity-25"
+        style={{
+          backgroundImage: `radial-gradient(${preview.ring} 1px, transparent 1px)`,
+          backgroundSize: "5px 5px",
+        }}
+      />
+    );
+  }
+
+  if (engine === "tokyo-leds") {
+    return (
+      <span className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-end gap-1 px-2 opacity-35">
+        <span
+          className="h-4 w-2 rounded-t-[1px]"
+          style={{ background: preview.ring }}
+        />
+        <span
+          className="h-7 w-2.5 rounded-t-[1px]"
+          style={{ background: preview.foreground }}
+        />
+        <span
+          className="h-5 w-2 rounded-t-[1px]"
+          style={{ background: preview.ring }}
+        />
+      </span>
+    );
+  }
+
+  return null;
 }
 
 /* ── Create / edit / import dialog ─────────────────────────────────────────────────────────────── */

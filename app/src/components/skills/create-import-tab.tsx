@@ -1,8 +1,8 @@
 import { IconBrandGithub } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
-import { InlineNotice, PrimaryButton } from "@/components/liquid";
+import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
+import { InfoTip, InlineNotice, PrimaryButton } from "@/components/liquid";
 import { SkillFields } from "@/components/skills/skill-fields";
 import { Input } from "@/components/ui/input";
 import { emptySkillForm } from "@/lib/skills/form";
@@ -35,9 +35,7 @@ export function CreateImportTab({
       data-slot="create-import-skills-tab"
     >
       {/* Import from GitHub */}
-      <section
-        className={cn(SURFACE_CARD_CLASSES.default, "flex flex-col gap-3 p-4")}
-      >
+      <section className={cn(CRISP_CARD_SURFACE, "flex flex-col gap-3 p-4")}>
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
             <IconBrandGithub
@@ -50,8 +48,8 @@ export function CreateImportTab({
             </h2>
           </div>
           <p className="text-pretty text-[12px] text-muted-foreground leading-[17px]">
-            External GitHub skills are not maintained by Supabots. Every
-            SKILL.md is scanned before you can install it.
+            External GitHub skills are not maintained by Supabots — scanned
+            before install.
           </p>
         </div>
 
@@ -108,17 +106,15 @@ export function CreateImportTab({
       </section>
 
       {/* Write a skill */}
-      <section
-        className={cn(SURFACE_CARD_CLASSES.default, "flex flex-col gap-4 p-4")}
-      >
-        <div className="flex flex-col gap-1">
+      <section className={cn(CRISP_CARD_SURFACE, "flex flex-col gap-4 p-4")}>
+        <div className="flex items-center gap-1">
           <h2 className="font-semibold text-[13px] text-foreground tracking-[-0.006em]">
             Write a skill
           </h2>
-          <p className="text-pretty text-[12px] text-muted-foreground leading-[17px]">
-            An instruction you start with <code>/</code>. Only you see it, and
-            it works on Bots you own.
-          </p>
+          <InfoTip label="About writing a skill">
+            Runs when you type <code>/</code>. Visible only to you on Bots you
+            own.
+          </InfoTip>
         </div>
 
         <SkillFields

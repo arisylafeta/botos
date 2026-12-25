@@ -1,6 +1,5 @@
 import {
   IconAlertTriangle,
-  IconCheck,
   IconCopy,
   IconRefresh,
   IconShieldCheck,
@@ -10,6 +9,7 @@ import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import {
   GlassSwitch,
+  InfoTip,
   PrimaryButton,
   SecondaryGlassButton,
   SegmentedTabs,
@@ -57,7 +57,7 @@ const DEFAULT_MANIFEST_JSON = JSON.stringify(
 
 const DEFAULT_WORKSPACES = [
   "~/workspace",
-  "~/workspace/botos",
+  "~/workspace/supabots",
   "~/workspace/docs",
 ] as const;
 
@@ -645,28 +645,33 @@ mcp_servers:
                     </SecondaryGlassButton>
                   </div>
                 ) : (
-                  <div className="flex items-start gap-2 rounded-[12px] border border-success/25 bg-[color-mix(in_oklab,var(--success)_12%,transparent)] px-3 py-2.5 text-[12px] leading-[1.45] text-[color-mix(in_oklab,var(--success)_74%,var(--foreground))] dark:text-success">
-                    <IconShieldCheck
-                      className="mt-0.5 size-4 shrink-0"
-                      stroke={1.9}
-                    />
-                    <span>
-                      <strong>Auth verified:</strong> {pickedBinary.authHint}.
-                      Ephemeral SupaBots callback MCP is injected automatically
-                      on <code className="font-mono">session/new</code>.
+                  <div className="flex items-center gap-2 rounded-[12px] border border-success/25 bg-[color-mix(in_oklab,var(--success)_12%,transparent)] px-3 py-2 text-[12px] leading-[1.45] text-[color-mix(in_oklab,var(--success)_74%,var(--foreground))] dark:text-success">
+                    <IconShieldCheck className="size-4 shrink-0" stroke={1.9} />
+                    <span className="min-w-0 flex-1 truncate">
+                      <strong>Auth verified:</strong> {pickedBinary.authHint}
                     </span>
+                    <InfoTip label="About auth and callbacks">
+                      Ephemeral Supabots callback MCP is injected automatically
+                      on <code className="font-mono">session/new</code>.
+                    </InfoTip>
                   </div>
                 )
               ) : null}
 
               {/* Allowed workspace */}
               <div className="flex flex-col gap-1.5">
-                <label
-                  className="font-medium text-[12.5px] text-foreground"
-                  htmlFor="bg-local-workspace"
-                >
-                  Allowed workspace
-                </label>
+                <div className="flex items-center gap-1.5">
+                  <label
+                    className="font-medium text-[12.5px] text-foreground"
+                    htmlFor="bg-local-workspace"
+                  >
+                    Allowed workspace
+                  </label>
+                  <InfoTip label="About allowed workspace">
+                    Spawned CLI processes are confined to this path with a
+                    stripped environment allowlist.
+                  </InfoTip>
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {DEFAULT_WORKSPACES.map((ws) => (
                     <button
@@ -692,22 +697,18 @@ mcp_servers:
                   placeholder="~/workspace/my-repo"
                   value={workspace}
                 />
-                <span className="text-[11.5px] text-muted-foreground">
-                  Spawned CLI processes are confined to this path with a
-                  stripped env allowlist.
-                </span>
               </div>
 
               {/* Worktree toggle */}
               <div className="liquid-inset flex items-center justify-between gap-3 rounded-[12px] px-3.5 py-2.5">
-                <div className="min-w-0">
-                  <div className="font-medium text-[12.5px] text-foreground">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="font-medium text-[12.5px] text-foreground">
                     Isolated Git worktree per task
-                  </div>
-                  <p className="text-[11.5px] text-muted-foreground">
+                  </span>
+                  <InfoTip label="About Git worktrees">
                     Prevents parallel background runs from colliding on
                     uncommitted edits.
-                  </p>
+                  </InfoTip>
                 </div>
                 <GlassSwitch
                   aria-label="Isolated Git worktree per task"
@@ -719,13 +720,19 @@ mcp_servers:
 
               {/* Bot grant checkboxes (pre-checked in personal edition!) */}
               <div className="flex flex-col gap-1.5">
-                <span className="font-medium text-[12.5px] text-foreground">
-                  Allow these Bots to message{" "}
-                  {pickedBinary?.name ?? "this agent"}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-medium text-[12.5px] text-foreground">
+                    Allow these Bots to message{" "}
+                    {pickedBinary?.name ?? "this agent"}
+                  </span>
+                  <InfoTip label="About Bot access">
+                    Consumer OAuth sign-ins stay strictly private to your
+                    account.
+                  </InfoTip>
+                </div>
                 {bots.length === 0 ? (
                   <p className="text-[12px] text-muted-foreground">
-                    You can assign Bots anytime from the Connected Workers row.
+                    You can assign Bots anytime from Connected workers.
                   </p>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
@@ -759,10 +766,6 @@ mcp_servers:
                     })}
                   </div>
                 )}
-                <span className="text-[11.5px] text-muted-foreground">
-                  Consumer OAuth sign-ins stay strictly private to your account
-                  (enforced by DB policy).
-                </span>
               </div>
             </>
           ) : null}
@@ -883,19 +886,17 @@ mcp_servers:
                     </p>
                   ) : (
                     <p className="text-[11.5px] text-muted-foreground">
-                      Effective route:{" "}
+                      Route:{" "}
                       <code className="font-mono text-foreground">
                         {effectiveHermesPrefix}/v1/runs
-                      </code>{" "}
-                      (profile-scoped Bearer auth).
+                      </code>
                     </p>
                   )}
 
                   <div className="liquid-inset rounded-[12px] border border-hairline p-3">
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <span className="font-medium text-[11.5px] text-muted-foreground">
-                        SupaBots MCP Callback YAML (bidirectional reply &amp;
-                        ask)
+                        Supabots MCP Callback YAML
                       </span>
                       <SecondaryGlassButton
                         className="h-6 px-2 text-[11px]"
@@ -996,8 +997,7 @@ mcp_servers:
                           V3 Ed25519 Device Pairing
                         </div>
                         <p className="mt-0.5 text-muted-foreground">
-                          On first connect, approve this device once on your
-                          OpenClaw host:
+                          Approve once on first connect:
                         </p>
                         <code className="mt-1 block font-mono text-[11px] text-foreground">
                           openclaw devices list &amp;&amp; openclaw devices
@@ -1057,12 +1057,22 @@ mcp_servers:
               {remotePreset === "a2a" ? (
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-col gap-1">
-                    <label
-                      className="font-medium text-[12.5px] text-foreground"
-                      htmlFor="bg-a2a-url"
-                    >
-                      A2A server base URL
-                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <label
+                        className="font-medium text-[12.5px] text-foreground"
+                        htmlFor="bg-a2a-url"
+                      >
+                        A2A server base URL
+                      </label>
+                      <InfoTip label="About A2A discovery">
+                        Fetches{" "}
+                        <code className="font-mono">
+                          /.well-known/agent-card.json
+                        </code>{" "}
+                        with <code className="font-mono">A2A-Version: 1.0</code>{" "}
+                        (v0.3 fallback).
+                      </InfoTip>
+                    </div>
                     <div className="flex items-center gap-2">
                       <Input
                         className="h-9 flex-1 font-mono text-[12.5px]"
@@ -1085,14 +1095,6 @@ mcp_servers:
                         Discover card
                       </SecondaryGlassButton>
                     </div>
-                    <span className="text-[11.5px] text-muted-foreground">
-                      Fetches{" "}
-                      <code className="font-mono">
-                        /.well-known/agent-card.json
-                      </code>{" "}
-                      with <code className="font-mono">A2A-Version: 1.0</code>{" "}
-                      (v0.3 fallback).
-                    </span>
                   </div>
 
                   {a2aDiscovered ? (
@@ -1118,7 +1120,7 @@ mcp_servers:
                     >
                       <span>Bearer token</span>
                       <span className="font-normal text-[11px] text-muted-foreground">
-                        Stored encrypted in Vault
+                        Encrypted in Vault
                       </span>
                     </label>
                     <Input
@@ -1172,13 +1174,16 @@ mcp_servers:
 
               {manifestMode === "browse" ? (
                 <div className="flex flex-col gap-2">
-                  <p className="text-[11.5px] text-muted-foreground">
-                    Live catalog compatible with{" "}
-                    <code className="font-mono">
-                      {OFFICIAL_ACP_REGISTRY_PREFIX}v1/latest/registry.json
-                    </code>
-                    . Pick one to load its manifest:
-                  </p>
+                  <div className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+                    <span>Pick a manifest to load:</span>
+                    <InfoTip label="About ACP Registry">
+                      Compatible with{" "}
+                      <code className="font-mono">
+                        {OFFICIAL_ACP_REGISTRY_PREFIX}v1/latest/registry.json
+                      </code>
+                      .
+                    </InfoTip>
+                  </div>
                   {catalogItems.map((item) => (
                     <div
                       className="liquid-inset flex items-center gap-3 rounded-[12px] p-3"
@@ -1236,34 +1241,26 @@ mcp_servers:
 
                   {manifestValidation.ok ? (
                     <div
-                      className="flex flex-col gap-1.5 rounded-[12px] border border-success/25 bg-[color-mix(in_oklab,var(--success)_12%,transparent)] px-3 py-2.5 text-[12px] text-[color-mix(in_oklab,var(--success)_74%,var(--foreground))] dark:text-success"
+                      className="flex items-center gap-2 rounded-[12px] border border-success/25 bg-[color-mix(in_oklab,var(--success)_12%,transparent)] px-3 py-2 text-[12px] text-[color-mix(in_oklab,var(--success)_74%,var(--foreground))] dark:text-success"
                       data-slot="manifest-validation-ok"
                       role="status"
                     >
-                      <div>
-                        <strong>Valid &amp; secure manifest:</strong>{" "}
+                      <IconShieldCheck className="size-4 shrink-0" stroke={2} />
+                      <span className="min-w-0 flex-1 truncate">
+                        <strong>Valid manifest:</strong>{" "}
                         {manifestValidation.name} (
                         <code className="font-mono">
                           {manifestValidation.id}
                         </code>
-                        ) ·{" "}
+                        ) · {manifestValidation.capabilityCount} capabilities
+                      </span>
+                      <InfoTip label="About manifest validation">
+                        Valid JSON &amp; schemaVersion 1 (driver:{" "}
                         <code className="font-mono">
                           {manifestValidation.driver}
-                        </code>{" "}
-                        · {manifestValidation.capabilityCount} capabilities
-                      </div>
-                      <div className="flex flex-col gap-0.5 text-[11.5px]">
-                        <span className="inline-flex items-center gap-1.5">
-                          <IconCheck className="size-3.5" stroke={2.3} />
-                          Valid JSON &amp; schemaVersion 1 (ACP Registry
-                          superset)
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <IconShieldCheck className="size-3.5" stroke={2} />
-                          SSRF / cloud-metadata check passed · envAllowlist
-                          contains 0 server secrets
-                        </span>
-                      </div>
+                        </code>
+                        ). SSRF and envAllowlist secret checks passed.
+                      </InfoTip>
                     </div>
                   ) : (
                     <div

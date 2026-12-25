@@ -18,6 +18,7 @@ import {
 } from "react";
 import { z } from "zod";
 import { BotOSAvatar } from "@/components/agents/bot-avatar";
+import { CAPABILITIES_SHELL_CLASS } from "@/components/connections/liquid-parts";
 import { IconWaveform } from "@/components/icons/waveform";
 import {
   PageEmpty,
@@ -308,7 +309,9 @@ function VoiceChatsPage() {
 
   return (
     <PageShell
+      className={CAPABILITIES_SHELL_CLASS}
       description="Every call with your Bots, newest first. Open one to read its summary and transcript."
+      descriptionAsTooltip
       title="Voice chats"
     >
       {ready ? (
@@ -346,8 +349,7 @@ function VoiceChatsPage() {
       ) : calls.length === 0 ? (
         <PageSection>
           <PageEmpty icon={IconWaveform} title="No voice chats yet">
-            Start a call from any conversation. When it ends, its summary and
-            transcript are saved here.
+            Start a call from any chat to save its summary and transcript here.
           </PageEmpty>
         </PageSection>
       ) : (
@@ -390,7 +392,7 @@ function VoiceChatsPage() {
             </p>
           ) : null}
           {hasNextPage ? (
-            <div className="mt-6 flex justify-center">
+            <div className="mt-4 flex justify-center">
               <Button
                 disabled={isFetchingNextPage}
                 onClick={() => void fetchNextPage()}
@@ -510,7 +512,7 @@ function CallRow({
         aria-controls={panel}
         aria-expanded={open}
         className={cn(
-          "flex min-h-[60px] w-full items-center gap-3 px-3 py-2.5 text-left outline-none",
+          "flex min-h-[54px] w-full items-center gap-3 px-3 py-2 text-left outline-none",
           "transition-colors duration-150 ease-out motion-reduce:transition-none",
           "hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.04] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset active:bg-foreground/[0.05]",
         )}
@@ -582,7 +584,7 @@ function CallDetail({
   return (
     <section
       aria-label={`${name}, ${longWhen(call.startedAt)}`}
-      className="liquid-fade-in px-3 pb-4 sm:pl-14"
+      className="liquid-fade-in px-3 pb-3 sm:pl-14"
       id={id}
     >
       <p className="text-[11.5px] text-muted-foreground/80 tabular-nums leading-4">
@@ -595,7 +597,7 @@ function CallDetail({
         </p>
       ) : (
         <p className="mt-2 text-[13px] text-muted-foreground leading-[20px]">
-          No summary for this call. The transcript is below.
+          No summary.
         </p>
       )}
 
@@ -644,9 +646,7 @@ function CallDetail({
       </div>
 
       {call.transcript.length === 0 ? (
-        <p className="mt-4 text-[13px] text-muted-foreground">
-          Nothing was said on this call.
-        </p>
+        <p className="mt-3 text-[13px] text-muted-foreground">No transcript.</p>
       ) : (
         <ol aria-label="Transcript" className="mt-3 flex flex-col">
           {call.transcript.map((turn, index) => {
@@ -655,7 +655,7 @@ function CallDetail({
             const key = `turn:${turn.id}`;
             return (
               <li
-                className="group/turn -mx-2 rounded-[10px] px-2 py-2 transition-colors duration-150 hover:bg-foreground/[0.025] motion-reduce:transition-none"
+                className="group/turn -mx-2 rounded-[10px] px-2 py-1.5 transition-colors duration-150 hover:bg-foreground/[0.025] motion-reduce:transition-none"
                 key={turn.id}
               >
                 <div className="flex h-5 items-center gap-2">
@@ -710,7 +710,7 @@ function CallsSkeleton() {
           {[0, 1, 2, 3].map((key, index) => (
             <Fragment key={key}>
               {index > 0 ? <Separator /> : null}
-              <div className="flex min-h-[60px] items-center gap-3 px-3 py-2.5">
+              <div className="flex min-h-[54px] items-center gap-3 px-3 py-2">
                 <Skeleton className="size-8 rounded-full" />
                 <div className="flex flex-1 flex-col gap-1.5">
                   <Skeleton className="h-3.5 w-32" />

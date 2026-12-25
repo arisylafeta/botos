@@ -35,6 +35,18 @@ export const Route = createFileRoute("/_authed/settings/computer")({
   component: ComputerPage,
 });
 
+const COMPUTER_SHELL_CLASS = [
+  "[&_section]:mt-5 md:[&_section]:mt-6",
+  "[&_section>p:not([role=status]):not([role=alert])]:hidden",
+  "[&>p:not([role=status]):not([role=alert])]:hidden",
+  "[&_[data-slot=page-rows]]:mt-2",
+  "[&_[data-slot=item]]:min-h-10",
+  "[&_[data-slot=item]]:py-2.5",
+  "[&_[data-slot=item-media][data-variant=icon]]:size-5",
+  "[&_[data-slot=item-media][data-variant=icon]]:bg-transparent",
+  "[&_[data-slot=item-media][data-variant=icon]]:text-muted-foreground",
+].join(" ");
+
 function ComputerPage() {
   const user = useQuery(currentUserQueryOptions()).data;
   const personal =
@@ -48,22 +60,21 @@ function ComputerPage() {
   }).data;
   const connected = connection?.mode === "connected";
   useScrollToSection();
+
+  const pageInfo = personal
+    ? "Manage Bot browsers, shared folders, and connected browsers. Your Bots share one computer, where each keeps its own browser signed in."
+    : isAdmin
+      ? "Manage Bot computers, shared folders, network policies, and connected browsers."
+      : connected
+        ? "Connect browsers for Teach a Bot and inspect this app’s server connection."
+        : desktop
+          ? "Connect browsers for Teach a Bot and inspect what runs on this computer."
+          : "Connect the browsers you teach your Bots in.";
+
   return (
     <PageShell
-      description={
-        personal || isAdmin
-          ? "Manage Bot computers, folders, network access, and the browsers you teach your Bots in."
-          : connected
-            ? "Connect the browsers you teach your Bots in, and see which Supabots this app is connected to."
-            : desktop
-              ? "Connect the browsers you teach your Bots in, and see what Supabots runs on this computer."
-              : "Connect the browsers you teach your Bots in."
-      }
-      info={
-        personal
-          ? "Your Bots share one computer, where each keeps its own browser signed in. A command one Bot runs can still read another Bot's files."
-          : undefined
-      }
+      className={COMPUTER_SHELL_CLASS}
+      info={pageInfo}
       title="Computer"
     >
       {personal ? (

@@ -1,6 +1,5 @@
 import { IconSearch, IconX } from "@tabler/icons-react";
 import { type ComponentProps, useRef } from "react";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 export interface SearchFieldProps
@@ -33,9 +32,10 @@ export function SearchField({
         className="pointer-events-none absolute left-3 z-10 size-4 text-muted-foreground"
         stroke={1.75}
       />
-      <Input
+      <input
         {...rest}
-        className="h-9 rounded-full pr-8 pl-9 text-[13px] md:h-9 md:text-[13px] [&::-webkit-search-cancel-button]:hidden"
+        className="liquid-field h-9 w-full min-w-0 rounded-full pr-8 pl-9 text-[13px] text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 max-md:h-11 max-md:text-base [&::-webkit-search-cancel-button]:hidden"
+        data-slot="input"
         onChange={(event) => onValueChange(event.target.value)}
         ref={input}
         type="search"
@@ -44,14 +44,14 @@ export function SearchField({
       {value ? (
         <button
           aria-label={clearLabel}
-          className="absolute right-1.5 z-10 inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+          className="absolute right-1.5 z-10 inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-2.5 max-md:after:content-['']"
           onClick={() => {
             onValueChange("");
             input.current?.focus();
           }}
           type="button"
         >
-          <IconX className="size-3.5" stroke={2} />
+          <IconX aria-hidden="true" className="size-3.5" stroke={2} />
         </button>
       ) : null}
     </div>

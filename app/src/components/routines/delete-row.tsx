@@ -26,7 +26,7 @@ export function DeleteRow({
 }: {
   title: string;
   /** What deleting takes with it, said before the confirmation asks. */
-  description: string;
+  description?: string;
   /** The accessible name, where the title alone doesn't say which one. */
   label?: string;
   onClick: () => void;
@@ -42,7 +42,7 @@ export function DeleteRow({
       </ItemMedia>
       <ItemContent>
         <ItemTitle>{title}</ItemTitle>
-        <ItemDescription>{description}</ItemDescription>
+        {description ? <ItemDescription>{description}</ItemDescription> : null}
       </ItemContent>
       <ItemActions>
         <Button

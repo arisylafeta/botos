@@ -1,6 +1,7 @@
 import { IconCopy, IconKey, IconPlus } from "@tabler/icons-react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
+import { CAPABILITIES_SHELL_CLASS } from "@/components/connections/liquid-parts";
 import { SurfaceCard } from "@/components/layout/page-parts";
 import { PageShell } from "@/components/layout/page-shell";
 import {
@@ -276,7 +277,9 @@ export function BackgroundAgentsView({
           Add background agent
         </PrimaryButton>
       }
-      description="Connect local CLI coding agents and remote gateway workers your Bots can delegate long-running tasks to and receive async callbacks from."
+      className={CAPABILITIES_SHELL_CLASS}
+      description="Connect local CLIs and remote gateways your Bots can delegate long-running tasks to."
+      descriptionAsTooltip
       title="Background Agents"
       width="wide"
     >
@@ -286,7 +289,7 @@ export function BackgroundAgentsView({
           aria-label="Search background agents"
           className="min-w-[210px] flex-1"
           onValueChange={setSearchQuery}
-          placeholder="Search background agents, transports, or workspaces…"
+          placeholder="Search agents, transports, or workspaces…"
           value={searchQuery}
         />
         <SegmentedTabs
@@ -309,7 +312,7 @@ export function BackgroundAgentsView({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-medium text-[12.5px] text-foreground">
-              <IconKey className="size-3.5 text-success" stroke={1.9} />
+              <IconKey className="size-3.5 text-foreground" stroke={1.9} />
               New one-time callback token for {rotatedToken.agentName}
             </span>
             <div className="flex items-center gap-1.5">
@@ -724,7 +727,7 @@ export function BackgroundAgentsPage({
     const ok = await confirm({
       title: `Disconnect ${agent.name}?`,
       description:
-        "Active background runs will be cancelled and all Vault credentials for this worker will be revoked immediately.",
+        "Active runs will be cancelled and stored credentials revoked immediately.",
       confirmLabel: "Disconnect",
       tone: "destructive",
     });

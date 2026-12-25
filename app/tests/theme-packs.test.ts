@@ -5,12 +5,16 @@ import {
 } from "../src/components/layout/ambient-backdrop";
 import {
   alpineDither,
+  amethystRidge,
   BUILT_IN_IDS,
   BUILT_IN_THEME_PACKS,
-  dither,
+  findBuiltInPack,
   iosFrost,
+  koiAscii,
+  LEGACY_THEME_ID_MAP,
+  oceanDither,
   pixelRidge,
-  tokyoNight,
+  sunsetPeak,
 } from "../src/lib/themes/built-in";
 import { contrastRatio, parseHex } from "../src/lib/themes/color";
 import { deriveTokenSet } from "../src/lib/themes/derive";
@@ -24,12 +28,16 @@ import {
   serializeThemePack,
 } from "../src/lib/themes/schema";
 import {
+  ACTIVE_KEY,
+  BOOT_CSS_KEY,
   DEFAULT_CALM_CHAT,
   MOTION_SCALE,
   parseCalmChatBackdrop,
   parseCustomPacks,
   parseMotionLevel,
+  readState,
   removeCustomPack,
+  resolveActivePackId,
   resolvePack,
   uniquePackId,
   upsertCustomPack,
@@ -37,174 +45,167 @@ import {
 
 const withColor = (value: string): string =>
   JSON.stringify({
-    ...dither,
+    ...alpineDither,
     tokens: {
-      ...dither.tokens,
-      dark: { ...dither.tokens.dark, primary: value },
+      ...alpineDither.tokens,
+      dark: { ...alpineDither.tokens.dark, primary: value },
     },
   });
 
 describe("built-in theme packs", () => {
-  test("ship Alpine Dither, iOS Frost, Pixel Ridge, the six engines, and Winter Snowfall with unique ids", () => {
+  test("ship only the 7 curated next-gen generative packs with unique ids", () => {
     expect(BUILT_IN_THEME_PACKS.map((p) => p.id)).toEqual([
       "alpine-dither",
-      "ios-frost",
+      "sunset-peak",
+      "amethyst-ridge",
+      "koi-ascii",
+      "ocean-dither",
       "pixel-ridge",
+      "ios-frost",
+    ]);
+    expect(BUILT_IN_IDS.size).toBe(BUILT_IN_THEME_PACKS.length);
+  });
+
+  test("retains legacy backdrop engine ids in BACKDROP_ENGINES for custom pack compatibility", () => {
+    for (const engine of [
+      "alpine-dither",
+      "sunset-peak",
+      "amethyst-ridge",
+      "koi-ascii",
+      "ocean-dither",
+      "pixel-ridge",
+      "ios-frost",
       "dither",
       "faulty-terminal",
       "dark-veil",
       "ferrofluid",
       "gradient-ascii",
-      "tokyo-night",
-      "winter-snowfall",
-    ]);
-    expect(BUILT_IN_IDS.size).toBe(BUILT_IN_THEME_PACKS.length);
-  });
-
-  test("Alpine Dither draws the alpine-dither engine and round-trips cleanly", () => {
-    expect(BACKDROP_ENGINES).toContain("alpine-dither");
-    expect(alpineDither.id).toBe("alpine-dither");
-    expect(alpineDither.name).toBe("Alpine Dither");
-    expect(alpineDither.author).toBe("Supabots");
-    expect(alpineDither.backdrop.engine).toBe("alpine-dither");
-    const result = parseThemePackJson(serializeThemePack(alpineDither));
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.pack).toEqual(alpineDither);
-  });
-
-  test("Alpine Dither clears 4.5:1 for every text pair in dark and light", () => {
-    for (const mode of ["dark", "light"] as const) {
-      const t = alpineDither.tokens[mode];
-      for (const surface of [
-        t.background,
-        t.sidebar,
-        t.card,
-        t.sidebarAccent,
-      ]) {
-        expect(contrastRatio(t.foreground, surface)).toBeGreaterThanOrEqual(
-          4.5,
-        );
-        expect(
-          contrastRatio(t.mutedForeground, surface),
-        ).toBeGreaterThanOrEqual(4.5);
-      }
-      expect(
-        contrastRatio(t.primaryForeground, t.primary),
-      ).toBeGreaterThanOrEqual(4.5);
+      "ascii-wave",
+      "ascii-rain",
+      "tokyo-leds",
+    ] as const) {
+      expect(BACKDROP_ENGINES).toContain(engine);
     }
   });
 
-  test("iOS Frost draws the ios-frost engine, round-trips cleanly, and clears 4.5:1 in dark and light", () => {
-    expect(BACKDROP_ENGINES).toContain("ios-frost");
-    expect(iosFrost.id).toBe("ios-frost");
-    expect(iosFrost.name).toBe("iOS Frost");
-    expect(iosFrost.author).toBe("Supabots");
-    expect(iosFrost.backdrop.engine).toBe("ios-frost");
-    const result = parseThemePackJson(serializeThemePack(iosFrost));
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.pack).toEqual(iosFrost);
+  test("migrates all 7 retired built-in theme IDs via findBuiltInPack() and readState()", () => {
+    const expectedEntries: ReadonlyArray<readonly [string, string]> = [
+      ["dither", "sunset-peak"],
+      ["faulty-terminal", "koi-ascii"],
+      ["dark-veil", "amethyst-ridge"],
+      ["ferrofluid", "ocean-dither"],
+      ["gradient-ascii", "pixel-ridge"],
+      ["tokyo-night", "amethyst-ridge"],
+      ["winter-snowfall", "alpine-dither"],
+    ];
 
-    for (const mode of ["dark", "light"] as const) {
-      const t = iosFrost.tokens[mode];
-      for (const surface of [
-        t.background,
-        t.sidebar,
-        t.card,
-        t.sidebarAccent,
-      ]) {
-        expect(contrastRatio(t.foreground, surface)).toBeGreaterThanOrEqual(
-          4.5,
-        );
-        expect(
-          contrastRatio(t.mutedForeground, surface),
-        ).toBeGreaterThanOrEqual(4.5);
-      }
-      expect(
-        contrastRatio(t.primaryForeground, t.primary),
-      ).toBeGreaterThanOrEqual(4.5);
-    }
-  });
+    expect(Object.entries(LEGACY_THEME_ID_MAP)).toEqual(
+      expectedEntries.map(([k, v]) => [k, v]),
+    );
 
-  test("Pixel Ridge draws the pixel-ridge engine, round-trips cleanly, and clears 4.5:1 in dark and light", () => {
-    expect(BACKDROP_ENGINES).toContain("pixel-ridge");
-    expect(pixelRidge.id).toBe("pixel-ridge");
-    expect(pixelRidge.name).toBe("Pixel Ridge");
-    expect(pixelRidge.author).toBe("Supabots");
-    expect(pixelRidge.backdrop.engine).toBe("pixel-ridge");
-    const result = parseThemePackJson(serializeThemePack(pixelRidge));
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.pack).toEqual(pixelRidge);
-
-    for (const mode of ["dark", "light"] as const) {
-      const t = pixelRidge.tokens[mode];
-      for (const surface of [
-        t.background,
-        t.sidebar,
-        t.card,
-        t.sidebarAccent,
-      ]) {
-        expect(contrastRatio(t.foreground, surface)).toBeGreaterThanOrEqual(
-          4.5,
-        );
-        expect(
-          contrastRatio(t.mutedForeground, surface),
-        ).toBeGreaterThanOrEqual(4.5);
-      }
-      expect(
-        contrastRatio(t.primaryForeground, t.primary),
-      ).toBeGreaterThanOrEqual(4.5);
-    }
-  });
-
-  test("Tokyo Night draws the tokyo-leds engine with a violet second hue per mode", () => {
-    expect(BACKDROP_ENGINES).toContain("tokyo-leds");
-    expect(tokyoNight.name).toBe("Tokyo Night");
-    expect(tokyoNight.backdrop).toEqual({
-      engine: "tokyo-leds",
-      intensity: 0.45,
-      speed: 0.7,
-      accentHex: "#bb9af7",
-      accentHexLight: "#7847bd",
+    const storage = new Map<string, string>();
+    const prevWindow = globalThis.window;
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        localStorage: {
+          getItem: (key: string) => storage.get(key) ?? null,
+          setItem: (key: string, value: string) => {
+            storage.set(key, value);
+          },
+          removeItem: (key: string) => {
+            storage.delete(key);
+          },
+        },
+      },
     });
-    expect(tokyoNight.tokens.dark.background).toBe("#1a1b26");
-    expect(tokyoNight.tokens.light.background).toBe("#e8eaf2");
-    const result = parseThemePackJson(serializeThemePack(tokyoNight));
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.pack).toEqual(tokyoNight);
+
+    try {
+      for (const [legacyId, targetId] of expectedEntries) {
+        const found = findBuiltInPack(legacyId);
+        expect(found?.id).toBe(targetId);
+        expect(resolvePack(legacyId, [])?.id).toBe(targetId);
+
+        storage.clear();
+        storage.set(ACTIVE_KEY, legacyId);
+        const migratedState = readState();
+        expect(migratedState.activePackId).toBe(targetId);
+        expect(storage.get(ACTIVE_KEY)).toBe(targetId);
+        expect(storage.get(BOOT_CSS_KEY)).toContain(
+          `/* botos-theme/v1: ${targetId} */`,
+        );
+      }
+    } finally {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: prevWindow,
+      });
+    }
   });
 
-  test("Tokyo Night clears 4.5:1 for every text pair in dark and light", () => {
-    for (const mode of ["dark", "light"] as const) {
-      const t = tokyoNight.tokens[mode];
-      for (const surface of [
-        t.background,
-        t.sidebar,
-        t.card,
-        t.sidebarAccent,
-      ]) {
-        expect(contrastRatio(t.foreground, surface)).toBeGreaterThanOrEqual(
-          4.5,
-        );
-        expect(
-          contrastRatio(t.mutedForeground, surface),
-        ).toBeGreaterThanOrEqual(4.5);
-      }
-      expect(
-        contrastRatio(t.primaryForeground, t.primary),
-      ).toBeGreaterThanOrEqual(4.5);
-    }
+  test("custom pack with a retired built-in ID takes precedence over legacy alias map", () => {
+    const customTokyo = {
+      ...alpineDither,
+      id: "tokyo-night",
+      name: "Tokyo Night",
+      author: "Custom",
+    };
+    expect(resolvePack("tokyo-night", [customTokyo])?.name).toBe("Tokyo Night");
+    expect(resolveActivePackId("tokyo-night", [customTokyo])).toBe(
+      "tokyo-night",
+    );
+  });
+
+  test("exports each of the 7 curated packs with its expected engine and colorway", () => {
+    expect(alpineDither.backdrop.engine).toBe("alpine-dither");
+    expect(sunsetPeak.backdrop.engine).toBe("sunset-peak");
+    expect(sunsetPeak.tokens.dark.background).toBe("#14121b");
+    expect(sunsetPeak.tokens.dark.primary).toBe("#fb923c");
+    expect(sunsetPeak.tokens.light.background).toBe("#fdf5ee");
+    expect(sunsetPeak.tokens.light.primary).toBe("#c2410c");
+
+    expect(amethystRidge.backdrop.engine).toBe("amethyst-ridge");
+    expect(amethystRidge.tokens.dark.background).toBe("#13101e");
+    expect(amethystRidge.tokens.dark.primary).toBe("#c084fc");
+    expect(amethystRidge.tokens.light.background).toBe("#f4f1fa");
+    expect(amethystRidge.tokens.light.primary).toBe("#7e22ce");
+
+    expect(koiAscii.backdrop.engine).toBe("koi-ascii");
+    expect(koiAscii.name).toBe("Koi Pond");
+    expect(koiAscii.tokens.dark.background).toBe("#0c171a");
+    expect(koiAscii.tokens.dark.primary).toBe("#2dd4bf");
+    expect(koiAscii.tokens.light.background).toBe("#eef6f5");
+    expect(koiAscii.tokens.light.primary).toBe("#0f766e");
+
+    expect(oceanDither.backdrop.engine).toBe("ocean-dither");
+    expect(oceanDither.name).toBe("Ocean Swell");
+    expect(oceanDither.tokens.dark.background).toBe("#0b1420");
+    expect(oceanDither.tokens.dark.primary).toBe("#38bdf8");
+    expect(oceanDither.tokens.light.background).toBe("#edf4fa");
+    expect(oceanDither.tokens.light.primary).toBe("#0369a1");
+
+    expect(pixelRidge.backdrop.engine).toBe("pixel-ridge");
+    expect(iosFrost.backdrop.engine).toBe("ios-frost");
   });
 
   for (const pack of BUILT_IN_THEME_PACKS) {
-    test(`${pack.id} passes BotOSThemePackSchema`, () => {
-      const result = BotOSThemePackSchema.safeParse(pack);
-      expect(result.success).toBe(true);
+    test(`${pack.id} passes BotOSThemePackSchema and round-trips cleanly`, () => {
+      expect(BACKDROP_ENGINES).toContain(pack.backdrop.engine);
+      expect(BotOSThemePackSchema.safeParse(pack).success).toBe(true);
+      const roundTrip = parseThemePackJson(serializeThemePack(pack));
+      expect(roundTrip.ok).toBe(true);
+      if (roundTrip.ok) expect(roundTrip.pack).toEqual(pack);
     });
 
     for (const mode of ["dark", "light"] as const) {
-      test(`${pack.id} (${mode}) meets WCAG AA for text and buttons`, () => {
+      test(`${pack.id} (${mode}) meets WCAG AA >= 4.5:1 for text and primary buttons`, () => {
         const t = pack.tokens[mode];
-        for (const surface of [t.background, t.sidebar, t.card]) {
+        for (const surface of [
+          t.background,
+          t.sidebar,
+          t.card,
+          t.sidebarAccent,
+        ]) {
           expect(contrastRatio(t.foreground, surface)).toBeGreaterThanOrEqual(
             4.5,
           );
@@ -222,7 +223,7 @@ describe("built-in theme packs", () => {
 
 describe("parseThemePackJson", () => {
   test("accepts a serialized pack and fills defaults", () => {
-    const { author: _author, chrome: _chrome, ...bare } = dither;
+    const { author: _author, chrome: _chrome, ...bare } = alpineDither;
     const result = parseThemePackJson(JSON.stringify(bare));
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -239,11 +240,11 @@ describe("parseThemePackJson", () => {
     expect(parseThemePackJson("").ok).toBe(false);
     expect(
       parseThemePackJson(
-        JSON.stringify({ ...dither, $schema: "botos-theme/v2" }),
+        JSON.stringify({ ...alpineDither, $schema: "botos-theme/v2" }),
       ).ok,
     ).toBe(false);
     expect(
-      parseThemePackJson(JSON.stringify({ ...dither, id: "Bad Id!" })).ok,
+      parseThemePackJson(JSON.stringify({ ...alpineDither, id: "Bad Id!" })).ok,
     ).toBe(false);
   });
 
@@ -286,12 +287,16 @@ describe("parseThemePackJson", () => {
 
 describe("compileThemePackCss", () => {
   test("emits a :root light block and an html.dark block with every token", () => {
-    const css = compileThemePackCss(dither);
+    const css = compileThemePackCss(alpineDither);
     expect(css).toContain(":root");
     expect(css).toContain("html.dark");
     const [light, dark] = css.split("html.dark,");
-    expect(light).toContain(`--background: ${dither.tokens.light.background};`);
-    expect(dark).toContain(`--background: ${dither.tokens.dark.background};`);
+    expect(light).toContain(
+      `--background: ${alpineDither.tokens.light.background};`,
+    );
+    expect(dark).toContain(
+      `--background: ${alpineDither.tokens.dark.background};`,
+    );
     for (const token of [
       "--background",
       "--sidebar",
@@ -328,10 +333,10 @@ describe("compileThemePackCss", () => {
 
   test("refuses to compile a pack with an unsafe colour, even built in code", () => {
     const evil = {
-      ...dither,
+      ...alpineDither,
       tokens: {
-        ...dither.tokens,
-        light: { ...dither.tokens.light, ring: "red} *{" },
+        ...alpineDither.tokens,
+        light: { ...alpineDither.tokens.light, ring: "red} *{" },
       },
     } as BotOSThemePack;
     expect(() => compileThemePackCss(evil)).toThrow();
@@ -340,7 +345,7 @@ describe("compileThemePackCss", () => {
 
 describe("custom packs", () => {
   const mine: BotOSThemePack = {
-    ...dither,
+    ...alpineDither,
     id: "my-theme",
     name: "My theme",
     author: "Custom",
@@ -359,7 +364,7 @@ describe("custom packs", () => {
     const restored = parseCustomPacks(JSON.stringify(list));
     expect(restored).toEqual(list);
     expect(resolvePack("my-theme", restored)?.name).toBe("Renamed");
-    expect(resolvePack("dither", restored)?.id).toBe("dither");
+    expect(resolvePack("alpine-dither", restored)?.id).toBe("alpine-dither");
     expect(resolvePack("gone", restored)).toBeNull();
 
     // Export → import gives the same pack back.
@@ -376,7 +381,7 @@ describe("custom packs", () => {
     const stored = JSON.stringify([
       mine,
       mine,
-      { ...mine, id: "dither" },
+      { ...mine, id: "alpine-dither" },
       {
         ...mine,
         id: "evil",
@@ -393,7 +398,7 @@ describe("custom packs", () => {
   });
 
   test("ids are unique against built-ins and other custom packs", () => {
-    expect(uniquePackId("Dither", [])).toBe("dither-2");
+    expect(uniquePackId("Alpine Dither", [])).toBe("alpine-dither-2");
     expect(uniquePackId("My Theme!", [mine])).toBe("my-theme-2");
     expect(uniquePackId("My Theme", [mine], "my-theme")).toBe("my-theme");
     expect(uniquePackId("***", [])).toBe("custom-theme");
@@ -429,14 +434,22 @@ describe("custom packs", () => {
     expect(isChatRoute("/settings/appearance")).toBe(false);
   });
 
-  test("isProseScrimRoute applies readability scrim on chat and settings while keeping Home unmasked", () => {
+  test("isProseScrimRoute applies readability scrim on all non-Home routes while keeping Home unmasked", () => {
+    expect(isProseScrimRoute("/board")).toBe(false);
+    expect(isProseScrimRoute("/")).toBe(false);
+    expect(isProseScrimRoute("/channel/ch_1")).toBe(true);
     expect(isProseScrimRoute("/channel/general")).toBe(true);
     expect(isProseScrimRoute("/bot")).toBe(true);
     expect(isProseScrimRoute("/group/team")).toBe(true);
     expect(isProseScrimRoute("/settings")).toBe(true);
     expect(isProseScrimRoute("/settings/appearance")).toBe(true);
-    expect(isProseScrimRoute("/board")).toBe(false);
-    expect(isProseScrimRoute("/bots")).toBe(false);
+    expect(isProseScrimRoute("/skills")).toBe(true);
+    expect(isProseScrimRoute("/connections")).toBe(true);
+    expect(isProseScrimRoute("/routines")).toBe(true);
+    expect(isProseScrimRoute("/memory")).toBe(true);
+    expect(isProseScrimRoute("/voice-chats")).toBe(true);
+    expect(isProseScrimRoute("/background-agents")).toBe(true);
+    expect(isProseScrimRoute("/bots")).toBe(true);
   });
 });
 
@@ -457,7 +470,10 @@ describe("visual builder", () => {
         expect(
           contrastRatio(t.primaryForeground, t.primary),
         ).toBeGreaterThanOrEqual(4.5);
-        const pack = { ...dither, tokens: { ...dither.tokens, [mode]: t } };
+        const pack = {
+          ...alpineDither,
+          tokens: { ...alpineDither.tokens, [mode]: t },
+        };
         expect(BotOSThemePackSchema.safeParse(pack).success).toBe(true);
       }
     }

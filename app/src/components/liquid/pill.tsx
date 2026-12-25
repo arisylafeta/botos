@@ -17,17 +17,18 @@ export interface PillProps extends HTMLAttributes<HTMLSpanElement> {
 }
 
 const TONE: Record<PillTone, string> = {
-  neutral: "bg-inset text-muted-foreground",
+  neutral: "",
   accent:
-    "bg-surface-selected text-[color-mix(in_oklch,var(--ring)_70%,var(--foreground))]",
+    "border-[color-mix(in_oklab,var(--ring)_24%,var(--border))] bg-[color-mix(in_oklab,var(--ring)_12%,var(--card))] text-[color-mix(in_oklab,var(--ring)_72%,var(--foreground))]",
   // Light: the status colours are too bright to read at 12px on their own tint (measured 4.2:1
   // and 2.9:1), so the words take some of the foreground. Dark holds 7:1 and above as it is.
   success:
-    "bg-success/12 text-[color-mix(in_oklab,var(--success)_72%,var(--foreground))] dark:text-success",
+    "border-[color-mix(in_oklab,var(--success)_24%,transparent)] bg-success/12 text-[color-mix(in_oklab,var(--success)_72%,var(--foreground))] dark:text-success",
   warning:
-    "bg-warning/12 text-[color-mix(in_oklab,var(--warning)_58%,var(--foreground))] dark:text-warning",
-  danger: "bg-destructive/10 text-destructive",
-  solid: "bg-primary text-primary-foreground",
+    "border-[color-mix(in_oklab,var(--warning)_26%,transparent)] bg-warning/12 text-[color-mix(in_oklab,var(--warning)_58%,var(--foreground))] dark:text-warning",
+  danger:
+    "border-[color-mix(in_oklab,var(--destructive)_24%,transparent)] bg-destructive/10 text-destructive",
+  solid: "border-transparent bg-primary text-primary-foreground shadow-none",
 };
 
 /**
@@ -46,7 +47,7 @@ export function Pill({
   return (
     <span
       className={cn(
-        "inline-flex h-5 min-w-5 shrink-0 items-center justify-center gap-1.5 rounded-full px-1.5 font-medium text-xs tabular-nums leading-none",
+        "liquid-pill inline-flex h-5 min-w-5 shrink-0 items-center justify-center gap-1.5 rounded-full px-1.5 font-medium text-xs tabular-nums leading-none",
         dot && "pr-2",
         TONE[tone],
         className,
