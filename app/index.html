@@ -949,12 +949,16 @@
         #boot-shell .bs-rail {
           display: flex;
         }
+        #boot-shell .bs-head,
+        #boot-shell .bs-srail-head {
+          height: 56px;
+        }
         #boot-shell .bs-main {
           padding: 0 16px 16px;
         }
-        /* The 48px top: the band the real Home keeps for the sidebar toggle above its hero. */
+        /* The 56px top: the band the real Home keeps for the sidebar toggle above its hero. */
         html[data-boot-route="home"] #boot-shell .bs-main {
-          padding: 48px 32px 64px;
+          padding: 56px 32px 64px;
         }
         #boot-shell .bs-page {
           padding: 72px 32px 24px;

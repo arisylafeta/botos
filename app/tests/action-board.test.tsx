@@ -2,11 +2,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type {
   ActionCard as ActionCardModel,
-  AwaySummaryCounts,
   ResolveActionCardInput,
 } from "@openbot/shared/action-card";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import {
   ActionBoardView,
   matchesBoardFilter,
@@ -91,27 +92,29 @@ function makeCard(
   };
 }
 
-const SUMMARY: AwaySummaryCounts = {
-  needsYou: 1,
-  ready: 1,
-  failed: 1,
-  working: 2,
-  doneToday: 1,
-};
+function renderWithQuery(ui: ReactNode) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, enabled: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>{ui}</QueryClientProvider>,
+  );
+}
 
 describe("ActionBoardView", () => {
   it("expands kv details, prose body, and compact table row accordions", () => {
     const card = makeCard({ id: "c-1", ref: "ACT-001" });
-    const view = render(
+    const view = renderWithQuery(
       <ActionBoardView
         botsById={{ "bot-sourcing": { name: "Sourcing", avatarSeed: "s1" } }}
         cards={[card]}
         liveSteers={{}}
         onResolve={() => {}}
         onSteer={() => {}}
-        summary={SUMMARY}
       />,
     );
+
+    fireEvent.click(view.getByRole("button", { name: /Details/i }));
 
     const offerBtn = view.getByRole("button", { name: /Offer/i });
     expect(offerBtn.getAttribute("aria-expanded")).toBe("false");
@@ -150,19 +153,18 @@ describe("ActionBoardView", () => {
       resolution: { outcome: "approved", verb: "Sent" },
     });
 
-    const view = render(
+    const view = renderWithQuery(
       <ActionBoardView
         botsById={{ "bot-sourcing": { name: "Sourcing", avatarSeed: "s1" } }}
         cards={[activeCard, doneCard]}
         liveSteers={{}}
         onResolve={(cardId, input) => resolvedCalls.push({ cardId, input })}
         onSteer={() => {}}
-        summary={SUMMARY}
       />,
     );
 
     // Expand active card details and click SlideToConfirm
-    fireEvent.click(view.getByRole("button", { name: /Open for details/i }));
+    fireEvent.click(view.getByRole("button", { name: /Details/i }));
     fireEvent.click(view.getByRole("button", { name: "Slide to send" }));
     expect(resolvedCalls).toEqual([
       { cardId: "c-active", input: { outcome: "approved" } },
@@ -181,7 +183,7 @@ describe("ActionBoardView", () => {
     const steerCalls: Array<{ cardId: string; prompt: string }> = [];
     const card = makeCard({ id: "c-steer", ref: "ACT-020" });
 
-    const view = render(
+    const view = renderWithQuery(
       <ActionBoardView
         botsById={{ "bot-sourcing": { name: "Sourcing", avatarSeed: "s1" } }}
         cards={[card]}
@@ -194,7 +196,6 @@ describe("ActionBoardView", () => {
         }}
         onResolve={() => {}}
         onSteer={(cardId, prompt) => steerCalls.push({ cardId, prompt })}
-        summary={SUMMARY}
       />,
     );
 
@@ -269,7 +270,7 @@ describe("ActionBoardView", () => {
       const cardA = makeCard({ id: "card_a", ref: "ACT-001" });
       const cardB = makeCard({ id: "card_b", ref: "ACT-002" });
 
-      const { container } = render(
+      const { container } = renderWithQuery(
         <ActionBoardView
           botsById={{ bot_1: { name: "Devin", avatarSeed: "bot_1" } }}
           cards={[cardA, cardB]}
@@ -277,13 +278,6 @@ describe("ActionBoardView", () => {
           liveSteers={{}}
           onResolve={() => {}}
           onSteer={() => {}}
-          summary={{
-            needsYou: 2,
-            ready: 0,
-            failed: 0,
-            working: 0,
-            doneToday: 0,
-          }}
         />,
       );
 

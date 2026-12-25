@@ -44,14 +44,14 @@ export function SearchField({
       {value ? (
         <button
           aria-label={clearLabel}
-          className="absolute right-1.5 z-10 inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+          className="absolute right-1.5 z-10 inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-2.5 max-md:after:content-['']"
           onClick={() => {
             onValueChange("");
             input.current?.focus();
           }}
           type="button"
         >
-          <IconX className="size-3.5" stroke={2} />
+          <IconX aria-hidden="true" className="size-3.5" stroke={2} />
         </button>
       ) : null}
     </div>

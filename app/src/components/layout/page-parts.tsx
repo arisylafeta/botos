@@ -253,7 +253,7 @@ const SURFACE_FOCUS =
  * Crisp non-frosted card surface shared by `PageRows`, `PageCard`, and `PageEmpty`: nearly-opaque
  * card fill, zero backdrop-blur frost, hairline border, and a subtle shadow.
  */
-const FLAT_CARD_SURFACE =
+export const FLAT_CARD_SURFACE =
   "rounded-[14px] border border-border bg-card/[0.97] shadow-xs backdrop-blur-none";
 
 /**

@@ -831,16 +831,21 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
   /*
    * Tempered segmented tab track & active pill (`ui/tabs`, `SegmentedTabs`, `ChoiceTabs`):
    * subtle recessed well with a crisp hairline rim, and an elevated specular pill for the active tab.
+   * `.liquid-track` shares the same tempered well without forcing pill geometry (`ChoiceTabs`).
    */
-  .liquid-tab-track {
+  .liquid-tab-track,
+  .liquid-track {
     background: var(--tempered-track-fill);
     border: 1px solid var(--tempered-rim);
-    border-radius: 9999px;
-    padding: 0.125rem;
     box-shadow: var(--tempered-inset-depth);
   }
+  .liquid-tab-track {
+    border-radius: 9999px;
+    padding: 0.125rem;
+  }
 
-  .liquid-tab-active {
+  .liquid-tab-active,
+  .liquid-tabs-lens {
     background: var(--tempered-active-fill);
     border: 1px solid var(--tempered-rim);
     box-shadow: var(--tempered-active-shadow);
@@ -854,18 +859,8 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
     color: var(--tempered-pill-text);
   }
 
-  /* Legacy track alias kept for non-pill tracks (`ChoiceTabs`): shares the same tempered well. */
-  .liquid-track {
-    background: var(--tempered-track-fill);
-    border: 1px solid var(--tempered-rim);
-    box-shadow: var(--tempered-inset-depth);
-  }
-
   /* The travelling lens of `ui/tabs`: tempered active capsule that springs between tabs. */
   .liquid-tabs-lens {
-    background: var(--tempered-active-fill);
-    border: 1px solid var(--tempered-rim);
-    box-shadow: var(--tempered-active-shadow);
     transition:
       translate 420ms var(--ease-spring),
       width 420ms var(--ease-spring),

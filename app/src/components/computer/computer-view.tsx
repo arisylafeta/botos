@@ -1377,9 +1377,25 @@ export function ComputerView({
                 <div
                   className={cn(
                     "flex min-h-0 min-w-0 flex-1 flex-col",
-                    !settled && (inPane ? "p-2 sm:p-3" : "p-3 sm:p-4"),
+                    !settled && (inPane ? "gap-2 p-2 sm:p-3" : "p-3 sm:p-4"),
                   )}
                 >
+                  {!settled && inPane && botBrowser.error ? (
+                    <p
+                      className="flex items-start gap-2 rounded-card bg-destructive/10 px-3 py-2 text-destructive text-xs"
+                      role="alert"
+                    >
+                      <IconAlertTriangle
+                        aria-hidden
+                        className="mt-0.5 size-4 shrink-0"
+                        stroke={1.75}
+                      />
+                      <span>
+                        Couldn't load the Bot's browser. Close this and open it
+                        again.
+                      </span>
+                    </p>
+                  ) : null}
                   <BrowserWindow
                     aspectRatio={aspectRatio}
                     bar={barState}

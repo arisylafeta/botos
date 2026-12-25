@@ -1310,7 +1310,7 @@ function ConnectionItem({
     <Item
       className={cn(
         CRISP_CARD_SURFACE,
-        "liquid-press liquid-focus transition-[background-color,border-color,box-shadow] duration-fast ease-out hover:bg-surface-hover active:bg-surface-pressed",
+        "liquid-press liquid-focus transition-[background-color,border-color,box-shadow] duration-fast ease-out hover:bg-[color-mix(in_oklab,var(--card)_94%,var(--foreground))] active:bg-[color-mix(in_oklab,var(--card)_90%,var(--foreground))]",
         "@container/tile min-h-[56px] min-w-0 flex-nowrap gap-3 px-3 py-2 text-left",
       )}
       data-testid={`account-${row.key}`}

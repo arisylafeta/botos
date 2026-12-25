@@ -8,8 +8,10 @@ import {
   amethystRidge,
   BUILT_IN_IDS,
   BUILT_IN_THEME_PACKS,
+  findBuiltInPack,
   iosFrost,
   koiAscii,
+  LEGACY_THEME_ID_MAP,
   oceanDither,
   pixelRidge,
   sunsetPeak,
@@ -26,11 +28,14 @@ import {
   serializeThemePack,
 } from "../src/lib/themes/schema";
 import {
+  ACTIVE_KEY,
+  BOOT_CSS_KEY,
   DEFAULT_CALM_CHAT,
   MOTION_SCALE,
   parseCalmChatBackdrop,
   parseCustomPacks,
   parseMotionLevel,
+  readState,
   removeCustomPack,
   resolvePack,
   uniquePackId,
@@ -79,6 +84,61 @@ describe("built-in theme packs", () => {
       "tokyo-leds",
     ] as const) {
       expect(BACKDROP_ENGINES).toContain(engine);
+    }
+  });
+
+  test("migrates all 7 retired built-in theme IDs via findBuiltInPack() and readState()", () => {
+    const expectedEntries: ReadonlyArray<readonly [string, string]> = [
+      ["dither", "sunset-peak"],
+      ["faulty-terminal", "koi-ascii"],
+      ["dark-veil", "amethyst-ridge"],
+      ["ferrofluid", "ocean-dither"],
+      ["gradient-ascii", "pixel-ridge"],
+      ["tokyo-night", "amethyst-ridge"],
+      ["winter-snowfall", "alpine-dither"],
+    ];
+
+    expect(Object.entries(LEGACY_THEME_ID_MAP)).toEqual(
+      expectedEntries.map(([k, v]) => [k, v]),
+    );
+
+    const storage = new Map<string, string>();
+    const prevWindow = globalThis.window;
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        localStorage: {
+          getItem: (key: string) => storage.get(key) ?? null,
+          setItem: (key: string, value: string) => {
+            storage.set(key, value);
+          },
+          removeItem: (key: string) => {
+            storage.delete(key);
+          },
+        },
+      },
+    });
+
+    try {
+      for (const [legacyId, targetId] of expectedEntries) {
+        const found = findBuiltInPack(legacyId);
+        expect(found?.id).toBe(targetId);
+        expect(resolvePack(legacyId, [])?.id).toBe(targetId);
+
+        storage.clear();
+        storage.set(ACTIVE_KEY, legacyId);
+        const migratedState = readState();
+        expect(migratedState.activePackId).toBe(targetId);
+        expect(storage.get(ACTIVE_KEY)).toBe(targetId);
+        expect(storage.get(BOOT_CSS_KEY)).toContain(
+          `/* botos-theme/v1: ${targetId} */`,
+        );
+      }
+    } finally {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: prevWindow,
+      });
     }
   });
 

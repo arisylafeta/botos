@@ -665,7 +665,7 @@ export function ActionCard({
           </div>
           {!isNonUndoableActionCard(card) ? (
             <button
-              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
+              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50 max-md:min-h-11"
               disabled={resolving}
               onClick={() => onResolve(card.id, { outcome: "undo" })}
               type="button"
@@ -721,7 +721,12 @@ export function ActionCard({
           ) : null}
         </div>
 
-        <h3 className="m-0 min-w-0 flex-1 truncate text-[13.5px] leading-snug font-semibold tracking-[-0.01em] text-foreground">
+        <h3
+          className={cn(
+            "m-0 min-w-0 flex-1 text-[13.5px] leading-snug font-semibold tracking-[-0.01em] text-foreground",
+            !expanded && "truncate",
+          )}
+        >
           {card.headline}
         </h3>
 
@@ -733,7 +738,7 @@ export function ActionCard({
                 statusBadge.tone === "danger" &&
                   "bg-destructive/12 text-destructive",
                 statusBadge.tone === "warn" &&
-                  "bg-amber-500/14 text-amber-600 dark:text-amber-400",
+                  "bg-amber-500/14 text-amber-700 dark:text-amber-400",
                 statusBadge.tone === "info" &&
                   "bg-[var(--ring)]/14 text-[var(--ring)]",
               )}
@@ -785,8 +790,8 @@ export function ActionCard({
               className={cn(
                 "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium",
                 card.verification.passed
-                  ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                  : "bg-amber-500/12 text-amber-600 dark:text-amber-400",
+                  ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
+                  : "bg-amber-500/12 text-amber-700 dark:text-amber-400",
               )}
             >
               {card.verification.passed ? (
@@ -806,7 +811,12 @@ export function ActionCard({
       ) : null}
 
       {/* Full-Card Smooth 0fr -> 1fr Accordion (rows, safety floor, preview, & actions) */}
-      <div className="ab-accordion" data-open={expanded}>
+      <div
+        aria-hidden={!expanded}
+        className="ab-accordion"
+        data-open={expanded}
+        inert={!expanded}
+      >
         <div className="ab-accordion-inner">
           <div className="flex flex-col gap-2.5 pt-1 pb-1.5">
             {card.rows.length > 0 ? (
@@ -853,7 +863,7 @@ export function ActionCard({
                 }
               />
               <button
-                className="inline-flex h-7 cursor-pointer items-center justify-center rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
+                className="inline-flex h-7 cursor-pointer items-center justify-center rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50 max-md:min-h-11"
                 disabled={resolving}
                 onClick={() => onResolve(card.id, { outcome: "rejected" })}
                 type="button"
@@ -862,7 +872,7 @@ export function ActionCard({
               </button>
               {isBackgroundAgentCard(card) && onOpenMissionControl ? (
                 <button
-                  className="inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:border-foreground/20 hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                  className="inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:border-foreground/20 hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
                   onClick={onOpenMissionControl}
                   type="button"
                 >
@@ -872,7 +882,7 @@ export function ActionCard({
               ) : null}
               {card.channelId && onOpenChat ? (
                 <button
-                  className="inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:border-foreground/20 hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                  className="inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:border-foreground/20 hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
                   onClick={() => {
                     if (card.channelId) onOpenChat(card.channelId);
                   }}
@@ -888,7 +898,12 @@ export function ActionCard({
       </div>
 
       {/* Pure borderless 2-line rolling voice / steer transcript — zero boxed chrome */}
-      <div className="ab-accordion" data-open={rollingOpen}>
+      <div
+        aria-hidden={!rollingOpen}
+        className="ab-accordion"
+        data-open={rollingOpen}
+        inert={!rollingOpen}
+      >
         <div className="ab-accordion-inner">
           {showTextFallback ? (
             <form
@@ -900,7 +915,7 @@ export function ActionCard({
             >
               <input
                 aria-label={`Steer ${botName}`}
-                className="w-full border-0 bg-transparent py-1 text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
+                className="w-full border-0 bg-transparent py-1 text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none max-md:text-base"
                 onChange={(event) => setDraftPrompt(event.target.value)}
                 placeholder={`Steer ${botName}…`}
                 type="text"
@@ -908,7 +923,7 @@ export function ActionCard({
               />
               {draftPrompt.trim() ? (
                 <button
-                  className="shrink-0 cursor-pointer rounded-full px-2.5 py-0.5 text-[12px] font-medium text-foreground hover:bg-secondary"
+                  className="shrink-0 cursor-pointer rounded-full px-2.5 py-0.5 text-[12px] font-medium text-foreground hover:bg-secondary max-md:min-h-11"
                   type="submit"
                 >
                   Send
@@ -998,7 +1013,7 @@ export function ActionCard({
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             aria-expanded={expanded}
-            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
             onClick={() => setExpanded((prev) => !prev)}
             type="button"
           >

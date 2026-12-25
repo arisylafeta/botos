@@ -315,8 +315,23 @@ export const BUILT_IN_IDS: ReadonlySet<string> = new Set(
   BUILT_IN_THEME_PACKS.map((pack) => pack.id),
 );
 
+/**
+ * Retired built-in theme IDs mapped to their closest curated next-gen replacement so saved
+ * localStorage selections migrate seamlessly instead of snapping back to Default.
+ */
+export const LEGACY_THEME_ID_MAP: Readonly<Record<string, string>> = {
+  dither: "sunset-peak",
+  "faulty-terminal": "koi-ascii",
+  "dark-veil": "amethyst-ridge",
+  ferrofluid: "ocean-dither",
+  "gradient-ascii": "pixel-ridge",
+  "tokyo-night": "amethyst-ridge",
+  "winter-snowfall": "alpine-dither",
+};
+
 export function findBuiltInPack(id: string): BotOSThemePack | undefined {
-  return BUILT_IN_THEME_PACKS.find((pack) => pack.id === id);
+  const canonicalId = LEGACY_THEME_ID_MAP[id] ?? id;
+  return BUILT_IN_THEME_PACKS.find((pack) => pack.id === canonicalId);
 }
 
 /**

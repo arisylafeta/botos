@@ -7,6 +7,7 @@ import {
   IconRefresh,
 } from "@tabler/icons-react";
 import type * as React from "react";
+import { FLAT_CARD_SURFACE } from "@/components/layout/page-parts";
 import {
   PrimaryButton,
   type PrimaryButtonProps,
@@ -34,38 +35,22 @@ import { cn } from "@/lib/utils";
 
 /**
  * Unified crisp non-frosted Settings v2.1 card surface shared across Capabilities pages:
- * nearly-opaque card fill, zero backdrop-blur frost, hairline border, and subtle shadow.
+ * reuses `FLAT_CARD_SURFACE` from `page-parts` with `bg-none` to clear any gradient fill.
  */
-export const CRISP_CARD_SURFACE =
-  "rounded-[14px] border border-border bg-card/[0.97] bg-none shadow-xs backdrop-blur-none";
+export const CRISP_CARD_SURFACE = cn(FLAT_CARD_SURFACE, "bg-none");
 
 /**
  * Settings v2.1 surface overrides for Capabilities `PageShell` containers:
- * crisp non-frosted cards (`PageRows`, `SurfaceCard`, non-inline `PageEmpty`),
- * tightened section rhythm, and compact row cadence while preserving brand logos.
+ * `PageRows` and `PageEmpty` already apply `FLAT_CARD_SURFACE`; this flattens `SurfaceCard`
+ * instances and enforces compact row cadence while preserving brand logos.
  */
 export const CAPABILITIES_SHELL_CLASS = [
-  "[&_section]:mt-5 md:[&_section]:mt-6",
-  "[&_[data-slot=page-rows]]:mt-2",
-  "[&_[data-slot=page-rows]]:bg-none",
-  "[&_[data-slot=page-rows]]:bg-card/[0.97]",
-  "[&_[data-slot=page-rows]]:backdrop-blur-none",
-  "[&_[data-slot=page-rows]]:border",
-  "[&_[data-slot=page-rows]]:border-border",
-  "[&_[data-slot=page-rows]]:shadow-xs",
   "[&_[data-slot=surface-card]]:bg-none",
   "[&_[data-slot=surface-card]]:bg-card/[0.97]",
   "[&_[data-slot=surface-card]]:backdrop-blur-none",
   "[&_[data-slot=surface-card]]:border",
   "[&_[data-slot=surface-card]]:border-border",
   "[&_[data-slot=surface-card]]:shadow-xs",
-  "[&_[data-slot=empty]:not([data-variant=inline])]:mt-2",
-  "[&_[data-slot=empty]:not([data-variant=inline])]:bg-none",
-  "[&_[data-slot=empty]:not([data-variant=inline])]:bg-card/[0.97]",
-  "[&_[data-slot=empty]:not([data-variant=inline])]:backdrop-blur-none",
-  "[&_[data-slot=empty]:not([data-variant=inline])]:border",
-  "[&_[data-slot=empty]:not([data-variant=inline])]:border-border",
-  "[&_[data-slot=empty]:not([data-variant=inline])]:shadow-xs",
   "[&_[data-slot=item]]:min-h-10",
   "[&_[data-slot=item]]:py-2.5",
 ].join(" ");
@@ -353,7 +338,7 @@ export function DelayedShimmer({
  */
 export const PRESSABLE_CARD = cn(
   CRISP_CARD_SURFACE,
-  "liquid-press liquid-focus transition-colors duration-fast ease-out hover:bg-surface-hover active:bg-surface-pressed",
+  "liquid-press liquid-focus transition-colors duration-fast ease-out hover:bg-[color-mix(in_oklab,var(--card)_94%,var(--foreground))] active:bg-[color-mix(in_oklab,var(--card)_90%,var(--foreground))]",
 );
 
 export interface RowAction {

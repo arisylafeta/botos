@@ -294,7 +294,7 @@ export function ActionBoardView({
                         "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11",
                         active
                           ? "liquid-surface text-foreground backdrop-blur-md"
-                          : "text-foreground/70 hover:bg-foreground/[0.06] hover:text-foreground",
+                          : "text-foreground/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)] hover:bg-foreground/[0.08] hover:text-foreground dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]",
                       )}
                       key={tab.id}
                       onClick={() => setFilter(tab.id)}
@@ -398,7 +398,7 @@ export function ActionBoardView({
                 className="flex flex-col gap-2"
               >
                 <div className="flex items-center justify-between px-1">
-                  <h2 className="text-[11px] font-semibold tracking-[0.06em] text-foreground/65 uppercase">
+                  <h2 className="text-[11px] font-semibold tracking-[0.06em] text-foreground/90 uppercase drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">
                     Recent Pages
                   </h2>
                   {!artifactsLoading &&
@@ -406,7 +406,7 @@ export function ActionBoardView({
                   recentArtifacts.length > 0 &&
                   onTogglePages ? (
                     <button
-                      className="cursor-pointer rounded-md px-1 text-[11.5px] font-medium text-foreground/65 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)"
+                      className="cursor-pointer rounded-md px-1 text-[11.5px] font-medium text-foreground/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)] transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]"
                       onClick={onTogglePages}
                       type="button"
                     >
@@ -507,11 +507,11 @@ export function ActionBoardView({
               {/* Live Bots Widget */}
               <section aria-label="Live Bots" className="flex flex-col gap-2">
                 <div className="flex items-center justify-between px-1">
-                  <h2 className="text-[11px] font-semibold tracking-[0.06em] text-foreground/65 uppercase">
+                  <h2 className="text-[11px] font-semibold tracking-[0.06em] text-foreground/90 uppercase drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">
                     Bots
                   </h2>
                   {!botsLoading && !botsError && bots && bots.length > 0 ? (
-                    <span className="font-mono text-[11px] text-foreground/55 tabular-nums">
+                    <span className="font-mono text-[11px] text-foreground/85 tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">
                       {bots.length}
                     </span>
                   ) : null}

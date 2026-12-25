@@ -19,10 +19,12 @@ import {
   browserTabsRequestSchema,
   type LauncherState,
 } from "@openbot/shared/openbot-browser";
+import { RECORDER_COLLECTS_SHORT } from "@openbot/shared/recorder-disclosure";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
+import { BotRecordToolbar } from "@/components/computer/bot-browser";
 import { ComputerChatControls } from "@/components/computer/computer-controls";
 import { ComputerView } from "@/components/computer/computer-view";
 import { Toaster, toast } from "@/components/ui/toast";
@@ -1370,4 +1372,64 @@ test("a clear the server refuses says why in the confirmation, and wipes nothing
     "Expense report",
     "Travel policy",
   ]);
+});
+
+test("BotRecordToolbar shows disclosure visibly in the Record popover and renders stopped, error, and refused feedback visibly (never sr-only)", async () => {
+  control = heldBy(ME);
+  const user = userEvent.setup({ document });
+  const renderToolbar = (state: BotBrowserApiState) =>
+    render(
+      <StrictMode>
+        <QueryClientProvider client={queryClient}>
+          <BotRecordToolbar botId={botId} state={state} />
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+
+  // 1. Disclosure is visibly shown inside the Record popover form.
+  const view = renderToolbar(answer());
+  await user.click(view.getByRole("button", { name: "Record" }));
+  const disclosure = await view.findByText(RECORDER_COLLECTS_SHORT);
+  expect(disclosure.closest(".sr-only")).toBeNull();
+
+  // 2. Recording start error renders visibly with role="alert".
+  control = heldBy(null);
+  await user.type(
+    view.getByRole("textbox", { name: "Task name" }),
+    "Submit invoice",
+  );
+  await user.click(view.getByRole("button", { name: "Start recording" }));
+  const alert = await view.findByRole("alert");
+  expect(alert.textContent).toContain("Take control of the Bot's browser");
+  expect(alert.closest(".sr-only")).toBeNull();
+  view.unmount();
+
+  // 3. Stopped recording feedback renders visibly (not sr-only).
+  control = heldBy(ME);
+  browser = {
+    ...browser,
+    lastStoppedBy: ME,
+    recorder: idle({
+      lastStopped: {
+        recordingId: "rec-done",
+        title: "Submit invoice",
+        stoppedAt: Date.now(),
+        actions: 4,
+        phrases: 0,
+      },
+    }),
+  };
+  const stoppedView = renderToolbar(answer());
+  const saved = await stoppedView.findByText(/Saved “Submit invoice”/);
+  expect(saved.closest(".sr-only")).toBeNull();
+  stoppedView.unmount();
+
+  // 4. recordRefused renders visibly with role="status".
+  recordRefused =
+    "This OpenBot can't record in a Bot's browser, because its Bots share one computer.";
+  const refusedView = renderToolbar(answer());
+  const refused = refusedView.getByRole("status");
+  expect(refused.textContent).toContain(recordRefused);
+  expect(refused.closest(".sr-only")).toBeNull();
+  refusedView.unmount();
 });

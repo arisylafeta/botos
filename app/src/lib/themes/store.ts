@@ -3,6 +3,7 @@ import {
   BUILT_IN_IDS,
   BUILT_IN_THEME_PACKS,
   findBuiltInPack,
+  LEGACY_THEME_ID_MAP,
 } from "./built-in";
 import {
   type BotOSThemePack,
@@ -135,7 +136,7 @@ export function uniquePackId(
 const hasWindow = typeof window !== "undefined";
 
 function getItem(key: string): string | null {
-  if (!hasWindow) return null;
+  if (typeof window === "undefined") return null;
   try {
     return window.localStorage.getItem(key);
   } catch {
@@ -144,7 +145,7 @@ function getItem(key: string): string | null {
 }
 
 function setItem(key: string, value: string | null) {
-  if (!hasWindow) return;
+  if (typeof window === "undefined") return;
   try {
     if (value === null) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, value);
@@ -153,11 +154,27 @@ function setItem(key: string, value: string | null) {
   }
 }
 
-function readState(): ThemePackState {
+/** Resolve a stored pack ID, migrating retired built-in IDs to their canonical replacement. */
+export function resolveActivePackId(
+  storedId: string | null,
+  customPacks: readonly BotOSThemePack[],
+): string | null {
+  if (!storedId) return null;
+  const canonicalId = LEGACY_THEME_ID_MAP[storedId] ?? storedId;
+  return resolvePack(canonicalId, customPacks) ? canonicalId : null;
+}
+
+export function readState(): ThemePackState {
   const customPacks = parseCustomPacks(getItem(CUSTOM_KEY));
   const storedActive = getItem(ACTIVE_KEY);
+  const activePackId = resolveActivePackId(storedActive, customPacks);
+  if (storedActive && activePackId && activePackId !== storedActive) {
+    setItem(ACTIVE_KEY, activePackId);
+    const migrated = resolvePack(activePackId, customPacks);
+    if (migrated) setItem(BOOT_CSS_KEY, compileThemePackCss(migrated));
+  }
   return {
-    activePackId: resolvePack(storedActive, customPacks) ? storedActive : null,
+    activePackId,
     customPacks,
     motionLevel: parseMotionLevel(getItem(MOTION_KEY)),
     calmChatBackdrop: parseCalmChatBackdrop(getItem(CALM_CHAT_KEY)),
@@ -199,7 +216,7 @@ export function getThemePackState(): ThemePackState {
 }
 
 export function setActivePack(id: string | null) {
-  const valid = resolvePack(id, state.customPacks) ? id : null;
+  const valid = resolveActivePackId(id, state.customPacks);
   setItem(ACTIVE_KEY, valid);
   commit({ ...state, activePackId: valid });
 }

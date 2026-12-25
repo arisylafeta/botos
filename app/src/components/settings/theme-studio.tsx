@@ -323,7 +323,7 @@ function PackCard({
       <button
         aria-checked={active}
         className={cn(
-          "flex w-full min-w-0 cursor-pointer flex-col gap-1.5 rounded-[12px] border border-border bg-card/[0.97] p-1.5 text-left shadow-xs outline-none transition-[background-color,box-shadow,border-color] duration-150 hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
+          "flex w-full min-w-0 cursor-pointer flex-col gap-1.5 rounded-[12px] border border-border bg-card/[0.97] p-1.5 text-left shadow-xs outline-none transition-[background-color,box-shadow,border-color] duration-150 hover:bg-[color-mix(in_oklab,var(--card)_94%,var(--foreground))] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
           active && "border-ring/60 ring-2 ring-ring",
         )}
         onClick={onSelect}

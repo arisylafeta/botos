@@ -1,4 +1,5 @@
 import type { BotBrowserApiState } from "@openbot/shared/bot-browser";
+import { RECORDER_COLLECTS_SHORT } from "@openbot/shared/recorder-disclosure";
 import {
   IconAlertTriangle,
   IconLock,
@@ -153,7 +154,7 @@ export function BotBrowserBar({
                 // data is there either way, and a running recording of theirs is ended by the clear itself.
                 clear={{ disabled: !state.mine, ask: clearing.ask }}
               />
-              <div className="ml-auto min-w-0">{toolbarEnd}</div>
+              {toolbarEnd}
             </div>
           ) : (
             <AddressBar
@@ -323,7 +324,8 @@ function useBotRecording(
 
 /**
  * Compact toolbar Record control for the minimal maximized Bot browser (mirrors `ScreenBrowser`'s
- * `RecordingBar`): one pill button at the end of the address bar with zero prose wall on screen.
+ * `RecordingBar`): one pill button at the end of the address bar, with disclosure inside the Record
+ * popover and visible status/error notices directly below the toolbar whenever active.
  */
 export function BotRecordToolbar({
   botId,
@@ -348,26 +350,98 @@ export function BotRecordToolbar({
       if (narrate) narration.setOn(true);
     },
   });
+  const ended = state.mine ? "The recording ended." : ENDED_WITH_THE_WHEEL;
 
-  if (state.recordRefused || recording.theirs) return null;
+  if (state.recordRefused) {
+    return (
+      <div
+        className="ml-auto flex max-w-xs items-center gap-1.5 rounded-full border border-hairline bg-background/70 px-2.5 py-1 text-muted-foreground text-xs"
+        role="status"
+        title={state.recordRefused}
+      >
+        <IconLock aria-hidden="true" className="size-3.5 shrink-0" />
+        <span className="truncate">{state.recordRefused}</span>
+      </div>
+    );
+  }
+
+  if (recording.theirs) {
+    return (
+      <div
+        className="ml-auto flex items-center gap-1.5 rounded-full border border-hairline bg-background/70 px-2.5 py-1 text-muted-foreground text-xs"
+        role="status"
+      >
+        <RecordingMark live={false} />
+        <span>Someone is recording</span>
+      </div>
+    );
+  }
+
+  const hasNotice = Boolean(
+    recording.error || recording.unreported || recording.stopped,
+  );
 
   return (
     <>
-      <RecordingBar recording={recording}>
-        {state.mine ? (
-          <NarrationSwitch
-            narration={narration}
-            recording={listening}
-            onChange={(on) => {
-              narration.setOn(on);
-              choice.choose(on);
-            }}
-          />
-        ) : null}
-      </RecordingBar>
-      {recording.stopped ? (
-        <div className="sr-only">
-          <StoppedNotice stopped={recording.stopped} />
+      <div className="ml-auto min-w-0">
+        <RecordingBar recording={recording}>
+          {state.mine ? (
+            <NarrationSwitch
+              narration={narration}
+              recording={listening}
+              onChange={(on) => {
+                narration.setOn(on);
+                choice.choose(on);
+              }}
+            />
+          ) : null}
+          {recording.phase === "idle" ? (
+            <p className="text-pretty text-muted-foreground text-xs leading-relaxed">
+              {RECORDER_COLLECTS_SHORT}
+            </p>
+          ) : null}
+        </RecordingBar>
+      </div>
+      {hasNotice ? (
+        <div className="flex basis-full flex-col gap-1.5">
+          {recording.unreported ? (
+            <div
+              className="liquid-card flex items-start gap-2.5 rounded-card px-3 py-2 text-xs"
+              role="status"
+            >
+              <IconPlayerStop
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+              />
+              <div className="min-w-0">
+                <p className="font-medium text-foreground">
+                  {recording.unreported.title}
+                </p>
+                <p className="text-muted-foreground">{ended}</p>
+              </div>
+            </div>
+          ) : recording.stopped ? (
+            <StoppedNotice stopped={recording.stopped}>
+              {recording.endedWithoutStop ? (
+                <p className="px-3 pb-2 text-muted-foreground text-xs">
+                  {ended}
+                </p>
+              ) : null}
+            </StoppedNotice>
+          ) : null}
+          {recording.error ? (
+            <p
+              className="flex items-start gap-2 rounded-card bg-destructive/10 px-3 py-2 text-destructive text-xs"
+              role="alert"
+            >
+              <IconAlertTriangle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+                stroke={1.75}
+              />
+              <span>{recording.error.message}</span>
+            </p>
+          ) : null}
         </div>
       ) : null}
       <NarrationChoiceDialog {...recording.question} />
@@ -455,6 +529,9 @@ function RecordPanel({
         <h2 className="font-semibold text-sm tracking-[-0.01em]">
           Record a task
         </h2>
+        <p className="mt-1.5 text-pretty text-muted-foreground text-xs leading-relaxed">
+          {RECORDER_COLLECTS_SHORT}
+        </p>
       </div>
       <div className="min-w-0">
         <PageRows className="mt-3 @xl:mt-0">
