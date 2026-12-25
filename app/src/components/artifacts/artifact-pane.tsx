@@ -638,7 +638,7 @@ export function ArtifactPaneHeader({
             className={cn(
               "group/tab relative inline-flex max-w-[12.5rem] shrink-0 items-center rounded-full transition-colors motion-reduce:transition-none",
               isLauncherSelected
-                ? "bg-primary text-primary-foreground"
+                ? "bg-foreground/[0.11] text-foreground"
                 : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground/90",
             )}
             data-slot="launcher-tab-pill"
@@ -648,7 +648,7 @@ export function ArtifactPaneHeader({
               className={cn(
                 "inline-flex min-w-0 flex-1 cursor-pointer select-none items-center gap-1.5 rounded-full py-1 text-[13px] leading-5 outline-none transition-colors [-webkit-touch-callout:none] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset motion-reduce:transition-none",
                 isLauncherSelected
-                  ? "pl-3 font-medium text-primary-foreground"
+                  ? "pl-3 font-medium text-foreground"
                   : "pl-2.5 font-normal",
                 onCloseBlankTab
                   ? "pr-1.5"
@@ -674,7 +674,7 @@ export function ArtifactPaneHeader({
                 className={cn(
                   "relative mr-1 inline-flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full opacity-0 outline-none transition-opacity focus-visible:opacity-100 focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 max-md:size-6 max-md:after:absolute max-md:after:-inset-2.5 max-md:after:content-[''] motion-reduce:transition-none",
                   isLauncherSelected
-                    ? "text-primary-foreground/80 hover:bg-primary-foreground/15 hover:text-primary-foreground [@media(hover:none)]:opacity-70"
+                    ? "text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground [@media(hover:none)]:opacity-70"
                     : "text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground [@media(hover:none)]:hidden",
                 )}
                 data-slot="launcher-tab-close"

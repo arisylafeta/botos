@@ -1502,9 +1502,8 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     expect(blankTab.getAttribute("aria-selected")).toBe("true");
     const blankTabPill = blankTab.closest('[data-slot="launcher-tab-pill"]');
     expect(blankTabPill?.className).toContain(
-      "bg-primary text-primary-foreground",
+      "bg-foreground/[0.11] text-foreground",
     );
-    expect(blankTabPill?.className).toContain("text-primary");
     // Existing tabs remain intact in the tab bar.
     expect(view.getByRole("tab", { name: "Browser" })).not.toBeNull();
     expect(view.getByRole("tab", { name: "Pinned Board" })).not.toBeNull();
