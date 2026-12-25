@@ -108,8 +108,8 @@ function Toast({
       className={cn(
         "group/toast pointer-events-auto absolute inset-x-0 bottom-0 z-[calc(1000-var(--toast-index))] mx-auto origin-bottom border bg-card/[0.97] text-card-foreground shadow-[0_12px_32px_-10px_rgba(0,0,0,0.48),inset_0_1px_0_0_color-mix(in_oklab,var(--foreground)_10%,transparent)] backdrop-blur-md outline-none select-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) sm:right-0 sm:left-auto sm:mx-0 motion-reduce:[transition:opacity_120ms]!",
         compact
-          ? "w-fit max-w-[min(calc(100vw-1.5rem),22rem)] rounded-full"
-          : "w-full rounded-2xl",
+          ? "w-fit max-w-[min(calc(100vw-1.5rem),21rem)] rounded-[12px]"
+          : "w-full rounded-[12px]",
         borderTone,
         "[--gap:0.625rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)*-1+calc(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))] [--peek:0.625rem] [--scale:calc(max(0,1-(var(--toast-index)*0.08)))] [--shrink:calc(1-var(--scale))]",
         "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_380ms_cubic-bezier(0.22,1,0.36,1),opacity_240ms_ease-out,height_150ms]",
@@ -141,8 +141,8 @@ function ToastContent({
     <ToastPrimitive.Content
       data-slot="toast-content"
       className={cn(
-        "flex h-full items-center overflow-hidden transition-opacity duration-base ease-out data-behind:opacity-0 data-expanded:opacity-100",
-        compact ? "gap-2.5 py-2 pr-4 pl-2.5" : "gap-3 py-3 pr-3 pl-3.5",
+        "flex h-full items-center overflow-hidden p-1.5 transition-opacity duration-base ease-out data-behind:opacity-0 data-expanded:opacity-100",
+        compact ? "gap-1.5" : "gap-2",
         className,
       )}
       {...props}
@@ -154,7 +154,10 @@ function ToastTitle({ className, ...props }: ToastPrimitive.Title.Props) {
   return (
     <ToastPrimitive.Title
       data-slot="toast-title"
-      className={cn("font-medium text-sm leading-snug", className)}
+      className={cn(
+        "font-medium text-[12px] leading-tight tracking-[-0.01em]",
+        className,
+      )}
       {...props}
     />
   );
@@ -167,7 +170,10 @@ function ToastDescription({
   return (
     <ToastPrimitive.Description
       data-slot="toast-description"
-      className={cn("text-muted-foreground text-sm leading-snug", className)}
+      className={cn(
+        "text-muted-foreground text-[11.5px] leading-snug",
+        className,
+      )}
       {...props}
     />
   );
@@ -244,7 +250,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
     <span
       data-slot="toast-icon"
       className={cn(
-        "flex size-6 shrink-0 items-center justify-center rounded-full [&_svg]:pointer-events-none",
+        "flex size-7 shrink-0 items-center justify-center rounded-[6px] [&_svg]:pointer-events-none",
         entry.badge,
       )}
     >
@@ -272,10 +278,12 @@ function ToastList() {
         <ToastContent compact={compact}>
           <ToastIcon type={toastItem.type} />
           {compact ? (
-            <ToastTitle className="truncate whitespace-nowrap text-[13px] font-medium tracking-[-0.01em]" />
+            <div className="min-w-0 rounded-[6px] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] px-2.5 py-1.5">
+              <ToastTitle className="truncate whitespace-nowrap" />
+            </div>
           ) : (
             <>
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-[6px] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] px-2.5 py-1.5">
                 <ToastTitle />
                 <ToastDescription />
               </div>
