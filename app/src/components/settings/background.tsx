@@ -19,7 +19,7 @@ export function SettingsItemBackground({
     <svg
       aria-hidden="true"
       className={cn(
-        "bg-[radial-gradient(ellipse_70%_60%_at_8%_0%,color-mix(in_oklch,var(--ring)_18%,transparent),transparent_70%),radial-gradient(ellipse_60%_60%_at_100%_100%,color-mix(in_oklch,var(--ring)_12%,transparent),transparent_70%),linear-gradient(color-mix(in_oklch,var(--foreground)_4%,transparent),color-mix(in_oklch,var(--foreground)_4%,transparent))]",
+        "bg-[radial-gradient(ellipse_70%_60%_at_8%_0%,color-mix(in_oklab,var(--ring)_18%,transparent),transparent_70%),radial-gradient(ellipse_60%_60%_at_100%_100%,color-mix(in_oklab,var(--ring)_12%,transparent),transparent_70%),linear-gradient(color-mix(in_oklab,var(--foreground)_4%,transparent),color-mix(in_oklab,var(--foreground)_4%,transparent))]",
         className,
       )}
       focusable="false"

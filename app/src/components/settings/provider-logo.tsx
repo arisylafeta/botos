@@ -131,13 +131,13 @@ export function ProviderLogo({
       className={cn(
         "grid size-9 shrink-0 place-items-center overflow-hidden rounded-[10px]",
         hasVendored
-          ? "bg-background shadow-[0_0_0_1px_color-mix(in_oklch,var(--foreground)_8%,transparent)] dark:bg-white dark:shadow-none"
+          ? "bg-background shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_8%,transparent)] dark:bg-white dark:shadow-none"
           : faviconUrl
             ? cn(
-                "bg-white/95 shadow-[0_0_0_1px_color-mix(in_oklch,var(--foreground)_8%,transparent)] dark:bg-white/[0.08] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.08)]",
+                "bg-white/95 shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_8%,transparent)] dark:bg-white/[0.08] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.08)]",
                 darkMark && "dark:bg-white/95",
               )
-            : "bg-foreground/[0.06] text-foreground shadow-[0_0_0_1px_color-mix(in_oklch,var(--foreground)_8%,transparent)] dark:bg-white/[0.08]",
+            : "bg-foreground/[0.06] text-foreground shadow-[0_0_0_1px_color-mix(in_oklab,var(--foreground)_8%,transparent)] dark:bg-white/[0.08]",
         className,
       )}
     >

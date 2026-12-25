@@ -169,6 +169,7 @@ import { REFUSAL_MARKER, vendorAnswer } from "./plugins/tools";
 import type { ProactiveEngine } from "./proactive/engine";
 import { createProactiveRoutes } from "./proactive/routes";
 import type { ProactiveStore } from "./proactive/store";
+import { createProviderKeyRoutes } from "./provider-keys";
 import {
   type ModelProviderProxy,
   mountProviderOAuthProxy,
@@ -966,7 +967,23 @@ export function createApp(
         ...(coworker.models
           ? {
               onProviderKeyChanged: () => {
-                void coworker.models?.refresh();
+                void coworker.models?.invalidate();
+              },
+            }
+          : {}),
+      }),
+    );
+  }
+  if (credentialService || coworker?.mediaSettings) {
+    app.route(
+      "/",
+      createProviderKeyRoutes({
+        requireUser,
+        credentialService,
+        ...(coworker?.models
+          ? {
+              onProviderKeyChanged: () => {
+                void coworker.models?.invalidate();
               },
             }
           : {}),

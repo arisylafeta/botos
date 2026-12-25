@@ -27,6 +27,11 @@
  * Never throws: a listing that cannot be read leaves the deployment's own model and nothing to pick.
  */
 import { getModels, type KnownProvider } from "@mariozechner/pi-ai";
+import {
+  getPiKeyProviderEntry,
+  PI_KEY_PROVIDER_IDS,
+  PI_KEY_PROVIDER_REGISTRY,
+} from "@openbot/shared/provider-registry";
 import { sanitizeRunError } from "@openbot/shared/run-error";
 import { Hono, type MiddlewareHandler } from "hono";
 import type { RuntimeModel } from "./agent-builder";
@@ -81,11 +86,28 @@ export const PROVIDER_LABELS: Readonly<Record<PiProviderId, string>> = {
   google: "Google Gemini",
   openai: "OpenAI",
   "openai-codex": "ChatGPT",
-  openrouter: "OpenRouter",
+  openrouter: PI_KEY_PROVIDER_REGISTRY.openrouter.displayName,
   "github-copilot": "GitHub Copilot",
-  opencode: "OpenCode",
-  "opencode-go": "OpenCode Go",
+  opencode: PI_KEY_PROVIDER_REGISTRY.opencode.displayName,
+  "opencode-go": PI_KEY_PROVIDER_REGISTRY["opencode-go"].displayName,
   xai: "xAI",
+  groq: PI_KEY_PROVIDER_REGISTRY.groq.displayName,
+  deepseek: PI_KEY_PROVIDER_REGISTRY.deepseek.displayName,
+  mistral: PI_KEY_PROVIDER_REGISTRY.mistral.displayName,
+  fireworks: PI_KEY_PROVIDER_REGISTRY.fireworks.displayName,
+  cerebras: PI_KEY_PROVIDER_REGISTRY.cerebras.displayName,
+  together: PI_KEY_PROVIDER_REGISTRY.together.displayName,
+  minimax: PI_KEY_PROVIDER_REGISTRY.minimax.displayName,
+  moonshotai: PI_KEY_PROVIDER_REGISTRY.moonshotai.displayName,
+  "kimi-coding": PI_KEY_PROVIDER_REGISTRY["kimi-coding"].displayName,
+  zai: PI_KEY_PROVIDER_REGISTRY.zai.displayName,
+  huggingface: PI_KEY_PROVIDER_REGISTRY.huggingface.displayName,
+  "vercel-ai-gateway":
+    PI_KEY_PROVIDER_REGISTRY["vercel-ai-gateway"].displayName,
+  "amazon-bedrock": PI_KEY_PROVIDER_REGISTRY["amazon-bedrock"].displayName,
+  "azure-openai-responses":
+    PI_KEY_PROVIDER_REGISTRY["azure-openai-responses"].displayName,
+  xiaomi: PI_KEY_PROVIDER_REGISTRY.xiaomi.displayName,
   ollama: "Ollama",
 };
 
@@ -104,6 +126,9 @@ const CONNECTED_PROVIDER_ORDER: readonly PiProviderId[] = [
   "opencode",
   "opencode-go",
   "xai",
+  ...PI_KEY_PROVIDER_IDS.filter(
+    (id) => id !== "openrouter" && id !== "opencode" && id !== "opencode-go",
+  ),
   "ollama",
 ];
 
@@ -374,7 +399,8 @@ export function modelSourceFor(
     model.provider === "github-copilot" ||
     model.provider === "opencode" ||
     model.provider === "opencode-go" ||
-    model.provider === "ollama"
+    model.provider === "ollama" ||
+    getPiKeyProviderEntry(model.provider)
   ) {
     return "gateway";
   }
@@ -539,6 +565,14 @@ function listingRequest(
   }
   if (model.provider === "github-copilot") {
     return null;
+  }
+  const primaryPiEntry = getPiKeyProviderEntry(model.provider);
+  if (primaryPiEntry) {
+    if (!primaryPiEntry.modelsUrl) return null;
+    return {
+      url: primaryPiEntry.modelsUrl,
+      headers: key ? { authorization: `Bearer ${key}` } : {},
+    };
   }
   if (model.provider === "ollama") {
     const raw =
@@ -1051,6 +1085,30 @@ const GOOGLE_LATEST_FALLBACK_ENTRIES: readonly Entry[] = [
   },
 ];
 
+const TOGETHER_FALLBACK_ENTRIES: readonly Entry[] = [
+  {
+    id: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    label: "Llama 3.3 70B Instruct Turbo",
+    created: 0,
+  },
+  {
+    id: "deepseek-ai/DeepSeek-V3",
+    label: "DeepSeek V3",
+    created: 0,
+  },
+  {
+    id: "deepseek-ai/DeepSeek-R1",
+    label: "DeepSeek R1",
+    created: 0,
+    reasoningFallback: true,
+  },
+  {
+    id: "Qwen/Qwen2.5-72B-Instruct-Turbo",
+    label: "Qwen 2.5 72B Instruct Turbo",
+    created: 0,
+  },
+];
+
 function isCapabilityVendor(
   provider: PiProviderId,
 ): provider is (typeof CAPABILITY_VENDORS)[number] {
@@ -1111,8 +1169,16 @@ export function piAiFallbackEntries(
     }
   }
 
+  if (provider === "together") {
+    for (const entry of TOGETHER_FALLBACK_ENTRIES) {
+      if (seen.has(entry.id)) continue;
+      seen.add(entry.id);
+      entries.push({ ...entry });
+    }
+  }
+
   try {
-    const raw = getModels(provider as KnownProvider);
+    const raw = getModels(provider as KnownProvider) ?? [];
     for (const model of raw) {
       if (!model.id || seen.has(model.id)) continue;
       if (Array.isArray(model.input) && !model.input.includes("text")) continue;
@@ -1282,7 +1348,15 @@ function secondaryListingRequest(
       headers: { authorization: `Bearer ${credential.token}` },
     };
   }
-  // `openai-codex` and `github-copilot` use pi-ai's built-in catalog directly.
+  const piEntry = getPiKeyProviderEntry(provider);
+  if (piEntry?.modelsUrl) {
+    return {
+      url: piEntry.modelsUrl,
+      headers: { authorization: `Bearer ${credential.token}` },
+    };
+  }
+  // `openai-codex`, `github-copilot`, and native Pi providers without a `/models` endpoint use
+  // `@mariozechner/pi-ai`'s built-in catalog directly.
   return null;
 }
 
@@ -1359,6 +1433,12 @@ function envCredentialForProvider(
         baseUrl,
         token: firstEnv("OLLAMA_API_KEY"),
       };
+    }
+    default: {
+      const piEntry = getPiKeyProviderEntry(provider);
+      if (!piEntry) return null;
+      const key = firstEnv(...piEntry.envVars);
+      return key ? { kind: "api_key", token: key } : null;
     }
   }
 }
@@ -1542,6 +1622,8 @@ export function createModelCatalogue(options: {
   let attemptedAt: number | undefined;
   let capabilities: { data: Capabilities; at: number } | undefined;
   let inFlight: Promise<void> | undefined;
+  /** Set when `invalidate()` runs after a credential save/remove so the next read waits for it. */
+  let pendingCredentialRefresh: Promise<void> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   /** Last successful live listing per secondary provider, preserved across transient 5xx/network faults. */
   const lastGoodSecondary = new Map<PiProviderId, Entry[]>();
@@ -1881,10 +1963,31 @@ export function createModelCatalogue(options: {
   }
 
   /**
+   * Trigger a post-mutation refresh after a provider key or OAuth credential is saved/removed.
+   * Chains after any already-running refresh so newly written Vault rows are never missed, and
+   * makes the next `read()` / `available()` await completion so the picker updates immediately.
+   */
+  function invalidate(): Promise<void> {
+    const work = (
+      inFlight ? inFlight.then(() => refresh()) : refresh()
+    ).finally(() => {
+      if (pendingCredentialRefresh === work) {
+        pendingCredentialRefresh = undefined;
+      }
+    });
+    pendingCredentialRefresh = work;
+    return work;
+  }
+
+  /**
    * The last good listing, read once at the start and otherwise only behind the schedule. A run or a
-   * picker opening never waits on a provider, except the very first read after boot.
+   * picker opening never waits on a provider, except the very first read after boot or right after
+   * a credential change invalidation.
    */
   async function current(): Promise<Snapshot | undefined> {
+    if (pendingCredentialRefresh) {
+      await pendingCredentialRefresh;
+    }
     if (!snapshot) {
       // The first read is under way (the one `start` begins at boot): wait for it rather than
       // answer with nothing, which hid the picker and ran the configured model.
@@ -2233,6 +2336,8 @@ export function createModelCatalogue(options: {
     choose,
     /** Read the listing and capability data again now. Resolves once both have been tried. */
     refresh,
+    /** Force a fresh post-credential-change refresh that the next `read()` / `available()` awaits. */
+    invalidate,
     /** Whether a run may use this model: only ever one this catalogue would offer. */
     async allows(id: string): Promise<boolean> {
       const catalogue = await read();

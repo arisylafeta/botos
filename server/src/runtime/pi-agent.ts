@@ -26,6 +26,7 @@ import {
   type ToolCall as PiToolCall,
   type ToolResultMessage as PiToolResultMessage,
   type UserMessage as PiUserMessage,
+  streamSimple,
   type TextContent,
   type TSchema,
   Type,
@@ -910,13 +911,23 @@ export class PiAgUiAgent extends AbstractAgent {
               : piMessages;
 
           const webOAuthResolver = this.options.resolveWebOAuthToken;
+          const bedrockStreamFn: StreamFn | undefined =
+            !this.options.streamFn &&
+            resolvedModel.api === "bedrock-converse-stream" &&
+            resolvedApiKey
+              ? (model, context, streamOptions) =>
+                  streamSimple(model, context, {
+                    ...streamOptions,
+                    bearerToken: resolvedApiKey,
+                  } as Parameters<typeof streamSimple>[2])
+              : undefined;
           const effectiveStreamFn =
             this.options.streamFn ??
             (isGoogleOAuthBearerModel(resolvedModel, resolvedApiKey)
               ? resolvedWebOAuthProvider === "google" && webOAuthResolver
                 ? createGoogleOAuthStreamFn(() => webOAuthResolver("google"))
                 : streamGoogleOAuth
-              : undefined);
+              : bedrockStreamFn);
 
           const piAgent = new Agent({
             initialState: {

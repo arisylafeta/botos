@@ -11,6 +11,8 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import {
   CAPABILITY_PROVIDER_IDS,
   type MediaSettingsResponse,
+  PI_KEY_PROVIDER_IDS,
+  PI_KEY_PROVIDER_REGISTRY,
   PROVIDER_REGISTRY,
 } from "@openbot/shared/provider-registry";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -39,6 +41,8 @@ function buildSettings(
   overrides: {
     vaultProviders?: string[];
     envProviders?: string[];
+    piVaultProviders?: string[];
+    piEnvProviders?: string[];
     image?: Partial<MediaSettingsResponse["image"]>;
     voice?: Partial<MediaSettingsResponse["voice"]>;
     canEdit?: boolean;
@@ -46,18 +50,24 @@ function buildSettings(
 ): MediaSettingsResponse {
   const vault = new Set(overrides.vaultProviders ?? ["google"]);
   const env = new Set(overrides.envProviders ?? ["openai"]);
+  const piVault = new Set(overrides.piVaultProviders ?? []);
+  const piEnv = new Set(overrides.piEnvProviders ?? []);
 
   return {
     canEdit: overrides.canEdit ?? true,
     providers: CAPABILITY_PROVIDER_IDS.map((id) => {
       const entry = PROVIDER_REGISTRY[id];
-      const source = vault.has(id) ? "vault" : env.has(id) ? "env" : "none";
+      const hasVaultKey = vault.has(id);
+      const hasEnvKey = env.has(id);
+      const source = hasVaultKey ? "vault" : hasEnvKey ? "env" : "none";
       return {
         id: entry.id,
         displayName: entry.displayName,
         description: entry.description,
         connected: source !== "none",
         source,
+        hasVaultKey,
+        hasEnvKey,
         capabilities: entry.capabilities,
         defaultModels: entry.defaultModels,
         ...(entry.imageModels ? { imageModels: entry.imageModels } : {}),
@@ -65,6 +75,21 @@ function buildSettings(
         supportsBaseUrl: entry.supportsBaseUrl,
         ...(entry.keyUrl ? { keyUrl: entry.keyUrl } : {}),
         ...(entry.keyLabel ? { keyLabel: entry.keyLabel } : {}),
+      };
+    }),
+    piProviders: PI_KEY_PROVIDER_IDS.map((id) => {
+      const entry = PI_KEY_PROVIDER_REGISTRY[id];
+      const hasVaultKey = piVault.has(id);
+      const hasEnvKey = piEnv.has(id);
+      const source = hasVaultKey ? "vault" : hasEnvKey ? "env" : "none";
+      return {
+        id: entry.id,
+        displayName: entry.displayName,
+        connected: source !== "none",
+        source,
+        hasVaultKey,
+        hasEnvKey,
+        envVar: entry.envVars[0] ?? "",
       };
     }),
     image: {
@@ -396,22 +421,72 @@ describe("AiModelsSettings", () => {
     ).toBeTruthy();
   });
 
-  it("shows honest env setup dialog when connection editing is disabled, and pre-filled switch dialog + OAuth filter when wired", async () => {
-    const settings = buildSettings({ vaultProviders: [], envProviders: [] });
+  it("supports in-UI Vault API key save, reveal, status, and removal for all key-first Pi providers and OAuth filter when wired", async () => {
+    const settings = buildSettings({
+      vaultProviders: [],
+      envProviders: [],
+      piVaultProviders: ["deepseek"],
+      piEnvProviders: ["groq"],
+    });
     const user = userEvent.setup({ document });
 
-    // Default (canEditConnection = false): OpenCode opens honest env setup guide (never hits 501).
-    const readOnlyView = renderWithQuery(
-      <AiModelsSettings settings={settings} />,
-    );
-    fireEvent.click(
-      readOnlyView.getByRole("button", { name: "Setup OpenCode" }),
-    );
-    expect(readOnlyView.getByText("OPENCODE_API_KEY=...")).toBeTruthy();
-    cleanup();
+    // OpenCode, OpenCode Go, Groq, DeepSeek, Together, MiniMax, Z.AI, Hugging Face are all key-first!
+    let lastRequest: {
+      url: string;
+      method: string;
+      csrf: string | null;
+      body: unknown;
+    } | null = null;
 
-    // With canEditConnection + renderProviderOAuth: OAuth filter lights up, Google shows OAuth slot,
-    // and OpenAI-compatible Pi providers (e.g. Groq) open the switch dialog with replacement warning.
+    globalThis.fetch = mock(
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const headers = new Headers(init?.headers);
+        lastRequest = {
+          url: String(input),
+          method: init?.method ?? "GET",
+          csrf: headers.get("x-botos-chat"),
+          body: init?.body ? JSON.parse(String(init.body)) : null,
+        };
+        if (init?.method === "PUT") {
+          return new Response(
+            JSON.stringify({
+              provider: {
+                id: "opencode",
+                displayName: "OpenCode",
+                connected: true,
+                source: "vault",
+                hasVaultKey: true,
+                hasEnvKey: false,
+                envVar: "OPENCODE_API_KEY",
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (init?.method === "DELETE") {
+          return new Response(
+            JSON.stringify({
+              removed: true,
+              provider: {
+                id: "deepseek",
+                displayName: "DeepSeek",
+                connected: false,
+                source: "none",
+                hasVaultKey: false,
+                hasEnvKey: false,
+                envVar: "DEEPSEEK_API_KEY",
+              },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify(settings), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+    ) as unknown as typeof fetch;
+
     const view = renderWithQuery(
       <AiModelsSettings
         canEditConnection
@@ -423,6 +498,71 @@ describe("AiModelsSettings", () => {
         settings={settings}
       />,
     );
+
+    // Connected strip includes Vault & Env Pi providers.
+    const strip = view.container.querySelector(
+      "[data-providers-connected-strip]",
+    );
+    expect(strip?.textContent).toContain("DeepSeek");
+    expect(strip?.textContent).toContain("Groq");
+
+    // All new key-first Pi providers are listed.
+    for (const id of [
+      "opencode",
+      "opencode-go",
+      "together",
+      "minimax",
+      "zai",
+      "huggingface",
+    ]) {
+      expect(
+        view.container.querySelector(`[data-pi-provider-card="${id}"]`),
+      ).toBeTruthy();
+    }
+
+    // Click Connect OpenCode -> real password input with reveal toggle + Save to Vault (PUT /api/providers/keys/opencode).
+    fireEvent.click(view.getByRole("button", { name: "Connect OpenCode" }));
+    const ocInput = view.getByLabelText("OpenCode API key") as HTMLInputElement;
+    expect(ocInput.type).toBe("password");
+    fireEvent.click(view.getByRole("button", { name: "Show key" }));
+    expect(ocInput.type).toBe("text");
+    fireEvent.click(view.getByRole("button", { name: "Hide key" }));
+    expect(ocInput.type).toBe("password");
+    await user.type(ocInput, "oc-vault-test-key");
+    await user.click(view.getByRole("button", { name: "Save to Vault" }));
+
+    await waitFor(() => {
+      expect(lastRequest).toEqual({
+        url: "/api/providers/keys/opencode",
+        method: "PUT",
+        csrf: "1",
+        body: { apiKey: "oc-vault-test-key" },
+      });
+    });
+
+    // Click Update key for DeepSeek (Vault-connected) -> shows status & Remove key -> sends DELETE with CSRF.
+    fireEvent.click(
+      view.getByRole("button", { name: "Update key for DeepSeek" }),
+    );
+    expect(view.getByText(/Saved in encrypted Vault/i)).toBeTruthy();
+    await user.click(view.getByRole("button", { name: "Remove key" }));
+
+    await waitFor(() => {
+      expect(lastRequest).toEqual({
+        url: "/api/providers/keys/deepseek",
+        method: "DELETE",
+        csrf: "1",
+        body: null,
+      });
+    });
+
+    // Click Add Vault key for Groq (env-connected) -> shows env active status banner.
+    fireEvent.click(
+      view.getByRole("button", { name: "Add Vault key for Groq" }),
+    );
+    expect(view.getByText(/Active via server environment/i)).toBeTruthy();
+    expect(view.getByText("GROQ_API_KEY")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }));
 
     // OAuth filter pill appears when OAuth is wired.
     await user.click(view.getByRole("button", { name: "OAuth" }));
@@ -447,17 +587,15 @@ describe("AiModelsSettings", () => {
     expect(view.getByLabelText("Google Gemini API key")).toBeTruthy();
     fireEvent.click(view.getByRole("button", { name: "Cancel" }));
 
-    // Open Groq Pi provider dialog and verify pre-filled base URL, model, and workspace-wide warning.
-    fireEvent.click(view.getByRole("button", { name: "Connect Groq" }));
+    // Ollama still opens the local endpoint dialog when canEditConnection is true.
+    fireEvent.click(view.getByRole("button", { name: "Connect Ollama" }));
     expect(
       view.getByText(/Replaces the workspace’s active AI connection/i),
     ).toBeTruthy();
     const baseUrlInput = view.getByLabelText(
       "Endpoint base URL",
     ) as HTMLInputElement;
-    const modelInput = view.getByLabelText("Default model") as HTMLInputElement;
-    expect(baseUrlInput.value).toBe("https://api.groq.com/openai/v1");
-    expect(modelInput.value).toBe("llama-3.3-70b-versatile");
+    expect(baseUrlInput.value).toBe("http://localhost:11434/v1");
   });
 
   it("formats connected OAuth provider cards concisely without a redundant Connected pill", () => {
@@ -465,17 +603,29 @@ describe("AiModelsSettings", () => {
     const view = renderWithQuery(
       <AiModelsSettings
         oauthStatus={{
-          canEdit: true,
           providers: {
             google: {
-              configured: true,
+              flow: "redirect",
+              available: true,
               connected: true,
               email: "ari.sylafeta@gmail.com",
             },
-            openrouter: { configured: true, connected: true },
-            "github-copilot": { configured: true, connected: false },
-            "openai-codex": { configured: true, connected: false },
-            anthropic: { configured: true, connected: false },
+            openrouter: { flow: "redirect", available: true, connected: true },
+            "github-copilot": {
+              flow: "device",
+              available: true,
+              connected: false,
+            },
+            "openai-codex": {
+              flow: "manual-code",
+              available: true,
+              connected: false,
+            },
+            anthropic: {
+              flow: "manual-code",
+              available: true,
+              connected: false,
+            },
           },
         }}
         settings={settings}

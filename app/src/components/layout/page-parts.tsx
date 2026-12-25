@@ -283,7 +283,7 @@ export const SURFACE_CARD_CLASSES = {
     "hover:bg-foreground/[0.06] active:scale-[0.99] active:bg-foreground/[0.08] motion-reduce:active:scale-100",
     "dark:active:bg-foreground/[0.1] dark:hover:bg-foreground/[0.08]",
     "disabled:pointer-events-none disabled:opacity-50",
-    "aria-pressed:bg-sidebar-accent aria-pressed:ring-[1.5px] aria-pressed:ring-[color-mix(in_oklch,var(--ring)_60%,transparent)] aria-pressed:ring-inset",
+    "aria-pressed:bg-sidebar-accent aria-pressed:ring-[1.5px] aria-pressed:ring-[color-mix(in_oklab,var(--ring)_60%,transparent)] aria-pressed:ring-inset",
     "aria-pressed:hover:bg-sidebar-accent dark:aria-pressed:bg-sidebar-accent dark:aria-pressed:hover:bg-sidebar-accent",
   ),
 } as const;

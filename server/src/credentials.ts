@@ -1,3 +1,4 @@
+import { PI_KEY_PROVIDER_REGISTRY } from "@openbot/shared/provider-registry";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { type AuditStore, recordAuditEvent } from "./audit";
 import type { Database } from "./db/client";
@@ -267,10 +268,29 @@ const MODEL_PROVIDER_ENV_KEYS: Record<PiProviderId, readonly string[]> = {
     "OPENAI_OAUTH_TOKEN",
   ],
   "github-copilot": ["GITHUB_COPILOT_OAUTH_TOKEN", "COPILOT_GITHUB_TOKEN"],
-  openrouter: ["OPENROUTER_API_KEY"],
-  opencode: ["OPENCODE_API_KEY"],
-  "opencode-go": ["OPENCODE_GO_API_KEY", "OPENCODE_API_KEY"],
+  openrouter: PI_KEY_PROVIDER_REGISTRY.openrouter.envVars,
+  opencode: PI_KEY_PROVIDER_REGISTRY.opencode.envVars,
+  "opencode-go": [
+    ...PI_KEY_PROVIDER_REGISTRY["opencode-go"].envVars,
+    ...(PI_KEY_PROVIDER_REGISTRY["opencode-go"].runtimeFallbackEnvVars ?? []),
+  ],
   xai: ["XAI_API_KEY"],
+  groq: PI_KEY_PROVIDER_REGISTRY.groq.envVars,
+  deepseek: PI_KEY_PROVIDER_REGISTRY.deepseek.envVars,
+  mistral: PI_KEY_PROVIDER_REGISTRY.mistral.envVars,
+  fireworks: PI_KEY_PROVIDER_REGISTRY.fireworks.envVars,
+  cerebras: PI_KEY_PROVIDER_REGISTRY.cerebras.envVars,
+  together: PI_KEY_PROVIDER_REGISTRY.together.envVars,
+  minimax: PI_KEY_PROVIDER_REGISTRY.minimax.envVars,
+  moonshotai: PI_KEY_PROVIDER_REGISTRY.moonshotai.envVars,
+  "kimi-coding": PI_KEY_PROVIDER_REGISTRY["kimi-coding"].envVars,
+  zai: PI_KEY_PROVIDER_REGISTRY.zai.envVars,
+  huggingface: PI_KEY_PROVIDER_REGISTRY.huggingface.envVars,
+  "vercel-ai-gateway": PI_KEY_PROVIDER_REGISTRY["vercel-ai-gateway"].envVars,
+  "amazon-bedrock": PI_KEY_PROVIDER_REGISTRY["amazon-bedrock"].envVars,
+  "azure-openai-responses":
+    PI_KEY_PROVIDER_REGISTRY["azure-openai-responses"].envVars,
+  xiaomi: PI_KEY_PROVIDER_REGISTRY.xiaomi.envVars,
   ollama: ["OLLAMA_API_KEY"],
 };
 

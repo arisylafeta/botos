@@ -113,7 +113,7 @@ function QuestionnaireChoice({
         "group/questionnaire-choice relative min-h-11 cursor-pointer items-start gap-2.5 px-3 py-2.5 text-start text-sm select-none",
         "has-[>input:focus-visible]:ring-[3px] has-[>input:focus-visible]:ring-(--focus-ring)",
         "data-invalid:ring-[1.5px] data-invalid:ring-destructive/60 data-invalid:ring-inset",
-        "data-checked:bg-sidebar-accent data-checked:ring-[1.5px] data-checked:ring-[color-mix(in_oklch,var(--ring)_60%,transparent)] data-checked:ring-inset data-checked:hover:bg-sidebar-accent dark:data-checked:bg-sidebar-accent dark:data-checked:hover:bg-sidebar-accent",
+        "data-checked:bg-sidebar-accent data-checked:ring-[1.5px] data-checked:ring-[color-mix(in_oklab,var(--ring)_60%,transparent)] data-checked:ring-inset data-checked:hover:bg-sidebar-accent dark:data-checked:bg-sidebar-accent dark:data-checked:hover:bg-sidebar-accent",
         "data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-disabled:opacity-50",
         className,
       )}

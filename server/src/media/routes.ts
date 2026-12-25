@@ -10,14 +10,15 @@
  *   with zero secret value.
  */
 
-import {
-  type MediaSettingsResponse,
-  PROVIDER_REGISTRY,
-} from "@openbot/shared/provider-registry";
+import type { MediaSettingsResponse } from "@openbot/shared/provider-registry";
 import { Hono, type MiddlewareHandler } from "hono";
 import { type AuditStore, recordAuditEvent } from "../audit";
 import { type AppVariables, requireAdmin } from "../auth/guards";
 import type { CredentialAdminService } from "../credentials";
+import {
+  resolvePiProviderKeyStatuses,
+  saveProviderApiKey,
+} from "../provider-keys";
 import {
   type MediaSettingsStore,
   parseMediaSettingsPatch,
@@ -51,8 +52,14 @@ export function createMediaSettingsRoutes(deps: MediaSettingsRouteDeps) {
       imageSettings: settings.image,
       deploymentModelKey: deps.credentialService?.modelKey,
     });
+    const piProviders = resolvePiProviderKeyStatuses({
+      credentials,
+      env,
+      deploymentModelKey: deps.credentialService?.modelKey,
+    });
     return {
       providers,
+      piProviders,
       image: settings.image,
       voice: settings.voice,
       canEdit,
@@ -83,15 +90,12 @@ export function createMediaSettingsRoutes(deps: MediaSettingsRouteDeps) {
           503,
         );
       }
-      const entry = PROVIDER_REGISTRY[providerKey.provider];
       // Write-only into the encrypted Vault; `credentialService.create` automatically rotates
       // any existing live key for `(model, provider, keyId)` and writes a redacted audit event.
-      await deps.credentialService.create({
-        kind: "model",
-        provider: entry.id,
-        keyId: entry.vaultKeyId,
-        metadata: { source: "ai_models_settings" },
-        plaintext: providerKey.apiKey,
+      await saveProviderApiKey({
+        credentialService: deps.credentialService,
+        provider: providerKey.provider,
+        apiKey: providerKey.apiKey,
         actorUserId: context.var.actor.id,
       });
       deps.onProviderKeyChanged?.();

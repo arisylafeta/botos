@@ -30,6 +30,7 @@ import {
 } from "@openbot/shared/model-providers";
 import { MODEL_TOOL_LIMIT } from "@openbot/shared/model-tool-limit";
 import { runTimeZone } from "@openbot/shared/person-time-zone";
+import { PI_KEY_PROVIDER_REGISTRY } from "@openbot/shared/provider-registry";
 import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import type { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { HeadlessToolsMiddleware } from "@openbot/toolkit/headless-tools";
@@ -523,10 +524,27 @@ const REFUSING_PROVIDER_LABEL: Record<PiProviderId, string> = {
   google: "Google",
   "openai-codex": "OpenAI",
   "github-copilot": "GitHub Copilot",
-  openrouter: "OpenRouter",
-  opencode: "OpenCode",
-  "opencode-go": "OpenCode",
+  openrouter: PI_KEY_PROVIDER_REGISTRY.openrouter.displayName,
+  opencode: PI_KEY_PROVIDER_REGISTRY.opencode.displayName,
+  "opencode-go": PI_KEY_PROVIDER_REGISTRY["opencode-go"].displayName,
   xai: "xAI",
+  groq: PI_KEY_PROVIDER_REGISTRY.groq.displayName,
+  deepseek: PI_KEY_PROVIDER_REGISTRY.deepseek.displayName,
+  mistral: PI_KEY_PROVIDER_REGISTRY.mistral.displayName,
+  fireworks: PI_KEY_PROVIDER_REGISTRY.fireworks.displayName,
+  cerebras: PI_KEY_PROVIDER_REGISTRY.cerebras.displayName,
+  together: PI_KEY_PROVIDER_REGISTRY.together.displayName,
+  minimax: PI_KEY_PROVIDER_REGISTRY.minimax.displayName,
+  moonshotai: PI_KEY_PROVIDER_REGISTRY.moonshotai.displayName,
+  "kimi-coding": PI_KEY_PROVIDER_REGISTRY["kimi-coding"].displayName,
+  zai: PI_KEY_PROVIDER_REGISTRY.zai.displayName,
+  huggingface: PI_KEY_PROVIDER_REGISTRY.huggingface.displayName,
+  "vercel-ai-gateway":
+    PI_KEY_PROVIDER_REGISTRY["vercel-ai-gateway"].displayName,
+  "amazon-bedrock": PI_KEY_PROVIDER_REGISTRY["amazon-bedrock"].displayName,
+  "azure-openai-responses":
+    PI_KEY_PROVIDER_REGISTRY["azure-openai-responses"].displayName,
+  xiaomi: PI_KEY_PROVIDER_REGISTRY.xiaomi.displayName,
   ollama: "Ollama",
 };
 

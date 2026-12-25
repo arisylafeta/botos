@@ -232,23 +232,23 @@ body {
 
   /* A translucent thumb, so a scrollbar reads the same on the frame, the panel and a card. */
   ::-webkit-scrollbar-thumb {
-    background: color-mix(in oklch, var(--foreground) 14%, transparent);
+    background: color-mix(in oklab, var(--foreground) 14%, transparent);
     border-radius: 5px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in oklch, var(--foreground) 24%, transparent);
+    background: color-mix(in oklab, var(--foreground) 24%, transparent);
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklch, var(--foreground) 14%, transparent)
+    scrollbar-color: color-mix(in oklab, var(--foreground) 14%, transparent)
       transparent;
   }
 
   /* Selected text takes the one accent. */
   ::selection {
-    background: color-mix(in oklch, var(--ring) 28%, transparent);
+    background: color-mix(in oklab, var(--ring) 28%, transparent);
   }
 }
 

@@ -14,7 +14,6 @@ import {
   DEFAULT_VOICE_MODEL,
   DEFAULT_VOICE_NAME,
   DEFAULT_VOICE_PROVIDER,
-  getProviderEntry,
   IMAGE_ASPECT_RATIOS,
   IMAGE_RESOLUTIONS,
   type ImageAspectRatio,
@@ -25,8 +24,10 @@ import {
   MAX_MAX_IMAGES_PER_TURN,
   type MediaProviderStatus,
   MIN_MAX_IMAGES_PER_TURN,
+  PI_KEY_PROVIDER_IDS,
   PROVIDER_REGISTRY,
   type ProviderKeySource,
+  type VaultKeyProviderId,
   type VoiceProviderId,
   type WorkspaceImageSettings,
   type WorkspaceVoiceSettings,
@@ -41,6 +42,10 @@ import type { CredentialStatus, ModelKeyName } from "../credentials";
 import type { Database } from "../db/client";
 import { enterpriseSettings } from "../db/schema/admin";
 import {
+  normalizeVaultKeyProvider,
+  validateProviderApiKey,
+} from "../provider-keys";
+import {
   type ImageFetch,
   type ImageProviderAdapter,
   type ImageSecretLookup,
@@ -49,9 +54,7 @@ import {
 } from "./image-provider";
 
 export const MEDIA_SETTINGS_KEY = "media_settings";
-const MAX_API_KEY_CHARS = 512;
 const MAX_MODEL_CHARS = 160;
-const CONTROL_CHAR_RE = /\p{C}/u;
 const SPACE_OR_CONTROL_RE = /[\s\p{C}]/u;
 
 export type WorkspaceMediaSettings = {
@@ -242,7 +245,7 @@ export type ParsedMediaSettingsPatch = {
   image?: Partial<WorkspaceImageSettings>;
   voice?: Partial<WorkspaceVoiceSettings>;
   providerKey?: {
-    provider: CapabilityProviderId;
+    provider: VaultKeyProviderId;
     apiKey: string;
   };
 };
@@ -436,33 +439,23 @@ export function parseMediaSettingsPatch(
       return { ok: false, error: "providerKey must be an object." };
     }
     const pk = body.providerKey as Record<string, unknown>;
-    const entry =
+    const providerId =
       typeof pk.provider === "string"
-        ? getProviderEntry(pk.provider)
+        ? normalizeVaultKeyProvider(pk.provider)
         : undefined;
-    if (!entry) {
+    if (!providerId) {
       return {
         ok: false,
-        error: `Unknown provider. Expected one of: ${CAPABILITY_PROVIDER_IDS.join(", ")}.`,
+        error: `Unknown provider. Expected one of: ${[...CAPABILITY_PROVIDER_IDS, ...PI_KEY_PROVIDER_IDS].join(", ")}.`,
       };
     }
-    if (typeof pk.apiKey !== "string") {
-      return { ok: false, error: "API key must be a non-empty string." };
-    }
-    const apiKey = pk.apiKey.trim();
-    if (
-      !apiKey ||
-      apiKey.length > MAX_API_KEY_CHARS ||
-      CONTROL_CHAR_RE.test(apiKey)
-    ) {
-      return {
-        ok: false,
-        error: `API key must be 1 to ${MAX_API_KEY_CHARS} printable characters.`,
-      };
+    const checkedKey = validateProviderApiKey(pk.apiKey);
+    if (!checkedKey.ok) {
+      return { ok: false, error: checkedKey.error };
     }
     result.providerKey = {
-      provider: entry.id,
-      apiKey,
+      provider: providerId,
+      apiKey: checkedKey.apiKey,
     };
   }
 
@@ -552,6 +545,8 @@ export function resolveMediaProviderStatuses(input: {
       description: entry.description,
       connected,
       source,
+      hasVaultKey,
+      hasEnvKey: hasEnvKey || hasCustomBaseUrlEnv,
       capabilities: entry.capabilities,
       defaultModels: entry.defaultModels,
       ...(entry.imageModels ? { imageModels: entry.imageModels } : {}),

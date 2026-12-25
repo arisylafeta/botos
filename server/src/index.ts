@@ -6,6 +6,7 @@ import { isPersonBrowserId } from "@openbot/shared/openbot-browser";
 import {
   type ImageProviderId,
   PROVIDER_REGISTRY,
+  vaultKeyIdForProvider,
 } from "@openbot/shared/provider-registry";
 import { redactSecrets } from "@openbot/shared/run-error";
 import { workOwner } from "@openbot/shared/work-owner";
@@ -1923,16 +1924,15 @@ const modelCheckAtBoot = (async () => {
 
 /**
  * Resolves a live Vault or environment API key for any connected Pi provider (`anthropic`,
- * `google`, `openai`, `openrouter`, `opencode`, `opencode-go`, `xai`, `ollama`).
+ * `google`, `openai`, `openrouter`, `opencode`, `opencode-go`, `xai`, `groq`, `deepseek`,
+ * `mistral`, `fireworks`, `cerebras`, `together`, `minimax`, `moonshotai`, `kimi-coding`,
+ * `zai`, `huggingface`, `vercel-ai-gateway`, `amazon-bedrock`, `azure-openai-responses`,
+ * `xiaomi`, `ollama`).
  */
 const resolveProviderApiKey = async (
   provider: PiProviderId,
 ): Promise<string | null> => {
-  const registryEntry =
-    provider in PROVIDER_REGISTRY
-      ? PROVIDER_REGISTRY[provider as keyof typeof PROVIDER_REGISTRY]
-      : undefined;
-  const vaultKeyId = registryEntry?.vaultKeyId ?? `${provider}-api-key`;
+  const vaultKeyId = vaultKeyIdForProvider(provider);
   const direct = await resolveVaultProviderApiKey({
     encryptionKey: config.keyEncryptionKey,
     reader: credentialStore,
@@ -2056,7 +2056,7 @@ const modelCatalogue = createModelCatalogue({
       }),
 });
 refreshCatalogueOnOAuthChange = () => {
-  void modelCatalogue.refresh();
+  void modelCatalogue.invalidate();
 };
 modelCatalogue.start();
 

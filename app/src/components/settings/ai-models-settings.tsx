@@ -11,6 +11,7 @@ import {
   type MediaSettingsResponse,
   MIN_MAX_IMAGES_PER_TURN,
   OPENAI_LIVE_VOICES,
+  type PiProviderKeyStatus,
   PROVIDER_REGISTRY,
   type ProviderCapability,
 } from "@openbot/shared/provider-registry";
@@ -95,7 +96,11 @@ import type {
   WebOAuthProviderStatus,
   WebOAuthStatusResponse,
 } from "@/lib/ai-connection/web-oauth";
-import { updateMediaSettingsMutationOptions } from "@/lib/media/settings";
+import {
+  deleteProviderKeyMutationOptions,
+  saveProviderKeyMutationOptions,
+  updateMediaSettingsMutationOptions,
+} from "@/lib/media/settings";
 import { cn } from "@/lib/utils";
 import { queryClient } from "@/query-client";
 
@@ -313,6 +318,18 @@ export function AiModelsSettings({
     [settings.providers],
   );
 
+  const piStatusById = useMemo(
+    () =>
+      new Map<string, PiProviderKeyStatus>(
+        (settings.piProviders ?? []).map((p) => [p.id, p]),
+      ),
+    [settings.piProviders],
+  );
+
+  const liveKeyDialogProvider = keyDialogProvider
+    ? (providersById.get(keyDialogProvider.id) ?? keyDialogProvider)
+    : null;
+
   const openKeyDialog = (providerId: CapabilityProviderId) => {
     const found = providersById.get(providerId);
     if (found) setKeyDialogProvider(found);
@@ -351,6 +368,7 @@ export function AiModelsSettings({
               oauthStatus={oauthStatus}
               onConnect={openKeyDialog}
               onConnectPi={setPiDialogProvider}
+              piStatusById={piStatusById}
               providers={settings.providers}
             />
           ) : null}
@@ -383,16 +401,16 @@ export function AiModelsSettings({
         onOpenChange={(open) => {
           if (!open) setKeyDialogProvider(null);
         }}
-        open={keyDialogProvider !== null}
+        open={liveKeyDialogProvider !== null}
       >
-        {keyDialogProvider ? (
+        {liveKeyDialogProvider ? (
           <ProviderKeyDialog
-            key={keyDialogProvider.id}
-            oauthContent={renderProviderOAuth?.(keyDialogProvider, () =>
+            key={liveKeyDialogProvider.id}
+            oauthContent={renderProviderOAuth?.(liveKeyDialogProvider, () =>
               setKeyDialogProvider(null),
             )}
             onClose={() => setKeyDialogProvider(null)}
-            provider={keyDialogProvider}
+            provider={liveKeyDialogProvider}
           />
         ) : null}
       </Dialog>
@@ -404,8 +422,18 @@ export function AiModelsSettings({
         open={piDialogProvider !== null}
       >
         {piDialogProvider ? (
-          piDialogProvider.transport === "openai-compatible" &&
-          canEditConnection ? (
+          piDialogProvider.supportsVaultKey ? (
+            <PiProviderKeyDialog
+              key={piDialogProvider.id}
+              oauthContent={renderPiProviderOAuth?.(piDialogProvider, () =>
+                setPiDialogProvider(null),
+              )}
+              onClose={() => setPiDialogProvider(null)}
+              provider={piDialogProvider}
+              status={piStatusById.get(piDialogProvider.id)}
+            />
+          ) : piDialogProvider.transport === "openai-compatible" &&
+            canEditConnection ? (
             <PiProviderDialog
               inDesktop={inDesktop}
               key={piDialogProvider.id}
@@ -455,6 +483,7 @@ const PROVIDER_AUTH_FILTERS: readonly {
 
 function ProvidersTab({
   providers,
+  piStatusById,
   canEdit,
   canEditConnection,
   oauthEnabled,
@@ -464,6 +493,7 @@ function ProvidersTab({
   onConnectPi,
 }: {
   providers: MediaProviderStatus[];
+  piStatusById: ReadonlyMap<string, PiProviderKeyStatus>;
   canEdit: boolean;
   canEditConnection: boolean;
   oauthEnabled: boolean;
@@ -519,9 +549,10 @@ function ProvidersTab({
       const isOAuthConnected = Boolean(
         oauthId && oauthStatus?.providers[oauthId]?.connected,
       );
-      return isEndpointActive || isOAuthConnected;
+      const isKeyConnected = Boolean(piStatusById.get(spec.id)?.connected);
+      return isEndpointActive || isOAuthConnected || isKeyConnected;
     });
-  }, [activeEndpointHost, oauthStatus]);
+  }, [activeEndpointHost, oauthStatus, piStatusById]);
 
   const filteredCore = useMemo(
     () =>
@@ -597,29 +628,43 @@ function ProvidersTab({
               />
             </button>
           ))}
-          {connectedPiSpecs.map((spec) => (
-            <button
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/60 bg-foreground/[0.03] px-2.5 py-1 font-medium text-[12px] text-foreground transition-colors hover:bg-surface-hover dark:border-white/[0.08] dark:bg-white/[0.04]"
-              disabled={!canEdit}
-              key={spec.id}
-              onClick={() => onConnectPi(spec)}
-              type="button"
-            >
-              <ProviderLogo
-                darkMark={spec.darkMark}
-                domain={spec.domain}
-                name={spec.displayName}
-                providerId={spec.id}
-                size="sm"
-                vendoredMarkId={spec.vendoredMarkId}
-              />
-              <span>{spec.displayName}</span>
-              <span
-                aria-hidden="true"
-                className="size-1.5 rounded-full bg-emerald-500"
-              />
-            </button>
-          ))}
+          {connectedPiSpecs.map((spec) => {
+            const piStatus = piStatusById.get(spec.id);
+            const oauthId = PI_OAUTH_PROVIDER_MAP[spec.id];
+            const isOAuthConnected = Boolean(
+              oauthId && oauthStatus?.providers[oauthId]?.connected,
+            );
+            const isEnvOnly =
+              !isOAuthConnected &&
+              piStatus?.source === "env" &&
+              !piStatus.hasVaultKey;
+            return (
+              <button
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border/60 bg-foreground/[0.03] px-2.5 py-1 font-medium text-[12px] text-foreground transition-colors hover:bg-surface-hover dark:border-white/[0.08] dark:bg-white/[0.04]"
+                disabled={!canEdit}
+                key={spec.id}
+                onClick={() => onConnectPi(spec)}
+                type="button"
+              >
+                <ProviderLogo
+                  darkMark={spec.darkMark}
+                  domain={spec.domain}
+                  name={spec.displayName}
+                  providerId={spec.id}
+                  size="sm"
+                  vendoredMarkId={spec.vendoredMarkId}
+                />
+                <span>{spec.displayName}</span>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    isEnvOnly ? "bg-ring" : "bg-emerald-500",
+                  )}
+                />
+              </button>
+            );
+          })}
         </div>
       ) : null}
 
@@ -783,20 +828,48 @@ function ProvidersTab({
                   activeEndpointHost.toLowerCase() === specHost.toLowerCase(),
               );
               const piOAuth = piOAuthFor(spec.id);
-              const isOAuthConnected = Boolean(piOAuth?.connected);
-              const isActive = isEndpointActive || isOAuthConnected;
+              const piStatus = piStatusById.get(spec.id);
+              const isOAuthConnected =
+                Boolean(piOAuth?.connected) || piStatus?.source === "oauth";
+              const isVaultConnected = Boolean(
+                piStatus?.hasVaultKey || piStatus?.source === "vault",
+              );
+              const isEnvOnly =
+                !isOAuthConnected &&
+                !isVaultConnected &&
+                !isEndpointActive &&
+                piStatus?.source === "env";
+              const isActive =
+                isEndpointActive ||
+                isOAuthConnected ||
+                Boolean(piStatus?.connected);
               const canSwitchDirect =
                 spec.transport === "openai-compatible" && canEditConnection;
               const hasOAuthAction = Boolean(
                 oauthEnabled && spec.authModes.includes("oauth"),
               );
-              const actionText = isActive
-                ? isOAuthConnected
-                  ? "Manage"
-                  : "Configure"
-                : canSwitchDirect || hasOAuthAction
-                  ? "Connect"
-                  : "Setup";
+              const canConfigureInUi =
+                spec.supportsVaultKey || canSwitchDirect || hasOAuthAction;
+              const actionText = isOAuthConnected
+                ? "Manage"
+                : isVaultConnected
+                  ? "Update key"
+                  : isEnvOnly && spec.supportsVaultKey
+                    ? "Add Vault key"
+                    : isEndpointActive
+                      ? "Configure"
+                      : canConfigureInUi
+                        ? "Connect"
+                        : "Setup";
+              const statusTitle = isOAuthConnected
+                ? "Connected via OAuth"
+                : isVaultConnected
+                  ? "Connected via Vault"
+                  : isEnvOnly
+                    ? "Connected via Env"
+                    : isEndpointActive
+                      ? "Active endpoint"
+                      : "Not connected";
               return (
                 <div
                   className={PROVIDER_CARD}
@@ -819,14 +892,14 @@ function ProvidersTab({
                       {isActive ? (
                         <span
                           aria-hidden="true"
-                          className="size-1.5 shrink-0 rounded-full bg-emerald-500"
-                          title={
-                            isOAuthConnected
-                              ? "Connected via OAuth"
-                              : "Active endpoint"
-                          }
+                          className={cn(
+                            "size-1.5 shrink-0 rounded-full",
+                            isEnvOnly ? "bg-ring" : "bg-emerald-500",
+                          )}
+                          title={statusTitle}
                         />
                       ) : null}
+                      <span className="sr-only">{statusTitle}</span>
                     </div>
                     <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
                       <p className="truncate text-[12px] text-muted-foreground leading-4">
@@ -838,7 +911,7 @@ function ProvidersTab({
                       </p>
                       {!isActive ? (
                         <span className={AUTH_BADGE}>
-                          {canSwitchDirect || hasOAuthAction
+                          {canConfigureInUi
                             ? authModeBadgeLabel(spec.authModes, oauthEnabled)
                             : spec.authModes.includes("local")
                               ? "Local"
@@ -850,15 +923,17 @@ function ProvidersTab({
 
                   {canEdit ? (
                     <Button
-                      aria-label={`${actionText} ${spec.displayName}`}
+                      aria-label={
+                        isActive
+                          ? `${actionText} for ${spec.displayName}`
+                          : `${actionText} ${spec.displayName}`
+                      }
                       className="shrink-0 rounded-full"
                       onClick={() => onConnectPi(spec)}
                       size="xs"
                       type="button"
                       variant={
-                        isActive || (!canSwitchDirect && !hasOAuthAction)
-                          ? "outline"
-                          : "default"
+                        isActive || !canConfigureInUi ? "outline" : "default"
                       }
                     >
                       {actionText}
@@ -1514,6 +1589,59 @@ function ImageTab({
   );
 }
 
+function KeyStatusBanner({
+  hasVaultKey,
+  hasEnvKey,
+  envVar,
+}: {
+  hasVaultKey: boolean;
+  hasEnvKey: boolean;
+  envVar?: string;
+}) {
+  if (!hasVaultKey && !hasEnvKey) return null;
+  return (
+    <div
+      className="flex items-center gap-2 rounded-[10px] border border-border/70 bg-foreground/[0.03] px-3 py-2 text-[12.5px] text-muted-foreground dark:border-white/[0.08] dark:bg-white/[0.04]"
+      data-slot="provider-key-status"
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "size-2 shrink-0 rounded-full",
+          hasVaultKey ? "bg-emerald-500" : "bg-ring",
+        )}
+      />
+      <span className="min-w-0 flex-1 text-foreground">
+        {hasVaultKey ? (
+          <>
+            Saved in encrypted Vault
+            {hasEnvKey && envVar ? (
+              <span className="text-muted-foreground">
+                {" "}
+                · overrides{" "}
+                <code className="font-mono text-[11.5px]">{envVar}</code>
+              </span>
+            ) : null}
+          </>
+        ) : (
+          <>
+            Active via server environment
+            {envVar ? (
+              <>
+                {" "}
+                (<code className="font-mono text-[11.5px]">{envVar}</code>)
+              </>
+            ) : null}
+            <span className="text-muted-foreground">
+              . Save a Vault key below to override.
+            </span>
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
 function ProviderKeyDialog({
   provider,
   oauthContent,
@@ -1525,8 +1653,15 @@ function ProviderKeyDialog({
   onClose: () => void;
 }) {
   const update = useMutation(updateMediaSettingsMutationOptions(queryClient));
+  const remove = useMutation(deleteProviderKeyMutationOptions(queryClient));
   const [apiKey, setApiKey] = useState("");
   const [revealed, setRevealed] = useState(false);
+
+  const hasVaultKey = provider.hasVaultKey ?? provider.source === "vault";
+  const hasEnvKey = provider.hasEnvKey ?? provider.source === "env";
+  const envVar = PROVIDER_REGISTRY[provider.id].envVars.apiKey?.[0];
+  const isBusy = update.isPending || remove.isPending;
+  const error = update.error ?? remove.error;
 
   const capabilitiesList = provider.capabilities
     .map((cap) => CAPABILITY_LABELS[cap])
@@ -1534,7 +1669,8 @@ function ProviderKeyDialog({
 
   const handleSubmit = async () => {
     const trimmed = apiKey.trim();
-    if (!trimmed || update.isPending) return;
+    if (!trimmed || isBusy) return;
+    if (remove.error) remove.reset();
     try {
       await update.mutateAsync({
         providerKey: {
@@ -1546,7 +1682,20 @@ function ProviderKeyDialog({
       setRevealed(false);
       onClose();
     } catch {
-      // Displayed via update.error alert.
+      // Displayed via error alert.
+    }
+  };
+
+  const handleRemove = async () => {
+    if (!hasVaultKey || isBusy) return;
+    if (update.error) update.reset();
+    try {
+      await remove.mutateAsync({ provider: provider.id });
+      setApiKey("");
+      setRevealed(false);
+      onClose();
+    } catch {
+      // Displayed via error alert.
     }
   };
 
@@ -1567,7 +1716,7 @@ function ProviderKeyDialog({
             />
             <div className="min-w-0">
               <DialogTitle>
-                {provider.source === "vault"
+                {hasVaultKey
                   ? `Update ${provider.displayName} key`
                   : `Connect ${provider.displayName}`}
               </DialogTitle>
@@ -1592,6 +1741,12 @@ function ProviderKeyDialog({
             </>
           ) : null}
 
+          <KeyStatusBanner
+            envVar={envVar}
+            hasEnvKey={hasEnvKey}
+            hasVaultKey={hasVaultKey}
+          />
+
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="provider-vault-api-key">
@@ -1603,10 +1758,11 @@ function ProviderKeyDialog({
                   autoComplete="off"
                   autoFocus={!oauthContent}
                   className="pr-10 font-mono text-sm"
-                  disabled={update.isPending}
+                  disabled={isBusy}
                   id="provider-vault-api-key"
                   onChange={(event) => {
                     if (update.error) update.reset();
+                    if (remove.error) remove.reset();
                     setApiKey(event.target.value);
                   }}
                   placeholder={`Paste your ${provider.displayName} API key`}
@@ -1618,7 +1774,7 @@ function ProviderKeyDialog({
                   aria-label={revealed ? "Hide key" : "Show key"}
                   aria-pressed={revealed}
                   className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors liquid-press hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50"
-                  disabled={update.isPending}
+                  disabled={isBusy}
                   onClick={() => setRevealed((prev) => !prev)}
                   type="button"
                 >
@@ -1665,17 +1821,29 @@ function ProviderKeyDialog({
             </Field>
           </FieldGroup>
 
-          {update.error ? (
+          {error ? (
             <p className="text-destructive text-sm" role="alert">
-              {update.error.message}
+              {error.message}
             </p>
           ) : null}
         </DialogBody>
 
         <DialogFooter className="mt-4">
+          {hasVaultKey ? (
+            <Button
+              className="mr-auto rounded-full"
+              disabled={isBusy}
+              onClick={() => void handleRemove()}
+              size="sm"
+              type="button"
+              variant="destructive"
+            >
+              {remove.isPending ? "Removing…" : "Remove key"}
+            </Button>
+          ) : null}
           <Button
             className="rounded-full"
-            disabled={update.isPending}
+            disabled={isBusy}
             onClick={onClose}
             size="sm"
             type="button"
@@ -1684,11 +1852,252 @@ function ProviderKeyDialog({
             Cancel
           </Button>
           <PrimaryButton
-            disabled={!apiKey.trim() || update.isPending}
+            disabled={!apiKey.trim() || isBusy}
             size="sm"
             type="submit"
           >
             {update.isPending ? "Saving…" : "Save to Vault"}
+          </PrimaryButton>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  );
+}
+
+/**
+ * In-UI Vault API key setup dialog for every key-first Pi provider (OpenCode, OpenCode Go,
+ * OpenRouter, Groq, DeepSeek, Mistral, Fireworks, Cerebras, Together, MiniMax, Moonshot,
+ * Kimi Coding, Z.AI, Hugging Face, Vercel AI Gateway, Amazon Bedrock, Azure OpenAI, Xiaomi).
+ *
+ * Saves and removes keys write-only via `/api/providers/keys/:provider`, preserving server
+ * environment fallback when no Vault key is saved.
+ */
+function PiProviderKeyDialog({
+  provider,
+  status,
+  oauthContent,
+  onClose,
+}: {
+  provider: PiProviderSpec;
+  status?: PiProviderKeyStatus;
+  oauthContent?: ReactNode;
+  onClose: () => void;
+}) {
+  const save = useMutation(saveProviderKeyMutationOptions(queryClient));
+  const remove = useMutation(deleteProviderKeyMutationOptions(queryClient));
+  const [apiKey, setApiKey] = useState("");
+  const [revealed, setRevealed] = useState(false);
+
+  const hasVaultKey = Boolean(
+    status?.hasVaultKey || status?.source === "vault",
+  );
+  const hasEnvKey = Boolean(status?.hasEnvKey || status?.source === "env");
+  const envVar = status?.envVar || provider.envVar;
+  const isBusy = save.isPending || remove.isPending;
+  const error = save.error ?? remove.error;
+
+  const handleSubmit = async () => {
+    const trimmed = apiKey.trim();
+    if (!trimmed || isBusy) return;
+    if (remove.error) remove.reset();
+    try {
+      await save.mutateAsync({
+        provider: provider.id,
+        apiKey: trimmed,
+      });
+      setApiKey("");
+      setRevealed(false);
+      onClose();
+    } catch {
+      // Displayed via error alert.
+    }
+  };
+
+  const handleRemove = async () => {
+    if (!hasVaultKey || isBusy) return;
+    if (save.error) save.reset();
+    try {
+      await remove.mutateAsync({ provider: provider.id });
+      setApiKey("");
+      setRevealed(false);
+      onClose();
+    } catch {
+      // Displayed via error alert.
+    }
+  };
+
+  return (
+    <DialogContent>
+      <form
+        className="contents"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleSubmit();
+        }}
+      >
+        <DialogHeader>
+          <div className="flex items-center gap-3">
+            <ProviderLogo
+              darkMark={provider.darkMark}
+              domain={provider.domain}
+              name={provider.displayName}
+              providerId={provider.id}
+              vendoredMarkId={provider.vendoredMarkId}
+            />
+            <div className="min-w-0">
+              <DialogTitle>
+                {hasVaultKey
+                  ? `Update ${provider.displayName} key`
+                  : `Connect ${provider.displayName}`}
+              </DialogTitle>
+              <DialogDescription>{provider.modelSummary}</DialogDescription>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <DialogBody className="mt-4 flex flex-col gap-4">
+          {oauthContent ? (
+            <>
+              <div data-slot="provider-oauth-slot">{oauthContent}</div>
+              <div className="flex items-center gap-3">
+                <Separator className="flex-1" />
+                <span className="text-[11.5px] text-muted-foreground">
+                  or paste an API key
+                </span>
+                <Separator className="flex-1" />
+              </div>
+            </>
+          ) : null}
+
+          <KeyStatusBanner
+            envVar={envVar}
+            hasEnvKey={hasEnvKey}
+            hasVaultKey={hasVaultKey}
+          />
+
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="pi-provider-vault-api-key">
+                {provider.displayName} API key
+              </FieldLabel>
+              <div className="relative flex items-center">
+                <Input
+                  aria-label={`${provider.displayName} API key`}
+                  autoComplete="off"
+                  autoFocus={!oauthContent}
+                  className="pr-10 font-mono text-sm"
+                  disabled={isBusy}
+                  id="pi-provider-vault-api-key"
+                  onChange={(event) => {
+                    if (save.error) save.reset();
+                    if (remove.error) remove.reset();
+                    setApiKey(event.target.value);
+                  }}
+                  placeholder={`Paste your ${provider.displayName} API key`}
+                  spellCheck={false}
+                  type={revealed ? "text" : "password"}
+                  value={apiKey}
+                />
+                <button
+                  aria-label={revealed ? "Hide key" : "Show key"}
+                  aria-pressed={revealed}
+                  className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors liquid-press hover:bg-surface-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:opacity-50"
+                  disabled={isBusy}
+                  onClick={() => setRevealed((prev) => !prev)}
+                  type="button"
+                >
+                  {revealed ? (
+                    <IconEyeOff
+                      aria-hidden="true"
+                      className="size-4"
+                      stroke={1.75}
+                    />
+                  ) : (
+                    <IconEye
+                      aria-hidden="true"
+                      className="size-4"
+                      stroke={1.75}
+                    />
+                  )}
+                </button>
+              </div>
+              <FieldDescription className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1">
+                  <IconLock
+                    aria-hidden="true"
+                    className="size-3.5"
+                    stroke={1.75}
+                  />
+                  Stored encrypted in Vault. Never displayed again.
+                </span>
+                {provider.keyUrl ? (
+                  <a
+                    className="inline-flex items-center gap-1 font-medium text-foreground underline underline-offset-4 hover:opacity-80"
+                    href={provider.keyUrl}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    {provider.keyLabel ?? "Get an API key"}
+                    <IconExternalLink
+                      aria-hidden="true"
+                      className="size-3"
+                      stroke={1.75}
+                    />
+                  </a>
+                ) : null}
+              </FieldDescription>
+              {!hasVaultKey && !hasEnvKey && envVar ? (
+                <p className="text-[12px] text-muted-foreground">
+                  Or set{" "}
+                  <code className="font-mono text-[11.5px] text-foreground/85">
+                    {envVar}
+                  </code>{" "}
+                  in your server environment.
+                </p>
+              ) : null}
+            </Field>
+          </FieldGroup>
+
+          {error ? (
+            <p className="text-destructive text-sm" role="alert">
+              {error.message}
+            </p>
+          ) : null}
+        </DialogBody>
+
+        <DialogFooter className="mt-4">
+          {hasVaultKey ? (
+            <Button
+              className="mr-auto rounded-full"
+              disabled={isBusy}
+              onClick={() => void handleRemove()}
+              size="sm"
+              type="button"
+              variant="destructive"
+            >
+              {remove.isPending ? "Removing…" : "Remove key"}
+            </Button>
+          ) : null}
+          <Button
+            className="rounded-full"
+            disabled={isBusy}
+            onClick={onClose}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Cancel
+          </Button>
+          <PrimaryButton
+            disabled={!apiKey.trim() || isBusy}
+            size="sm"
+            type="submit"
+          >
+            {save.isPending
+              ? "Saving…"
+              : hasVaultKey
+                ? "Update key"
+                : "Save to Vault"}
           </PrimaryButton>
         </DialogFooter>
       </form>

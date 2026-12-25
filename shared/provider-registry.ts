@@ -282,12 +282,484 @@ export const PROVIDER_REGISTRY: Readonly<
 
 export type ProviderKeySource = "vault" | "oauth" | "env" | "none";
 
+/**
+ * Additional key-first Pi runtime providers beyond the 6 core capability providers.
+ *
+ * One source of truth shared across:
+ * - Backend Vault persistence (`PUT/DELETE /api/providers/keys/:provider`, `GET /api/media/settings`)
+ * - Pi runtime auth & model resolution (`server/src/runtime/provider-auth.ts`, `server/src/credentials.ts`)
+ * - Model catalogue discovery (`server/src/model-catalogue.ts`)
+ * - Settings → AI & Models UI (`app/src/components/settings/ai-models-settings.tsx`)
+ */
+export const PI_KEY_PROVIDER_IDS = [
+  "opencode",
+  "opencode-go",
+  "openrouter",
+  "groq",
+  "deepseek",
+  "mistral",
+  "fireworks",
+  "cerebras",
+  "together",
+  "minimax",
+  "moonshotai",
+  "kimi-coding",
+  "zai",
+  "huggingface",
+  "vercel-ai-gateway",
+  "amazon-bedrock",
+  "azure-openai-responses",
+  "xiaomi",
+] as const;
+
+export type PiKeyProviderId = (typeof PI_KEY_PROVIDER_IDS)[number];
+
+/** Every provider ID whose API key can be stored encrypted in Vault from Settings → AI & Models. */
+export type VaultKeyProviderId = CapabilityProviderId | PiKeyProviderId;
+
+export type PiKeyProviderApiKind =
+  | "openai-completions"
+  | "anthropic-messages"
+  | "mistral-conversations"
+  | "bedrock-converse-stream"
+  | "azure-openai-responses";
+
+export type PiKeyProviderEntry = {
+  readonly id: PiKeyProviderId;
+  readonly displayName: string;
+  /** Short model family hint shown on the card and indexed by search. */
+  readonly modelSummary: string;
+  /** Search keywords (model families, aliases, capabilities). */
+  readonly keywords: readonly string[];
+  readonly capabilities: readonly ProviderCapability[];
+  /** Primary + fallback environment variable names checked when no Vault key is saved. */
+  readonly envVars: readonly string[];
+  /**
+   * Optional secondary env vars accepted ONLY for explicit runtime fallback (e.g. `opencode-go`
+   * falling back to `OPENCODE_API_KEY` at turn time without duplicating OpenCode Go in discovery).
+   */
+  readonly runtimeFallbackEnvVars?: readonly string[];
+  /** Standard encrypted Vault `keyId` under `kind = "model"` for this provider. */
+  readonly vaultKeyId: string;
+  /** Default Pi model ID when no model is explicitly specified. */
+  readonly defaultModel: string;
+  /** Default Pi wire API for custom models not in `@mariozechner/pi-ai`'s static catalog. */
+  readonly api: PiKeyProviderApiKind;
+  /** Default HTTP API base URL (omitted when deployment-specific, e.g. Azure). */
+  readonly baseUrl?: string;
+  /** Optional live OpenAI-compatible `/models` URL used by `model-catalogue.ts`. */
+  readonly modelsUrl?: string;
+  /** True when model IDs may contain `/` vendor prefixes (e.g. `anthropic/claude-sonnet-4.5`). */
+  readonly slashModelIds?: boolean;
+  /** True when provider also supports OAuth sign-in alongside API keys. */
+  readonly supportsOAuth?: boolean;
+  /** Direct link where a user can generate an API key for this provider. */
+  readonly keyUrl?: string;
+  /** Human-readable link label for `keyUrl`. */
+  readonly keyLabel?: string;
+  /** Primary vendor domain used to resolve crisp real logos/favicons. */
+  readonly domain: string;
+  /** Optional vendored mark id in `shared/marks` (e.g. `aws`, `azure`). */
+  readonly vendoredMarkId?: string;
+  /** True for dark-on-transparent favicons that need a light plate in dark mode. */
+  readonly darkMark?: boolean;
+  /** Aliases accepted by `normalizePiProvider`. */
+  readonly aliases?: readonly string[];
+};
+
+export const PI_KEY_PROVIDER_REGISTRY: Readonly<
+  Record<PiKeyProviderId, PiKeyProviderEntry>
+> = {
+  opencode: {
+    id: "opencode",
+    displayName: "OpenCode",
+    modelSummary: "OpenCode Zen · Multi-model",
+    keywords: [
+      "opencode",
+      "zen",
+      "claude",
+      "gpt",
+      "gemini",
+      "coding",
+      "multi-model",
+    ],
+    capabilities: ["chat"],
+    envVars: ["OPENCODE_API_KEY"],
+    vaultKeyId: "opencode-api-key",
+    defaultModel: "claude-sonnet-4-5",
+    api: "openai-completions",
+    baseUrl: "https://opencode.ai/zen/v1",
+    modelsUrl: "https://opencode.ai/zen/v1/models",
+    keyUrl: "https://opencode.ai/auth",
+    keyLabel: "Get an OpenCode API key",
+    domain: "opencode.ai",
+    darkMark: true,
+    aliases: ["opencode-zen"],
+  },
+  "opencode-go": {
+    id: "opencode-go",
+    displayName: "OpenCode Go",
+    modelSummary: "OpenCode Go · GLM · DeepSeek · Qwen",
+    keywords: ["opencode", "opencode-go", "go", "glm", "deepseek", "qwen"],
+    capabilities: ["chat"],
+    envVars: ["OPENCODE_GO_API_KEY"],
+    runtimeFallbackEnvVars: ["OPENCODE_API_KEY"],
+    vaultKeyId: "opencode-go-api-key",
+    defaultModel: "glm-5",
+    api: "openai-completions",
+    baseUrl: "https://opencode.ai/zen/go/v1",
+    modelsUrl: "https://opencode.ai/zen/go/v1/models",
+    keyUrl: "https://opencode.ai/auth",
+    keyLabel: "Get an OpenCode Go API key",
+    domain: "opencode.ai",
+    darkMark: true,
+  },
+  openrouter: {
+    id: "openrouter",
+    displayName: "OpenRouter",
+    modelSummary: "Claude · GPT · Llama · DeepSeek",
+    keywords: [
+      "openrouter",
+      "claude",
+      "gpt",
+      "llama",
+      "deepseek",
+      "gemini",
+      "router",
+      "aggregator",
+    ],
+    capabilities: ["chat"],
+    envVars: ["OPENROUTER_API_KEY"],
+    vaultKeyId: "openrouter-api-key",
+    defaultModel: "anthropic/claude-sonnet-4.5",
+    api: "openai-completions",
+    baseUrl: "https://openrouter.ai/api/v1",
+    modelsUrl: "https://openrouter.ai/api/v1/models",
+    slashModelIds: true,
+    supportsOAuth: true,
+    keyUrl: "https://openrouter.ai/keys",
+    keyLabel: "Get an OpenRouter key",
+    domain: "openrouter.ai",
+    darkMark: true,
+  },
+  groq: {
+    id: "groq",
+    displayName: "Groq",
+    modelSummary: "Llama · Qwen · GPT-OSS",
+    keywords: ["groq", "llama", "qwen", "whisper", "fast", "lpu", "inference"],
+    capabilities: ["chat"],
+    envVars: ["GROQ_API_KEY"],
+    vaultKeyId: "groq-api-key",
+    defaultModel: "llama-3.3-70b-versatile",
+    api: "openai-completions",
+    baseUrl: "https://api.groq.com/openai/v1",
+    modelsUrl: "https://api.groq.com/openai/v1/models",
+    slashModelIds: true,
+    keyUrl: "https://console.groq.com/keys",
+    keyLabel: "Get a Groq API key",
+    domain: "groq.com",
+  },
+  deepseek: {
+    id: "deepseek",
+    displayName: "DeepSeek",
+    modelSummary: "DeepSeek R1 · DeepSeek V3",
+    keywords: ["deepseek", "r1", "v3", "reasoner", "chat", "coding"],
+    capabilities: ["chat"],
+    envVars: ["DEEPSEEK_API_KEY"],
+    vaultKeyId: "deepseek-api-key",
+    defaultModel: "deepseek-chat",
+    api: "openai-completions",
+    baseUrl: "https://api.deepseek.com/v1",
+    modelsUrl: "https://api.deepseek.com/v1/models",
+    keyUrl: "https://platform.deepseek.com/api_keys",
+    keyLabel: "Get a DeepSeek API key",
+    domain: "deepseek.com",
+  },
+  mistral: {
+    id: "mistral",
+    displayName: "Mistral",
+    modelSummary: "Mistral Large · Codestral · Devstral",
+    keywords: ["mistral", "codestral", "devstral", "pixtral", "mixtral", "eu"],
+    capabilities: ["chat"],
+    envVars: ["MISTRAL_API_KEY"],
+    vaultKeyId: "mistral-api-key",
+    defaultModel: "mistral-large-latest",
+    api: "mistral-conversations",
+    baseUrl: "https://api.mistral.ai",
+    modelsUrl: "https://api.mistral.ai/v1/models",
+    keyUrl: "https://console.mistral.ai/api-keys/",
+    keyLabel: "Get a Mistral API key",
+    domain: "mistral.ai",
+  },
+  fireworks: {
+    id: "fireworks",
+    displayName: "Fireworks AI",
+    modelSummary: "Llama · DeepSeek · Qwen",
+    keywords: ["fireworks", "llama", "deepseek", "qwen", "fast", "serverless"],
+    capabilities: ["chat"],
+    envVars: ["FIREWORKS_API_KEY"],
+    vaultKeyId: "fireworks-api-key",
+    defaultModel: "accounts/fireworks/models/deepseek-v3p1",
+    api: "anthropic-messages",
+    baseUrl: "https://api.fireworks.ai/inference",
+    modelsUrl: "https://api.fireworks.ai/inference/v1/models",
+    slashModelIds: true,
+    keyUrl: "https://fireworks.ai/account/api-keys",
+    keyLabel: "Get a Fireworks API key",
+    domain: "fireworks.ai",
+    aliases: ["fireworks-ai"],
+  },
+  cerebras: {
+    id: "cerebras",
+    displayName: "Cerebras",
+    modelSummary: "Llama · Qwen ultra-fast",
+    keywords: ["cerebras", "llama", "qwen", "fast", "wafer", "inference"],
+    capabilities: ["chat"],
+    envVars: ["CEREBRAS_API_KEY"],
+    vaultKeyId: "cerebras-api-key",
+    defaultModel: "llama-3.3-70b",
+    api: "openai-completions",
+    baseUrl: "https://api.cerebras.ai/v1",
+    modelsUrl: "https://api.cerebras.ai/v1/models",
+    keyUrl: "https://cloud.cerebras.ai/",
+    keyLabel: "Get a Cerebras API key",
+    domain: "cerebras.ai",
+    darkMark: true,
+  },
+  together: {
+    id: "together",
+    displayName: "Together AI",
+    modelSummary: "Llama · DeepSeek · Qwen · Kimi",
+    keywords: [
+      "together",
+      "togetherai",
+      "llama",
+      "deepseek",
+      "qwen",
+      "open-source",
+      "inference",
+    ],
+    capabilities: ["chat"],
+    envVars: ["TOGETHER_API_KEY"],
+    vaultKeyId: "together-api-key",
+    defaultModel: "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+    api: "openai-completions",
+    baseUrl: "https://api.together.xyz/v1",
+    modelsUrl: "https://api.together.xyz/v1/models",
+    slashModelIds: true,
+    keyUrl: "https://api.together.xyz/settings/api-keys",
+    keyLabel: "Get a Together AI API key",
+    domain: "together.ai",
+    aliases: ["together-ai", "togetherai"],
+  },
+  minimax: {
+    id: "minimax",
+    displayName: "MiniMax",
+    modelSummary: "MiniMax M2 · Reasoning & Coding",
+    keywords: ["minimax", "m2", "coding", "reasoning"],
+    capabilities: ["chat"],
+    envVars: ["MINIMAX_API_KEY"],
+    vaultKeyId: "minimax-api-key",
+    defaultModel: "MiniMax-M2.7",
+    api: "anthropic-messages",
+    baseUrl: "https://api.minimax.io/anthropic",
+    keyUrl:
+      "https://platform.minimax.io/user-center/basic-information/interface-key",
+    keyLabel: "Get a MiniMax API key",
+    domain: "minimax.io",
+  },
+  moonshotai: {
+    id: "moonshotai",
+    displayName: "Moonshot / Kimi",
+    modelSummary: "Kimi K2 · Moonshot",
+    keywords: [
+      "moonshot",
+      "moonshotai",
+      "kimi",
+      "k2",
+      "coding",
+      "long-context",
+    ],
+    capabilities: ["chat"],
+    envVars: ["MOONSHOT_API_KEY"],
+    vaultKeyId: "moonshotai-api-key",
+    defaultModel: "kimi-k2-0711-preview",
+    api: "openai-completions",
+    baseUrl: "https://api.moonshot.ai/v1",
+    modelsUrl: "https://api.moonshot.ai/v1/models",
+    keyUrl: "https://platform.moonshot.ai/console/api-keys",
+    keyLabel: "Get a Moonshot API key",
+    domain: "moonshot.ai",
+    darkMark: true,
+    aliases: ["moonshot", "kimi"],
+  },
+  "kimi-coding": {
+    id: "kimi-coding",
+    displayName: "Kimi For Coding",
+    modelSummary: "Kimi Coding · Agentic",
+    keywords: ["kimi", "kimi-coding", "moonshot", "coding"],
+    capabilities: ["chat"],
+    envVars: ["KIMI_API_KEY"],
+    vaultKeyId: "kimi-coding-api-key",
+    defaultModel: "kimi-for-coding",
+    api: "anthropic-messages",
+    baseUrl: "https://api.kimi.com/coding",
+    keyUrl: "https://www.kimi.com/code",
+    keyLabel: "Get a Kimi Coding key",
+    domain: "kimi.com",
+    darkMark: true,
+  },
+  zai: {
+    id: "zai",
+    displayName: "Z.AI",
+    modelSummary: "GLM-4.5 · GLM-5 · Zhipu",
+    keywords: ["zai", "z.ai", "z-ai", "zhipu", "glm", "coding"],
+    capabilities: ["chat"],
+    envVars: ["ZAI_API_KEY"],
+    vaultKeyId: "zai-api-key",
+    defaultModel: "glm-4.5-air",
+    api: "openai-completions",
+    baseUrl: "https://api.z.ai/api/coding/paas/v4",
+    keyUrl: "https://z.ai/manage-apikey/apikey-list",
+    keyLabel: "Get a Z.AI API key",
+    domain: "z.ai",
+    darkMark: true,
+    aliases: ["z-ai", "z.ai", "zhipu"],
+  },
+  huggingface: {
+    id: "huggingface",
+    displayName: "Hugging Face",
+    modelSummary: "Inference Router · Open Models",
+    keywords: [
+      "huggingface",
+      "hugging-face",
+      "hf",
+      "router",
+      "llama",
+      "qwen",
+      "deepseek",
+      "open-source",
+    ],
+    capabilities: ["chat"],
+    envVars: ["HF_TOKEN", "HUGGINGFACE_API_KEY"],
+    vaultKeyId: "huggingface-api-key",
+    defaultModel: "MiniMaxAI/MiniMax-M2.1",
+    api: "openai-completions",
+    baseUrl: "https://router.huggingface.co/v1",
+    modelsUrl: "https://router.huggingface.co/v1/models",
+    slashModelIds: true,
+    keyUrl: "https://huggingface.co/settings/tokens",
+    keyLabel: "Get a Hugging Face token",
+    domain: "huggingface.co",
+    aliases: ["hf", "hugging-face"],
+  },
+  "vercel-ai-gateway": {
+    id: "vercel-ai-gateway",
+    displayName: "Vercel AI Gateway",
+    modelSummary: "Unified gateway · Multi-model",
+    keywords: ["vercel", "gateway", "claude", "gpt", "gemini", "routing"],
+    capabilities: ["chat"],
+    envVars: ["AI_GATEWAY_API_KEY"],
+    vaultKeyId: "vercel-ai-gateway-api-key",
+    defaultModel: "anthropic/claude-sonnet-4.5",
+    api: "anthropic-messages",
+    baseUrl: "https://ai-gateway.vercel.sh",
+    modelsUrl: "https://ai-gateway.vercel.sh/v1/models",
+    slashModelIds: true,
+    keyUrl: "https://vercel.com/dashboard",
+    keyLabel: "Open Vercel AI Gateway",
+    domain: "vercel.com",
+    darkMark: true,
+    aliases: ["vercel", "ai-gateway"],
+  },
+  "amazon-bedrock": {
+    id: "amazon-bedrock",
+    displayName: "Amazon Bedrock",
+    modelSummary: "AWS · Claude · Nova · Llama",
+    keywords: ["amazon", "aws", "bedrock", "claude", "nova", "enterprise"],
+    capabilities: ["chat"],
+    envVars: ["AWS_BEARER_TOKEN_BEDROCK"],
+    vaultKeyId: "amazon-bedrock-api-key",
+    defaultModel: "amazon.nova-2-lite-v1:0",
+    api: "bedrock-converse-stream",
+    baseUrl: "https://bedrock-runtime.us-east-1.amazonaws.com",
+    keyUrl: "https://console.aws.amazon.com/bedrock/",
+    keyLabel: "Open AWS Bedrock console",
+    domain: "aws.amazon.com",
+    vendoredMarkId: "aws",
+    aliases: ["bedrock", "aws-bedrock"],
+  },
+  "azure-openai-responses": {
+    id: "azure-openai-responses",
+    displayName: "Azure OpenAI",
+    modelSummary: "Azure · GPT · Enterprise",
+    keywords: ["azure", "microsoft", "openai", "gpt", "enterprise"],
+    capabilities: ["chat"],
+    envVars: ["AZURE_OPENAI_API_KEY"],
+    vaultKeyId: "azure-openai-responses-api-key",
+    defaultModel: "gpt-4.1",
+    api: "azure-openai-responses",
+    keyUrl: "https://portal.azure.com/",
+    keyLabel: "Open Azure Portal",
+    domain: "azure.microsoft.com",
+    vendoredMarkId: "azure",
+    aliases: ["azure", "azure-openai"],
+  },
+  xiaomi: {
+    id: "xiaomi",
+    displayName: "Xiaomi MiMo",
+    modelSummary: "MiMo V2 · Flash & Pro",
+    keywords: ["xiaomi", "mimo", "flash", "coding"],
+    capabilities: ["chat"],
+    envVars: ["XIAOMI_API_KEY"],
+    vaultKeyId: "xiaomi-api-key",
+    defaultModel: "mimo-v2-flash",
+    api: "anthropic-messages",
+    baseUrl: "https://api.xiaomimimo.com/anthropic",
+    keyUrl: "https://platform.xiaomimimo.com/",
+    keyLabel: "Get a Xiaomi MiMo API key",
+    domain: "xiaomimimo.com",
+  },
+};
+
+export type PiProviderKeyStatus = {
+  id: PiKeyProviderId;
+  displayName: string;
+  connected: boolean;
+  source: ProviderKeySource;
+  hasVaultKey: boolean;
+  hasEnvKey: boolean;
+  envVar: string;
+};
+
+export type ProviderKeyStatusItem = {
+  id: VaultKeyProviderId;
+  displayName: string;
+  connected: boolean;
+  source: ProviderKeySource;
+  hasVaultKey: boolean;
+  hasEnvKey: boolean;
+  envVar?: string;
+};
+
+export type ProviderKeysStatusResponse = {
+  providers: ProviderKeyStatusItem[];
+  canEdit: boolean;
+};
+
+export type ProviderKeyMutationResponse = {
+  provider: ProviderKeyStatusItem;
+  removed?: boolean;
+};
+
 export type MediaProviderStatus = {
   id: CapabilityProviderId;
   displayName: string;
   description: string;
   connected: boolean;
   source: ProviderKeySource;
+  hasVaultKey?: boolean;
+  hasEnvKey?: boolean;
   capabilities: readonly ProviderCapability[];
   defaultModels: Readonly<Partial<Record<ProviderCapability, string>>>;
   imageModels?: readonly ProviderImageModelOption[];
@@ -316,6 +788,8 @@ export type WorkspaceVoiceSettings = {
 
 export type MediaSettingsResponse = {
   providers: MediaProviderStatus[];
+  /** Live key/OAuth/env connection status for all key-first Pi providers. */
+  piProviders?: PiProviderKeyStatus[];
   image: WorkspaceImageSettings;
   voice: WorkspaceVoiceSettings;
   canEdit: boolean;
@@ -325,10 +799,61 @@ export type UpdateMediaSettingsRequest = {
   image?: Partial<WorkspaceImageSettings>;
   voice?: Partial<WorkspaceVoiceSettings>;
   providerKey?: {
-    provider: CapabilityProviderId;
+    provider: VaultKeyProviderId;
     apiKey: string;
   };
 };
+
+export function isPiKeyProviderId(
+  id: string | undefined,
+): id is PiKeyProviderId {
+  if (!id) return false;
+  return (PI_KEY_PROVIDER_IDS as readonly string[]).includes(
+    id.trim().toLowerCase(),
+  );
+}
+
+export function getPiKeyProviderEntry(
+  id: string | undefined,
+): PiKeyProviderEntry | undefined {
+  if (!id) return undefined;
+  const normalized = id.trim().toLowerCase();
+  if (!Object.hasOwn(PI_KEY_PROVIDER_REGISTRY, normalized)) return undefined;
+  return PI_KEY_PROVIDER_REGISTRY[normalized as PiKeyProviderId];
+}
+
+export function isVaultKeyProviderId(
+  id: string | undefined,
+): id is VaultKeyProviderId {
+  if (!id) return false;
+  const normalized = id.trim().toLowerCase();
+  return (
+    Object.hasOwn(PROVIDER_REGISTRY, normalized) ||
+    Object.hasOwn(PI_KEY_PROVIDER_REGISTRY, normalized)
+  );
+}
+
+/** Returns the canonical encrypted Vault `keyId` for any core or Pi key-first provider. */
+export function vaultKeyIdForProvider(id: string): string {
+  const normalized = id.trim().toLowerCase();
+  if (Object.hasOwn(PROVIDER_REGISTRY, normalized)) {
+    return PROVIDER_REGISTRY[normalized as CapabilityProviderId].vaultKeyId;
+  }
+  if (Object.hasOwn(PI_KEY_PROVIDER_REGISTRY, normalized)) {
+    return PI_KEY_PROVIDER_REGISTRY[normalized as PiKeyProviderId].vaultKeyId;
+  }
+  return `${normalized}-api-key`;
+}
+
+/** Returns environment variable names checked for a core or Pi key-first provider. */
+export function envVarsForVaultProvider(
+  id: VaultKeyProviderId,
+): readonly string[] {
+  if (Object.hasOwn(PROVIDER_REGISTRY, id)) {
+    return PROVIDER_REGISTRY[id as CapabilityProviderId].envVars.apiKey ?? [];
+  }
+  return PI_KEY_PROVIDER_REGISTRY[id as PiKeyProviderId].envVars;
+}
 
 export function isVoiceProviderId(
   id: string | undefined,

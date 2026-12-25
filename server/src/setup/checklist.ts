@@ -8,6 +8,7 @@ const entitlementWarning = (
   _response: RuntimeEntitlementResponse,
 ): { status: string; code?: string } | null => null;
 
+import { PI_KEY_PROVIDER_REGISTRY } from "@openbot/shared/provider-registry";
 import type { ModelCheckOutcome } from "../model-availability-check";
 import type { BrokerProvider } from "../plugins/access";
 import type { PiProviderId } from "../runtime/provider-auth";
@@ -169,6 +170,30 @@ const KEY_NAME: Record<PiProviderId, string> = {
   opencode: "OPENCODE_API_KEY",
   "opencode-go": "OPENCODE_GO_API_KEY",
   xai: "XAI_API_KEY",
+  groq: PI_KEY_PROVIDER_REGISTRY.groq.envVars[0] ?? "GROQ_API_KEY",
+  deepseek: PI_KEY_PROVIDER_REGISTRY.deepseek.envVars[0] ?? "DEEPSEEK_API_KEY",
+  mistral: PI_KEY_PROVIDER_REGISTRY.mistral.envVars[0] ?? "MISTRAL_API_KEY",
+  fireworks:
+    PI_KEY_PROVIDER_REGISTRY.fireworks.envVars[0] ?? "FIREWORKS_API_KEY",
+  cerebras: PI_KEY_PROVIDER_REGISTRY.cerebras.envVars[0] ?? "CEREBRAS_API_KEY",
+  together: PI_KEY_PROVIDER_REGISTRY.together.envVars[0] ?? "TOGETHER_API_KEY",
+  minimax: PI_KEY_PROVIDER_REGISTRY.minimax.envVars[0] ?? "MINIMAX_API_KEY",
+  moonshotai:
+    PI_KEY_PROVIDER_REGISTRY.moonshotai.envVars[0] ?? "MOONSHOT_API_KEY",
+  "kimi-coding":
+    PI_KEY_PROVIDER_REGISTRY["kimi-coding"].envVars[0] ?? "KIMI_API_KEY",
+  zai: PI_KEY_PROVIDER_REGISTRY.zai.envVars[0] ?? "ZAI_API_KEY",
+  huggingface: PI_KEY_PROVIDER_REGISTRY.huggingface.envVars[0] ?? "HF_TOKEN",
+  "vercel-ai-gateway":
+    PI_KEY_PROVIDER_REGISTRY["vercel-ai-gateway"].envVars[0] ??
+    "AI_GATEWAY_API_KEY",
+  "amazon-bedrock":
+    PI_KEY_PROVIDER_REGISTRY["amazon-bedrock"].envVars[0] ??
+    "AWS_BEARER_TOKEN_BEDROCK",
+  "azure-openai-responses":
+    PI_KEY_PROVIDER_REGISTRY["azure-openai-responses"].envVars[0] ??
+    "AZURE_OPENAI_API_KEY",
+  xiaomi: PI_KEY_PROVIDER_REGISTRY.xiaomi.envVars[0] ?? "XIAOMI_API_KEY",
   ollama: "OLLAMA_BASE_URL",
 };
 const PROVIDER_NAME: Record<PiProviderId, string> = {
@@ -177,10 +202,27 @@ const PROVIDER_NAME: Record<PiProviderId, string> = {
   google: "Google",
   "openai-codex": "ChatGPT",
   "github-copilot": "GitHub Copilot",
-  openrouter: "OpenRouter",
-  opencode: "OpenCode",
-  "opencode-go": "OpenCode Go",
+  openrouter: PI_KEY_PROVIDER_REGISTRY.openrouter.displayName,
+  opencode: PI_KEY_PROVIDER_REGISTRY.opencode.displayName,
+  "opencode-go": PI_KEY_PROVIDER_REGISTRY["opencode-go"].displayName,
   xai: "xAI",
+  groq: PI_KEY_PROVIDER_REGISTRY.groq.displayName,
+  deepseek: PI_KEY_PROVIDER_REGISTRY.deepseek.displayName,
+  mistral: PI_KEY_PROVIDER_REGISTRY.mistral.displayName,
+  fireworks: PI_KEY_PROVIDER_REGISTRY.fireworks.displayName,
+  cerebras: PI_KEY_PROVIDER_REGISTRY.cerebras.displayName,
+  together: PI_KEY_PROVIDER_REGISTRY.together.displayName,
+  minimax: PI_KEY_PROVIDER_REGISTRY.minimax.displayName,
+  moonshotai: PI_KEY_PROVIDER_REGISTRY.moonshotai.displayName,
+  "kimi-coding": PI_KEY_PROVIDER_REGISTRY["kimi-coding"].displayName,
+  zai: PI_KEY_PROVIDER_REGISTRY.zai.displayName,
+  huggingface: PI_KEY_PROVIDER_REGISTRY.huggingface.displayName,
+  "vercel-ai-gateway":
+    PI_KEY_PROVIDER_REGISTRY["vercel-ai-gateway"].displayName,
+  "amazon-bedrock": PI_KEY_PROVIDER_REGISTRY["amazon-bedrock"].displayName,
+  "azure-openai-responses":
+    PI_KEY_PROVIDER_REGISTRY["azure-openai-responses"].displayName,
+  xiaomi: PI_KEY_PROVIDER_REGISTRY.xiaomi.displayName,
   ollama: "Ollama",
 };
 const BROKER = {

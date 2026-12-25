@@ -6,6 +6,12 @@ import {
   type OAuthCredentials,
 } from "@mariozechner/pi-ai";
 import { getOAuthApiKey, getOAuthProvider } from "@mariozechner/pi-ai/oauth";
+import {
+  getPiKeyProviderEntry,
+  PI_KEY_PROVIDER_IDS,
+  PI_KEY_PROVIDER_REGISTRY,
+  type PiKeyProviderId,
+} from "@openbot/shared/provider-registry";
 
 export type PiProviderId =
   | "anthropic"
@@ -13,11 +19,9 @@ export type PiProviderId =
   | "openai"
   | "openai-codex"
   | "github-copilot"
-  | "openrouter"
-  | "opencode"
-  | "opencode-go"
   | "xai"
-  | "ollama";
+  | "ollama"
+  | PiKeyProviderId;
 
 export type PiAuthMethod = "api_key" | "oauth" | "local";
 
@@ -159,12 +163,47 @@ const DEFAULT_MODELS: Record<PiProviderId, string> = {
   openai: "gpt-4.1",
   "openai-codex": "gpt-5.2-codex",
   "github-copilot": "claude-sonnet-4",
-  openrouter: "anthropic/claude-sonnet-4.5",
-  opencode: "claude-sonnet-4-5",
-  "opencode-go": "glm-5",
+  openrouter: PI_KEY_PROVIDER_REGISTRY.openrouter.defaultModel,
+  opencode: PI_KEY_PROVIDER_REGISTRY.opencode.defaultModel,
+  "opencode-go": PI_KEY_PROVIDER_REGISTRY["opencode-go"].defaultModel,
   xai: "grok-4",
+  groq: PI_KEY_PROVIDER_REGISTRY.groq.defaultModel,
+  deepseek: PI_KEY_PROVIDER_REGISTRY.deepseek.defaultModel,
+  mistral: PI_KEY_PROVIDER_REGISTRY.mistral.defaultModel,
+  fireworks: PI_KEY_PROVIDER_REGISTRY.fireworks.defaultModel,
+  cerebras: PI_KEY_PROVIDER_REGISTRY.cerebras.defaultModel,
+  together: PI_KEY_PROVIDER_REGISTRY.together.defaultModel,
+  minimax: PI_KEY_PROVIDER_REGISTRY.minimax.defaultModel,
+  moonshotai: PI_KEY_PROVIDER_REGISTRY.moonshotai.defaultModel,
+  "kimi-coding": PI_KEY_PROVIDER_REGISTRY["kimi-coding"].defaultModel,
+  zai: PI_KEY_PROVIDER_REGISTRY.zai.defaultModel,
+  huggingface: PI_KEY_PROVIDER_REGISTRY.huggingface.defaultModel,
+  "vercel-ai-gateway":
+    PI_KEY_PROVIDER_REGISTRY["vercel-ai-gateway"].defaultModel,
+  "amazon-bedrock": PI_KEY_PROVIDER_REGISTRY["amazon-bedrock"].defaultModel,
+  "azure-openai-responses":
+    PI_KEY_PROVIDER_REGISTRY["azure-openai-responses"].defaultModel,
+  xiaomi: PI_KEY_PROVIDER_REGISTRY.xiaomi.defaultModel,
   ollama: "llama3.2",
 };
+
+const PI_KEY_ALIAS_MAP: ReadonlyMap<string, PiKeyProviderId> = (() => {
+  const map = new Map<string, PiKeyProviderId>();
+  for (const id of PI_KEY_PROVIDER_IDS) {
+    map.set(id, id);
+    for (const alias of PI_KEY_PROVIDER_REGISTRY[id].aliases ?? []) {
+      map.set(alias, id);
+    }
+  }
+  return map;
+})();
+
+/** Providers whose upstream model IDs legitimately contain `/` vendor prefixes. */
+const SLASH_MODEL_PROVIDERS: ReadonlySet<PiProviderId> = new Set(
+  PI_KEY_PROVIDER_IDS.filter(
+    (id) => PI_KEY_PROVIDER_REGISTRY[id].slashModelIds,
+  ),
+);
 
 function readEnv(
   env: Record<string, string | undefined>,
@@ -205,13 +244,6 @@ export function normalizePiProvider(
     case "github-copilot":
     case "copilot":
       return "github-copilot";
-    case "openrouter":
-      return "openrouter";
-    case "opencode":
-    case "opencode-zen":
-      return "opencode";
-    case "opencode-go":
-      return "opencode-go";
     case "xai":
     case "x-ai":
     case "grok":
@@ -221,7 +253,7 @@ export function normalizePiProvider(
     case "openai-compatible":
       return "ollama";
     default:
-      return undefined;
+      return PI_KEY_ALIAS_MAP.get(value);
   }
 }
 
@@ -264,6 +296,12 @@ export function parseProviderAndModel(
           provider: "openrouter",
           modelId: rest.includes("/") ? rest : trimmedModel,
         };
+      }
+      if (normalizedExplicit && SLASH_MODEL_PROVIDERS.has(normalizedExplicit)) {
+        if (prefixProvider === normalizedExplicit) {
+          return { provider: normalizedExplicit, modelId: rest };
+        }
+        return { provider: normalizedExplicit, modelId: trimmedModel };
       }
       return {
         provider: normalizedExplicit ?? prefixProvider,
@@ -343,6 +381,14 @@ function inferProviderFromEnv(
   if (readEnv(env, "XAI_API_KEY")) {
     return "xai";
   }
+  for (const id of PI_KEY_PROVIDER_IDS) {
+    if (id === "openrouter" || id === "opencode" || id === "opencode-go") {
+      continue;
+    }
+    if (readEnv(env, ...PI_KEY_PROVIDER_REGISTRY[id].envVars)) {
+      return id;
+    }
+  }
   if (readEnv(env, "OLLAMA_BASE_URL", "OLLAMA_HOST")) {
     return "ollama";
   }
@@ -356,7 +402,12 @@ function findCatalogModel(
   provider: Exclude<PiProviderId, "ollama">,
   modelId: string,
 ): Model<Api> | undefined {
-  const models = getModels(provider as KnownProvider) as Model<Api>[];
+  let models: Model<Api>[];
+  try {
+    models = (getModels(provider as KnownProvider) as Model<Api>[]) ?? [];
+  } catch {
+    return undefined;
+  }
   const exact = models.find((m) => m.id === modelId);
   if (exact) return exact;
   const lower = modelId.toLowerCase();
@@ -507,6 +558,33 @@ function buildCustomModel(
       input: ["text", "image"],
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: 131_072,
+      maxTokens: 16_384,
+    };
+  }
+
+  const piKeyEntry = getPiKeyProviderEntry(provider);
+  if (piKeyEntry) {
+    const resolvedBase = (() => {
+      const raw = baseUrl ?? piKeyEntry.baseUrl;
+      if (!raw) return "";
+      if (piKeyEntry.api === "anthropic-messages") {
+        return normalizeAnthropicBaseUrl(raw);
+      }
+      if (piKeyEntry.api === "openai-completions") {
+        return normalizeOpenAICompatibleBaseUrl(raw);
+      }
+      return raw.trim().replace(/\/+$/, "");
+    })();
+    return {
+      id: modelId,
+      name: modelId,
+      api: piKeyEntry.api,
+      provider,
+      baseUrl: resolvedBase,
+      reasoning: true,
+      input: ["text", "image"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 128_000,
       maxTokens: 16_384,
     };
   }
@@ -1020,6 +1098,47 @@ export async function resolvePiProviderAuth(
     apiKey = explicitKey ?? keyEnv?.value ?? "ollama";
     authMethod = "local";
     authSource = explicitKey ? "explicit" : (keyEnv?.key ?? "ollama:local");
+  } else {
+    const piKeyEntry = getPiKeyProviderEntry(provider);
+    if (piKeyEntry) {
+      if (provider === "azure-openai-responses" && !baseUrl) {
+        const azureBase = readEnv(env, "AZURE_OPENAI_BASE_URL")?.value;
+        if (azureBase) {
+          baseUrl = azureBase;
+        } else {
+          const resourceName = readEnv(
+            env,
+            "AZURE_OPENAI_RESOURCE_NAME",
+          )?.value;
+          if (resourceName) {
+            baseUrl = `https://${resourceName}.openai.azure.com/openai/v1`;
+          }
+        }
+      }
+      if (explicitKey) {
+        apiKey = explicitKey;
+        authMethod = "api_key";
+        authSource = "explicit";
+      } else {
+        const keyEnv = readEnv(
+          env,
+          ...piKeyEntry.envVars,
+          ...(piKeyEntry.runtimeFallbackEnvVars ?? []),
+        );
+        if (keyEnv) {
+          apiKey = keyEnv.value;
+          authMethod = "api_key";
+          authSource = keyEnv.key;
+        }
+      }
+      if (!apiKey) {
+        const envHint = piKeyEntry.envVars.join(" or ");
+        throw new PiProviderAuthError(
+          provider,
+          `${piKeyEntry.displayName} credentials are not configured. Set ${envHint} (or add a ${piKeyEntry.displayName} key in Settings).`,
+        );
+      }
+    }
   }
 
   const modelId = parsed.modelId || defaultPiModelFor(provider);

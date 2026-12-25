@@ -2,6 +2,10 @@ import { Combobox as ComboboxPrimitive } from "@base-ui/react";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import {
+  PI_KEY_PROVIDER_IDS,
+  PI_KEY_PROVIDER_REGISTRY,
+} from "@openbot/shared/provider-registry";
+import {
   IconBrain,
   IconChevronDown,
   IconChevronRight,
@@ -280,20 +284,23 @@ const PROVIDER_FALLBACK_LABELS: Readonly<Record<string, string>> = {
   google: "Google Gemini",
   openai: "OpenAI",
   "openai-codex": "ChatGPT",
-  openrouter: "OpenRouter",
   "github-copilot": "GitHub Copilot",
-  opencode: "OpenCode",
-  "opencode-go": "OpenCode Go",
   xai: "xAI",
   ollama: "Ollama",
+  ...Object.fromEntries(
+    PI_KEY_PROVIDER_IDS.map((id) => [
+      id,
+      PI_KEY_PROVIDER_REGISTRY[id].displayName,
+    ]),
+  ),
 };
 
 const PROVIDER_DOMAINS: Readonly<Record<string, string>> = {
-  openrouter: "openrouter.ai",
   "github-copilot": "github.com",
-  opencode: "opencode.ai",
-  "opencode-go": "opencode.ai",
   ollama: "ollama.com",
+  ...Object.fromEntries(
+    PI_KEY_PROVIDER_IDS.map((id) => [id, PI_KEY_PROVIDER_REGISTRY[id].domain]),
+  ),
 };
 
 type ProviderModelGroup = {
