@@ -141,6 +141,11 @@ async function handleMsg(msg: Record<string, unknown>) {
   }
 
   if (msg.type === "user") {
+    if (mode === "hung-init") {
+      // Deliberately never emits system:init to test startup AbortSignal cleanup
+      return;
+    }
+
     if (mode === "delayed-init-interrupt") {
       setTimeout(() => {
         emitInit();
@@ -150,6 +155,37 @@ async function handleMsg(msg: Record<string, unknown>) {
 
     if (!initEmitted) {
       emitInit();
+    }
+
+    if (mode === "steer-mid-turn") {
+      const text = String(((msg.message as Record<string, unknown>) || {}).content || "");
+      if (text.startsWith("STEER:")) {
+        emit({
+          type: "stream_event",
+          event: {
+            type: "content_block_delta",
+            delta: { type: "text_delta", text: "STEERED_OK:" + text },
+          },
+        });
+        emit({
+          type: "result",
+          subtype: "success",
+          is_error: false,
+          session_id: "claude_sess_real_42",
+          total_cost_usd: 0.02,
+          result: "Steered turn finished.",
+        });
+      } else {
+        // Initial turn stays active waiting for interrupt -> steer
+        emit({
+          type: "stream_event",
+          event: {
+            type: "content_block_delta",
+            delta: { type: "text_delta", text: "INITIAL_STREAMING" },
+          },
+        });
+      }
+      return;
     }
 
     if (mode === "env-and-flags") {
@@ -751,5 +787,90 @@ describe("ClaudeNativeDriver", () => {
         interrupt: false,
       },
     });
+  });
+
+  test("steerRun(mode='steer') suppresses premature run.terminal:cancelled and keeps AbortSignal attached", async () => {
+    setEnvTemp({ MOCK_CLAUDE_MODE: "steer-mid-turn" });
+    const driver = createClaudeNativeDriver();
+    activeDrivers.push(driver);
+    const events: BgAgentEvent[] = [];
+    const ac = new AbortController();
+
+    const handle = await driver.startOrResumeRun(
+      makeCtx(),
+      makeInput({ prompt: "Initial long task", signal: ac.signal }),
+      (e) => events.push(e),
+    );
+    await waitFor(() =>
+      events.find(
+        (e) => e.type === "text.delta" && e.delta === "INITIAL_STREAMING",
+      ),
+    );
+
+    await driver.steerRun(makeCtx(), handle, "STEER:switch to plan B", "steer");
+
+    const terminals = await waitFor(() => {
+      const list = events.filter(
+        (e): e is Extract<BgAgentEvent, { type: "run.terminal" }> =>
+          e.type === "run.terminal",
+      );
+      return list.length > 0 ? list : undefined;
+    });
+
+    // Must NOT emit a premature cancelled terminal during steer interrupt!
+    expect(terminals).toHaveLength(1);
+    expect(terminals[0]?.outcome).toBe("completed");
+    expect(terminals[0]?.summary).toBe("Steered turn finished.");
+    expect(
+      events.some((e) => e.type === "status" && e.status === "cancelled"),
+    ).toBe(false);
+    expect(
+      events.some(
+        (e) =>
+          e.type === "text.delta" &&
+          e.delta === "STEERED_OK:STEER:switch to plan B",
+      ),
+    ).toBe(true);
+  });
+
+  test("aborts promptly on pre-system:init AbortSignal without hanging initTimeoutMs and cleans up prior runId on live reuse", async () => {
+    setEnvTemp({ MOCK_CLAUDE_MODE: "hung-init" });
+    const driver = createClaudeNativeDriver({ initTimeoutMs: 10_000 });
+    activeDrivers.push(driver);
+    const ac = new AbortController();
+
+    const startedAt = Date.now();
+    const startPromise = driver.startOrResumeRun(
+      makeCtx(),
+      makeInput({ signal: ac.signal }),
+      () => {},
+    );
+    setTimeout(() => ac.abort(), 40);
+
+    await expect(startPromise).rejects.toThrow(/aborted/i);
+    // Must abort promptly (well below 10_000ms initTimeoutMs)
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
+
+    // Live session reuse updates runId cleanly without pinning prior runId
+    setEnvTemp({ MOCK_CLAUDE_MODE: "env-and-flags" });
+    const ev1: BgAgentEvent[] = [];
+    const h1 = await driver.startOrResumeRun(
+      makeCtx(),
+      makeInput({ runId: "bgr_run_1" }),
+      (e) => ev1.push(e),
+    );
+    await waitFor(() => ev1.find((e) => e.type === "run.terminal"));
+
+    const ev2: BgAgentEvent[] = [];
+    const h2 = await driver.startOrResumeRun(
+      makeCtx(),
+      makeInput({
+        runId: "bgr_run_2",
+        externalSessionId: h1.externalSessionId,
+      }),
+      (e) => ev2.push(e),
+    );
+    expect(h2.externalSessionId).toBe(h1.externalSessionId);
+    await waitFor(() => ev2.find((e) => e.type === "run.terminal"));
   });
 });

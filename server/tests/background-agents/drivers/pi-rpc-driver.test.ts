@@ -141,6 +141,19 @@ async function handleCmd(cmd: Record<string, unknown>) {
   }
 
   if (type === "prompt") {
+    if (mode === "delayed-prompt-abort") {
+      await Bun.sleep(120);
+      emit({
+        type: "response",
+        id,
+        command: "prompt",
+        success: true,
+        data: { disposition: "started" },
+      });
+      emit({ type: "agent_start" });
+      return;
+    }
+
     if (mode === "handled-disposition") {
       // Sep-2026 disposition: "handled" — deliberately DO NOT emit agent_settled!
       emit({
@@ -169,6 +182,15 @@ async function handleCmd(cmd: Record<string, unknown>) {
         hasAuthSecret: "BETTER_AUTH_SECRET" in process.env,
         hasAgentToolToken: "AGENT_TOOL_TOKEN" in process.env,
         hasAnthropicKey: "ANTHROPIC_API_KEY" in process.env,
+        hasOpenAiKey: "OPENAI_API_KEY" in process.env,
+        hasGeminiKey: "GEMINI_API_KEY" in process.env,
+        hasOpenRouterKey: "OPENROUTER_API_KEY" in process.env,
+        hasAnthropicOAuthToken: "ANTHROPIC_OAUTH_TOKEN" in process.env,
+        hasXaiKey: "XAI_API_KEY" in process.env,
+        hasCopilotToken: "COPILOT_GITHUB_TOKEN" in process.env,
+        hasDeepseekKey: "DEEPSEEK_API_KEY" in process.env,
+        hasMistralKey: "MISTRAL_API_KEY" in process.env,
+        hasGroqKey: "GROQ_API_KEY" in process.env,
         customAllowed: process.env.CUSTOM_PI_VAR ?? null,
       };
       emit({ type: "agent_start" });
@@ -450,6 +472,15 @@ describe("PiRpcDriver", () => {
       BETTER_AUTH_SECRET: "secret-auth",
       AGENT_TOOL_TOKEN: "secret-tool",
       ANTHROPIC_API_KEY: "sk-ant-strip-in-oauth",
+      OPENAI_API_KEY: "sk-openai-host-secret",
+      GEMINI_API_KEY: "gemini-host-secret",
+      OPENROUTER_API_KEY: "openrouter-host-secret",
+      ANTHROPIC_OAUTH_TOKEN: "ant-oauth-host-secret",
+      XAI_API_KEY: "xai-host-secret",
+      COPILOT_GITHUB_TOKEN: "gh-copilot-host-secret",
+      DEEPSEEK_API_KEY: "deepseek-host-secret",
+      MISTRAL_API_KEY: "mistral-host-secret",
+      GROQ_API_KEY: "groq-host-secret",
       CUSTOM_PI_VAR: "pi-allowed-ok",
     });
 
@@ -461,7 +492,33 @@ describe("PiRpcDriver", () => {
     });
     expect("DATABASE_URL" in directEnv).toBe(false);
     expect("ANTHROPIC_API_KEY" in directEnv).toBe(false);
+    expect("OPENAI_API_KEY" in directEnv).toBe(false);
+    expect("GEMINI_API_KEY" in directEnv).toBe(false);
+    expect("OPENROUTER_API_KEY" in directEnv).toBe(false);
+    expect("ANTHROPIC_OAUTH_TOKEN" in directEnv).toBe(false);
+    expect("XAI_API_KEY" in directEnv).toBe(false);
+    expect("COPILOT_GITHUB_TOKEN" in directEnv).toBe(false);
+    expect("DEEPSEEK_API_KEY" in directEnv).toBe(false);
+    expect("MISTRAL_API_KEY" in directEnv).toBe(false);
+    expect("GROQ_API_KEY" in directEnv).toBe(false);
     expect(directEnv.CUSTOM_PI_VAR).toBe("pi-allowed-ok");
+
+    // Non-allowlisted provider keys must also NOT leak under api_key mode unless explicitly allowlisted
+    const apiModeDefaultEnv = buildPiChildEnv({
+      authMode: "api_key",
+      commandConfig: { envAllowlist: [] },
+    });
+    expect("OPENAI_API_KEY" in apiModeDefaultEnv).toBe(false);
+    expect("GEMINI_API_KEY" in apiModeDefaultEnv).toBe(false);
+    expect("ANTHROPIC_API_KEY" in apiModeDefaultEnv).toBe(false);
+
+    // Explicitly allowlisted provider key passes under api_key mode
+    const apiModeAllowedEnv = buildPiChildEnv({
+      authMode: "api_key",
+      commandConfig: { envAllowlist: ["OPENAI_API_KEY", "ANTHROPIC_API_KEY"] },
+    });
+    expect(apiModeAllowedEnv.OPENAI_API_KEY).toBe("sk-openai-host-secret");
+    expect(apiModeAllowedEnv.ANTHROPIC_API_KEY).toBe("sk-ant-strip-in-oauth");
 
     const driver = createPiRpcDriver();
     activeDrivers.push(driver);
@@ -521,6 +578,15 @@ describe("PiRpcDriver", () => {
     expect(snap.hasAuthSecret).toBe(false);
     expect(snap.hasAgentToolToken).toBe(false);
     expect(snap.hasAnthropicKey).toBe(false);
+    expect(snap.hasOpenAiKey).toBe(false);
+    expect(snap.hasGeminiKey).toBe(false);
+    expect(snap.hasOpenRouterKey).toBe(false);
+    expect(snap.hasAnthropicOAuthToken).toBe(false);
+    expect(snap.hasXaiKey).toBe(false);
+    expect(snap.hasCopilotToken).toBe(false);
+    expect(snap.hasDeepseekKey).toBe(false);
+    expect(snap.hasMistralKey).toBe(false);
+    expect(snap.hasGroqKey).toBe(false);
     expect(snap.customAllowed).toBe("pi-allowed-ok");
   });
 
@@ -831,5 +897,48 @@ describe("PiRpcDriver", () => {
     ) as string[];
     expect(seq.indexOf("clear_queue")).toBeGreaterThan(-1);
     expect(seq.indexOf("abort")).toBeGreaterThan(seq.indexOf("clear_queue"));
+  });
+
+  test("AbortSignal firing while prompt RPC is in flight still delivers clear_queue then abort", async () => {
+    setEnvTemp({ MOCK_PI_MODE: "delayed-prompt-abort" });
+    const driver = createPiRpcDriver();
+    activeDrivers.push(driver);
+    const ac = new AbortController();
+    const events: BgAgentEvent[] = [];
+
+    const startPromise = driver.startOrResumeRun(
+      makeCtx(),
+      makeInput({ signal: ac.signal }),
+      (e) => events.push(e),
+    );
+
+    // Wait for get_state to complete and prompt RPC to be in flight, then abort!
+    await waitFor(() => events.find((e) => e.type === "session.bound"));
+    await Bun.sleep(25);
+    ac.abort();
+
+    await startPromise;
+
+    const terminal = await waitFor(() =>
+      events.find(
+        (e): e is Extract<BgAgentEvent, { type: "run.terminal" }> =>
+          e.type === "run.terminal",
+      ),
+    );
+    expect(terminal.outcome).toBe("cancelled");
+
+    const seqEv = events.find(
+      (e): e is Extract<BgAgentEvent, { type: "text.delta" }> =>
+        e.type === "text.delta" && e.delta.startsWith("CANCEL_SEQUENCE:"),
+    );
+    const seq = JSON.parse(
+      seqEv!.delta.slice("CANCEL_SEQUENCE:".length),
+    ) as string[];
+    const promptIdx = seq.indexOf("prompt");
+    const clearIdx = seq.indexOf("clear_queue");
+    const abortIdx = seq.indexOf("abort");
+    expect(promptIdx).toBeGreaterThan(-1);
+    expect(clearIdx).toBeGreaterThan(promptIdx);
+    expect(abortIdx).toBeGreaterThan(clearIdx);
   });
 });

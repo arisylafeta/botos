@@ -604,11 +604,13 @@ export class CodexAppServerDriver implements BackgroundAgentDriver {
             this.sessionKey(ctx.connectionId, input.externalSessionId),
           )
         : undefined;
+    let spawnedNew = false;
 
     if (session && !session.disposed) {
       session.onEvent = onEvent;
       session.cancelRequested = false;
     } else {
+      spawnedNew = true;
       session = await this.spawnAndInitialize(ctx, cwd, onEvent, input.signal);
       let threadId: string;
       let resolvedModel = input.model;
@@ -686,7 +688,7 @@ export class CodexAppServerDriver implements BackgroundAgentDriver {
         sandboxPolicy: turnConfig.sandboxPolicy,
       });
     } catch (err) {
-      if (!canReuse) {
+      if (spawnedNew) {
         const key = this.sessionKey(
           ctx.connectionId,
           session.externalSessionId,

@@ -157,9 +157,10 @@ interface ClaudeSession {
   initReceived: boolean;
   initReady: Promise<void>;
   resolveInit: () => void;
-  rejectInit: (err: Error) => void;
+  rejectInit: (err: unknown) => void;
   turnActive: boolean;
   cancelRequested: boolean;
+  steerInterruptPending: boolean;
   receivedPartialText: boolean;
   receivedPartialThought: boolean;
   seenToolCallIds: Set<string>;
@@ -750,9 +751,14 @@ export class ClaudeNativeDriver implements BackgroundAgentDriver {
         : undefined;
 
     if (existing && !existing.disposed) {
+      const oldRunKey = this.runKey(ctx.connectionId, existing.runId);
+      if (this.sessionsByRun.get(oldRunKey) === existing) {
+        this.sessionsByRun.delete(oldRunKey);
+      }
       existing.onEvent = onEvent;
       existing.runId = input.runId;
       existing.cancelRequested = false;
+      existing.steerInterruptPending = false;
       this.resetTurnState(existing);
       this.sessionsByRun.set(
         this.runKey(ctx.connectionId, input.runId),
@@ -787,7 +793,7 @@ export class ClaudeNativeDriver implements BackgroundAgentDriver {
     this.trackProcess(ctx.connectionId, proc);
 
     let resolveInit!: () => void;
-    let rejectInit!: (err: Error) => void;
+    let rejectInit!: (err: unknown) => void;
     const initReady = new Promise<void>((resolve, reject) => {
       resolveInit = resolve;
       rejectInit = reject;
@@ -809,6 +815,7 @@ export class ClaudeNativeDriver implements BackgroundAgentDriver {
       rejectInit,
       turnActive: true,
       cancelRequested: false,
+      steerInterruptPending: false,
       receivedPartialText: false,
       receivedPartialThought: false,
       seenToolCallIds: new Set(),
@@ -880,12 +887,33 @@ export class ClaudeNativeDriver implements BackgroundAgentDriver {
     await this.waitForInit(session);
 
     if (mode === "steer" && session.turnActive) {
+      session.steerInterruptPending = true;
       const settledPromise = this.waitForTurnSettled(
         session,
         this.options.interruptWaitMs ?? 5_000,
       );
       this.sendInterruptFrame(session);
-      await settledPromise;
+      try {
+        await settledPromise;
+      } finally {
+        session.steerInterruptPending = false;
+      }
+      if (session.disposed) {
+        throw new Error(
+          `Claude native session disposed during steer for ${ref.externalSessionId}`,
+        );
+      }
+      session.cancelRequested = false;
+      this.resetTurnState(session);
+      this.writeUserPrompt(session, instruction);
+      session.onEvent({ type: "status", status: "running", ts: Date.now() });
+      return;
+    }
+
+    if (session.turnActive) {
+      // Queue follow-up/auto onto stdin without clobbering the active streaming turn's state.
+      this.writeUserPrompt(session, instruction);
+      return;
     }
 
     session.cancelRequested = false;
@@ -1701,6 +1729,15 @@ export class ClaudeNativeDriver implements BackgroundAgentDriver {
         const resultText = asString(parsed.result);
 
         session.turnActive = false;
+
+        if (session.steerInterruptPending && !session.cancelRequested) {
+          // Expected interrupted ack for an in-flight steerRun(..., "steer"):
+          // suppress premature run.terminal: cancelled and preserve AbortSignal.
+          session.steerInterruptPending = false;
+          this.flushTurnSettledWaiters(session);
+          return;
+        }
+
         session.abortCleanup?.();
         session.abortCleanup = undefined;
         this.flushTurnSettledWaiters(session);
@@ -1746,15 +1783,16 @@ export class ClaudeNativeDriver implements BackgroundAgentDriver {
     session.abortCleanup?.();
     const onAbort = () => {
       session.cancelRequested = true;
-      void this.waitForInit(session)
-        .then(() => {
-          if (!session.disposed && session.turnActive) {
-            this.sendInterruptFrame(session);
-          }
-        })
-        .catch(() => {
-          // Process exited before init
-        });
+      if (!session.initReceived) {
+        // Abort promptly during startup instead of hanging for initTimeoutMs.
+        session.rejectInit(
+          new DOMException("Run aborted before system:init", "AbortError"),
+        );
+        return;
+      }
+      if (!session.disposed && session.turnActive) {
+        this.sendInterruptFrame(session);
+      }
     };
     signal.addEventListener("abort", onAbort, { once: true });
     session.abortCleanup = () => {

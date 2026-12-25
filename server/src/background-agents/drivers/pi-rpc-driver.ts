@@ -49,15 +49,6 @@ const BASE_SAFE_ENV_KEYS = [
   "no_proxy",
   "PI_CODING_AGENT_DIR",
   "PI_CODING_AGENT_SESSION_DIR",
-  "ANTHROPIC_OAUTH_TOKEN",
-  "OPENAI_API_KEY",
-  "GEMINI_API_KEY",
-  "OPENROUTER_API_KEY",
-  "XAI_API_KEY",
-  "COPILOT_GITHUB_TOKEN",
-  "DEEPSEEK_API_KEY",
-  "MISTRAL_API_KEY",
-  "GROQ_API_KEY",
 ] as const;
 
 export const PI_RPC_CAPABILITIES: DriverCapabilities = {
@@ -112,6 +103,7 @@ interface PiSession {
   model?: string;
   runId: string;
   turnSettled: boolean;
+  promptInFlight: boolean;
   cancelRequested: boolean;
   terminalEmitted: boolean;
   lastAssistantText?: string;
@@ -130,9 +122,6 @@ export function buildPiChildEnv(
   sourceEnv: Record<string, string | undefined> = process.env,
 ): Record<string, string> {
   const allow = new Set<string>(BASE_SAFE_ENV_KEYS);
-  if (ctx.authMode !== "consumer_oauth") {
-    allow.add("ANTHROPIC_API_KEY");
-  }
   for (const key of ctx.commandConfig?.envAllowlist ?? []) {
     allow.add(key);
   }
@@ -593,6 +582,7 @@ export class PiRpcDriver implements BackgroundAgentDriver {
             this.sessionKey(ctx.connectionId, input.externalSessionId),
           )
         : undefined;
+    let spawnedNew = false;
 
     if (session && !session.disposed) {
       session.onEvent = onEvent;
@@ -602,6 +592,7 @@ export class PiRpcDriver implements BackgroundAgentDriver {
       session.lastAssistantText = undefined;
       session.lastError = undefined;
     } else {
+      spawnedNew = true;
       const spawned = this.spawnSession(
         ctx,
         input,
@@ -672,6 +663,20 @@ export class PiRpcDriver implements BackgroundAgentDriver {
       );
     }
 
+    if (input.signal.aborted) {
+      if (spawnedNew) {
+        const key = this.sessionKey(
+          ctx.connectionId,
+          session.externalSessionId,
+        );
+        if (this.sessions.get(key) === session) {
+          this.sessions.delete(key);
+        }
+        await this.destroySession(session);
+      }
+      throw new DOMException("Run aborted before prompt", "AbortError");
+    }
+
     onEvent({
       type: "session.bound",
       externalSessionId: session.externalSessionId,
@@ -683,21 +688,46 @@ export class PiRpcDriver implements BackgroundAgentDriver {
       ts: Date.now(),
     });
 
+    session.promptInFlight = true;
+    session.turnSettled = false;
+    session.terminalEmitted = false;
     this.bindAbortSignal(session, input.signal);
 
     const promptText = input.instructions
       ? `${input.instructions}\n\n${input.prompt}`
       : input.prompt;
 
-    const promptRes = await this.sendCommand(session, {
-      type: "prompt",
-      message: promptText,
-    });
+    let promptRes: PiRpcResponse;
+    try {
+      promptRes = await this.sendCommand(session, {
+        type: "prompt",
+        message: promptText,
+      });
+    } catch (err) {
+      session.promptInFlight = false;
+      session.turnSettled = true;
+      session.abortCleanup?.();
+      session.abortCleanup = undefined;
+      if (spawnedNew) {
+        const key = this.sessionKey(
+          ctx.connectionId,
+          session.externalSessionId,
+        );
+        if (this.sessions.get(key) === session) {
+          this.sessions.delete(key);
+        }
+        await this.destroySession(session);
+      }
+      throw err;
+    }
+    session.promptInFlight = false;
 
     if (!promptRes.success) {
       const errMsg = promptRes.error ?? "Pi prompt command failed";
       session.turnSettled = true;
       session.terminalEmitted = true;
+      session.abortCleanup?.();
+      session.abortCleanup = undefined;
       onEvent({ type: "status", status: "failed", ts: Date.now() });
       onEvent({
         type: "run.terminal",
@@ -736,6 +766,9 @@ export class PiRpcDriver implements BackgroundAgentDriver {
       session.turnSettled = false;
       session.terminalEmitted = false;
       onEvent({ type: "status", status: "running", ts: Date.now() });
+      if (input.signal.aborted || session.cancelRequested) {
+        this.dispatchAbortCommands(session);
+      }
     }
 
     return {
@@ -1024,6 +1057,7 @@ export class PiRpcDriver implements BackgroundAgentDriver {
       model: input.model,
       runId: input.runId,
       turnSettled: true,
+      promptInFlight: false,
       cancelRequested: false,
       terminalEmitted: false,
       pendingRpcs: new Map(),
@@ -1581,20 +1615,30 @@ export class PiRpcDriver implements BackgroundAgentDriver {
     }
   }
 
+  private dispatchAbortCommands(session: PiSession): void {
+    if (session.disposed || session.turnSettled) return;
+    void this.sendCommand(session, { type: "clear_queue" })
+      .catch(() => {})
+      .finally(() => {
+        if (!session.disposed && !session.turnSettled) {
+          void this.sendCommand(session, { type: "abort" }).catch(() => {
+            void this.destroySession(session);
+          });
+        }
+      });
+  }
+
   private bindAbortSignal(session: PiSession, signal: AbortSignal): void {
     session.abortCleanup?.();
     const onAbort = () => {
       session.cancelRequested = true;
-      if (!session.disposed && !session.turnSettled) {
-        void this.sendCommand(session, { type: "clear_queue" })
-          .catch(() => {})
-          .finally(() => {
-            if (!session.disposed) {
-              void this.sendCommand(session, { type: "abort" }).catch(() => {
-                void this.destroySession(session);
-              });
-            }
-          });
+      // If prompt RPC is still in flight, startOrResumeRun dispatches clear_queue + abort right after prompt returns.
+      if (
+        !session.disposed &&
+        !session.promptInFlight &&
+        !session.turnSettled
+      ) {
+        this.dispatchAbortCommands(session);
       }
     };
     signal.addEventListener("abort", onAbort, { once: true });
