@@ -883,12 +883,12 @@ function ArtifactPaneLauncher({
 
   return (
     <div
-      className="min-h-0 flex-1 overflow-y-auto px-4 py-4 outline-none sm:px-5"
+      className="min-h-0 flex-1 overflow-y-auto px-4 py-4 outline-none sm:px-5 md:px-6 md:py-5"
       data-slot="artifact-pane-launcher"
       ref={launcherRef}
       tabIndex={-1}
     >
-      <div className="mx-auto flex w-full max-w-lg flex-col gap-3">
+      <div className="flex w-full max-w-xl flex-col gap-3">
         {/* Search bar */}
         <div className="liquid-field flex h-9 w-full items-center gap-2 rounded-lg border border-hairline bg-foreground/[0.04] px-2.5 transition-colors focus-within:bg-foreground/[0.06] focus-within:ring-2 focus-within:ring-(--focus-ring) max-md:h-11 motion-reduce:transition-none">
           <IconSearch
