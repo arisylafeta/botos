@@ -1,5 +1,4 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import PQueue from "p-queue";
 
 /**
  * One run's calls to its apps: a few at a time, and a read asked twice answered once.
@@ -50,12 +49,37 @@ export function sameArguments(args: unknown): string {
   );
 }
 
+/** FIFO async concurrency gate replacing `p-queue` for per-run app call throttling. */
+function createConcurrencyQueue(limit: number) {
+  const max = Math.max(1, Math.floor(limit));
+  let active = 0;
+  const waiters: Array<() => void> = [];
+
+  const release = () => {
+    active -= 1;
+    const next = waiters.shift();
+    if (next) next();
+  };
+
+  return async function add<T>(work: () => Promise<T>): Promise<T> {
+    if (active >= max) {
+      await new Promise<void>((resolve) => {
+        waiters.push(resolve);
+      });
+    }
+    active += 1;
+    try {
+      return await work();
+    } finally {
+      release();
+    }
+  };
+}
+
 export function runCalls(limit: number = MAX_APP_CALLS_AT_ONCE): RunCalls {
-  const queue = new PQueue({ concurrency: limit });
+  const inTurn = createConcurrencyQueue(limit);
   /** Reads asked for in this run, by key: answered, or still on their way. */
   const reads = new Map<string, Promise<AppCallAnswer>>();
-  const inTurn = (make: () => Promise<AppCallAnswer>) =>
-    queue.add(make) as Promise<AppCallAnswer>;
 
   return {
     async call(key, make) {

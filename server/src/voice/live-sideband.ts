@@ -8,7 +8,6 @@ import {
   type Tool,
 } from "@ag-ui/client";
 import type { Observable } from "rxjs";
-import WebSocket, { type RawData } from "ws";
 import {
   createVoiceCallTracer,
   type DelegationTraceHandle,
@@ -253,11 +252,19 @@ function emitVoiceTrace(payload: Record<string, unknown>): void {
   console.info(JSON.stringify(payload));
 }
 
-function rawDataToString(data: RawData): string {
+async function rawDataToString(data: unknown): Promise<string> {
   if (typeof data === "string") return data;
   if (Buffer.isBuffer(data)) return data.toString("utf8");
-  if (Array.isArray(data)) return Buffer.concat(data).toString("utf8");
-  return Buffer.from(data).toString("utf8");
+  if (data instanceof ArrayBuffer) return Buffer.from(data).toString("utf8");
+  if (ArrayBuffer.isView(data)) {
+    return Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString(
+      "utf8",
+    );
+  }
+  if (typeof Blob !== "undefined" && data instanceof Blob) {
+    return data.text();
+  }
+  return String(data ?? "");
 }
 
 function truncateCleanly(text: string, maxChars: number): string {
@@ -986,6 +993,7 @@ export class LiveSidebandSession {
   private readonly listeners = new Set<LiveSidebandListener>();
 
   private ws: WebSocket | null = null;
+  private detachWsListeners: (() => void) | null = null;
   private outbox: OutboxEntry[] = [];
   private generation = 0;
   private active: ActiveDelegation | undefined;
@@ -1136,7 +1144,11 @@ export class LiveSidebandSession {
   private openSocket(isInitial: boolean): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       let settled = false;
-      const ws = new WebSocket(this.buildWsUrl(), {
+      const BunWebSocket = WebSocket as unknown as new (
+        url: string,
+        options: { headers?: Record<string, string> },
+      ) => WebSocket;
+      const ws = new BunWebSocket(this.buildWsUrl(), {
         headers: {
           Authorization: `Bearer ${this.apiKey}`,
         },
@@ -1150,23 +1162,7 @@ export class LiveSidebandSession {
         }
       };
 
-      this.openTimer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        this.detachSocket(ws);
-        if (isInitial) {
-          reject(
-            new VoiceError(
-              "The voice service could not be reached. Please retry.",
-            ),
-          );
-        } else {
-          resolve();
-          this.scheduleReconnect();
-        }
-      }, this.openTimeoutMs);
-
-      ws.on("open", () => {
+      const onOpen = () => {
         clearOpenTimer();
         if (this.tornDown) {
           this.detachSocket(ws);
@@ -1182,14 +1178,21 @@ export class LiveSidebandSession {
           settled = true;
           resolve();
         }
-      });
+      };
 
-      ws.on("message", (data: RawData) => {
+      const onMessage = (event: MessageEvent) => {
         if (this.tornDown) return;
-        this.handleInboundRaw(rawDataToString(data));
-      });
+        const data = event.data;
+        if (typeof data === "string") {
+          this.handleInboundRaw(data);
+          return;
+        }
+        void rawDataToString(data).then((text) => {
+          if (!this.tornDown) this.handleInboundRaw(text);
+        });
+      };
 
-      ws.on("error", () => {
+      const onError = () => {
         // Error is followed by close; handled in close or initial open rejection.
         if (!settled && isInitial) {
           clearOpenTimer();
@@ -1201,12 +1204,14 @@ export class LiveSidebandSession {
             ),
           );
         }
-      });
+      };
 
-      ws.on("close", (code: number) => {
+      const onClose = (event: CloseEvent) => {
+        const code = event.code;
         clearOpenTimer();
         if (this.ws === ws) {
           this.ws = null;
+          this.detachWsListeners = null;
         }
         if (this.tornDown) {
           if (!settled) {
@@ -1240,13 +1245,43 @@ export class LiveSidebandSession {
         } else {
           this.scheduleReconnect();
         }
-      });
+      };
+
+      this.detachWsListeners = () => {
+        ws.removeEventListener("open", onOpen);
+        ws.removeEventListener("message", onMessage);
+        ws.removeEventListener("error", onError);
+        ws.removeEventListener("close", onClose);
+      };
+
+      this.openTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        this.detachSocket(ws);
+        if (isInitial) {
+          reject(
+            new VoiceError(
+              "The voice service could not be reached. Please retry.",
+            ),
+          );
+        } else {
+          resolve();
+          this.scheduleReconnect();
+        }
+      }, this.openTimeoutMs);
+
+      ws.addEventListener("open", onOpen);
+      ws.addEventListener("message", onMessage);
+      ws.addEventListener("error", onError);
+      ws.addEventListener("close", onClose);
     });
   }
 
   private detachSocket(ws: WebSocket): void {
-    ws.removeAllListeners();
-    ws.on("error", () => {});
+    if (this.ws === ws) {
+      this.detachWsListeners?.();
+      this.detachWsListeners = null;
+    }
     if (
       ws.readyState === WebSocket.OPEN ||
       ws.readyState === WebSocket.CONNECTING
@@ -1254,11 +1289,7 @@ export class LiveSidebandSession {
       try {
         ws.close(1000);
       } catch {
-        try {
-          ws.terminate();
-        } catch {
-          // Ignore close errors during teardown.
-        }
+        // Ignore close errors during teardown.
       }
     }
     if (this.ws === ws) {

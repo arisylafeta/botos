@@ -10,7 +10,6 @@ import { randomUUID } from "node:crypto";
 import { type BaseEvent, EventType } from "@ag-ui/client";
 import { eq, sql } from "drizzle-orm";
 import { Observable } from "rxjs";
-import { type WebSocket, WebSocketServer } from "ws";
 import { toThreadMessages } from "../../src/chat/pause-tools";
 import { createChatStore } from "../../src/chat/store";
 import type {
@@ -33,6 +32,10 @@ import {
   LiveSidebandSession,
 } from "../../src/voice/live-sideband";
 import { TEST_POOL, testDatabaseUrl } from "../support/database";
+import {
+  type MockWsSocket,
+  startMockWsServer,
+} from "../support/mock-ws-server";
 
 type ReceivedMessage = {
   type: string;
@@ -42,41 +45,35 @@ type ReceivedMessage = {
 
 interface MockSidebandServer {
   url: string;
-  waitForSocket: (index?: number, timeoutMs?: number) => Promise<WebSocket>;
+  waitForSocket: (index?: number, timeoutMs?: number) => Promise<MockWsSocket>;
   waitForReceived: (
     predicate: (msgs: ReceivedMessage[]) => boolean,
     timeoutMs?: number,
   ) => Promise<ReceivedMessage[]>;
-  sendTo: (socket: WebSocket, payload: Record<string, unknown>) => void;
+  sendTo: (socket: MockWsSocket, payload: Record<string, unknown>) => void;
   close: () => Promise<void>;
 }
 
 async function createMockSidebandServer(): Promise<MockSidebandServer> {
-  const sockets: WebSocket[] = [];
+  const sockets: MockWsSocket[] = [];
   const received: ReceivedMessage[] = [];
   const socketWaiters: Array<() => void> = [];
   const msgWaiters: Array<() => void> = [];
 
-  const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
-  await new Promise<void>((resolve) => wss.once("listening", () => resolve()));
-
-  wss.on("connection", (ws) => {
-    sockets.push(ws);
-    for (const wake of socketWaiters.splice(0)) wake();
-    ws.on("message", (data) => {
-      received.push(JSON.parse(data.toString("utf8")) as ReceivedMessage);
-      for (const wake of msgWaiters.splice(0)) wake();
-    });
+  const wss = startMockWsServer({
+    onConnection: (ws) => {
+      sockets.push(ws);
+      for (const wake of socketWaiters.splice(0)) wake();
+      ws.on("message", (data) => {
+        received.push(JSON.parse(data) as ReceivedMessage);
+        for (const wake of msgWaiters.splice(0)) wake();
+      });
+    },
   });
-
-  const addr = wss.address();
-  if (!addr || typeof addr === "string") {
-    throw new Error("Expected numeric port from WebSocketServer");
-  }
 
   let closed = false;
   return {
-    url: `ws://127.0.0.1:${addr.port}`,
+    url: wss.url,
     async waitForSocket(index = 0, timeoutMs = 2_000) {
       const deadline = Date.now() + timeoutMs;
       while (sockets.length <= index) {
@@ -117,27 +114,7 @@ async function createMockSidebandServer(): Promise<MockSidebandServer> {
     async close() {
       if (closed) return;
       closed = true;
-      for (const client of wss.clients) {
-        try {
-          client.terminate();
-        } catch {
-          // ignore
-        }
-      }
-      for (const ws of sockets) {
-        try {
-          ws.terminate();
-        } catch {
-          // ignore
-        }
-      }
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 250);
-        wss.close(() => {
-          clearTimeout(timer);
-          resolve();
-        });
-      });
+      await wss.close();
     },
   };
 }

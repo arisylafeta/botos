@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { oneLine } from "../src/channels/text";
+import {
+  firstPlainLine,
+  oneLine,
+  plainLine,
+  plainText,
+} from "../src/channels/text";
 
 const SEGMENTER = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const graphemesOf = (value: string): string[] =>
@@ -73,5 +78,23 @@ describe("oneLine", () => {
       `${FLAG}${FAMILY}${THUMB}`,
     );
     expect(oneLine(`${FLAG}${FAMILY}${THUMB}`, 2)).toBe(`${FLAG}…`);
+  });
+});
+
+describe("plainText, plainLine, and firstPlainLine (Bun.markdown)", () => {
+  test("strips Markdown syntax while preserving non-formatting punctuation", () => {
+    expect(
+      plainText("**kubectl** is `kubectl`, [docs](https://a.com) is docs"),
+    ).toBe("kubectl is kubectl, docs is docs");
+    expect(plainText("2 * 3 and snake_case")).toBe("2 * 3 and snake_case");
+    expect(plainText("![alt text](https://img.test/a.png) caption")).toBe(
+      "alt text caption",
+    );
+    expect(plainLine("# Status\n\n- item one\n- item two", 80)).toBe(
+      "Status item one item two",
+    );
+    expect(firstPlainLine("> quoted line\n\nsecond para", 80)).toBe(
+      "quoted line",
+    );
   });
 });

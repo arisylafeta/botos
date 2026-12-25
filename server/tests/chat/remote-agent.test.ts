@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { EventType } from "@ag-ui/client";
+import { lastValueFrom, toArray } from "rxjs";
+import { discoverRemoteMastraAgent } from "../../src/agents/remote-mastra-agent";
 import { streamRemoteAgentChunks } from "../../src/chat/remote-agent";
 import type { ChatStreamChunk } from "../../src/chat/types";
 
@@ -145,5 +148,109 @@ describe("streamRemoteAgentChunks", () => {
         // drain
       }
     }).toThrow("HTTP 502");
+  });
+});
+
+describe("RemoteMastraAgent (zero-SDK fetch adapter)", () => {
+  test("discovers preferred/fallback agent and streams RS-delimited Mastra chunks as AG-UI events", async () => {
+    const seenUrls: string[] = [];
+    const fetchFn = Object.assign(
+      async (input: string | URL | Request) => {
+        const url = String(input);
+        seenUrls.push(url);
+        if (url.endsWith("/api/agents")) {
+          return Response.json({
+            research: { name: "Research" },
+            other: { name: "Other" },
+          });
+        }
+        if (url.endsWith("/api/agents/research/stream")) {
+          const encoder = new TextEncoder();
+          const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+              const frames = [
+                {
+                  type: "tool-call",
+                  payload: {
+                    toolCallId: "tc-1",
+                    toolName: "lookup",
+                    args: { q: "supabots" },
+                  },
+                },
+                {
+                  type: "tool-result",
+                  payload: { toolCallId: "tc-1", result: { ok: true } },
+                },
+                { type: "text-delta", payload: { text: "Hello " } },
+                { type: "text-delta", payload: { text: "Mastra!" } },
+              ];
+              controller.enqueue(
+                encoder.encode(
+                  `${frames.map((f) => JSON.stringify(f)).join("\u001e")}\u001e`,
+                ),
+              );
+              controller.close();
+            },
+          });
+          return new Response(body, {
+            status: 200,
+            headers: { "content-type": "text/plain" },
+          });
+        }
+        return new Response("not found", { status: 404 });
+      },
+      { preconnect: () => {} },
+    ) as typeof fetch;
+
+    const agent = await discoverRemoteMastraAgent({
+      agentId: "bot-1",
+      baseUrl: "https://mastra.example.test/",
+      preferredAgentId: "research",
+      fetch: fetchFn,
+    });
+    expect(agent).not.toBeNull();
+
+    const events = await lastValueFrom(
+      agent!
+        .run({
+          threadId: "t-1",
+          runId: "r-1",
+          state: {},
+          messages: [{ id: "m-1", role: "user", content: "Hi" }],
+          tools: [],
+          context: [],
+          forwardedProps: {},
+        })
+        .pipe(toArray()),
+    );
+
+    expect(seenUrls).toEqual([
+      "https://mastra.example.test/api/agents",
+      "https://mastra.example.test/api/agents/research/stream",
+    ]);
+    expect(events.map((e) => e.type)).toEqual([
+      EventType.RUN_STARTED,
+      EventType.TOOL_CALL_START,
+      EventType.TOOL_CALL_ARGS,
+      EventType.TOOL_CALL_END,
+      EventType.TOOL_CALL_RESULT,
+      EventType.TEXT_MESSAGE_START,
+      EventType.TEXT_MESSAGE_CONTENT,
+      EventType.TEXT_MESSAGE_CONTENT,
+      EventType.TEXT_MESSAGE_END,
+      EventType.RUN_FINISHED,
+    ]);
+  });
+
+  test("returns null when Mastra advertises no agents", async () => {
+    const fetchFn = Object.assign(async () => Response.json({}), {
+      preconnect: () => {},
+    }) as typeof fetch;
+    const agent = await discoverRemoteMastraAgent({
+      agentId: "bot-1",
+      baseUrl: "https://mastra.example.test",
+      fetch: fetchFn,
+    });
+    expect(agent).toBeNull();
   });
 });

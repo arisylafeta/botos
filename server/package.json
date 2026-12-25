@@ -14,7 +14,6 @@
   "dependencies": {
     "@ag-ui/client": "1.0.2",
     "@ag-ui/core": "1.0.2",
-    "@ag-ui/mastra": "1.1.6",
     "@arcadeai/arcadejs": "2.4.1",
     "@better-auth/drizzle-adapter": "^1.7.1",
     "@better-auth/electron": "1.7.1",
@@ -26,7 +25,6 @@
     "@langfuse/tracing": "^6.2.0",
     "@mariozechner/pi-agent-core": "^0.73.1",
     "@mariozechner/pi-ai": "^0.73.1",
-    "@mastra/client-js": "^1.43.0",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@openbot/shared": "workspace:*",
     "@openbot/toolkit": "workspace:*",
@@ -48,21 +46,15 @@
     "hono": "4.13.4",
     "http-message-sig": "0.3.0",
     "jose": "6.2.10",
-    "mdast-util-from-markdown": "2.1.0",
-    "p-queue": "9.3.5",
     "postgres": "^3.4.9",
     "rxjs": "7.8.1",
-    "twilio": "5.13.0",
     "web-bot-auth": "0.2.0",
     "web-push": "^4.0.0",
-    "ws": "^8.18.3",
-    "yaml": "^2.9.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "1.4.0",
     "@types/web-push": "^3.6.4",
-    "@types/ws": "^8.18.1",
     "drizzle-kit": "^0.31.10"
   }
 }

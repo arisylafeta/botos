@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { IncomingMessage } from "node:http";
 import {
   AbstractAgent,
   type BaseEvent,
@@ -11,7 +10,6 @@ import {
   HeadlessToolsMiddleware,
 } from "@openbot/toolkit/headless-tools";
 import { Observable } from "rxjs";
-import { type WebSocket, WebSocketServer } from "ws";
 import {
   createPiVoiceBrainRunner,
   type LiveSidebandEvent,
@@ -24,6 +22,11 @@ import {
   TranscriptRingBuffer,
   type VoiceBrainInput,
 } from "../src/voice/live-sideband";
+import {
+  type MockWsHeaders,
+  type MockWsSocket,
+  startMockWsServer,
+} from "./support/mock-ws-server";
 
 type ReceivedMessage = {
   type: string;
@@ -33,66 +36,54 @@ type ReceivedMessage = {
 
 interface MockSidebandServer {
   url: string;
-  sockets: WebSocket[];
-  headers: IncomingMessage["headers"][];
+  sockets: MockWsSocket[];
+  headers: MockWsHeaders[];
   paths: string[];
   received: ReceivedMessage[];
-  waitForSocket: (index?: number, timeoutMs?: number) => Promise<WebSocket>;
+  waitForSocket: (index?: number, timeoutMs?: number) => Promise<MockWsSocket>;
   waitForReceived: (
     predicate: (msgs: ReceivedMessage[]) => boolean,
     timeoutMs?: number,
   ) => Promise<ReceivedMessage[]>;
-  sendTo: (socket: WebSocket, payload: Record<string, unknown>) => void;
+  sendTo: (socket: MockWsSocket, payload: Record<string, unknown>) => void;
   close: () => Promise<void>;
 }
 
 async function createMockSidebandServer(options?: {
   rejectConnections?: boolean;
 }): Promise<MockSidebandServer> {
-  const sockets: WebSocket[] = [];
-  const headers: IncomingMessage["headers"][] = [];
+  const sockets: MockWsSocket[] = [];
+  const headers: MockWsHeaders[] = [];
   const paths: string[] = [];
   const received: ReceivedMessage[] = [];
   const socketWaiters: Array<() => void> = [];
   const msgWaiters: Array<() => void> = [];
 
-  const wss = new WebSocketServer({
-    host: "127.0.0.1",
-    port: 0,
-    verifyClient: options?.rejectConnections ? () => false : undefined,
+  const wss = startMockWsServer({
+    rejectConnections: options?.rejectConnections,
+    onConnection: (ws, req) => {
+      sockets.push(ws);
+      headers.push(req.headers);
+      paths.push(req.url);
+      for (const wake of socketWaiters.splice(0)) wake();
+
+      ws.on("message", (data) => {
+        const parsed = JSON.parse(data) as ReceivedMessage;
+        received.push(parsed);
+        for (const wake of msgWaiters.splice(0)) wake();
+      });
+    },
   });
-
-  await new Promise<void>((resolve) => {
-    wss.once("listening", () => resolve());
-  });
-
-  wss.on("connection", (ws, req) => {
-    sockets.push(ws);
-    headers.push(req.headers);
-    paths.push(req.url ?? "");
-    for (const wake of socketWaiters.splice(0)) wake();
-
-    ws.on("message", (data) => {
-      const parsed = JSON.parse(data.toString("utf8")) as ReceivedMessage;
-      received.push(parsed);
-      for (const wake of msgWaiters.splice(0)) wake();
-    });
-  });
-
-  const addr = wss.address();
-  if (!addr || typeof addr === "string") {
-    throw new Error("Expected numeric port from WebSocketServer");
-  }
 
   let closed = false;
 
   return {
-    url: `ws://127.0.0.1:${addr.port}`,
+    url: wss.url,
     sockets,
     headers,
     paths,
     received,
-    async waitForSocket(index = 0, timeoutMs = 2_000): Promise<WebSocket> {
+    async waitForSocket(index = 0, timeoutMs = 2_000): Promise<MockWsSocket> {
       const deadline = Date.now() + timeoutMs;
       while (sockets.length <= index) {
         if (Date.now() > deadline) {
@@ -129,33 +120,13 @@ async function createMockSidebandServer(options?: {
       }
       return received;
     },
-    sendTo(socket: WebSocket, payload: Record<string, unknown>) {
+    sendTo(socket: MockWsSocket, payload: Record<string, unknown>) {
       socket.send(JSON.stringify(payload));
     },
     async close() {
       if (closed) return;
       closed = true;
-      for (const client of wss.clients) {
-        try {
-          client.terminate();
-        } catch {
-          // ignore
-        }
-      }
-      for (const sock of sockets) {
-        try {
-          sock.terminate();
-        } catch {
-          // ignore
-        }
-      }
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 250);
-        wss.close(() => {
-          clearTimeout(timer);
-          resolve();
-        });
-      });
+      await wss.close();
     },
   };
 }

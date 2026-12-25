@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parse } from "yaml";
 
 /**
  * The words every Bot OpenBot ships runs on, read from the files that ship them.
@@ -49,7 +48,7 @@ function shippedBots(): ShippedBot[] {
       ];
     });
   return files.flatMap((file) => {
-    const document = parse(readFileSync(file, "utf8")) as
+    const document = Bun.YAML.parse(readFileSync(file, "utf8")) as
       | { agents?: Record<string, unknown>[] }
       | Record<string, unknown>
       | null;

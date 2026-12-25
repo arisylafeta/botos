@@ -7,7 +7,6 @@ import {
   RESEARCH_TOOLS as SHARED_RESEARCH_TOOLS,
 } from "@openbot/shared/research";
 import type { GrantedTool } from "@openbot/toolkit/granted-tool";
-import { parse } from "yaml";
 import { z } from "zod";
 import {
   CATALOGUE,
@@ -267,17 +266,19 @@ describe("a skill declaring research by role", () => {
   });
 
   test("the shipped Research Desk skill declares roles, not one provider", () => {
-    const skills = parse(
-      readFileSync(
-        new URL("../../examples/fintech/skills.yaml", import.meta.url),
-        "utf8",
-      ),
+    const skills = (
+      Bun.YAML.parse(
+        readFileSync(
+          new URL("../../examples/fintech/skills.yaml", import.meta.url),
+          "utf8",
+        ),
+      ) as { skills: Array<{ slug: string; tools: string[] }> }
     ).skills;
     const skill = skills.find(
       (item: { slug: string }) => item.slug === "research-public-web",
     );
-    expect(skill.tools).toEqual(["@research/search", "@research/fetch"]);
-    const desk = parse(
+    expect(skill?.tools).toEqual(["@research/search", "@research/fetch"]);
+    const desk = Bun.YAML.parse(
       readFileSync(
         new URL(
           "../../examples/fintech/catalog/research-desk.yaml",
@@ -285,7 +286,7 @@ describe("a skill declaring research by role", () => {
         ),
         "utf8",
       ),
-    );
+    ) as { skills: string[] };
     expect(desk.skills).toContain("research-public-web");
   });
 });

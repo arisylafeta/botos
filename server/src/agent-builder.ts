@@ -45,6 +45,7 @@ import {
   type RefusingProvider,
   sayingProviderRefusals,
 } from "./agents/provider-refusal";
+import { discoverRemoteMastraAgent } from "./agents/remote-mastra-agent";
 import { isUnattended, runModeOf } from "./agents/run-mode";
 import {
   OPENBOT_TOOL_LIMIT,
@@ -858,23 +859,13 @@ async function buildRemoteAgent(
     );
   }
 
-  const { MastraClient } = await import("@mastra/client-js");
-  const { getRemoteAgents } = await import("@ag-ui/mastra");
-  const client = new MastraClient({
+  const picked = await discoverRemoteMastraAgent({
+    agentId: agent.id,
     baseUrl: agent.endpoint,
+    preferredAgentId: agent.remoteAgentId,
     headers: agent.headers,
     ...(dial ? { fetch: dial as typeof fetch } : {}),
   });
-  const agents = await getRemoteAgents({
-    mastraClient: client as unknown as Parameters<
-      typeof getRemoteAgents
-    >[0]["mastraClient"],
-    resourceId: agent.id,
-  });
-  const picked =
-    (agent.remoteAgentId ? agents[agent.remoteAgentId] : undefined) ??
-    agents[agent.id] ??
-    Object.values(agents)[0];
   if (!picked) {
     return new UnavailableBotAgent({
       id: agent.id,

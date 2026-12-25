@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parse } from "yaml";
 import type { ZodType } from "zod";
 import * as generated from "../../../app/src/lib/api/generated/index.zod";
 import {
@@ -80,7 +79,7 @@ type Operation = {
 const PREFIX = "/api/v2/organizations/{organizationId}";
 
 function loadOperations(): Operation[] {
-  const spec = parse(
+  const spec = Bun.YAML.parse(
     readFileSync(join(import.meta.dir, "../../../api/openapi.yaml"), "utf8"),
   ) as {
     security?: unknown[];

@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { type BaseEvent, EventType } from "@ag-ui/client";
 import { Observable } from "rxjs";
-import { type WebSocket, WebSocketServer } from "ws";
+import {
+  type MockWsSocket,
+  startMockWsServer,
+} from "../../tests/support/mock-ws-server";
 import type {
   CallTraceEndParams,
   CallTraceStartParams,
@@ -90,45 +93,20 @@ afterEach(async () => {
 
 describe("LiveSidebandSession Langfuse tracer integration", () => {
   test("invokes call start, transcript, delegation, tool, commentary, generation, and call end hooks", async () => {
-    const sockets: WebSocket[] = [];
+    const sockets: MockWsSocket[] = [];
     const received: Array<{ type?: string; content?: string }> = [];
-    const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
-    await new Promise<void>((resolve) =>
-      wss.once("listening", () => resolve()),
-    );
-
-    wss.on("connection", (ws) => {
-      sockets.push(ws);
-      ws.on("message", (data) => {
-        received.push(JSON.parse(data.toString("utf8")));
-      });
+    const wss = startMockWsServer({
+      onConnection: (ws) => {
+        sockets.push(ws);
+        ws.on("message", (data) => {
+          received.push(JSON.parse(data));
+        });
+      },
     });
 
     cleanups.push(async () => {
-      for (const client of wss.clients) {
-        try {
-          client.terminate();
-        } catch {
-          // ignore
-        }
-      }
-      for (const ws of sockets) {
-        try {
-          ws.terminate();
-        } catch {
-          // ignore
-        }
-      }
-      await Promise.race([
-        new Promise<void>((resolve) => wss.close(() => resolve())),
-        new Promise<void>((resolve) => setTimeout(resolve, 200)),
-      ]);
+      await wss.close();
     });
-
-    const addr = wss.address();
-    if (!addr || typeof addr === "string") {
-      throw new Error("Expected numeric port");
-    }
 
     let fakeNow = 1_000;
     const { tracer, recorded } = createRecordingTracer();
@@ -181,7 +159,7 @@ describe("LiveSidebandSession Langfuse tracer integration", () => {
       profile: { agentName: "Ada" },
       brainRunner,
       tracer,
-      wsBaseUrl: `ws://127.0.0.1:${addr.port}`,
+      wsBaseUrl: wss.url,
       now: () => fakeNow,
     });
     cleanups.push(() => session.close());

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
-import { parse } from "yaml";
 import { loadConfig } from "../src/config";
 import { testEnvironment } from "./support/environment";
 
@@ -25,7 +24,7 @@ import { testEnvironment } from "./support/environment";
  */
 const repositoryRoot = resolve(import.meta.dir, "..", "..");
 
-const chart = parse(
+const chart = Bun.YAML.parse(
   await Bun.file(resolve(repositoryRoot, "charts/openbot/values.yaml")).text(),
 ) as {
   config?: { handoff?: { maxDepth?: number; maxPerRun?: number } };

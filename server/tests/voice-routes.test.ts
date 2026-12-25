@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import type { MiddlewareHandler } from "hono";
-import { WebSocketServer } from "ws";
 import type { AgentProfile } from "../src/agents/profile-types";
 import type { AppVariables } from "../src/auth/guards";
 import type { AgentChannel, ChannelStore } from "../src/channels/routes";
@@ -20,6 +19,7 @@ import {
   type LiveVoiceRouteDeps,
   createVoiceRoutes as voiceRoutes,
 } from "../src/voice/routes";
+import { type MockWsSocket, startMockWsServer } from "./support/mock-ws-server";
 
 const profile: AgentProfile = {
   id: "agent-1",
@@ -412,43 +412,17 @@ const liveVoiceConfig: VoiceConfig = {
 };
 
 async function startMockSidebandServer() {
-  const wss = new WebSocketServer({ host: "127.0.0.1", port: 0 });
-  await new Promise<void>((resolve) => {
-    wss.once("listening", () => resolve());
-  });
-  const address = wss.address();
-  if (!address || typeof address === "string") {
-    throw new Error("Failed to bind mock WebSocketServer");
-  }
-  const sockets: Array<import("ws").WebSocket> = [];
-  wss.on("connection", (ws) => {
-    sockets.push(ws);
+  const sockets: MockWsSocket[] = [];
+  const wss = startMockWsServer({
+    onConnection: (ws) => {
+      sockets.push(ws);
+    },
   });
   return {
-    wsBaseUrl: `ws://127.0.0.1:${address.port}`,
+    wsBaseUrl: wss.url,
     sockets,
     async close() {
-      for (const client of wss.clients) {
-        try {
-          client.terminate();
-        } catch {
-          // Ignore close errors in test teardown.
-        }
-      }
-      for (const socket of sockets) {
-        try {
-          socket.terminate();
-        } catch {
-          // Ignore close errors in test teardown.
-        }
-      }
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 250);
-        wss.close(() => {
-          clearTimeout(timer);
-          resolve();
-        });
-      });
+      await wss.close();
     },
   };
 }

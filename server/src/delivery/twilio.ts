@@ -1,4 +1,4 @@
-import { validateRequest } from "twilio";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { cutAtCodeUnits } from "../channels/text";
 import { DELIVERY_REQUEST_TIMEOUT_MS } from "../timeouts";
 import {
@@ -6,6 +6,11 @@ import {
   type ProviderFetch,
   providerJson,
 } from "./types";
+/**
+ * Twilio webhook HMAC-SHA1 request verification (https://www.twilio.com/docs/usage/security):
+ * sort POST form keys lexicographically, append `key + value` to the canonical webhook URL,
+ * compute HMAC-SHA1 with the auth token, and compare decoded digests in constant time.
+ */
 export function verifyTwilioRequest(input: {
   url: string;
   params: URLSearchParams;
@@ -16,12 +21,14 @@ export function verifyTwilioRequest(input: {
     return false;
   const keys = [...input.params.keys()];
   if (new Set(keys).size !== keys.length) return false;
-  return validateRequest(
-    input.token,
-    input.signature,
-    input.url,
-    Object.fromEntries(input.params),
-  );
+  let payload = input.url;
+  for (const key of keys.sort()) {
+    payload += key + (input.params.get(key) ?? "");
+  }
+  const expected = createHmac("sha1", input.token).update(payload).digest();
+  const actual = Buffer.from(input.signature, "base64");
+  if (actual.length !== expected.length) return false;
+  return timingSafeEqual(actual, expected);
 }
 /**
  * Twilio's default Advanced Opt-Out keywords. Twilio itself replies to them and blocks sends to an

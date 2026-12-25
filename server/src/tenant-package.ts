@@ -10,7 +10,6 @@ import {
 } from "@openbot/shared/harnesses";
 import { isPersonBrowserId } from "@openbot/shared/openbot-browser";
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
-import { parse } from "yaml";
 import { DEPLOYMENT_ROUTES } from "./computer/deployment-routes";
 import type { Database } from "./db/client";
 import {
@@ -337,7 +336,7 @@ function stringArray(value: unknown, name: string): string[] {
 
 function yaml(value: string, filename: string): Record<string, unknown> {
   try {
-    return asRecord(parse(value), filename);
+    return asRecord(Bun.YAML.parse(value), filename);
   } catch (error) {
     throw new Error(
       `${filename} is invalid: ${error instanceof Error ? error.message : "unknown error"}`,
