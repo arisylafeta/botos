@@ -513,6 +513,39 @@ function PreviewBlock({
   );
 }
 
+export type ActionCardSourceKindWithBg =
+  | ActionCardModel["sourceKind"]
+  | "background_agent";
+
+export type ActionCardWithBackgroundAgent = Omit<
+  ActionCardModel,
+  "sourceKind"
+> & {
+  sourceKind: ActionCardSourceKindWithBg;
+};
+
+/** Returns true for cards originated by a Background Agent (`sourceKind: "background_agent"` or `BGA` ref prefix). */
+export function isBackgroundAgentCard(
+  card: Pick<ActionCardWithBackgroundAgent, "sourceKind" | "ref" | "sourceRef">,
+): boolean {
+  return (
+    card.sourceKind === "background_agent" ||
+    card.ref.toUpperCase().startsWith("BGA") ||
+    Boolean(card.sourceRef?.startsWith("bg-"))
+  );
+}
+
+/** Runtime Tier-2 permission cards (`bg-perm:...`) are non-undoable once resolved, matching approvals. */
+export function isNonUndoableActionCard(
+  card: Pick<ActionCardWithBackgroundAgent, "sourceKind" | "sourceRef">,
+): boolean {
+  return (
+    card.sourceKind === "approval" ||
+    (card.sourceKind === "background_agent" &&
+      Boolean(card.sourceRef?.startsWith("bg-perm:")))
+  );
+}
+
 export interface ActionCardBotMeta {
   name: string;
   avatarSeed: string;
@@ -520,7 +553,7 @@ export interface ActionCardBotMeta {
 }
 
 export interface ActionCardProps {
-  card: ActionCardModel;
+  card: ActionCardWithBackgroundAgent;
   bot?: ActionCardBotMeta;
   liveSteer?: LiveSteerState;
   defaultExpanded?: boolean;
@@ -529,6 +562,7 @@ export interface ActionCardProps {
   onResolve: (cardId: string, input: ResolveActionCardInput) => void;
   onSteer: (cardId: string, prompt: string) => void;
   onOpenChat?: (channelId: string) => void;
+  onOpenMissionControl?: () => void;
 }
 
 export function ActionCard({
@@ -541,6 +575,7 @@ export function ActionCard({
   onResolve,
   onSteer,
   onOpenChat,
+  onOpenMissionControl,
 }: ActionCardProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
 
@@ -710,7 +745,7 @@ export function ActionCard({
               {card.headline}
             </span>
           </div>
-          {card.sourceKind !== "approval" ? (
+          {!isNonUndoableActionCard(card) ? (
             <button
               className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
               disabled={resolving}
@@ -774,6 +809,15 @@ export function ActionCard({
             <span className="shrink-0 font-mono text-[11.5px] font-medium tracking-[-0.01em] text-foreground">
               {card.ref}
             </span>
+            {isBackgroundAgentCard(card) ? (
+              <span
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--ring)_14%,transparent)] px-2 py-0.5 font-medium text-[11px] text-[#1668cc] dark:bg-[color-mix(in_srgb,var(--ring)_18%,transparent)] dark:text-[#74b4ff]"
+                data-slot="action-card-bga-badge"
+              >
+                <IconTerminal2 className="size-3" stroke={2} />
+                Background agent
+              </span>
+            ) : null}
             {card.topic ? (
               <span className="max-w-[165px] truncate rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-2 py-0.5 text-[11.5px] font-medium text-muted-foreground">
                 {card.topic}
@@ -921,6 +965,16 @@ export function ActionCard({
               >
                 Reject
               </button>
+              {isBackgroundAgentCard(card) && onOpenMissionControl ? (
+                <button
+                  className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-3.5 text-[12.5px] font-medium text-muted-foreground transition-colors hover:border-foreground/20 hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                  onClick={onOpenMissionControl}
+                  type="button"
+                >
+                  <IconTerminal2 className="size-3.5" />
+                  <span>Mission Control</span>
+                </button>
+              ) : null}
               {card.channelId && onOpenChat ? (
                 <button
                   className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-3.5 text-[12.5px] font-medium text-muted-foreground transition-colors hover:border-foreground/20 hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"

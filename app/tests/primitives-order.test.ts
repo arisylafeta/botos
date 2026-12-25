@@ -23,6 +23,7 @@ test("the main menu and Settings sidebar keep canonical primitives in order", ()
     ...SETTINGS_SIDEBAR_ITEMS.map((item) => item.title),
   ];
   expect(titles).toContain("Routines");
+  expect(titles).toContain("Background Agents");
   expect(titles).toContain("Skills");
   expect(titles).toContain("Memory");
   expect(titles).toContain("Connections");

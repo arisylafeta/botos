@@ -1,5 +1,4 @@
 import type {
-  ActionCard as ActionCardModel,
   AwaySummaryCounts,
   ResolveActionCardInput,
 } from "@openbot/shared/action-card";
@@ -20,7 +19,11 @@ import {
 } from "@/lib/action-cards";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { cn } from "@/lib/utils";
-import { ActionCard, type ActionCardBotMeta } from "./action-card";
+import {
+  ActionCard,
+  type ActionCardBotMeta,
+  type ActionCardWithBackgroundAgent,
+} from "./action-card";
 import "./action-board.css";
 
 export type BoardFilter =
@@ -41,7 +44,7 @@ const FILTER_TABS: { id: BoardFilter; label: string }[] = [
 ];
 
 export function matchesBoardFilter(
-  card: ActionCardModel,
+  card: ActionCardWithBackgroundAgent,
   filter: BoardFilter,
 ): boolean {
   switch (filter) {
@@ -64,7 +67,7 @@ export function matchesBoardFilter(
 }
 
 export interface ActionBoardViewProps {
-  cards: ActionCardModel[];
+  cards: ActionCardWithBackgroundAgent[];
   summary: AwaySummaryCounts;
   botsById: Record<string, ActionCardBotMeta>;
   liveSteers: Record<string, LiveSteerState>;
@@ -76,6 +79,7 @@ export interface ActionBoardViewProps {
   onResolve: (cardId: string, input: ResolveActionCardInput) => void;
   onSteer: (cardId: string, prompt: string) => void;
   onOpenChat?: (channelId: string) => void;
+  onOpenMissionControl?: () => void;
   toast?: string | null;
 }
 
@@ -92,6 +96,7 @@ export function ActionBoardView({
   onResolve,
   onSteer,
   onOpenChat,
+  onOpenMissionControl,
   toast = null,
 }: ActionBoardViewProps) {
   const [filter, setFilter] = useState<BoardFilter>("all");
@@ -275,6 +280,7 @@ export function ActionBoardView({
                 key={card.id}
                 liveSteer={liveSteers[card.id]}
                 onOpenChat={onOpenChat}
+                onOpenMissionControl={onOpenMissionControl}
                 onResolve={onResolve}
                 onSteer={onSteer}
                 resolving={resolvingCardId === card.id}
@@ -386,6 +392,13 @@ export function ActionBoardPage({
     });
   };
 
+  const handleOpenMissionControl = () => {
+    void navigate({
+      to: "/background-agents",
+      search: { tab: "runs" },
+    });
+  };
+
   return (
     <ActionBoardView
       botsById={botsById}
@@ -401,6 +414,7 @@ export function ActionBoardPage({
       isLoading={cardsQuery.isPending}
       liveSteers={liveSteers}
       onOpenChat={handleOpenChat}
+      onOpenMissionControl={handleOpenMissionControl}
       onResolve={handleResolve}
       onSteer={handleSteer}
       resolvingCardId={

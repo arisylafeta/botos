@@ -38,6 +38,10 @@ import {
 } from "react";
 import { InlineApproval } from "@/components/approvals/inline-approval";
 import {
+  BackgroundRunCard,
+  parseBackgroundRunToolCall,
+} from "@/components/background-agents/background-run-card";
+import {
   ArgumentsArrivingContext,
   TurnInFlightContext,
 } from "@/components/gallery/streaming";
@@ -76,6 +80,7 @@ import {
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
 import { agentListQueryOptions } from "@/lib/agents/queries";
+import { sendBackgroundAgentSessionAction } from "@/lib/background-agents/api";
 import {
   attachmentAddress,
   attachmentUrl,
@@ -1646,6 +1651,34 @@ export function ServerToolLine({
   // A Team Bot asking to use this person's own account draws its consent card, not the sentence.
   const consent = refused ? readTeamBotConsent(body) : null;
   if (consent) return <TeamBotConsentCard {...consent} />;
+  const bgRun =
+    !refused && !interrupted
+      ? parseBackgroundRunToolCall(name, args, answer)
+      : null;
+  if (bgRun) {
+    return (
+      <BackgroundRunCard
+        agentName={bgRun.agentName}
+        branch={bgRun.branch}
+        diffSummary={bgRun.diffSummary}
+        onCancel={(sessionId) =>
+          sendBackgroundAgentSessionAction(sessionId, {
+            action: "cancel",
+          }).then(() => undefined)
+        }
+        onSteer={(sessionId, instruction) =>
+          sendBackgroundAgentSessionAction(sessionId, {
+            action: "steer",
+            text: instruction,
+            mode: "steer",
+          }).then(() => undefined)
+        }
+        rollingSummary={bgRun.summary}
+        sessionId={bgRun.sessionId}
+        status={bgRun.status}
+      />
+    );
+  }
   /*
    * An app this call could not use draws a card with the step that fixes it, not the name of a
    * screen: a refusal carrying the marker, or the answer of the one tool whose whole job is to put

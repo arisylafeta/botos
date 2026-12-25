@@ -18,6 +18,7 @@ import { Route as AuthedOnboardingRouteImport } from './routes/_authed/onboardin
 import { Route as AuthedSettingsRouteRouteImport } from './routes/_authed/settings/route'
 import { Route as AuthedAppIndexRouteImport } from './routes/_authed/_app/index'
 import { Route as AuthedAppApprovalsRouteImport } from './routes/_authed/_app/approvals'
+import { Route as AuthedAppBackgroundAgentsRouteImport } from './routes/_authed/_app/background-agents'
 import { Route as AuthedAppBoardRouteImport } from './routes/_authed/_app/board'
 import { Route as AuthedAppBotRouteImport } from './routes/_authed/_app/bot'
 import { Route as AuthedAppBrowserRouteImport } from './routes/_authed/_app/browser'
@@ -140,6 +141,12 @@ const AuthedAppApprovalsRoute = AuthedAppApprovalsRouteImport.update({
   path: '/approvals',
   getParentRoute: () => AuthedAppRoute,
 } as any)
+const AuthedAppBackgroundAgentsRoute =
+  AuthedAppBackgroundAgentsRouteImport.update({
+    id: '/background-agents',
+    path: '/background-agents',
+    getParentRoute: () => AuthedAppRoute,
+  } as any)
 const AuthedAppBoardRoute = AuthedAppBoardRouteImport.update({
   id: '/board',
   path: '/board',
@@ -579,6 +586,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthedSettingsRouteRouteWithChildren
   '/onboarding': typeof AuthedOnboardingRoute
   '/approvals': typeof AuthedAppApprovalsRoute
+  '/background-agents': typeof AuthedAppBackgroundAgentsRoute
   '/board': typeof AuthedAppBoardRoute
   '/bot': typeof AuthedAppBotRoute
   '/browser': typeof AuthedAppBrowserRoute
@@ -665,6 +673,7 @@ export interface FileRoutesByTo {
   '/sign': typeof SignRoute
   '/onboarding': typeof AuthedOnboardingRoute
   '/approvals': typeof AuthedAppApprovalsRoute
+  '/background-agents': typeof AuthedAppBackgroundAgentsRoute
   '/board': typeof AuthedAppBoardRoute
   '/bot': typeof AuthedAppBotRoute
   '/browser': typeof AuthedAppBrowserRoute
@@ -754,6 +763,7 @@ export interface FileRoutesById {
   '/_authed/_app': typeof AuthedAppRouteWithChildren
   '/_authed/onboarding': typeof AuthedOnboardingRoute
   '/_authed/_app/approvals': typeof AuthedAppApprovalsRoute
+  '/_authed/_app/background-agents': typeof AuthedAppBackgroundAgentsRoute
   '/_authed/_app/board': typeof AuthedAppBoardRoute
   '/_authed/_app/bot': typeof AuthedAppBotRoute
   '/_authed/_app/browser': typeof AuthedAppBrowserRoute
@@ -844,6 +854,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/onboarding'
     | '/approvals'
+    | '/background-agents'
     | '/board'
     | '/bot'
     | '/browser'
@@ -930,6 +941,7 @@ export interface FileRouteTypes {
     | '/sign'
     | '/onboarding'
     | '/approvals'
+    | '/background-agents'
     | '/board'
     | '/bot'
     | '/browser'
@@ -1018,6 +1030,7 @@ export interface FileRouteTypes {
     | '/_authed/_app'
     | '/_authed/onboarding'
     | '/_authed/_app/approvals'
+    | '/_authed/_app/background-agents'
     | '/_authed/_app/board'
     | '/_authed/_app/bot'
     | '/_authed/_app/browser'
@@ -1169,6 +1182,13 @@ declare module '@tanstack/react-router' {
       path: '/approvals'
       fullPath: '/approvals'
       preLoaderRoute: typeof AuthedAppApprovalsRouteImport
+      parentRoute: typeof AuthedAppRoute
+    }
+    '/_authed/_app/background-agents': {
+      id: '/_authed/_app/background-agents'
+      path: '/background-agents'
+      fullPath: '/background-agents'
+      preLoaderRoute: typeof AuthedAppBackgroundAgentsRouteImport
       parentRoute: typeof AuthedAppRoute
     }
     '/_authed/_app/board': {
@@ -1792,6 +1812,7 @@ const AuthedSettingsRouteRouteWithChildren =
 
 interface AuthedAppRouteChildren {
   AuthedAppApprovalsRoute: typeof AuthedAppApprovalsRoute
+  AuthedAppBackgroundAgentsRoute: typeof AuthedAppBackgroundAgentsRoute
   AuthedAppBoardRoute: typeof AuthedAppBoardRoute
   AuthedAppBotRoute: typeof AuthedAppBotRoute
   AuthedAppBrowserRoute: typeof AuthedAppBrowserRoute
@@ -1843,6 +1864,7 @@ interface AuthedAppRouteChildren {
 
 const AuthedAppRouteChildren: AuthedAppRouteChildren = {
   AuthedAppApprovalsRoute: AuthedAppApprovalsRoute,
+  AuthedAppBackgroundAgentsRoute: AuthedAppBackgroundAgentsRoute,
   AuthedAppBoardRoute: AuthedAppBoardRoute,
   AuthedAppBotRoute: AuthedAppBotRoute,
   AuthedAppBrowserRoute: AuthedAppBrowserRoute,
