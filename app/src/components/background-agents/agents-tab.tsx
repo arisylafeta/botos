@@ -188,10 +188,10 @@ export function AgentsTab({
             <button
               aria-pressed={active}
               className={cn(
-                "inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-[12px] outline-none transition-colors duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
+                "inline-flex h-7 cursor-pointer items-center rounded-full border-0 px-3 font-medium text-[12px] outline-none transition-colors duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
                 active
-                  ? "border-transparent bg-primary text-primary-foreground"
-                  : "border-hairline bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground",
               )}
               key={chip.id}
               onClick={() => onLocalityFilterChange(chip.id)}

@@ -867,18 +867,18 @@ html:has([data-slot="sidebar-wrapper"], [data-app-frame]) {
       0 2px 8px color-mix(in oklab, var(--primary) 24%, transparent);
   }
 
-  /* Standardized tempered badge/pill surface with whisper 0.5px rim in dark mode. */
+  /* Standardized borderless tonal badge/pill surface. */
   .liquid-pill {
     background: var(--tempered-pill-fill);
-    border: 1px solid var(--tempered-rim);
-    box-shadow: var(--tempered-specular);
+    border: none;
+    box-shadow: none;
     color: var(--tempered-pill-text);
   }
   .dark .liquid-pill {
+    background: var(--tempered-pill-fill);
     border: none;
-    box-shadow:
-      inset 0 0 0 0.5px rgb(255 255 255 / 0.07),
-      inset 0 0.5px 0 rgb(255 255 255 / 0.08);
+    box-shadow: none;
+    color: var(--tempered-pill-text);
   }
 
   /* The travelling lens of `ui/tabs`: tempered active capsule that springs between tabs. */

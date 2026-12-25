@@ -159,7 +159,7 @@ export function DetectedLocalBanner({
                 </div>
 
                 <span
-                  className="max-w-full truncate rounded-full border border-hairline bg-secondary px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground sm:max-w-[230px]"
+                  className="max-w-full truncate rounded-full border-0 bg-foreground/[0.06] px-2.5 py-0.5 font-mono text-[11px] text-muted-foreground sm:max-w-[230px]"
                   title={cmdDisplay}
                 >
                   {cmdDisplay}

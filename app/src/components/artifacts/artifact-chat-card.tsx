@@ -209,10 +209,10 @@ export function ArtifactCreateCard({
       data-slot="artifact-create-card"
     >
       <div
-        className={`inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1 text-xs leading-4 ${
+        className={`inline-flex max-w-full items-center gap-2 rounded-full border-0 px-3 py-1 text-xs leading-4 ${
           failed
-            ? "border-destructive/40 bg-destructive/5 text-destructive"
-            : "border-hairline bg-muted/40 text-muted-foreground"
+            ? "bg-destructive/10 text-destructive"
+            : "bg-foreground/[0.06] text-muted-foreground"
         }`}
       >
         {failed ? (
@@ -303,10 +303,10 @@ export function ArtifactEditCard({
       data-slot="artifact-edit-card"
     >
       <div
-        className={`inline-flex max-w-full flex-wrap items-center gap-2 rounded-full border px-3 py-1 text-xs leading-4 ${
+        className={`inline-flex max-w-full flex-wrap items-center gap-2 rounded-full border-0 px-3 py-1 text-xs leading-4 ${
           failed
-            ? "border-destructive/40 bg-destructive/5 text-destructive"
-            : "border-hairline bg-muted/40 text-muted-foreground"
+            ? "bg-destructive/10 text-destructive"
+            : "bg-foreground/[0.06] text-muted-foreground"
         }`}
       >
         {failed ? (

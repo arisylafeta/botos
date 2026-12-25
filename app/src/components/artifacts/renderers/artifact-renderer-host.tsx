@@ -375,7 +375,7 @@ class ArtifactRendererErrorBoundary extends Component<
         data-slot="artifact-renderer-error"
         role="alert"
       >
-        <div className="flex size-10 items-center justify-center rounded-full border border-border/60 bg-foreground/[0.04] text-muted-foreground">
+        <div className="flex size-10 items-center justify-center rounded-full border-0 bg-foreground/[0.06] text-muted-foreground">
           <IconAlertTriangle className="size-5" stroke={1.75} />
         </div>
         <div className="max-w-sm space-y-1">
@@ -389,7 +389,7 @@ class ArtifactRendererErrorBoundary extends Component<
           ) : null}
         </div>
         <button
-          className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-border/70 bg-foreground/[0.05] px-3.5 py-1.5 font-medium text-foreground text-xs outline-none transition-colors hover:bg-foreground/[0.09] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) max-md:min-h-11 motion-reduce:transition-none"
+          className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-foreground/[0.06] px-3.5 py-1.5 font-medium text-foreground text-xs outline-none transition-colors hover:bg-foreground/[0.10] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) max-md:min-h-11 motion-reduce:transition-none"
           onClick={this.props.onViewSource}
           type="button"
         >
@@ -564,7 +564,7 @@ export function ArtifactRendererHost({
         data-slot="artifact-renderer-toolbar"
       >
         <span
-          className="inline-flex shrink-0 items-center rounded-full border border-border/60 bg-foreground/[0.04] px-2.5 py-0.5 font-medium text-[11px] text-muted-foreground tracking-wide"
+          className="inline-flex shrink-0 items-center rounded-full border-0 bg-foreground/[0.06] px-2.5 py-0.5 font-medium text-[11px] text-muted-foreground tracking-wide"
           data-slot="artifact-format-badge"
         >
           {badgeLabel}
@@ -574,7 +574,7 @@ export function ArtifactRendererHost({
           {format !== "source" ? (
             <fieldset
               aria-label="View mode"
-              className="m-0 inline-flex items-center rounded-full border border-border/60 bg-foreground/[0.04] p-0.5"
+              className="m-0 inline-flex items-center rounded-full border-0 bg-foreground/[0.06] p-0.5"
               data-slot="artifact-view-toggle"
             >
               <button

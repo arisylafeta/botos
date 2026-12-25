@@ -53,8 +53,9 @@ export function BotGrantsPopover({
       <PopoverTrigger
         aria-label={`Assign Bots to ${agentName} (${pillLabel})`}
         className={cn(
-          "inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-full border border-hairline bg-secondary pr-2.5 pl-1.5 font-medium text-[11.5px] text-foreground outline-none transition-[background-color,border-color] duration-fast ease-out hover:border-foreground/15 hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
-          grantedBots.length === 0 && "pl-2.5 text-muted-foreground",
+          "inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-full border-0 bg-foreground/[0.06] pr-2.5 pl-1.5 font-medium text-[11.5px] text-foreground outline-none transition-colors duration-fast ease-out hover:bg-foreground/[0.10] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
+          grantedBots.length === 0 &&
+            "pl-2.5 text-muted-foreground hover:text-foreground",
         )}
         data-slot="bot-grant-pill"
         type="button"

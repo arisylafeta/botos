@@ -806,10 +806,10 @@ export function RoutinesList({
                   <button
                     aria-pressed={active}
                     className={cn(
-                      "inline-flex h-8 items-center gap-1.5 rounded-full px-3 font-medium text-xs transition-colors",
+                      "inline-flex h-8 items-center gap-1.5 rounded-full border-0 px-3 font-medium text-xs transition-colors",
                       active
-                        ? "bg-primary text-primary-foreground shadow-xs"
-                        : "border border-border/80 bg-card/[0.97] text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground",
                     )}
                     key={value}
                     onClick={() => setStatusFilter(value)}

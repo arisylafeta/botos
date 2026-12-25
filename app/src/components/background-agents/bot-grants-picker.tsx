@@ -43,10 +43,10 @@ export function BotGrantsPicker({
               <button
                 aria-pressed={checked}
                 className={cn(
-                  "inline-flex h-7 max-md:min-h-11 cursor-pointer items-center gap-1.5 rounded-full border pr-3 pl-1.5 font-medium text-[12px] outline-none transition-colors duration-fast focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
+                  "inline-flex h-7 max-md:min-h-11 cursor-pointer items-center gap-1.5 rounded-full border-0 pr-3 pl-1.5 font-medium text-[12px] outline-none transition-colors duration-fast focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
                   checked
-                    ? "border-transparent bg-primary text-primary-foreground"
-                    : "border-hairline bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground",
                 )}
                 key={bot.id}
                 onClick={() => onToggleBot(bot.id)}

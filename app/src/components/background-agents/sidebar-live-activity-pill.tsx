@@ -45,7 +45,7 @@ export function SidebarBackgroundActivityPillView({
     >
       <Link
         aria-label={`Open Background Agents Mission Control: ${label}`}
-        className="flex w-full items-center gap-2 rounded-full border border-hairline bg-inset px-2.5 py-1.5 font-medium text-[11.5px] text-foreground outline-none transition-[background-color,border-color] duration-fast ease-out hover:border-foreground/15 hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+        className="flex w-full items-center gap-2 rounded-full border-0 bg-foreground/[0.06] px-2.5 py-1.5 font-medium text-[11.5px] text-foreground outline-none transition-colors duration-fast ease-out hover:bg-foreground/[0.10] focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
         onClick={onNavigate}
         search={{ tab: "runs" }}
         to="/background-agents"

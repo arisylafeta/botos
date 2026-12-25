@@ -60,11 +60,10 @@ type StatusFilter = "all" | "added" | "connected";
 type ConnectFilter = "all" | "sign-in" | "key";
 
 const CHIP_BASE =
-  "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100 max-md:min-h-11";
-const CHIP_ACTIVE =
-  "border-transparent bg-primary text-primary-foreground shadow-xs";
+  "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border-0 px-3 font-medium text-xs transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100 max-md:min-h-11";
+const CHIP_ACTIVE = "bg-primary text-primary-foreground";
 const CHIP_IDLE =
-  "border-border/50 bg-foreground/[0.04] text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground";
+  "bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground";
 
 const CARD_GRID =
   "mt-3 grid grid-cols-1 gap-3 @min-[34rem]:grid-cols-2 @min-[56rem]:grid-cols-3";
