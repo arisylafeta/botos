@@ -289,7 +289,7 @@ function GoalItem({
       : null;
   const line = [
     botName,
-    goal.status === "paused" ? "Nothing starts it until you resume it" : starts,
+    goal.status === "paused" ? null : starts,
     goal.status === "active" ? "Acts" : null,
   ]
     .filter(Boolean)
@@ -409,8 +409,7 @@ const FILTERS: readonly { value: Kind; label: string }[] = [
   { value: "check-in", label: "Check-ins" },
 ];
 
-const EMPTY_BODY =
-  "Like “every weekday at 9, send me yesterday's new leads”. Or ask a Bot in a conversation.";
+const EMPTY_BODY = "Create a routine here, or ask a Bot in chat to set one up.";
 
 /**
  * Every routine a Bot has, in one list: its routines, its goals, and its check-ins, each row the
@@ -499,7 +498,7 @@ export function RoutinesList({
           }}
           retrying={reads.some(({ read }) => read.isFetching)}
         >
-          Couldn't load your {failed.join(" and ")}. Try again in a moment.
+          Couldn't load {failed.join(" and ")}.
         </InlineNotice>
       ) : null}
 
@@ -513,7 +512,7 @@ export function RoutinesList({
          * kinds, so the rows don't drop under the tabs when they land.
          */
         <ShimmerGroup label="Loading your routines">
-          <Shimmer className="mt-3 max-w-full" h={34} round w={280} />
+          <Shimmer className="mt-2 max-w-full" h={34} round w={280} />
           <GroupedListSkeleton nested />
         </ShimmerGroup>
       ) : rows.length === 0 ? (
@@ -531,7 +530,7 @@ export function RoutinesList({
       ) : (
         <div className="liquid-fade-in">
           {kinds.length > 1 ? (
-            <div className="mt-3 flex max-w-full overflow-x-auto">
+            <div className="mt-2 flex max-w-full overflow-x-auto">
               <SegmentedTabs<Filter>
                 aria-label="Show"
                 onValueChange={setFilter}

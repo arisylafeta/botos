@@ -22,11 +22,11 @@ function routinesSummary(
   routines: { enabled: boolean }[] | undefined,
 ): string | null {
   if (!routines) return null;
-  if (routines.length === 0) return "No routines yet.";
+  if (routines.length === 0) return "None yet";
   const on = routines.filter((routine) => routine.enabled).length;
   const count = `${routines.length} routine${routines.length === 1 ? "" : "s"}`;
-  if (routines.length === 1) return `${count}, ${on === 1 ? "on" : "off"}.`;
-  return `${count}, ${on} on.`;
+  if (routines.length === 1) return `${count}, ${on === 1 ? "on" : "off"}`;
+  return `${count}, ${on} on`;
 }
 
 /**
@@ -43,7 +43,8 @@ export function RoutinesConnectionPage() {
     <PageShell
       action={<NewRoutineButton />}
       backButton={{ label: "Connections", linkProps: { to: "/connections" } }}
-      description="Routines are work your Bots do on a schedule. Every Bot can set one up for you."
+      description="Work your Bots do on a schedule. Every Bot can set one up for you."
+      descriptionAsTooltip
       title="Routines"
     >
       {/* One destination, so no heading: it would only repeat the row's own title. */}
@@ -57,8 +58,8 @@ export function RoutinesConnectionPage() {
               <ItemTitle>Your routines</ItemTitle>
               <ItemDescription>
                 {routines.error
-                  ? "Open Routines to see them."
-                  : (summary ?? "Open Routines to see them.")}
+                  ? "View all routines"
+                  : (summary ?? "View all routines")}
               </ItemDescription>
             </ItemContent>
             <ItemActions>

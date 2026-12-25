@@ -7,14 +7,9 @@ import {
   FieldError as NoticeLine,
 } from "@/components/connections/liquid-parts";
 import { PageCard, PageShell } from "@/components/layout/page-shell";
-import { PrimaryButton } from "@/components/liquid";
+import { InfoTip, PrimaryButton } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   type AddServerByUrlOutcome,
@@ -138,7 +133,7 @@ export function AddServerPage() {
   return (
     <PageShell
       backButton={back}
-      description="Give your Bots the tools of an MCP server Supabots doesn't list, from its address. If it asks you to sign in, you'll go to its sign-in page next."
+      info="Add a custom MCP server by URL. If it requires sign-in, you'll be redirected next."
       title="Add server"
     >
       <form
@@ -149,6 +144,7 @@ export function AddServerPage() {
         }}
       >
         <PageCard
+          className="border border-border bg-card/[0.97] bg-none shadow-xs backdrop-blur-none"
           footer={
             <>
               <Button
@@ -186,9 +182,6 @@ export function AddServerPage() {
                 return (
                   <Field data-invalid={isInvalid}>
                     <FieldLabel htmlFor={field.name}>Name</FieldLabel>
-                    <FieldDescription>
-                      What you and your Bots call it.
-                    </FieldDescription>
                     <Input
                       aria-invalid={isInvalid}
                       autoComplete="off"
@@ -216,11 +209,15 @@ export function AddServerPage() {
                   field.state.meta.isTouched && !field.state.meta.isValid;
                 return (
                   <Field data-invalid={isInvalid}>
-                    <FieldLabel htmlFor={field.name}>Server address</FieldLabel>
-                    <FieldDescription>
-                      The MCP server's URL, from its documentation. It usually
-                      ends in /mcp.
-                    </FieldDescription>
+                    <div className="flex items-center gap-1">
+                      <FieldLabel htmlFor={field.name}>
+                        Server address
+                      </FieldLabel>
+                      <InfoTip label="About server address">
+                        The MCP server's URL from its documentation (usually
+                        ends in /mcp).
+                      </InfoTip>
+                    </div>
                     <Input
                       aria-invalid={isInvalid}
                       autoComplete="off"
@@ -249,16 +246,18 @@ export function AddServerPage() {
               <form.Field name="token">
                 {(field) => (
                   <Field>
-                    <FieldLabel htmlFor={field.name}>
-                      Key{" "}
-                      <span className="font-normal text-muted-foreground">
-                        (optional)
-                      </span>
-                    </FieldLabel>
-                    <FieldDescription>
-                      Only if the server gave you a key or token. Leave it empty
-                      for a server you sign in to.
-                    </FieldDescription>
+                    <div className="flex items-center gap-1">
+                      <FieldLabel htmlFor={field.name}>
+                        Key{" "}
+                        <span className="font-normal text-muted-foreground">
+                          (optional)
+                        </span>
+                      </FieldLabel>
+                      <InfoTip label="About key">
+                        Only if the server gave you an API key or token. Leave
+                        blank for servers you sign in to.
+                      </InfoTip>
+                    </div>
                     <Input
                       autoComplete="off"
                       id={field.name}
@@ -321,7 +320,7 @@ function RefusalNotice({
 }) {
   const sentence =
     refusal.code === "needs-key" && !mayGiveKey
-      ? "This server needs a key, and only an admin can add one. Ask an admin to add it."
+      ? "Only an admin can add a server that requires a key."
       : refusal.error;
   return (
     <InlineNotice

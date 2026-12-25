@@ -1,6 +1,7 @@
 import { useSelector } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
+import { InfoTip } from "@/components/liquid";
 import {
   ScheduleWhen,
   useRoutineForm,
@@ -18,14 +19,12 @@ import {
   Dialog,
   DialogBody,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
   Field,
-  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -108,10 +107,12 @@ export function EditRoutineDialog({
     <Dialog onOpenChange={onOpenChange} open={open}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Edit routine</DialogTitle>
-          <DialogDescription>
-            It keeps its runs and its conversation.
-          </DialogDescription>
+          <div className="flex items-center gap-1.5">
+            <DialogTitle>Edit routine</DialogTitle>
+            <InfoTip label="About editing">
+              Keeps existing runs and conversation.
+            </InfoTip>
+          </div>
         </DialogHeader>
         {/* Mounted per opening, so each one starts from the routine as it is now. */}
         {open ? (
@@ -212,7 +213,7 @@ function EditRoutineForm({
   const saving = update.isPending;
   return (
     <>
-      <DialogBody className="mt-4">
+      <DialogBody className="mt-3">
         <form
           id={formId}
           noValidate
@@ -228,10 +229,9 @@ function EditRoutineForm({
                 const isInvalid = field.name in shown;
                 return (
                   <Field data-invalid={isInvalid}>
-                    <FieldLabel htmlFor={field.name}>Name</FieldLabel>
-                    <FieldDescription>
-                      Optional. The Routines page shows it by this name.
-                    </FieldDescription>
+                    <FieldLabel htmlFor={field.name}>
+                      Name (optional)
+                    </FieldLabel>
                     <Input
                       aria-describedby={
                         isInvalid ? `${field.name}-error` : undefined
@@ -263,10 +263,13 @@ function EditRoutineForm({
                   const isInvalid = field.name in shown;
                   return (
                     <Field data-invalid={isInvalid}>
-                      <FieldLabel htmlFor={field.name}>What to do</FieldLabel>
-                      <FieldDescription>
-                        Write it as one run of the work. Leave the schedule out.
-                      </FieldDescription>
+                      <div className="flex items-center gap-1">
+                        <FieldLabel htmlFor={field.name}>What to do</FieldLabel>
+                        <InfoTip label="About What to do">
+                          Write it as one run of the work. Leave the schedule
+                          out.
+                        </InfoTip>
+                      </div>
                       <Textarea
                         aria-describedby={
                           isInvalid ? `${field.name}-error` : undefined
@@ -295,9 +298,7 @@ function EditRoutineForm({
             )}
 
             <ScheduleWhen
-              describe={
-                keeping ? ". Pick another to change it." : `, ${timeZone} time.`
-              }
+              describe={keeping ? "" : ` (${timeZone})`}
               disabled={saving}
               form={form}
               keep={
@@ -345,9 +346,6 @@ function EditRoutineForm({
                   </ComboboxList>
                 </ComboboxContent>
               </Combobox>
-              <FieldDescription>
-                The schedule's times are read in this time zone.
-              </FieldDescription>
             </Field>
           </FieldGroup>
         </form>
@@ -357,7 +355,7 @@ function EditRoutineForm({
           </p>
         ) : null}
       </DialogBody>
-      <DialogFooter className="mt-4">
+      <DialogFooter className="mt-3">
         <Button
           disabled={saving}
           onClick={onDone}

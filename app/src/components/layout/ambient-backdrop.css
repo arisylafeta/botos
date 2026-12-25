@@ -38,10 +38,14 @@
 }
 
 /*
- * Scenic landscape & atmosphere themes (Alpine Dither, iOS Frost, Pixel Ridge) stay unmasked
- * across every screen so the mountains and glacial mesh shine cleanly behind tempered glass.
+ * Scenic landscape & generative art themes stay unmasked across every screen so the dithered
+ * peaks, ocean swells, koi pond, and glacial mesh shine cleanly behind tempered glass.
  */
 .ambient-backdrop[data-backdrop="alpine-dither"] canvas,
+.ambient-backdrop[data-backdrop="sunset-peak"] canvas,
+.ambient-backdrop[data-backdrop="amethyst-ridge"] canvas,
+.ambient-backdrop[data-backdrop="koi-ascii"] canvas,
+.ambient-backdrop[data-backdrop="ocean-dither"] canvas,
 .ambient-backdrop[data-backdrop="ios-frost"] canvas,
 .ambient-backdrop[data-backdrop="pixel-ridge"] canvas {
   mask-image: none;

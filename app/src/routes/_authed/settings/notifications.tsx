@@ -15,7 +15,7 @@ export const Route = createFileRoute("/_authed/settings/notifications")({
  */
 const NOTIFICATIONS_SHELL_CLASS = [
   "[&_section]:mt-5 md:[&_section]:mt-6",
-  "[&_section>p:not([role=status])]:hidden",
+  "[&_section>p:not([role=status]):not([role=alert])]:hidden",
   "[&_[data-slot=page-rows]]:mt-2",
   "[&_[data-slot=page-rows]]:bg-none",
   "[&_[data-slot=page-rows]]:bg-card/[0.97]",
@@ -25,9 +25,9 @@ const NOTIFICATIONS_SHELL_CLASS = [
   "[&_[data-slot=page-rows]]:shadow-xs",
   "[&_[data-slot=item]]:min-h-10",
   "[&_[data-slot=item]]:py-2.5",
-  "[&_[data-slot=item-media]]:size-5",
-  "[&_[data-slot=item-media]]:bg-transparent",
-  "[&_[data-slot=item-media]]:text-muted-foreground",
+  "[&_[data-slot=item-media][data-variant=icon]]:size-5",
+  "[&_[data-slot=item-media][data-variant=icon]]:bg-transparent",
+  "[&_[data-slot=item-media][data-variant=icon]]:text-muted-foreground",
   "[&_[data-slot=item]:has([data-slot=item-media])+[data-slot=separator][data-orientation=horizontal]]:ml-11",
 ].join(" ");
 
@@ -39,7 +39,7 @@ function NotificationsPage() {
   return (
     <PageShell
       className={NOTIFICATIONS_SHELL_CLASS}
-      info="Choose where you receive updates when you’re away. Set each Bot’s update frequency on its page."
+      info="Choose where updates reach you when away. Set per-Bot frequency on each Bot’s page."
       title="Notifications"
     >
       <WebPushSection />

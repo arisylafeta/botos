@@ -6,6 +6,7 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { useState } from "react";
+import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
 import { PrimaryButton, SecondaryGlassButton } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,7 +74,7 @@ function statusPillForSession(status: SessionStatus): {
  * delegates or checks a long-running Background Agent task.
  *
  * Displays live progress steps, ground-truth git diff summary, and inline Mid-Run Steer / Cancel
- * controls using SupaBots `.liquid-surface` + smooth 0fr -> 1fr accordion disclosure.
+ * controls using Supabots `.liquid-surface` + smooth 0fr -> 1fr accordion disclosure.
  */
 export function BackgroundRunCard({
   sessionId,
@@ -152,7 +153,7 @@ export function BackgroundRunCard({
   return (
     <section
       aria-label={`Background run on ${agentName}`}
-      className="liquid-surface my-2 overflow-hidden rounded-[14px]"
+      className={cn(CRISP_CARD_SURFACE, "my-2 overflow-hidden")}
       data-session-id={sessionId}
       data-slot="background-run-card"
     >
@@ -261,7 +262,7 @@ export function BackgroundRunCard({
                 data-slot="bg-run-diff-box"
               >
                 <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
-                  <span>{diffFilePath ?? "Ground-truth git diff"}</span>
+                  <span>{diffFilePath ?? "Git diff"}</span>
                   {diffSummary ? (
                     <span className="tabular-nums">
                       <span className="text-success">

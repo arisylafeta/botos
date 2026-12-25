@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { FieldError } from "@/components/connections/liquid-parts";
 import { Badge, GalleryFrame } from "@/components/gallery/frame";
+import { InfoTip } from "@/components/liquid";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { SkillFormValues } from "@/lib/skills/form";
 import {
@@ -140,7 +141,13 @@ export function ProposedSkillCard({
         ) : null}
         {values.tools.length > 0 ? (
           <>
-            <dt className="truncate text-muted-foreground">Needs</dt>
+            <dt className="flex items-center gap-1 truncate text-muted-foreground">
+              <span>Needs</span>
+              <InfoTip label="About tool access">
+                Naming a tool doesn't grant access. A Bot only uses tools it
+                already has.
+              </InfoTip>
+            </dt>
             <dd className="min-w-0 break-words font-mono text-xs">
               {values.tools.join(", ")}
             </dd>
@@ -155,13 +162,6 @@ export function ProposedSkillCard({
       <p className="liquid-inset mt-1.5 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-[var(--radius-lg)] px-3 py-2.5 text-sm leading-relaxed">
         {values.instructions}
       </p>
-
-      {values.tools.length > 0 ? (
-        <p className="mt-2 text-pretty text-muted-foreground text-xs max-sm:text-sm">
-          Naming a tool doesn't give access. A Bot can only use these if it
-          already has them.
-        </p>
-      ) : null}
 
       {refusal ? <FieldError className="mt-3">{refusal}</FieldError> : null}
 
@@ -250,8 +250,7 @@ function Unwritable({
       title="Skill"
     >
       <p className="text-pretty text-sm leading-relaxed">
-        The Bot's draft wasn't a valid skill. Nothing was saved, and the Bot
-        knows what to fix.
+        Invalid skill draft. Nothing saved — the Bot will retry.
       </p>
     </GalleryFrame>
   );

@@ -4,7 +4,7 @@ import {
   DelayedShimmer,
   InlineNotice,
 } from "@/components/connections/liquid-parts";
-import { ShimmerBar } from "@/components/liquid";
+import { InfoTip, ShimmerBar } from "@/components/liquid";
 import { SkillAgents } from "@/components/skills/skill-agents";
 import { SkillFields } from "@/components/skills/skill-fields";
 import { saveSkillMutationOptions } from "@/lib/skills/mutations";
@@ -90,14 +90,14 @@ export function EditSkill({ slug }: { slug: string }) {
 
   return (
     <div className={PANEL}>
-      <header className="flex flex-col gap-1.5">
+      <header className="flex items-center gap-1.5">
         <h1 className="font-semibold text-xl leading-tight tracking-[-0.018em]">
           Edit skill
         </h1>
-        <p className="text-pretty text-muted-foreground text-sm leading-relaxed">
+        <InfoTip className="translate-y-px" label="About editing skills">
           Changes apply the next time someone uses {skill.title}. Bots that have
           it keep it.
-        </p>
+        </InfoTip>
       </header>
 
       <SkillFields

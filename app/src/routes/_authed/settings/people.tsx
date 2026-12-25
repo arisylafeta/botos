@@ -59,6 +59,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { BotListScopeProvider } from "@/lib/agents/list-scope";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { isOrganizationAdmin } from "@/lib/auth/roles";
 import { terminateMemberComputersMutationOptions } from "@/lib/enterprise/mutations";
@@ -69,7 +70,6 @@ import {
   setPersonRoleMutationOptions,
 } from "@/lib/people/mutations";
 import { type Person, peopleListQueryOptions } from "@/lib/people/queries";
-import { BotListScopeProvider } from "@/lib/agents/list-scope";
 import { requireWorkspaceAdmin } from "@/lib/settings/admin-guard";
 import { queryClient } from "@/query-client";
 
@@ -96,8 +96,8 @@ function describe(person: Person, organization: string | undefined): string {
     .map((provider) => PROVIDER_NAMES[provider] ?? provider)
     .join(", ");
   const when = person.lastSignedInAt
-    ? `last signed in ${new Date(person.lastSignedInAt).toLocaleDateString()}`
-    : "never signed in";
+    ? `Signed in ${new Date(person.lastSignedInAt).toLocaleDateString()}`
+    : "Never signed in";
 
   if (person.revoked)
     return `${organization ? `Removed from ${organization}` : "Access removed"} · ${providers || "no provider"} · ${when}`;
@@ -524,17 +524,13 @@ function RemovePersonDialog({
           </DialogTitle>
           {organization ? (
             <DialogDescription>
-              They lose access to {organization}'s Bots and conversations, and
-              the apps they connected here are disconnected. They keep their
-              account, their own organization and any other they're in. Restore
-              puts them back with their role and teams.
+              Removes access to {organization}'s Bots, conversations, and
+              connected apps. Can be restored later.
             </DialogDescription>
           ) : (
             <DialogDescription>
-              They're signed out everywhere and can't sign in again. Their API
-              keys, app sign-ins and connected credentials stop working. They
-              keep their record and history, and Restore lets them sign in
-              again.
+              Signs them out and revokes API keys and connected credentials. Can
+              be restored later.
             </DialogDescription>
           )}
         </DialogHeader>
@@ -571,7 +567,7 @@ function PeoplePageInEveryEdition() {
   return (
     <BotListScopeProvider scope="organization">
       <TeamPage
-        description="Manage access for people who have signed in. Only admins can access Workspace settings."
+        description=""
         more="Here, you're the only person, and the admin."
         title="People"
       >

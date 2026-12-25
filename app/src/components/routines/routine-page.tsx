@@ -28,7 +28,7 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import { PrimaryButton, useConfirm } from "@/components/liquid";
+import { InfoTip, PrimaryButton, useConfirm } from "@/components/liquid";
 import { DeleteRow } from "@/components/routines/delete-row";
 import { EditRoutineDialog } from "@/components/routines/edit-routine-dialog";
 import { routinesOf } from "@/components/routines/new-routine-page";
@@ -123,7 +123,7 @@ function RoutineRuns({ routine }: { routine: RoutineRecord }) {
           retrying={runs.isFetching}
           retryLabel="Retry"
         >
-          Couldn't load its runs. Try again.
+          Couldn't load runs.
         </InlineNotice>
       ) : runs.data.length ? (
         <PageRows className="liquid-fade-in">
@@ -166,9 +166,7 @@ function RoutineRuns({ routine }: { routine: RoutineRecord }) {
           ))}
         </PageRows>
       ) : (
-        <PageEmpty icon={IconHistory}>
-          No runs yet. Each run shows up here with how it went.
-        </PageEmpty>
+        <PageEmpty icon={IconHistory} title="No runs yet" />
       )}
     </PageSection>
   );
@@ -288,11 +286,7 @@ export function RoutinePage({
   return (
     <PageShell
       backButton={{ label: "Routines", linkProps: back }}
-      description={
-        routine.enabled
-          ? `${routine.schedule} · ${routine.timezone} · Acts`
-          : "Paused. Nothing starts it until you turn it on."
-      }
+      description={routine.enabled ? scheduleWords(routine) : "Paused"}
       title={named}
     >
       {/* What can be done to it now. The page title names it, so this section has no heading. */}
@@ -303,11 +297,9 @@ export function RoutinePage({
               <IconClock />
             </ItemMedia>
             <ItemContent>
-              <ItemTitle>On</ItemTitle>
+              <ItemTitle>Enabled</ItemTitle>
               <ItemDescription>
-                {routine.enabled
-                  ? "It runs on its schedule."
-                  : "Paused. It won't run on its schedule."}
+                {routine.enabled ? "Runs on schedule." : "Paused."}
               </ItemDescription>
             </ItemContent>
             <ItemActions>
@@ -328,12 +320,15 @@ export function RoutinePage({
               <IconPlayerPlay />
             </ItemMedia>
             <ItemContent>
-              <ItemTitle>Run now</ItemTitle>
-              <ItemDescription className="line-clamp-none">
-                {routine.enabled
-                  ? "Runs it now, for real. The Bot does the work and posts in the conversation."
-                  : "This routine is paused. Turn it on first."}
-              </ItemDescription>
+              <ItemTitle className="flex items-center gap-1">
+                Run now
+                <InfoTip label="About Run now">
+                  Runs immediately and posts the result in the conversation.
+                </InfoTip>
+              </ItemTitle>
+              {!routine.enabled ? (
+                <ItemDescription>Enable routine to run.</ItemDescription>
+              ) : null}
             </ItemContent>
             <ItemActions>
               {/*
@@ -374,9 +369,6 @@ export function RoutinePage({
             </ItemMedia>
             <ItemContent>
               <ItemTitle>Edit routine</ItemTitle>
-              <ItemDescription>
-                Change its name, what it does, or when it runs.
-              </ItemDescription>
             </ItemContent>
             <ItemActions>
               <IconChevronRight
@@ -393,9 +385,6 @@ export function RoutinePage({
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>Conversation deleted</ItemTitle>
-                <ItemDescription>
-                  The conversation it posts in was deleted.
-                </ItemDescription>
               </ItemContent>
               <ItemActions>
                 <StatusPill tone="danger">Deleted</StatusPill>
@@ -445,9 +434,7 @@ export function RoutinePage({
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{bot.name}</ItemTitle>
-                  <ItemDescription>
-                    See this Bot's other routines.
-                  </ItemDescription>
+                  <ItemDescription>View routines</ItemDescription>
                 </ItemContent>
                 <ItemActions>
                   <IconChevronRight
@@ -460,7 +447,6 @@ export function RoutinePage({
           ) : null}
           <Separator />
           <DeleteRow
-            description="It stops for good."
             label={`Delete the routine scheduled ${routine.schedule}`}
             onClick={async () => {
               remove.reset();

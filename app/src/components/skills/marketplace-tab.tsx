@@ -6,8 +6,8 @@ import { scanSkillContent } from "@openbot/shared/skill-scanner";
 import { IconCheck } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { AppIcon } from "@/components/connections/app-icon";
+import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
 import { LoadingRows } from "@/components/layout/loading-rows";
-import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
 import { InfoTip, InlineNotice, SearchField } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import type { MarketplaceResponse } from "@/lib/skills/marketplace";
@@ -17,8 +17,8 @@ import { combinedPackScan, type PreviewTarget } from "./skill-preview-dialog";
 const GRID = "grid grid-cols-1 gap-2.5 @min-[34rem]:grid-cols-2";
 
 const CARD = cn(
-  SURFACE_CARD_CLASSES.default,
-  "flex min-h-[64px] min-w-0 items-center gap-3 px-3.5 py-2.5 transition-[border-color,background-color] duration-fast ease-out hover:border-border/80",
+  CRISP_CARD_SURFACE,
+  "flex min-h-[58px] min-w-0 items-center gap-3 px-3.5 py-2 transition-[border-color,background-color] duration-fast ease-out hover:border-border/80",
 );
 
 const CARD_BUTTON = "h-7 shrink-0 rounded-full px-3 text-[12px] max-sm:h-8";
@@ -96,7 +96,7 @@ export function MarketplaceTab({
   if (isError || !data) {
     return (
       <InlineNotice onRetry={onRetry} retrying={isFetching}>
-        Couldn't load the Skill Marketplace. Try again in a moment.
+        Couldn't load the marketplace.
       </InlineNotice>
     );
   }
@@ -151,7 +151,7 @@ export function MarketplaceTab({
           aria-label="Search marketplace skills"
           className="lg:flex-1"
           onValueChange={setQuery}
-          placeholder="Search official skills or packs…"
+          placeholder="Search skills or packs…"
           value={query}
         />
         <fieldset
@@ -167,7 +167,7 @@ export function MarketplaceTab({
                   "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100",
                   active
                     ? "border-transparent bg-foreground text-background shadow-xs"
-                    : "border-border/50 bg-foreground/[0.04] text-muted-foreground hover:bg-foreground/[0.08] hover:text-foreground",
+                    : "liquid-pill text-muted-foreground hover:border-(--tempered-rim-hover) hover:text-foreground",
                 )}
                 key={chip.value}
                 onClick={() => setSelectedFilter(chip.value)}
@@ -188,7 +188,7 @@ export function MarketplaceTab({
               Skill packs
             </h2>
             <InfoTip label="About Skill packs">
-              Curated bundles of official skills you can install in one step.
+              Install a vendor skill bundle in one step.
             </InfoTip>
           </div>
           <div className={GRID}>
@@ -258,7 +258,7 @@ export function MarketplaceTab({
           {filteredSkills.length === 0 ? (
             <div
               className={cn(
-                SURFACE_CARD_CLASSES.default,
+                CRISP_CARD_SURFACE,
                 "flex flex-col items-center gap-2.5 px-4 py-8 text-center text-muted-foreground text-sm",
               )}
             >

@@ -16,8 +16,12 @@ export const THEME_PACK_SCHEMA_ID = "botos-theme/v1";
 export const BACKDROP_ENGINES = [
   "none",
   "alpine-dither",
-  "ios-frost",
+  "sunset-peak",
+  "amethyst-ridge",
+  "koi-ascii",
+  "ocean-dither",
   "pixel-ridge",
+  "ios-frost",
   "dither",
   "faulty-terminal",
   "dark-veil",

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment } from "react";
 import { FieldError } from "@/components/connections/liquid-parts";
 import { PageRows } from "@/components/layout/page-shell";
+import { InfoTip } from "@/components/liquid";
 import {
   Item,
   ItemActions,
@@ -46,49 +47,46 @@ export function SkillAgents({
 
   return (
     <div className="flex flex-col gap-2">
-      <h2 className="font-medium text-sm">Bots</h2>
+      <div className="flex items-center gap-1">
+        <h2 className="font-medium text-sm">Bots</h2>
+        <InfoTip label="About Bots">
+          Enabled Bots offer <code>/{slug}</code> when you type <code>/</code>.
+        </InfoTip>
+      </div>
       {mine.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          You don't have a Bot of your own yet.
-        </p>
+        <p className="text-muted-foreground text-sm">No Bots owned yet.</p>
       ) : (
-        <>
-          {/* A row and a switch per Bot: each saves the moment it is switched, as a switch does. */}
-          <PageRows className="mt-0">
-            {mine.map((agent, index) => {
-              const on = held.has(agent.id);
-              const id = `skill-bot-${agent.id}`;
-              return (
-                <Fragment key={agent.id}>
-                  {index > 0 ? <Separator /> : null}
-                  <Item size="sm">
-                    <ItemContent className="min-w-0">
-                      <ItemTitle
-                        className="block w-full truncate"
-                        id={id}
-                        title={agent.name}
-                      >
-                        {agent.name}
-                      </ItemTitle>
-                    </ItemContent>
-                    <ItemActions>
-                      <Switch
-                        aria-labelledby={id}
-                        checked={on}
-                        disabled={grant.isPending}
-                        onCheckedChange={() => toggle(agent.id, on)}
-                      />
-                    </ItemActions>
-                  </Item>
-                </Fragment>
-              );
-            })}
-          </PageRows>
-          <p className="text-pretty text-muted-foreground text-xs max-sm:text-sm">
-            Bots you switch on here offer <code>/{slug}</code> when you type{" "}
-            <code>/</code>.
-          </p>
-        </>
+        /* A row and a switch per Bot: each saves the moment it is switched, as a switch does. */
+        <PageRows className="mt-0">
+          {mine.map((agent, index) => {
+            const on = held.has(agent.id);
+            const id = `skill-bot-${agent.id}`;
+            return (
+              <Fragment key={agent.id}>
+                {index > 0 ? <Separator /> : null}
+                <Item size="sm">
+                  <ItemContent className="min-w-0">
+                    <ItemTitle
+                      className="block w-full truncate"
+                      id={id}
+                      title={agent.name}
+                    >
+                      {agent.name}
+                    </ItemTitle>
+                  </ItemContent>
+                  <ItemActions>
+                    <Switch
+                      aria-labelledby={id}
+                      checked={on}
+                      disabled={grant.isPending}
+                      onCheckedChange={() => toggle(agent.id, on)}
+                    />
+                  </ItemActions>
+                </Item>
+              </Fragment>
+            );
+          })}
+        </PageRows>
       )}
       {grant.error ? <FieldError>{grant.error.message}</FieldError> : null}
     </div>

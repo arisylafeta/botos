@@ -2,6 +2,7 @@ import { IconPlus } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { CAPABILITIES_SHELL_CLASS } from "@/components/connections/liquid-parts";
 import { DetailPanel } from "@/components/layout/detail-panel";
 import { PageShell } from "@/components/layout/page-shell";
 import {
@@ -174,8 +175,8 @@ export function SkillsSettingsPage({
     >
       <PageShell
         action={headerAction}
-        className="@container"
-        description="Reusable instructions your Bots run with /."
+        className={`@container ${CAPABILITIES_SHELL_CLASS}`}
+        info="Reusable instructions your Bots run with /."
         title="Skills"
         width="wide"
       >

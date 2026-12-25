@@ -173,7 +173,7 @@ function LiveComputerPanel({
       )}
 
       {/* Viewport stage fills remaining space cleanly so Activity never pushes the screen away. */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2.5">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
         <section
           aria-label="Screen"
           className={cn(

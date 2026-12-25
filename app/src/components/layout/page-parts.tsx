@@ -215,7 +215,7 @@ export function PageSection({
     ? headingTip(info, description, descriptionAsTooltip)
     : null;
   return (
-    <section className={cn("mt-8 md:mt-9", className)} id={id}>
+    <section className={cn("mt-5 md:mt-6", className)} id={id}>
       {title ? (
         /*
          * 2px in, not 12px: the heading lines up with the page title's left edge (a hair inside,
@@ -248,6 +248,13 @@ export function PageSection({
 /** The one focus ring, shared by every pressable surface. */
 const SURFACE_FOCUS =
   "outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)";
+
+/**
+ * Crisp non-frosted card surface shared by `PageRows`, `PageCard`, and `PageEmpty`: nearly-opaque
+ * card fill, zero backdrop-blur frost, hairline border, and a subtle shadow.
+ */
+export const FLAT_CARD_SURFACE =
+  "rounded-[14px] border border-border bg-card/[0.97] shadow-xs backdrop-blur-none";
 
 /**
  * The card itself: `.liquid-surface` (liquid.css) at 14px, the same surface `surface.card` draws for
@@ -322,15 +329,16 @@ export function PageRows({
 }) {
   return (
     /*
-     * A macOS grouped inset list card (14px radius, p-0, overflow-hidden) so flush rows clip
-     * cleanly to the card's corners on hover. Inset hairline dividers align with text (14px inset
-     * for text-only rows, 52px left inset when preceded by a row with leading icon media).
+     * A macOS grouped inset list card (14px radius, p-0, overflow-hidden) on the crisp flat
+     * non-frosted surface so flush rows clip cleanly to the card's corners on hover. Inset
+     * hairline dividers align with text (14px inset for text-only rows, 52px left inset when
+     * preceded by a row with leading icon media).
      */
     <div
       className={cn(
-        SURFACE_CARD_CLASSES.default,
-        "mt-3 flex flex-col overflow-hidden p-0",
-        "[&_[data-slot=item]]:rounded-none [&_button[data-slot=item]]:text-left",
+        FLAT_CARD_SURFACE,
+        "mt-2 flex flex-col overflow-hidden p-0",
+        "[&_[data-slot=item]]:min-h-10 [&_[data-slot=item]]:rounded-none [&_[data-slot=item]]:py-2.5 [&_button[data-slot=item]]:text-left",
         "[&_[data-slot=separator][data-orientation=horizontal]]:mr-3.5 [&_[data-slot=separator][data-orientation=horizontal]]:ml-3.5 [&_[data-slot=separator][data-orientation=horizontal]]:w-auto [&_[data-slot=separator][data-orientation=horizontal]]:bg-foreground/[0.08]",
         "[&_[data-slot=item]:has([data-slot=item-media])+[data-slot=separator][data-orientation=horizontal]]:ml-[52px]",
         className,
@@ -360,7 +368,7 @@ export function PageCard({
   footer?: React.ReactNode;
 }) {
   return (
-    <div className={cn(SURFACE_CARD_CLASSES.default, "p-4", className)}>
+    <div className={cn(FLAT_CARD_SURFACE, "p-4", className)}>
       {children}
       {footer ? (
         <div className="mt-6 flex justify-end gap-2">{footer}</div>
@@ -417,7 +425,7 @@ export function PageEmpty({
   }
   return (
     // The same calm surface as the rows it stands in for; no pattern, so the words carry it.
-    <Empty className={cn(SURFACE_BASE, "mt-3 gap-4 px-6 py-11")}>
+    <Empty className={cn(FLAT_CARD_SURFACE, "mt-2 gap-4 px-6 py-11")}>
       <EmptyHeader className="max-w-[22rem] gap-1.5">
         {Icon ? (
           <EmptyMedia

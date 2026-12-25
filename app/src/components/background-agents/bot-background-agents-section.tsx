@@ -8,7 +8,7 @@ import { Link } from "@tanstack/react-router";
 import { Fragment, useMemo, useState } from "react";
 import { LIQUID_FOCUS } from "@/components/bots/liquid";
 import { SurfaceCard } from "@/components/layout/page-parts";
-import { GlassSwitch } from "@/components/liquid";
+import { GlassSwitch, InfoTip } from "@/components/liquid";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "@/components/ui/toast";
 import {
@@ -128,7 +128,7 @@ export function BotBackgroundAgentsView({
       </div>
 
       {visibleAgents.length > 0 ? (
-        <SurfaceCard className="overflow-hidden p-0">
+        <SurfaceCard className="overflow-hidden border border-border bg-card/[0.97] bg-none p-0 shadow-xs backdrop-blur-none">
           {visibleAgents.map((agent, idx) => {
             const granted = grantedAgentIds.has(agent.id);
             const policy = policiesByAgentId[agent.id] ?? "ask";
@@ -212,8 +212,11 @@ export function BotBackgroundAgentsView({
           data-slot="bot-loop-budget"
         >
           <div className="flex items-center justify-between gap-2 text-[11.5px]">
-            <span className="font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1 font-medium text-muted-foreground">
               Loop budget
+              <InfoTip label="About loop budget">
+                Limits autonomous wakeups and nested handoff depth for this Bot.
+              </InfoTip>
             </span>
             <span className="font-mono text-[11px] tabular-nums text-foreground">
               {totalWakeups}/{maxWakeups} wakeups · depth ≤ {maxDepth}

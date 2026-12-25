@@ -1,12 +1,11 @@
 import { useForm } from "@tanstack/react-form";
 import { FieldError as FormError } from "@/components/connections/liquid-parts";
 import { PageCard, PageSection } from "@/components/layout/page-shell";
-import { PrimaryButton } from "@/components/liquid";
+import { InfoTip, PrimaryButton } from "@/components/liquid";
 import { SkillTools } from "@/components/skills/skill-tools";
 import { Button } from "@/components/ui/button";
 import {
   Field,
-  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -74,7 +73,19 @@ export function SkillFields({
           field.state.meta.isTouched && !field.state.meta.isValid;
         return (
           <Field data-invalid={isInvalid}>
-            <FieldLabel htmlFor={field.name}>Command</FieldLabel>
+            <div className="flex items-center gap-1">
+              <FieldLabel htmlFor={field.name}>Command</FieldLabel>
+              <InfoTip label="About Command">
+                {slugLocked ? (
+                  "Commands can't be renamed. Create a new skill and delete this one to change it."
+                ) : (
+                  <>
+                    Typed after <code>/</code>. Lower-case letters, numbers, and
+                    hyphens.
+                  </>
+                )}
+              </InfoTip>
+            </div>
             <Input
               aria-invalid={isInvalid}
               className={sections ? "font-mono" : undefined}
@@ -92,20 +103,7 @@ export function SkillFields({
               placeholder="standup"
               value={field.state.value}
             />
-            {isInvalid ? (
-              <FieldError errors={field.state.meta.errors} />
-            ) : (
-              <FieldDescription>
-                {slugLocked ? (
-                  "You can't change a command. To rename this skill, write a new one and delete this one."
-                ) : (
-                  <>
-                    What people type after <code>/</code>. Lower-case letters,
-                    numbers and hyphens.
-                  </>
-                )}
-              </FieldDescription>
-            )}
+            {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
           </Field>
         );
       }}
@@ -143,7 +141,12 @@ export function SkillFields({
           field.state.meta.isTouched && !field.state.meta.isValid;
         return (
           <Field data-invalid={isInvalid}>
-            <FieldLabel htmlFor={field.name}>One-liner</FieldLabel>
+            <div className="flex items-center gap-1">
+              <FieldLabel htmlFor={field.name}>One-liner</FieldLabel>
+              <InfoTip label="About One-liner">
+                Shown beside the command in the <code>/</code> menu. Optional.
+              </InfoTip>
+            </div>
             <Input
               aria-invalid={isInvalid}
               id={field.name}
@@ -153,13 +156,7 @@ export function SkillFields({
               placeholder="Turns yesterday's work into a standup update"
               value={field.state.value}
             />
-            {isInvalid ? (
-              <FieldError errors={field.state.meta.errors} />
-            ) : (
-              <FieldDescription>
-                Shown beside the command in the <code>/</code> menu. Optional.
-              </FieldDescription>
-            )}
+            {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
           </Field>
         );
       }}
@@ -174,12 +171,18 @@ export function SkillFields({
         return (
           <Field data-invalid={isInvalid}>
             {/* On a page the section heading names it, so the label is for screen readers only. */}
-            <FieldLabel
-              className={sections ? "sr-only" : undefined}
-              htmlFor={field.name}
-            >
-              Instructions
-            </FieldLabel>
+            {sections ? (
+              <FieldLabel className="sr-only" htmlFor={field.name}>
+                Instructions
+              </FieldLabel>
+            ) : (
+              <div className="flex items-center gap-1">
+                <FieldLabel htmlFor={field.name}>Instructions</FieldLabel>
+                <InfoTip label="About Instructions">
+                  What the Bot is told when you run the command.
+                </InfoTip>
+              </div>
+            )}
             <Textarea
               aria-invalid={isInvalid}
               className={sections ? "min-h-56" : "min-h-40"}
@@ -190,14 +193,7 @@ export function SkillFields({
               placeholder="Summarise what I did yesterday in this conversation, then list what is left."
               value={field.state.value}
             />
-            {isInvalid ? (
-              <FieldError errors={field.state.meta.errors} />
-            ) : sections ? null : (
-              <FieldDescription>
-                What the Bot is told when you use the command. Write it as
-                instructions to the Bot.
-              </FieldDescription>
-            )}
+            {isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
           </Field>
         );
       }}
@@ -246,7 +242,7 @@ export function SkillFields({
         <>
           <PageSection
             className={cn(sections.flush && "mt-0 md:mt-0")}
-            description="How the skill shows in the / menu, and what people type to run it."
+            info="How the skill shows in the / menu, and what people type to run it."
             title="Name"
           >
             <PageCard className="mt-3">
@@ -259,14 +255,14 @@ export function SkillFields({
           </PageSection>
 
           <PageSection
-            description="What the Bot is told when someone uses this skill. Write it as instructions to the Bot."
+            info="What the Bot is told when someone uses this skill. Write it as instructions to the Bot."
             title="Instructions"
           >
             {/* The box alone: a card around one text box is a frame around a frame. */}
             <div className="mt-3">{instructionsField}</div>
           </PageSection>
 
-          <PageSection description={TOOLS_HINT} title="Tools">
+          <PageSection info={TOOLS_HINT} title="Tools">
             {toolsField}
           </PageSection>
 
@@ -284,9 +280,11 @@ export function SkillFields({
             {summaryField}
             {instructionsField}
             <Field>
-              <FieldLabel>Tools it needs</FieldLabel>
+              <div className="flex items-center gap-1">
+                <FieldLabel>Tools it needs</FieldLabel>
+                <InfoTip label="About Tools it needs">{TOOLS_HINT}</InfoTip>
+              </div>
               {toolsField}
-              <FieldDescription>{TOOLS_HINT}</FieldDescription>
             </Field>
           </FieldGroup>
           {/*

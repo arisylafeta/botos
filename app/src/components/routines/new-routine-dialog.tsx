@@ -2,7 +2,6 @@ import { useState } from "react";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -41,9 +40,6 @@ export function NewRoutineDialog({
       <DialogContent className="max-w-xl">
         <DialogHeader>
           <DialogTitle>New routine</DialogTitle>
-          <DialogDescription>
-            Pick a Bot, say what it should do, and choose when it starts.
-          </DialogDescription>
         </DialogHeader>
         {/* Mounted per opening, so each one starts empty. */}
         {open ? (

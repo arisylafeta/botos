@@ -59,25 +59,21 @@ export function RegistryTab({
   return (
     <PageSection
       action={
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[11px] text-muted-foreground">
-            agent.json · schemaVersion 1
-          </span>
-          {onFetchUpstreamAcp ? (
-            <SecondaryGlassButton
-              className="h-7 px-2.5 text-[12px]"
-              disabled={loadingUpstream}
-              icon={<IconCloudDownload className="size-3.5" stroke={1.85} />}
-              onClick={() => onFetchUpstreamAcp(DEFAULT_UPSTREAM_ACP_URL)}
-              size="sm"
-            >
-              {loadingUpstream ? "Syncing ACP…" : "Sync ACP Registry"}
-            </SecondaryGlassButton>
-          ) : null}
-        </div>
+        onFetchUpstreamAcp ? (
+          <SecondaryGlassButton
+            className="h-7 px-2.5 text-[12px]"
+            disabled={loadingUpstream}
+            icon={<IconCloudDownload className="size-3.5" stroke={1.85} />}
+            onClick={() => onFetchUpstreamAcp(DEFAULT_UPSTREAM_ACP_URL)}
+            size="sm"
+          >
+            {loadingUpstream ? "Syncing ACP…" : "Sync ACP Registry"}
+          </SecondaryGlassButton>
+        ) : null
       }
       className="mt-6 md:mt-7"
-      title="Open-source ACP & Cloud Registry"
+      info="Uses 1-file agent.json manifests (schemaVersion 1)."
+      title="ACP & Cloud Registry"
     >
       <div className="mt-3 mb-3 flex flex-wrap items-center gap-1.5">
         {(["all", "coding", "ops", "research", "general"] as const).map(
@@ -105,19 +101,16 @@ export function RegistryTab({
       </div>
 
       {filtered.length === 0 ? (
-        <PageEmpty
-          icon={IconSearch}
-          title="No matching manifests in the registry"
-        >
-          Clear your search or paste a custom 1-file{" "}
-          <code className="font-mono text-[12px]">agent.json</code> inside Add
+        <PageEmpty icon={IconSearch} title="No matching manifests">
+          Clear your search or paste a custom{" "}
+          <code className="font-mono text-[12px]">agent.json</code> in Add
           background agent.
         </PageEmpty>
       ) : (
         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
           {filtered.map((item) => (
             <SurfaceCard
-              className="flex min-w-0 items-center gap-3 px-3.5 py-3"
+              className="flex min-w-0 items-center gap-3 px-3.5 py-2.5"
               key={item.id}
             >
               <AgentMarkPlate

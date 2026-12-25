@@ -546,7 +546,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
               <ItemContent className={HEAD_ROW.content}>
                 <ItemTitle className={HEAD_ROW.title}>Shared account</ItemTitle>
                 <ItemDescription className={HEAD_ROW.sentence}>
-                  Shared by your organization. Bots act as this account.
+                  Shared by your organization.
                 </ItemDescription>
               </ItemContent>
               <ItemActions className={HEAD_ROW.actions}>
@@ -587,34 +587,24 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
    */
   if (brokered && server?.sharedOnly) {
     return (
-      <PageShell
-        backButton={back}
-        description="You don't connect this app yourself."
-        title={server.title}
-      >
+      <PageShell backButton={back} title={server.title}>
         <PageEmpty icon={IconUsers} title="Shared account only">
-          An admin connects {server.title} once as a shared account and gives it
-          to Bots.
+          An admin connects {server.title} as a shared account.
         </PageEmpty>
       </PageShell>
     );
   }
 
   if (brokered && server) {
-    /* Bound once because the row below is told it twice — once inside the whole disconnected
-       sentence and once on its own — and two copies of it would drift. */
     const reassurance = "No Bot can use this as you.";
-    /* Where the next step is. Connect asks for the whole app on every broker. Where the broker also
-       approves one action at a time, the action list underneath is the other way in, and the
-       sentence names both. */
     const trip = perActionGrants
-      ? `Connecting takes you to ${server.title} to approve access. You can also authorize only the actions you want below.`
-      : `Connecting takes you to ${server.title} to approve access.`;
+      ? `Approve access on ${server.title}, or authorize individual actions below.`
+      : `Approve access on ${server.title}.`;
 
     return (
       <PageShell
         backButton={back}
-        description="Bots use this as you, and see only what you can see."
+        info="Bots use this as you, and see only what you can see."
         title={server.title}
       >
         {notice ? (
@@ -641,11 +631,8 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
               primaryConnect
               reader="person"
               startConnect={startConnect}
-              /* Said beside the button rather than after it: disconnecting ends the account at
-                 Composio, so what it undoes is not the row here but the grant on your own mailbox,
-                 and connecting again is a fresh consent. */
-              connectedDescription={`Bots you allow use your ${server.title} as you. Disconnecting removes their access everywhere.`}
-              disconnectedDescription={`${reassurance} ${trip}`}
+              connectedDescription={`Bots act as you on ${server.title}.`}
+              disconnectedDescription={trip}
               /* What is true either way. The trip to Composio is not — an app whose key somebody
                  types never leaves this page — but which Bots can read this person's mail is the
                  whole point of the screen and holds for both kinds. */
@@ -703,7 +690,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                   No account needed
                 </ItemTitle>
                 <ItemDescription className={HEAD_ROW.sentence}>
-                  {`Bots use ${app.title} as it is, the same for everybody. It's at ${app.vendor}.`}
+                  {`Available to all Bots at ${app.vendor}.`}
                 </ItemDescription>
               </ItemContent>
               <ItemActions className={HEAD_ROW.actions}>
@@ -718,18 +705,14 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
 
   if (app?.auth !== "user-oauth") {
     return (
-      <PageShell
-        backButton={back}
-        description="You don't connect this app yourself."
-        title={app?.title ?? key}
-      >
+      <PageShell backButton={back} title={app?.title ?? key}>
         <PageEmpty
           icon={app ? IconUsers : IconAppsOff}
           title={app ? "Shared account" : "App not found"}
         >
           {app
-            ? "Bots use one shared account for this app, the same for everybody."
-            : "Supabots has no app by that name."}
+            ? "Used by all Bots via one shared account."
+            : "No app found with that name."}
         </PageEmpty>
       </PageShell>
     );
@@ -746,7 +729,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
   return (
     <PageShell
       backButton={back}
-      description={app.summary || undefined}
+      info={app.summary || undefined}
       title={app.title}
     >
       {notice ? (
@@ -766,10 +749,10 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
               </ItemTitle>
               <ItemDescription className={HEAD_ROW.sentence}>
                 {!enabled
-                  ? "Not available yet. An admin has to turn this on first."
+                  ? "Ask an admin to enable this app."
                   : connection
-                    ? "Bots you allow use this as you, and see only what you can see."
-                    : `No Bot can use this as you. Connecting takes you to ${app.vendor} to approve access.`}
+                    ? "Bots act as you with your permissions."
+                    : `Approve access on ${app.vendor}.`}
               </ItemDescription>
             </ItemContent>
             <ItemActions className={HEAD_ROW.actions}>
@@ -898,7 +881,7 @@ function AppConnectionPage({ startConnect }: { startConnect: boolean }) {
                 <ItemContent>
                   <ItemTitle>OAuth scopes</ItemTitle>
                   <ItemDescription className="line-clamp-none break-words">
-                    {connection.scope || `${app.vendor} didn't say.`}
+                    {connection.scope || "Not specified"}
                   </ItemDescription>
                 </ItemContent>
               </Item>

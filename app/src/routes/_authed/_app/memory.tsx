@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { CAPABILITIES_SHELL_CLASS } from "@/components/connections/liquid-parts";
 import { PageShell } from "@/components/layout/page-shell";
 import { MemoryList, RememberFact } from "@/components/memory/memories";
 
@@ -13,9 +14,8 @@ function MemoryPage() {
   return (
     <PageShell
       action={<RememberFact />}
-      className="@container"
-      description="What your Bots remember about you."
-      info="Facts you add are shared with all Bots. Facts a Bot learns stay with that Bot."
+      className={`@container ${CAPABILITIES_SHELL_CLASS}`}
+      info="What your Bots remember about you. Facts you add are shared with all Bots; facts a Bot learns stay with that Bot."
       title="Memory"
     >
       <MemoryList />

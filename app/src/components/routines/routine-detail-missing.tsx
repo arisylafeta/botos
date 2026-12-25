@@ -83,7 +83,7 @@ export function RoutineDetailMissing({
           retrying={read.isFetching}
           retryLabel="Retry"
         >
-          Couldn't load this {words.noun}. Try again.
+          Couldn't load this {words.noun}.
         </InlineNotice>
       ) : (
         <PageEmpty
@@ -97,9 +97,9 @@ export function RoutineDetailMissing({
             </Button>
           }
           icon={icon}
-          title={`This ${words.noun} isn't here`}
+          title={`${words.title} not found`}
         >
-          It may have been deleted, or it belongs to someone else.
+          It may have been deleted or belongs to someone else.
         </PageEmpty>
       )}
     </PageShell>

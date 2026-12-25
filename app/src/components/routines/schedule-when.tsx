@@ -1,5 +1,6 @@
 import { useForm } from "@tanstack/react-form";
 import type { ReactNode } from "react";
+import { InfoTip } from "@/components/liquid";
 import {
   Field,
   FieldDescription,
@@ -67,10 +68,13 @@ export function ScheduleWhen({
   describe,
   keep,
   label = "When",
+  tip,
 }: {
   form: RoutineForm;
   /** The picker's label: When on New routine, Schedule where it changes one. */
   label?: string;
+  /** Optional explanation shown behind a `?` beside the label. */
+  tip?: ReactNode;
   disabled: boolean;
   /** What the time breaks, once the person worked on it or pressed save. */
   timeError?: string;
@@ -89,7 +93,10 @@ export function ScheduleWhen({
     : REPEAT_LABEL;
   return (
     <Field>
-      <FieldLabel htmlFor="repeat">{label}</FieldLabel>
+      <div className="flex items-center gap-1">
+        <FieldLabel htmlFor="repeat">{label}</FieldLabel>
+        {tip ? <InfoTip label={`About ${label}`}>{tip}</InfoTip> : null}
+      </div>
       {/* One row: how often, which day, what time. Stacked on a phone. */}
       <div className="flex flex-col gap-3 sm:flex-row">
         <form.Field name="repeat">

@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { CAPABILITIES_SHELL_CLASS } from "@/components/connections/liquid-parts";
 import { PageShell } from "@/components/layout/page-shell";
 import { CheckInsSwitchSection } from "@/components/routines/check-ins-switch";
 import { NewRoutineButton } from "@/components/routines/new-routine-button";
@@ -20,8 +21,8 @@ function RoutinesPage() {
   return (
     <PageShell
       action={<NewRoutineButton />}
-      description="Work your Bots do on their own."
-      info="Routines run on a schedule, toward a goal, or by checking in when something changes. Ask a Bot to set one up, or use New routine."
+      className={`${CAPABILITIES_SHELL_CLASS} [&_[data-slot=item-media]]:size-5 [&_[data-slot=item-media]]:bg-transparent [&_[data-slot=item-media]]:text-muted-foreground [&_[data-slot=item]:has([data-slot=item-media])+[data-slot=separator][data-orientation=horizontal]]:ml-11`}
+      info="Work your Bots do on their own — on a schedule, toward a goal, or by checking in when something changes."
       title="Routines"
     >
       {/* The title row has New routine, so the empty list does not repeat it. */}

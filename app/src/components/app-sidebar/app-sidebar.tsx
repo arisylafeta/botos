@@ -1,15 +1,10 @@
 import {
   type Icon,
-  IconBell,
-  IconBrain,
   IconBuildingBank,
-  IconCheck,
   IconChevronRight,
-  IconFilter,
-  IconFolder,
   IconHome,
+  IconLayoutGrid,
   IconLogout,
-  IconPalette,
   IconPlus,
   IconSearch,
   IconSettings,
@@ -61,8 +56,6 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -101,7 +94,6 @@ import {
   normalizeChannelSearch,
 } from "@/lib/channels/queries";
 import { useChannelEvents } from "@/lib/channels/use-channel-events";
-import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { appConfig } from "@/lib/generated/application-config";
 import { EASE_OUT, ENTRANCE_SECONDS } from "@/lib/motion";
 import { type NavigationItem, useNavigationItems } from "@/lib/navigation";
@@ -109,25 +101,16 @@ import {
   useOrganizationChoices,
   useWaitingInvitationCount,
 } from "@/lib/organizations/queries";
-import { primitive, VAULT } from "@/lib/primitives";
 import { relativeTimeShort } from "@/lib/relative-time";
 import { useHiddenChannels } from "@/lib/settings/hidden-channels";
 import {
   type MessageListEmphasis,
   useMessageListEmphasis,
 } from "@/lib/settings/message-list";
-import {
-  botItemKey,
-  SIDEBAR_ITEM_MIME,
-  type SidebarFilter,
-  type SidebarSection,
-  useSidebarSections,
-} from "@/lib/settings/sidebar-sections";
 import { cn } from "@/lib/utils";
 import { BotsNavBadge } from "../bot-profile/attention";
 import { RecordingDot, useLiveRecording } from "../browser/browser-nav-item";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
 import { AccountMenu, accountMenuClassName } from "./account-label";
 import {
   Channel,
@@ -303,158 +286,6 @@ export function botRoster(
 }
 
 /**
- * Starts dragging a sidebar row: carries its section key under our own MIME type, so only the
- * sidebar's sections take the drop, and shows the whole row under the pointer.
- */
-function startRowDrag(
-  event: React.DragEvent<HTMLElement>,
-  itemKey: string,
-): void {
-  event.dataTransfer.effectAllowed = "move";
-  event.dataTransfer.setData(SIDEBAR_ITEM_MIME, itemKey);
-  event.dataTransfer.setData("text/plain", itemKey);
-  const rect = event.currentTarget.getBoundingClientRect();
-  event.dataTransfer.setDragImage(
-    event.currentTarget,
-    event.clientX - rect.left,
-    event.clientY - rect.top,
-  );
-}
-
-/** Whether a drag carries a sidebar row, as opposed to a file, a link or text from elsewhere. */
-function isSidebarItemDrag(event: React.DragEvent<HTMLElement>): boolean {
-  return Array.from(event.dataTransfer.types).includes(SIDEBAR_ITEM_MIME);
-}
-
-/**
- * The hover folder on a roster row: file it in a custom section or take it out of one. The label
- * sits in a `DropdownMenuGroup`, because Base UI's `Menu.GroupLabel` throws (error #31) outside one.
- */
-export function ChannelSectionMenu({
-  itemKey,
-  currentSectionId,
-  sections,
-  onAssign,
-  unfileLabel = "Move to Bots",
-}: {
-  itemKey: string;
-  currentSectionId: string | null;
-  sections: SidebarSection[];
-  onAssign: (itemKey: string, sectionId: string | null) => void;
-  /** What taking the row out of its section is called: where it goes back to. */
-  unfileLabel?: string;
-}) {
-  if (sections.length === 0) {
-    return null;
-  }
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            aria-label="Move to section"
-            className="absolute top-1/2 right-1.5 z-10 -translate-y-1/2 rounded-full bg-sidebar/90 text-muted-foreground opacity-0 shadow-xs backdrop-blur-sm transition-opacity duration-fast hover:bg-surface-hover hover:text-foreground focus-visible:opacity-100 group-hover/row:opacity-100 data-[popup-open]:opacity-100"
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-            }}
-            size="icon-xs"
-            type="button"
-            variant="ghost"
-          >
-            <IconFolder className="size-3.5" stroke={1.75} />
-          </Button>
-        }
-      />
-      <DropdownMenuContent
-        align="end"
-        className="w-44"
-        side="right"
-        sideOffset={6}
-      >
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Move to section</DropdownMenuLabel>
-          {sections.map((section) => {
-            const isCurrent = currentSectionId === section.id;
-            return (
-              <DropdownMenuItem
-                key={section.id}
-                onClick={() => onAssign(itemKey, isCurrent ? null : section.id)}
-              >
-                <span className="min-w-0 flex-1 truncate">{section.name}</span>
-                {isCurrent ? (
-                  <IconCheck className="size-3.5 shrink-0" stroke={2} />
-                ) : null}
-              </DropdownMenuItem>
-            );
-          })}
-        </DropdownMenuGroup>
-        {currentSectionId !== null ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem onClick={() => onAssign(itemKey, null)}>
-                {unfileLabel}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-/** How a roster row is filed: its section key, where it is now, and how to move it. */
-type RowFiling = {
-  itemKey: string;
-  currentSectionId: string | null;
-  sections: SidebarSection[];
-  onAssign: (itemKey: string, sectionId: string | null) => void;
-  unfileLabel: string;
-};
-
-/**
- * The draggable shell every fileable roster row sits in, with the hover folder over it. Without
- * `filing` it is a plain wrapper: search results, Pinned and Hidden rows are not moved by hand.
- */
-function FileableRow({
-  filing,
-  children,
-}: {
-  filing?: RowFiling;
-  children: React.ReactNode;
-}) {
-  const [dragging, setDragging] = useState(false);
-  if (!filing) {
-    return <div className="group/row relative">{children}</div>;
-  }
-  return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: dragging is a pointer shortcut; the folder menu is the keyboard path.
-    <div
-      className={cn(
-        "group/row relative cursor-grab transition-opacity duration-fast ease-out active:cursor-grabbing",
-        dragging && "opacity-50",
-      )}
-      draggable
-      onDragEnd={() => setDragging(false)}
-      onDragStart={(event) => {
-        startRowDrag(event, filing.itemKey);
-        setDragging(true);
-      }}
-    >
-      {children}
-      <ChannelSectionMenu
-        currentSectionId={filing.currentSectionId}
-        itemKey={filing.itemKey}
-        onAssign={filing.onAssign}
-        sections={filing.sections}
-        unfileLabel={filing.unfileLabel}
-      />
-    </div>
-  );
-}
-
-/**
  * A roster row that can animate.
  *
  * Two movements only: a channel that did not exist fades in, and a channel that was just spoken in
@@ -465,7 +296,6 @@ function ChannelRow({
   channel,
   animateOrder,
   emphasis,
-  filing,
   botName,
   canDeleteBot = false,
 }: {
@@ -476,7 +306,6 @@ function ChannelRow({
   canDeleteBot?: boolean;
   animateOrder: boolean;
   emphasis: MessageListEmphasis;
-  filing?: RowFiling;
 }) {
   const shouldReduceMotion = useReducedMotion();
   const group = isGroupChannel(channel);
@@ -502,32 +331,30 @@ function ChannelRow({
       layout={animateOrder && !shouldReduceMotion ? "position" : false}
       transition={{ duration: ENTRANCE_SECONDS, ease: EASE_OUT }}
     >
-      <FileableRow filing={filing}>
-        <Channel
-          emphasis={emphasis}
-          channelId={channel.id}
-          participantIds={channel.agentIds}
-          name={group ? groupName(channel) : (botName ?? channel.name)}
-          preview={lastMessagePreviewOf(channel)}
-          title={group ? groupName(channel) : conversationTitle(channel)}
-          {...(group ? { chosenName: chosenGroupName(channel) } : {})}
-          lastMessageAt={
-            channel.lastMessageAt
-              ? relativeTimeShort(channel.lastMessageAt)
-              : undefined
-          }
-          pinned={channel.pinned}
-          canRename={channel.canRename ?? false}
-          canDeleteBot={canDeleteBot}
-          unread={unread}
-          // A turn running, or work the conversation waits on between turns: a hop, a routine.
-          busy={
-            locallyBusy ||
-            (channel.busy ?? false) ||
-            (channel.work?.length ?? 0) > 0
-          }
-        />
-      </FileableRow>
+      <Channel
+        emphasis={emphasis}
+        channelId={channel.id}
+        participantIds={channel.agentIds}
+        name={group ? groupName(channel) : (botName ?? channel.name)}
+        preview={lastMessagePreviewOf(channel)}
+        title={group ? groupName(channel) : conversationTitle(channel)}
+        {...(group ? { chosenName: chosenGroupName(channel) } : {})}
+        lastMessageAt={
+          channel.lastMessageAt
+            ? relativeTimeShort(channel.lastMessageAt)
+            : undefined
+        }
+        pinned={channel.pinned}
+        canRename={channel.canRename ?? false}
+        canDeleteBot={canDeleteBot}
+        unread={unread}
+        // A turn running, or work the conversation waits on between turns: a hop, a routine.
+        busy={
+          locallyBusy ||
+          (channel.busy ?? false) ||
+          (channel.work?.length ?? 0) > 0
+        }
+      />
     </motion.div>
   );
 }
@@ -673,15 +500,17 @@ function SearchResults({
 
 const ACCORDION_STORAGE_PREFIX = "supabots.sidebar.accordion.";
 
-function readAccordionStoredOpen(key: string): boolean {
-  if (typeof window === "undefined") return false;
+function readAccordionStoredOpen(key: string, defaultOpen: boolean): boolean {
+  if (typeof window === "undefined") return defaultOpen;
   try {
-    return (
-      window.localStorage.getItem(`${ACCORDION_STORAGE_PREFIX}${key}`) ===
-      "open"
+    const stored = window.localStorage.getItem(
+      `${ACCORDION_STORAGE_PREFIX}${key}`,
     );
+    if (stored === "open") return true;
+    if (stored === "closed") return false;
+    return defaultOpen;
   } catch {
-    return false;
+    return defaultOpen;
   }
 }
 
@@ -698,16 +527,16 @@ function writeAccordionStoredOpen(key: string, open: boolean): void {
 }
 
 /**
- * Collapsible sidebar navigation section (Capabilities, Settings): collapsed by default,
- * auto-expands whenever the current route lives inside it, and persists manual toggles in
- * localStorage.
+ * Collapsible sidebar section: auto-expands whenever the current route lives inside it, and
+ * persists manual toggles in localStorage.
  */
 function useCollapsibleNavSection(
   key: string,
   routeMatches: boolean,
+  defaultOpen = false,
 ): [boolean, () => void] {
   const [open, setOpen] = useState<boolean>(
-    () => routeMatches || readAccordionStoredOpen(key),
+    () => routeMatches || readAccordionStoredOpen(key, defaultOpen),
   );
 
   useEffect(() => {
@@ -728,69 +557,10 @@ function useCollapsibleNavSection(
 }
 
 const COMPACT_NAV_ROW_CLASS =
-  "flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 text-[13px] text-foreground/80 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[40px]";
+  "flex w-full items-center gap-2.5 rounded-[8px] px-2 py-1.5 text-[13px] text-foreground/80 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[40px]";
 
 const COMPACT_NAV_ACTIVE_CLASS =
   "bg-sidebar-accent/80 font-medium text-foreground hover:bg-sidebar-accent/80";
-
-type SidebarSettingsItem = {
-  id: string;
-  label: string;
-  icon: Icon;
-  to:
-    | "/settings"
-    | "/settings/notifications"
-    | "/settings/vault"
-    | "/settings/models"
-    | "/settings/computer"
-    | "/settings/approvals"
-    | "/settings/activity";
-  hash?: string;
-  personalOrAdmin?: boolean;
-};
-
-const SIDEBAR_SETTINGS_ITEMS: readonly SidebarSettingsItem[] = [
-  { id: "general", label: "General", icon: IconSettings, to: "/settings" },
-  {
-    id: "theme",
-    label: "Theme",
-    icon: IconPalette,
-    to: "/settings",
-    hash: "theme",
-  },
-  {
-    id: "notifications",
-    label: "Notifications",
-    icon: IconBell,
-    to: "/settings/notifications",
-  },
-  { id: "vault", label: VAULT.label, icon: VAULT.icon, to: "/settings/vault" },
-  {
-    id: "models",
-    label: "AI & Models",
-    icon: IconBrain,
-    to: "/settings/models",
-  },
-  {
-    id: "computer",
-    label: primitive("computer").label,
-    icon: primitive("computer").icon,
-    to: "/settings/computer",
-  },
-  {
-    id: "approvals",
-    label: primitive("approvals").label,
-    icon: primitive("approvals").icon,
-    to: "/settings/approvals",
-  },
-  {
-    id: "activity",
-    label: "Activity & Audit",
-    icon: primitive("activity").icon,
-    to: "/settings/activity",
-    personalOrAdmin: true,
-  },
-];
 
 function isRouteMatch(pathname: string, to: string): boolean {
   return pathname === to || pathname.startsWith(`${to}/`);
@@ -799,88 +569,6 @@ function isRouteMatch(pathname: string, to: string): boolean {
 /** A conversation with more than one Bot in it. Those get their own Groups section. */
 export function isGroupChannel(channel: ChannelSummary): boolean {
   return channel.agentIds.length > 1;
-}
-
-/**
- * The header's Filter button: which part of the roster the sidebar shows. One choice at a time,
- * remembered across reloads; anything but "All sections" puts a small dot on the button, so a
- * narrowed roster never reads as missing conversations.
- */
-function SidebarFilterMenu({
-  filter,
-  sections,
-  onFilterChange,
-  onNewSection,
-}: {
-  filter: SidebarFilter;
-  sections: SidebarSection[];
-  onFilterChange: (filter: SidebarFilter) => void;
-  onNewSection: () => void;
-}) {
-  const filtered = filter !== "all";
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            aria-label={
-              filtered ? "Filter sections (filtered)" : "Filter sections"
-            }
-            className={cn(
-              "relative rounded-full text-muted-foreground/70 hover:bg-surface-hover hover:text-foreground",
-              filtered && "text-foreground",
-            )}
-            size="icon-xs"
-            title="Filter sections"
-            type="button"
-            variant="ghost"
-          >
-            <IconFilter className="size-3" stroke={2} />
-            {filtered ? (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-0.5 right-0.5 size-1.5 rounded-full bg-[var(--ring)]"
-              />
-            ) : null}
-          </Button>
-        }
-      />
-      <DropdownMenuContent align="end" className="w-48" sideOffset={8}>
-        <DropdownMenuRadioGroup
-          onValueChange={(value) => onFilterChange(value as SidebarFilter)}
-          value={filter}
-        >
-          <DropdownMenuRadioItem closeOnClick value="all">
-            All sections
-          </DropdownMenuRadioItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuRadioItem closeOnClick value="direct">
-            Bots
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem closeOnClick value="groups">
-            Groups
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem closeOnClick value="pinned">
-            Pinned
-          </DropdownMenuRadioItem>
-          {sections.map((section) => (
-            <DropdownMenuRadioItem
-              closeOnClick
-              key={section.id}
-              value={`section:${section.id}`}
-            >
-              <span className="min-w-0 flex-1 truncate">{section.name}</span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={onNewSection}>
-          <IconPlus stroke={1.75} />
-          New section…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
 }
 
 /**
@@ -893,7 +581,6 @@ function BotStartRow({
   active,
   canDeleteBot = false,
   emphasis,
-  filing,
   onOpen,
 }: {
   agentId: string;
@@ -901,7 +588,6 @@ function BotStartRow({
   active: boolean;
   canDeleteBot?: boolean;
   emphasis: MessageListEmphasis;
-  filing?: RowFiling;
   onOpen: () => void;
 }) {
   const navigate = useNavigate();
@@ -926,11 +612,11 @@ function BotStartRow({
   );
 
   if (!canDeleteBot) {
-    return <FileableRow filing={filing}>{link}</FileableRow>;
+    return link;
   }
 
   return (
-    <FileableRow filing={filing}>
+    <>
       <ContextMenu>
         <ContextMenuTrigger>{link}</ContextMenuTrigger>
         <ContextMenuContent>
@@ -950,7 +636,7 @@ function BotStartRow({
         onOpenChange={setConfirming}
         open={confirming}
       />
-    </FileableRow>
+    </>
   );
 }
 
@@ -958,52 +644,17 @@ function SectionAccordion({
   title,
   open,
   onToggle,
-  onDelete,
-  onDropItem,
   trailing,
   children,
 }: {
   title: string;
   open: boolean;
   onToggle: () => void;
-  onDelete?: () => void;
-  /** Makes the whole section a drop target for a dragged roster row, by its section key. */
-  onDropItem?: (itemKey: string) => void;
   trailing?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const [dropTarget, setDropTarget] = useState(false);
-  const dropProps: React.HTMLAttributes<HTMLDivElement> = onDropItem
-    ? {
-        onDragOver: (event) => {
-          if (!isSidebarItemDrag(event)) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = "move";
-          if (!dropTarget) setDropTarget(true);
-        },
-        onDragLeave: (event) => {
-          // Moving between this section's own rows is not leaving it.
-          if (event.currentTarget.contains(event.relatedTarget as Node | null))
-            return;
-          setDropTarget(false);
-        },
-        onDrop: (event) => {
-          setDropTarget(false);
-          const itemKey = event.dataTransfer.getData(SIDEBAR_ITEM_MIME);
-          if (!itemKey) return;
-          event.preventDefault();
-          onDropItem(itemKey);
-        },
-      }
-    : {};
   return (
-    <div
-      className={cn(
-        "group/section flex flex-col rounded-[12px] ring-1 ring-transparent transition-[background-color,box-shadow] duration-fast ease-out",
-        dropTarget && "bg-primary/[0.06] ring-primary/35",
-      )}
-      {...dropProps}
-    >
+    <div className="flex flex-col">
       <div className="flex items-center gap-0.5 pr-1">
         <button
           aria-expanded={open}
@@ -1020,18 +671,6 @@ function SectionAccordion({
           />
           <span className="min-w-0 truncate">{title}</span>
         </button>
-        {onDelete ? (
-          <Button
-            aria-label={`Delete ${title} section`}
-            className="rounded-full text-muted-foreground/70 opacity-0 transition-opacity duration-fast hover:bg-surface-hover hover:text-foreground focus-visible:opacity-100 group-hover/section:opacity-100"
-            onClick={onDelete}
-            size="icon-xs"
-            type="button"
-            variant="ghost"
-          >
-            <IconX className="size-3" stroke={2} />
-          </Button>
-        ) : null}
         {trailing}
       </div>
       {open ? (
@@ -1042,35 +681,54 @@ function SectionAccordion({
 }
 
 /**
- * One fileable row of the roster: a Bot (with its conversation once it has one), a group, or a
- * conversation whose Bots have all left. `key` is what a custom section stores for it.
+ * Elevated top-level navigation accordion (Capabilities) matching the visual weight of
+ * Home, with a crisp monochrome icon, right-aligned rotating chevron, and a subtle vertical tree
+ * guide on expanded child items.
  */
-export type RosterItem =
-  | {
-      kind: "bot";
-      key: string;
-      agentId: string;
-      name: string;
-      channel?: ChannelSummary;
-    }
-  | { kind: "group" | "botless"; key: string; channel: ChannelSummary };
-
-/**
- * Which custom section each roster item is filed in, if any. A Bot is filed under `bot:<agentId>`;
- * one filed by its conversation id (before Bots had their own key) still counts.
- */
-export function sectionOfItem(
-  item: RosterItem,
-  itemSection: ReadonlyMap<string, string>,
-): string | undefined {
-  const own = itemSection.get(item.key);
-  if (own !== undefined || item.kind !== "bot" || !item.channel) return own;
-  return itemSection.get(item.channel.id);
-}
-
-/** Other keys an item may be filed under, cleared whenever it is moved. */
-export function aliasesOfItem(item: RosterItem | undefined): string[] {
-  return item?.kind === "bot" && item.channel ? [item.channel.id] : [];
+function NavAccordion({
+  title,
+  icon: IconComponent,
+  open,
+  onToggle,
+  indicator,
+  children,
+}: {
+  title: string;
+  icon: Icon;
+  open: boolean;
+  onToggle: () => void;
+  indicator?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col">
+      <button
+        aria-expanded={open}
+        className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left font-medium text-[13.5px] text-foreground/90 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[44px]"
+        onClick={onToggle}
+        type="button"
+      >
+        <IconComponent
+          className="size-4 shrink-0 text-muted-foreground"
+          stroke={1.75}
+        />
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        {indicator}
+        <IconChevronRight
+          className={cn(
+            "size-3.5 shrink-0 text-muted-foreground/70 transition-transform duration-fast ease-out",
+            open ? "rotate-90" : "rotate-0",
+          )}
+          stroke={2}
+        />
+      </button>
+      {open ? (
+        <div className="mt-0.5 ml-[17px] flex flex-col gap-0.5 border-sidebar-border/60 border-l pl-2.5">
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export function AppSidebar({
@@ -1095,11 +753,7 @@ export function AppSidebar({
     isActiveBackgroundSession(session),
   );
   const currentUser = useQuery(currentUserQueryOptions()).data;
-  const deploymentCapabilities = useQuery(
-    deploymentCapabilitiesQueryOptions(),
-  ).data;
   const isAdmin = isOrganizationAdmin(currentUser?.role);
-  const edition = deploymentCapabilities?.edition ?? "team";
   const recording = useLiveRecording();
   // One socket for the app, opened where the roster is kept live.
   useChannelEvents();
@@ -1108,9 +762,6 @@ export function AppSidebar({
   const [searchOverflowVisible, setSearchOverflowVisible] = useState(false);
   const [creatingBot, setCreatingBot] = useState(false);
   const [creatingGroup, setCreatingGroup] = useState(false);
-  const [creatingSection, setCreatingSection] = useState(false);
-  const [newSectionName, setNewSectionName] = useState("");
-  const newSectionInputRef = useRef<HTMLInputElement>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS);
   const scrollRoot = useRef<HTMLDivElement>(null);
@@ -1119,17 +770,6 @@ export function AppSidebar({
   const searching = term.length > 0;
   const searchable = isChannelSearchable(term);
   const { isHidden } = useHiddenChannels();
-  const {
-    sections,
-    collapsed,
-    createSection,
-    deleteSection,
-    toggleSectionCollapsed,
-    expandSection,
-    assignChannelToSection,
-    filter,
-    setFilter,
-  } = useSidebarSections();
   const activeRouteInfo = useRouterState({
     select: (state) => {
       const searchObj = state.location.search as Record<string, unknown>;
@@ -1186,71 +826,18 @@ export function AppSidebar({
   const pinnedChannels = visibleChannels.filter((channel) => channel.pinned);
   const pinnedIds = new Set(pinnedChannels.map((channel) => channel.id));
 
-  /*
-   * EVERY FILEABLE ROW, ONCE. Bots (talked to or not), groups, and conversations with no Bot left.
-   * A row that is pinned or hidden is listed there instead and is not fileable while it is.
-   */
-  const unfiledOut = (channel: ChannelSummary | undefined) =>
+  const isExcludedFromBots = (channel: ChannelSummary | undefined) =>
     channel !== undefined &&
     (pinnedIds.has(channel.id) || isHidden(channel.id));
-  const botItems: RosterItem[] = botRoster(botList, [...canonical.values()])
-    .filter((entry) => !unfiledOut(entry.channel))
-    .map((entry) => ({
-      kind: "bot",
-      key: botItemKey(entry.agentId),
-      agentId: entry.agentId,
-      name: entry.name,
-      ...(entry.channel ? { channel: entry.channel } : {}),
-    }));
-  const otherItems: RosterItem[] = visibleChannels
-    .filter((channel) => !pinnedIds.has(channel.id))
-    .flatMap((channel): RosterItem[] =>
-      isGroupChannel(channel)
-        ? [{ kind: "group", key: channel.id, channel }]
-        : channel.agentIds.length === 0
-          ? [{ kind: "botless", key: channel.id, channel }]
-          : [],
-    );
-  const rosterItems = [...botItems, ...otherItems];
-  const rosterByKey = new Map(rosterItems.map((item) => [item.key, item]));
-  const itemSection = new Map<string, string>();
-  for (const section of sections) {
-    for (const key of section.channelIds) {
-      itemSection.set(key, section.id);
-    }
-  }
-  const filedIn = new Map(
-    rosterItems.map((item) => [item.key, sectionOfItem(item, itemSection)]),
+  const directBotEntries = botRoster(botList, [...canonical.values()]).filter(
+    (entry) => !isExcludedFromBots(entry.channel),
   );
-  const customSectionRows = sections.map((section) => ({
-    section,
-    items: rosterItems.filter((item) => filedIn.get(item.key) === section.id),
-  }));
-  const unfiledBotItems = rosterItems.filter(
-    (item) => item.kind !== "group" && filedIn.get(item.key) === undefined,
+  const botlessChannels = visibleChannels.filter(
+    (channel) => !pinnedIds.has(channel.id) && channel.agentIds.length === 0,
   );
-  const unfiledGroupItems = rosterItems.filter(
-    (item) => item.kind === "group" && filedIn.get(item.key) === undefined,
+  const groupChannels = visibleChannels.filter(
+    (channel) => !pinnedIds.has(channel.id) && isGroupChannel(channel),
   );
-  /** Files a row (or takes it out of its section), clearing any older key it was filed under. */
-  const fileItem = (itemKey: string, sectionId: string | null) =>
-    assignChannelToSection(
-      itemKey,
-      sectionId,
-      aliasesOfItem(rosterByKey.get(itemKey)),
-    );
-  const dropIntoSection = (sectionId: string) => (itemKey: string) => {
-    if (!rosterByKey.has(itemKey)) return;
-    fileItem(itemKey, sectionId);
-    expandSection(sectionId);
-  };
-  /** Dropped on Bots or Groups: out of its section, back to where its kind is listed. */
-  const dropUnfile = (itemKey: string) => {
-    if (!rosterByKey.has(itemKey)) return;
-    fileItem(itemKey, null);
-  };
-  // Each section shows under "All sections" or its own filter, and nowhere else.
-  const shows = (view: SidebarFilter) => filter === "all" || filter === view;
 
   const animateOrder = (channels.data?.length ?? 0) <= MAX_ANIMATED_ROWS;
   const navigation = useNavigationItems();
@@ -1262,61 +849,6 @@ export function AppSidebar({
     activeRouteInfo.pathname === "/bot"
       ? activeRouteInfo.searchAgent
       : undefined;
-
-  const renderItem = (item: RosterItem, sectionId: string | null) => {
-    const filing: RowFiling = {
-      itemKey: item.key,
-      currentSectionId: sectionId,
-      sections,
-      onAssign: fileItem,
-      unfileLabel:
-        item.kind === "group" ? "Remove from section" : "Move to Bots",
-    };
-    if (item.kind === "bot" && !item.channel) {
-      return (
-        <BotStartRow
-          active={openingBotId === item.agentId}
-          agentId={item.agentId}
-          canDeleteBot={botById.get(item.agentId)?.canManage ?? false}
-          emphasis={emphasis}
-          filing={filing}
-          key={item.key}
-          name={item.name}
-          onOpen={() => setOpenMobile(false)}
-        />
-      );
-    }
-    const channel = item.channel as ChannelSummary;
-    return (
-      <ChannelRow
-        animateOrder={animateOrder}
-        botName={
-          item.kind === "bot" ? item.name : botNames.get(channel.agentIds[0])
-        }
-        canDeleteBot={botById.get(channel.agentIds[0])?.canManage ?? false}
-        channel={channel}
-        emphasis={emphasis}
-        filing={filing}
-        key={item.key}
-      />
-    );
-  };
-
-  const openNewSectionInput = () => {
-    // A filtered roster hides the "All" section the new name appears above.
-    setFilter("all");
-    setCreatingSection(true);
-    requestAnimationFrame(() => newSectionInputRef.current?.focus());
-  };
-
-  const submitNewSection = () => {
-    const trimmed = newSectionName.trim();
-    if (trimmed) {
-      createSection(trimmed);
-    }
-    setNewSectionName("");
-    setCreatingSection(false);
-  };
 
   const toggleSearch = () => {
     setSearchOpen((prev) => {
@@ -1338,51 +870,34 @@ export function AppSidebar({
   const capabilityItems: readonly NavigationItem[] = primaryNavigation.filter(
     (item) => item.id !== "board",
   );
-  const visibleSettingsItems = SIDEBAR_SETTINGS_ITEMS.filter(
-    (item) => !item.personalOrAdmin || edition === "personal" || isAdmin,
-  );
   const homeActive =
     activeRouteInfo.pathname === "/" ||
     isRouteMatch(activeRouteInfo.pathname, "/board");
   const capabilitiesRouteActive = capabilityItems.some((item) =>
     isRouteMatch(activeRouteInfo.pathname, item.to),
   );
+  const settingsActive = isRouteMatch(activeRouteInfo.pathname, "/settings");
   const [capabilitiesOpen, toggleCapabilities] = useCollapsibleNavSection(
     "capabilities",
     capabilitiesRouteActive,
   );
-  // Settings renders its own SettingsSidebar on /settings*, so these rows are launch entries.
-  const [settingsOpen, toggleSettings] = useCollapsibleNavSection(
-    "settings",
+  const [pinnedOpen, togglePinned] = useCollapsibleNavSection(
+    "pinned",
+    false,
+    true,
+  );
+  const [botsOpen, toggleBots] = useCollapsibleNavSection("bots", false, true);
+  const [groupsOpen, toggleGroups] = useCollapsibleNavSection(
+    "groups",
+    false,
+    true,
+  );
+  const [hiddenOpen, toggleHidden] = useCollapsibleNavSection(
+    "hidden",
+    false,
     false,
   );
   const searchVisible = searchOpen || searching;
-  const pinnedOpen = !(collapsed.pinned ?? false);
-  const chatsOpen = !(collapsed.chats ?? false);
-  const groupsOpen = !(collapsed.groups ?? false);
-  const hiddenOpen = !(collapsed.hidden ?? true);
-  /** The `All` header's filter and new-section controls, the same while its rows load and after. */
-  const allSectionTrailing = (
-    <div className="flex items-center gap-1">
-      <SidebarFilterMenu
-        filter={filter}
-        onFilterChange={setFilter}
-        onNewSection={openNewSectionInput}
-        sections={sections}
-      />
-      <Button
-        aria-label="New section"
-        className="rounded-full text-muted-foreground/70 hover:bg-surface-hover hover:text-foreground"
-        onClick={openNewSectionInput}
-        size="icon-xs"
-        title="New section"
-        type="button"
-        variant="ghost"
-      >
-        <IconPlus className="size-3" stroke={2} />
-      </Button>
-    </div>
-  );
 
   return (
     <Sidebar
@@ -1393,9 +908,9 @@ export function AppSidebar({
       variant="sidebar"
       {...props}
     >
-      <SidebarHeader className="gap-0 px-2 py-1.5">
+      <SidebarHeader className="shrink-0 gap-0 px-2 py-0">
         <SidebarMenu>
-          <SidebarMenuItem className="flex h-9 flex-row items-center gap-1.5">
+          <SidebarMenuItem className="flex h-14 shrink-0 flex-row items-center gap-1.5 py-0">
             {/* Compact top bar: quiet brand mark on the left, circular search & new actions on the right. */}
             <SidebarMenuButton
               className="h-8 font-semibold text-sm leading-tight tracking-[-0.02em]"
@@ -1568,202 +1083,131 @@ export function AppSidebar({
                  */}
                 {channels.isPending || agents.isPending ? (
                   /*
-                   * The `All` section's header is drawn around the placeholder rows, so the rows
+                   * The `Bots` section's header is drawn around the placeholder rows, so the rows
                    * that replace them land under a header that was already there, rather than the
                    * header arriving above them and pushing the list down.
                    */
-                  shows("direct") ? (
-                    <SectionAccordion
-                      onToggle={() => toggleSectionCollapsed("chats")}
-                      open={chatsOpen}
-                      title="Bots"
-                      trailing={allSectionTrailing}
-                    >
-                      <ChannelRowSkeleton label="Loading Bots" />
-                    </SectionAccordion>
-                  ) : (
-                    <ChannelRowSkeleton />
-                  )
+                  <SectionAccordion
+                    onToggle={toggleBots}
+                    open={botsOpen}
+                    title="Bots"
+                  >
+                    <ChannelRowSkeleton label="Loading Bots" />
+                  </SectionAccordion>
                 ) : (
                   <>
-                    {shows("pinned") &&
-                    (pinnedChannels.length > 0 || filter === "pinned") ? (
+                    {pinnedChannels.length > 0 ? (
                       <SectionAccordion
-                        onToggle={() => toggleSectionCollapsed("pinned")}
+                        onToggle={togglePinned}
                         open={pinnedOpen}
                         title="Pinned"
-                        trailing={
-                          filter === "pinned" ? (
-                            <SidebarFilterMenu
-                              filter={filter}
-                              onFilterChange={setFilter}
-                              onNewSection={openNewSectionInput}
-                              sections={sections}
-                            />
-                          ) : undefined
-                        }
                       >
-                        {pinnedChannels.length > 0 ? (
-                          <AnimatePresence initial={false}>
-                            {pinnedChannels.map((channel) => (
+                        <AnimatePresence initial={false}>
+                          {pinnedChannels.map((channel) => (
+                            <ChannelRow
+                              animateOrder={animateOrder}
+                              botName={botNames.get(channel.agentIds[0])}
+                              canDeleteBot={
+                                botById.get(channel.agentIds[0])?.canManage ??
+                                false
+                              }
+                              channel={channel}
+                              emphasis={emphasis}
+                              key={channel.id}
+                            />
+                          ))}
+                        </AnimatePresence>
+                      </SectionAccordion>
+                    ) : null}
+
+                    <SectionAccordion
+                      onToggle={toggleBots}
+                      open={botsOpen}
+                      title="Bots"
+                    >
+                      {directBotEntries.length === 0 &&
+                      botlessChannels.length === 0 ? (
+                        <div className="px-2.5 py-2">
+                          <p className="font-medium text-sm">
+                            {botList.length === 0
+                              ? "No Bots yet"
+                              : "All Bots are pinned or hidden"}
+                          </p>
+                          <p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
+                            {botList.length === 0
+                              ? "Create a Bot with + and it shows up here."
+                              : "Unpin or unhide a Bot to see it here."}
+                          </p>
+                        </div>
+                      ) : (
+                        <AnimatePresence initial={false}>
+                          {directBotEntries.map((entry) =>
+                            entry.channel ? (
                               <ChannelRow
                                 animateOrder={animateOrder}
-                                botName={botNames.get(channel.agentIds[0])}
+                                botName={entry.name}
                                 canDeleteBot={
-                                  botById.get(channel.agentIds[0])?.canManage ??
-                                  false
+                                  botById.get(entry.agentId)?.canManage ?? false
                                 }
+                                channel={entry.channel}
+                                emphasis={emphasis}
+                                key={`bot:${entry.agentId}`}
+                              />
+                            ) : (
+                              <BotStartRow
+                                active={openingBotId === entry.agentId}
+                                agentId={entry.agentId}
+                                canDeleteBot={
+                                  botById.get(entry.agentId)?.canManage ?? false
+                                }
+                                emphasis={emphasis}
+                                key={`bot:${entry.agentId}`}
+                                name={entry.name}
+                                onOpen={() => setOpenMobile(false)}
+                              />
+                            ),
+                          )}
+                          {botlessChannels.map((channel) => (
+                            <ChannelRow
+                              animateOrder={animateOrder}
+                              channel={channel}
+                              emphasis={emphasis}
+                              key={channel.id}
+                            />
+                          ))}
+                        </AnimatePresence>
+                      )}
+                    </SectionAccordion>
+
+                    {groupChannels.length > 0 || botList.length >= 2 ? (
+                      <SectionAccordion
+                        onToggle={toggleGroups}
+                        open={groupsOpen}
+                        title="Groups"
+                        trailing={
+                          <Button
+                            aria-label="New group"
+                            className="rounded-full text-muted-foreground/70 hover:bg-surface-hover hover:text-foreground"
+                            onClick={() => setCreatingGroup(true)}
+                            size="icon-xs"
+                            title="New group"
+                            type="button"
+                            variant="ghost"
+                          >
+                            <IconPlus className="size-3" stroke={2} />
+                          </Button>
+                        }
+                      >
+                        {groupChannels.length > 0 ? (
+                          <AnimatePresence initial={false}>
+                            {groupChannels.map((channel) => (
+                              <ChannelRow
+                                animateOrder={animateOrder}
                                 channel={channel}
                                 emphasis={emphasis}
                                 key={channel.id}
                               />
                             ))}
-                          </AnimatePresence>
-                        ) : (
-                          <p className="px-2.5 py-1 text-muted-foreground/70 text-xs">
-                            Pin a chat to keep it here
-                          </p>
-                        )}
-                      </SectionAccordion>
-                    ) : null}
-
-                    {customSectionRows.map(({ section, items }) => {
-                      if (!shows(`section:${section.id}`)) {
-                        return null;
-                      }
-                      const isOpen = !(collapsed[section.id] ?? false);
-                      return (
-                        <SectionAccordion
-                          key={section.id}
-                          onDelete={() => deleteSection(section.id)}
-                          onDropItem={dropIntoSection(section.id)}
-                          onToggle={() => toggleSectionCollapsed(section.id)}
-                          open={isOpen}
-                          title={section.name}
-                          trailing={
-                            filter === `section:${section.id}` ? (
-                              <SidebarFilterMenu
-                                filter={filter}
-                                onFilterChange={setFilter}
-                                onNewSection={openNewSectionInput}
-                                sections={sections}
-                              />
-                            ) : undefined
-                          }
-                        >
-                          {items.length > 0 ? (
-                            <AnimatePresence initial={false}>
-                              {items.map((item) =>
-                                renderItem(item, section.id),
-                              )}
-                            </AnimatePresence>
-                          ) : (
-                            <p className="px-2.5 py-1 text-muted-foreground/70 text-xs">
-                              Drag a Bot or group here
-                            </p>
-                          )}
-                        </SectionAccordion>
-                      );
-                    })}
-
-                    {creatingSection ? (
-                      <form
-                        className="flex items-center gap-1 px-1.5 py-0.5"
-                        onSubmit={(event) => {
-                          event.preventDefault();
-                          submitNewSection();
-                        }}
-                      >
-                        <Input
-                          aria-label="New section name"
-                          className="h-7 min-w-0 flex-1 rounded-lg px-2 text-xs md:h-7 md:text-xs"
-                          onBlur={submitNewSection}
-                          onChange={(event) =>
-                            setNewSectionName(event.target.value)
-                          }
-                          onKeyDown={(event) => {
-                            if (event.key === "Escape") {
-                              setNewSectionName("");
-                              setCreatingSection(false);
-                            }
-                          }}
-                          placeholder="Section name…"
-                          ref={newSectionInputRef}
-                          type="text"
-                          value={newSectionName}
-                        />
-                      </form>
-                    ) : null}
-
-                    {shows("direct") ? (
-                      <SectionAccordion
-                        onDropItem={dropUnfile}
-                        onToggle={() => toggleSectionCollapsed("chats")}
-                        open={chatsOpen}
-                        title="Bots"
-                        trailing={allSectionTrailing}
-                      >
-                        {unfiledBotItems.length === 0 ? (
-                          <div className="px-2.5 py-2">
-                            <p className="font-medium text-sm">
-                              {botList.length === 0
-                                ? "No Bots yet"
-                                : "All Bots are filed elsewhere"}
-                            </p>
-                            <p className="mt-0.5 text-pretty text-muted-foreground text-xs leading-relaxed">
-                              {botList.length === 0
-                                ? "Create a Bot with + and it shows up here."
-                                : "Every Bot is pinned, in a section or hidden. Drag one here to bring it back."}
-                            </p>
-                          </div>
-                        ) : (
-                          <AnimatePresence initial={false}>
-                            {unfiledBotItems.map((item) =>
-                              renderItem(item, null),
-                            )}
-                          </AnimatePresence>
-                        )}
-                      </SectionAccordion>
-                    ) : null}
-
-                    {shows("groups") &&
-                    (unfiledGroupItems.length > 0 ||
-                      filter === "groups" ||
-                      botList.length >= 2) ? (
-                      <SectionAccordion
-                        onDropItem={dropUnfile}
-                        onToggle={() => toggleSectionCollapsed("groups")}
-                        open={groupsOpen}
-                        title="Groups"
-                        trailing={
-                          <div className="flex items-center gap-1">
-                            {filter === "groups" ? (
-                              <SidebarFilterMenu
-                                filter={filter}
-                                onFilterChange={setFilter}
-                                onNewSection={openNewSectionInput}
-                                sections={sections}
-                              />
-                            ) : null}
-                            <Button
-                              aria-label="New group"
-                              className="rounded-full text-muted-foreground/70 hover:bg-surface-hover hover:text-foreground"
-                              onClick={() => setCreatingGroup(true)}
-                              size="icon-xs"
-                              title="New group"
-                              type="button"
-                              variant="ghost"
-                            >
-                              <IconPlus className="size-3" stroke={2} />
-                            </Button>
-                          </div>
-                        }
-                      >
-                        {unfiledGroupItems.length > 0 ? (
-                          <AnimatePresence initial={false}>
-                            {unfiledGroupItems.map((item) =>
-                              renderItem(item, null),
-                            )}
                           </AnimatePresence>
                         ) : (
                           <button
@@ -1777,10 +1221,10 @@ export function AppSidebar({
                       </SectionAccordion>
                     ) : null}
 
-                    {filter === "all" && hiddenChannels.length > 0 ? (
+                    {hiddenChannels.length > 0 ? (
                       <div className="pt-1">
                         <SectionAccordion
-                          onToggle={() => toggleSectionCollapsed("hidden")}
+                          onToggle={toggleHidden}
                           open={hiddenOpen}
                           title="Hidden Bots"
                         >
@@ -1819,22 +1263,23 @@ export function AppSidebar({
       />
       <nav
         aria-label="Workspace navigation"
-        className="flex max-h-[45%] shrink-0 flex-col gap-1 overflow-y-auto overscroll-y-contain border-sidebar-border/45 border-t px-2 py-2"
+        className="flex max-h-[45%] shrink-0 flex-col gap-0.5 overflow-y-auto overscroll-y-contain border-sidebar-border/45 border-t px-2 py-2"
       >
-        <SectionAccordion
-          onToggle={toggleCapabilities}
-          open={capabilitiesOpen}
-          title="Capabilities"
-          trailing={
+        <NavAccordion
+          icon={IconLayoutGrid}
+          indicator={
             !capabilitiesOpen && recording ? (
               <span
                 aria-hidden="true"
-                className="mr-1 size-2 rounded-full bg-destructive"
+                className="size-2 shrink-0 rounded-full bg-destructive"
               />
             ) : !capabilitiesOpen && hasActiveBgRuns ? (
               <BgStatusDot pulse tone="accent" />
             ) : undefined
           }
+          onToggle={toggleCapabilities}
+          open={capabilitiesOpen}
+          title="Capabilities"
         >
           {capabilityItems.map((item) => {
             const active = isRouteMatch(activeRouteInfo.pathname, item.to);
@@ -1870,28 +1315,25 @@ export function AppSidebar({
               </Link>
             );
           })}
-        </SectionAccordion>
-        <SectionAccordion
-          onToggle={toggleSettings}
-          open={settingsOpen}
-          title="Settings"
+        </NavAccordion>
+        <Link
+          aria-current={settingsActive ? "page" : undefined}
+          className={cn(
+            "flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 font-medium text-[13.5px] text-foreground/90 outline-none transition-[background-color,color,scale] duration-fast ease-out select-none hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) active:scale-[0.985] active:bg-surface-pressed active:duration-instant motion-reduce:active:scale-100 max-md:min-h-[44px]",
+            settingsActive && COMPACT_NAV_ACTIVE_CLASS,
+          )}
+          onClick={() => setOpenMobile(false)}
+          to="/settings"
         >
-          {visibleSettingsItems.map((item) => (
-            <Link
-              className={COMPACT_NAV_ROW_CLASS}
-              hash={item.hash}
-              key={item.id}
-              onClick={() => setOpenMobile(false)}
-              to={item.to}
-            >
-              <item.icon
-                className="size-4 shrink-0 text-muted-foreground"
-                stroke={1.75}
-              />
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
-            </Link>
-          ))}
-        </SectionAccordion>
+          <IconSettings
+            className={cn(
+              "size-4 shrink-0",
+              settingsActive ? "text-foreground" : "text-muted-foreground",
+            )}
+            stroke={1.75}
+          />
+          <span className="min-w-0 flex-1 truncate">Settings</span>
+        </Link>
       </nav>
       <SidebarFooter className="border-sidebar-border/45 border-t px-2 py-2">
         <SidebarMenu>

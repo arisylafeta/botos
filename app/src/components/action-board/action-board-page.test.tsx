@@ -16,7 +16,7 @@ import type { ReactNode } from "react";
 import type { AgentProfile } from "@/lib/agents/queries";
 import type { ArtifactSummary } from "@/lib/artifacts";
 import { parseBoardSearch } from "@/routes/_authed/_app/board";
-import { ActionBoardView } from "./action-board-page";
+import { ActionBoardView, formatHomeGreeting } from "./action-board-page";
 import {
   filterBotsByQuery,
   findAtMentionTrigger,
@@ -62,7 +62,7 @@ function makeCard(overrides: Partial<ActionCardModel> = {}): ActionCardModel {
     organizationId: "org-1",
     botId: "bot-1",
     channelId: "chan-1",
-    title: "Review Q2 pricing sheet",
+    headline: "Review Q2 pricing sheet",
     summary: "Updated margins for enterprise plans.",
     status: "needs_you",
     stopReason: "review",
@@ -183,7 +183,7 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     makeBot("bot-2", "Nova", "Engineering"),
   ];
 
-  test("renders quiet top OS status strip, compact All clear slab, Open Pages quick tile, and Live Bots widget without fake green dots", () => {
+  test("renders greeting hero with user name & date, clean empty canvas with no All clear card, Open Pages quick tile, and Live Bots widget without fake green dots", () => {
     const onTogglePages = mock(() => {});
     const onOpenBotChat = mock((_botId: string) => {});
     const onOpenVoice = mock(() => {});
@@ -203,18 +203,23 @@ describe("ActionBoardView Spatial OS Home layout", () => {
           onResolve={() => {}}
           onSteer={() => {}}
           onTogglePages={onTogglePages}
+          userName="Ari Chen"
         />,
       );
 
     // Ugly Action Board header box is gone.
     expect(queryByText("Action Board")).toBeNull();
 
-    // Quiet top OS status pill shows date & live Bot count.
-    expect(getByText("Fri, Dec 25")).toBeTruthy();
-    expect(getByText("2 Bots")).toBeTruthy();
+    // Home Greeting + Date Hero renders full date eyebrow and time-of-day greeting with first name.
+    expect(getByText("Friday, December 25")).toBeTruthy();
+    expect(
+      getByRole("heading", { level: 1, name: "What's up, Ari" }),
+    ).toBeTruthy();
 
-    // Compact tempered "All clear" status slab is shown.
-    expect(getByText("All clear")).toBeTruthy();
+    // Clean empty canvas: NO "All clear" empty-state card or status link when nothing is done.
+    expect(queryByText("All clear")).toBeNull();
+    expect(queryByText("Nothing waiting on you right now.")).toBeNull();
+    expect(queryByText("Show all")).toBeNull();
 
     // Flat micro-filter tabs are present.
     expect(getByRole("tablist", { name: "Filter action cards" })).toBeTruthy();
@@ -244,6 +249,46 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     ).toBeTruthy();
     fireEvent.click(getByRole("button", { name: "Voice chat" }));
     expect(onOpenVoice).toHaveBeenCalledTimes(1);
+  });
+
+  test("formats time-of-day home greetings with and without user name", () => {
+    expect(formatHomeGreeting(new Date(2026, 11, 25, 8, 0, 0), "Ari")).toBe(
+      "Let's get cooking, Ari",
+    );
+    expect(formatHomeGreeting(new Date(2026, 11, 25, 8, 0, 0))).toBe(
+      "Let's get cooking",
+    );
+    expect(formatHomeGreeting(new Date(2026, 11, 25, 14, 0, 0), "Ari")).toBe(
+      "What's up, Ari",
+    );
+    expect(formatHomeGreeting(new Date(2026, 11, 25, 20, 0, 0), "Ari")).toBe(
+      "Let's get to work, Ari",
+    );
+    expect(formatHomeGreeting(new Date(2026, 11, 25, 1, 0, 0), "Ari")).toBe(
+      "Late night session, Ari",
+    );
+  });
+
+  test("shows quiet borderless text link without card container when empty with done cards or non-all filter", () => {
+    const doneCard = makeCard({ id: "card-done", status: "done" });
+    const { getByRole, queryByText } = renderWithQuery(
+      <ActionBoardView
+        bots={bots}
+        botsById={{}}
+        cards={[doneCard]}
+        liveSteers={{}}
+        onResolve={() => {}}
+        onSteer={() => {}}
+      />,
+    );
+
+    expect(queryByText("All clear")).toBeNull();
+    const viewDoneLink = getByRole("button", { name: "View 1 done" });
+    expect(viewDoneLink).toBeTruthy();
+
+    // Switching to another empty filter shows borderless "Show all" link.
+    fireEvent.click(getByRole("tab", { name: "Review" }));
+    expect(getByRole("button", { name: "Show all" })).toBeTruthy();
   });
 
   test("renders shimmer skeletons while loading and role=alert with Retry on error", () => {
@@ -335,7 +380,7 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     expect(onOpenArtifact).toHaveBeenCalledWith("art-1");
   });
 
-  test("renders filter tabs and action cards when cards exist", () => {
+  test("renders filter tabs and compact action cards when cards exist", () => {
     const card = makeCard();
     const { getByRole, getByText } = renderWithQuery(
       <ActionBoardView
@@ -353,6 +398,8 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     expect(getByRole("tablist", { name: "Filter action cards" })).toBeTruthy();
     expect(getByRole("region", { name: "Action cards" })).toBeTruthy();
     expect(getByText("ACT-1")).toBeTruthy();
+    expect(getByText("Review Q2 pricing sheet")).toBeTruthy();
+    expect(getByText("Updated margins for enterprise plans.")).toBeTruthy();
   });
 
   test("HomeComposer wires combobox ARIA, prevents double-Enter duplicate dispatch, and dispatches in-place", async () => {
