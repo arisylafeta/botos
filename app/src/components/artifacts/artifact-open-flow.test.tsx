@@ -286,6 +286,13 @@ function installMockApi(
     if (url.pathname.endsWith("/models")) {
       return jsonResponse({ models: [], defaultModel: null });
     }
+    if (url.pathname.endsWith("/model-catalogue")) {
+      return jsonResponse({
+        models: [],
+        default: null,
+        choosable: false,
+      });
+    }
     if (
       url.pathname.endsWith("/signal-busy") ||
       url.pathname.endsWith("/read")

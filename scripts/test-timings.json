@@ -536,7 +536,6 @@
     "shared/demonstration-rules.test.ts": 6,
     "shared/desktop-updates.test.ts": 26,
     "shared/file-download.test.ts": 0,
-    "shared/harnesses.test.ts": 1,
     "shared/listen-port.test.ts": 0,
     "shared/model-providers.test.ts": 2,
     "shared/person-time-zone.test.ts": 2,

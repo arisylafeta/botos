@@ -23,9 +23,6 @@ function profile(overrides: Partial<AgentProfile> = {}): AgentProfile {
     hidden: false,
     pinned: false,
     deletedAt: null,
-    endpoint: null,
-    hasAuth: false,
-    hasCallbackToken: false,
     isolated: false,
     ...overrides,
   };

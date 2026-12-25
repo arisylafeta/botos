@@ -8,7 +8,7 @@ import {
   handedOffBy,
   handoffInputMessageId,
 } from "@openbot/shared/handoff-markers";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { from, Observable } from "rxjs";
 import { createHandoffDesk } from "../src/agents/handoff";
 import { createHandoffDelivery } from "../src/agents/handoff-delivery";
@@ -336,7 +336,7 @@ describe("B2B-1 Postgres integration", () => {
     const delivery = createHandoffDelivery({
       admission: async () => new AbortController().signal,
       agentFor: async () => fakeReplyAgent("Lighting looks balanced."),
-      history: async ({ threadId }) => [],
+      history: async () => [],
       mintThreadId: () => `unused-${randomUUID()}`,
       resolveTargetThread: async (work) => {
         const ch = await channelStore.direct(actor, work.toBotId);

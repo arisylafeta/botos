@@ -399,35 +399,6 @@ describe("agent profile store integration", () => {
     );
   });
 
-  /**
-   * The other half of the same rule: a remote coworker must not acquire a prompt it never had.
-   *
-   * Its instruction travels as the standing role message built from the profile, so a `systemPrompt`
-   * appearing in its configuration would be a second source for the same thing — and the one the
-   * runtime prefers for a `built_in` row, which is what this coworker would look like if its type
-   * ever changed.
-   */
-  test("an edit never gives a coworker at its own address a system prompt", async () => {
-    const owner = await createUser();
-    const source = await createProfileFixture({
-      owner,
-      visibility: "private",
-      configuration: { endpoint: "https://remote.example.test/ag-ui" },
-    });
-
-    await store.update(owner, source.agentId, {
-      name: "Still Remote",
-      title: "Elsewhere",
-      roleDescription: "Edited, and it still runs at its own address.",
-      visibility: "private",
-      endpoint: "https://remote.example.test/ag-ui",
-    });
-
-    const row = await agentRow(source.agentId);
-    expect(row.type).toBe("remote_ag_ui");
-    expect(row.configuration.systemPrompt).toBeUndefined();
-  });
-
   test("lets an owner and admin get and list a private profile but hides it from another user", async () => {
     const owner = await createUser();
     const other = await createUser();
@@ -523,13 +494,13 @@ describe("agent profile store integration", () => {
     ).rejects.toBeInstanceOf(AgentNotFoundError);
   });
 
-  test("takes the endpoint and ignores every field a caller must not set", async () => {
+  test("ignores every field a caller must not set on update", async () => {
     const owner = await createUser();
     const deploymentPackage = await createPackage();
     const source = await createProfileFixture({
       owner,
       visibility: "private",
-      configuration: { endpoint: "https://preserved.example.test/ag-ui" },
+      configuration: { systemPrompt: "Original prompt." },
     });
     const oldTimestamp = new Date("2000-01-01T00:00:00.000Z");
     await database
@@ -547,9 +518,6 @@ describe("agent profile store integration", () => {
       roleDescription: "Updated role description.",
       visibility: "public",
       id: "forged-id",
-      // The endpoint IS editable, and is the one field in this hostile payload that lands. A service
-      // moves host, and the alternative is deleting the coworker and losing its conversations. It
-      // reaches here already validated by the same check that guards creation.
       endpoint: "https://moved.example.test/ag-ui",
       ownerUserId: "forged-owner",
       avatarSeed: "forged-avatar",
@@ -579,10 +547,13 @@ describe("agent profile store integration", () => {
     expect(canonical).toMatchObject({
       id: source.agentId,
       name: "Renamed Assistant",
-      type: "remote_ag_ui",
-      configuration: { endpoint: "https://moved.example.test/ag-ui" },
+      type: "built_in",
       packageId: null,
     });
+    expect(
+      (canonical?.configuration as Record<string, unknown> | undefined)
+        ?.endpoint,
+    ).toBeUndefined();
     expect(profile).toMatchObject({
       ownerUserId: owner.id,
       title: "Updated Title",

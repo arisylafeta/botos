@@ -265,7 +265,6 @@ config:
   handoff:
     maxDepth: 1
     maxPerRun: 3
-  # Your own Bot, over AG-UI.
   #
   # Slack and Microsoft Teams, through the OpenTag pairing.
   #

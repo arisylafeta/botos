@@ -859,6 +859,7 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
             id: "removed-bot",
             name: "Removed Bot",
             type: "unavailable",
+            reason: "This Bot was removed.",
           },
         ],
         { provider: "anthropic", defaultModel: "claude-sonnet-4-5" },

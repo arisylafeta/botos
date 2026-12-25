@@ -82,7 +82,7 @@ jobs:
           server/tests/runtime/
           server/tests/chat/headless-turn.test.ts
           server/tests/chat/pause-tools.test.ts
-          server/tests/chat/remote-agent.test.ts
+          server/tests/chat/ag-ui-normalizer.test.ts
           server/tests/chat/routes.test.ts
           server/tests/chat/runner.test.ts
           server/tests/chat/stream-bus.test.ts
