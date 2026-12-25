@@ -10,6 +10,7 @@ import {
   IconSettings,
   IconShieldCheck,
   IconTrash,
+  IconUsers,
   IconX,
 } from "@tabler/icons-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
