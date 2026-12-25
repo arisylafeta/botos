@@ -32,7 +32,7 @@ const artifactCreateSchema = z.object({
     .max(64)
     .optional()
     .describe(
-      `Optional flat icon slug (never pass emojis). Allowed values: ${ARTIFACT_ICON_NAMES.join(", ")}. Unknown or omitted values fall back to the default flat icon for the artifact kind.`,
+      `Always pass a fitting flat icon slug matching the artifact's topic (never pass emojis). Pick one of: ${ARTIFACT_ICON_NAMES.join(", ")}. Only falls back to the default flat icon for the artifact kind if omitted.`,
     ),
   visibility: z
     .enum(["private", "workspace"])
@@ -215,7 +215,7 @@ export function createArtifactTools(deps: ArtifactToolsDeps): HeadlessTool[] {
       definition: {
         name: "artifact_create",
         description:
-          "Create a persistent workspace artifact (interactive HTML widget, doc, or sheet) with optional keyed state and multi-collection CRM tables, automatically pinning it to the current channel.",
+          "Create a persistent workspace artifact (interactive HTML widget, doc, or sheet) with optional keyed state and multi-collection CRM tables, automatically pinning it to the current channel. Always pass a fitting `icon` slug. When referencing an artifact in chat, link cleanly with `[Title](/artifacts/<id>)` so it renders as an inline clickable pill that opens the Artifact Pane (never link `/api/artifacts/*` or invent external URLs).",
         parameters: z.toJSONSchema(artifactCreateSchema) as Record<
           string,
           unknown

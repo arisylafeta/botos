@@ -59,6 +59,8 @@ test("<artifact_design> is injected only when the turn holds artifact tools", as
     await turn("with", ["artifact_create"]);
     await turn("without", []);
     expect(prompts[0]).toContain("<artifact_design>");
+    expect(prompts[0]).toContain("[Title](/artifacts/<id>)");
+    expect(prompts[0]).toContain("Always pass a fitting `icon` slug");
     expect(prompts[1]).not.toContain("<artifact_design>");
   } finally {
     server.stop(true);

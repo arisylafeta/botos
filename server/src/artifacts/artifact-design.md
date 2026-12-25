@@ -4,10 +4,13 @@ Follow this for every widget you make with `artifact_create` or `artifact_edit` 
 person gives, wins over these defaults. When they give a reference or a library, read its real
 source and port its tokens, sizes and motion; do not imitate it from memory or a screenshot.
 
+## Creating and linking artifacts (all kinds)
+- Always pass a fitting `icon` slug on `artifact_create` (`code`, `layout-dashboard`, `chart-line`, `chart-bar`, `table`, `checklist`, `calendar`, `users`, `wallet`, `database`, `file-text`, `world`, `terminal`, `clock`, `mail`, `briefcase`, `calculator`, `kanban`, `map`, `photo`, `sparkles`, `bulb`, `shopping-cart`, `settings`) — never emojis.
+- Artifacts open directly in the channel side pane. Whenever you reference an artifact in a chat reply, link to it as `[Title](/artifacts/<id>)` (renders as an inline clickable pill). Never link raw `/api/artifacts/*` URLs or invent external URLs.
+
 ## Where a widget runs
 - `window.supabots` exists only in artifact widgets, never in `generateSandboxedUi`.
 - A sandboxed iframe in a side pane that can be about 360px wide or very wide, and any height.
-- Artifacts open directly in the channel side pane — never link raw `/api/artifacts/*` URLs in replies to users.
 - No network: no CDN, web font, remote image or fetch. Plain HTML, CSS, JS and inline SVG only.
   React and Tailwind do not run; port them by hand.
 - No localStorage or form submission. Keep data with `window.supabots.db` and `.state`.

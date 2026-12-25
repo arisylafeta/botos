@@ -411,7 +411,11 @@ describe("artifact_create flat icon schema and normalization", () => {
       properties?: { icon?: { description?: string } };
     };
     const iconDesc = params.properties?.icon?.description ?? "";
+    expect(iconDesc).toContain("Always pass a fitting flat icon slug");
     expect(iconDesc).toContain("never pass emojis");
+    expect(createTool.definition.description).toContain(
+      "[Title](/artifacts/<id>)",
+    );
     for (const slug of ARTIFACT_ICON_NAMES) {
       expect(iconDesc).toContain(slug);
     }
