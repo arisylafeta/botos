@@ -12,7 +12,9 @@ import {
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
+  useEffect,
   useRef,
+  useState,
 } from "react";
 import { cn } from "@/lib/utils";
 
@@ -55,7 +57,27 @@ export function SwipeableActionCard({
 
   const dragControls = useDragControls();
   const suppressClickUntilRef = useRef(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isCoarsePointer, setIsCoarsePointer] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(pointer: coarse)").matches
+      : false,
+  );
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function"
+    ) {
+      return;
+    }
+    const mq = window.matchMedia("(pointer: coarse)");
+    const update = () => setIsCoarsePointer(mq.matches);
+    mq.addEventListener?.("change", update);
+    return () => mq.removeEventListener?.("change", update);
+  }, []);
   const x = useMotionValue(0);
+  const y = useMotionValue(0);
+  const rotate = useTransform(x, [-180, 0, 180], [-5, 0, 5]);
 
   const rejectTintOpacity = useTransform(
     x,
@@ -105,6 +127,7 @@ export function SwipeableActionCard({
   };
 
   const handleDragStart = () => {
+    setIsDragging(true);
     if (typeof window !== "undefined") {
       window.getSelection?.()?.removeAllRanges();
     }
@@ -122,6 +145,7 @@ export function SwipeableActionCard({
     _event: globalThis.MouseEvent | TouchEvent | globalThis.PointerEvent,
     info: PanInfo,
   ) => {
+    setIsDragging(false);
     if (Math.abs(info.offset.x) > 4 || Math.abs(info.offset.y) > 4) {
       suppressClickUntilRef.current = Date.now() + 300;
     }
@@ -148,11 +172,12 @@ export function SwipeableActionCard({
     }
 
     animate(x, 0, SNAP_BACK_SPRING);
+    animate(y, 0, SNAP_BACK_SPRING);
   };
 
   return (
     <div
-      className={cn("relative overflow-hidden rounded-[16px]", className)}
+      className={cn("relative rounded-[16px]", isDragging && "z-30", className)}
       data-slot="swipeable-action-card"
     >
       {/* Underlay swipe badges */}
@@ -181,24 +206,30 @@ export function SwipeableActionCard({
         </motion.div>
       </div>
 
-      {/* Draggable foreground card with progressive tint overlays */}
+      {/* Free-floating Kanban-style draggable foreground card */}
       <motion.div
         className={cn(
-          "relative touch-pan-y",
+          "relative origin-center touch-pan-y",
           dragEnabled && "cursor-grab active:cursor-grabbing",
         )}
-        drag={dragEnabled ? "x" : false}
-        dragConstraints={{ left: 0, right: 0 }}
+        drag={dragEnabled ? (isCoarsePointer ? "x" : true) : false}
+        dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
         dragControls={dragControls}
-        dragDirectionLock
-        dragElastic={{ left: 0.45, right: canApprove ? 0.45 : 0.08 }}
+        dragDirectionLock={isCoarsePointer}
+        dragElastic={{
+          left: 0.65,
+          right: canApprove ? 0.65 : 0.2,
+          top: 0.35,
+          bottom: 0.35,
+        }}
         dragListener={false}
-        dragTransition={{ bounceStiffness: 520, bounceDamping: 36 }}
+        dragTransition={{ bounceStiffness: 460, bounceDamping: 32 }}
         onClickCapture={handleClickCapture}
         onDragEnd={handleDragEnd}
         onDragStart={handleDragStart}
         onPointerDown={handlePointerDown}
-        style={{ x }}
+        style={{ x, y, rotate }}
+        whileDrag={{ scale: 1.02, zIndex: 30 }}
       >
         {children}
 
