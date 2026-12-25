@@ -198,20 +198,6 @@ export function configuredAuthProviders(
   return providers;
 }
 
-export type ManagedAgentConfig = {
-  /** The bundled Bot, absent when this deployment's provider cannot run it. */
-  endpoint?: URL;
-  /** Secret sent only to endpoints this deployment runs. Never stored in an agent row. */
-  token: string;
-  /**
-   * The harness picked during setup, when there is one.
-   *
-   * Also an endpoint this deployment runs: its container was started by this deployment, on a port
-   * it chose, holding this token. It gets the same header for the same reason.
-   */
-  alsoRun?: URL;
-};
-
 /**
  * How far one Bot handing work to another may go.
  *
@@ -290,13 +276,6 @@ export type DeploymentConfig = {
   port: number;
   databaseUrl: string;
   keyEncryptionKey: string;
-  /**
-   * Authentication for the bundled Bot and/or the installed picked harness.
-   *
-   * The bundled endpoint is optional: plan credentials can run a picked harness without it.
-   * Its presence, not this auth configuration, determines whether a bundled Bot is available.
-   */
-  managedAgent?: ManagedAgentConfig;
   /**
    * Private addresses an agent may be registered at, named one at a time.
    *
@@ -498,18 +477,6 @@ export type DeploymentConfig = {
   browser?: { url: string; token?: string };
   /** How far one Bot handing work to another may go. */
   handoff: HandoffCaps;
-  /**
-   * The secret a Bot presents when it calls a tool back through this server.
-   *
-   * A framework Bot runs its own tool loop, in its own process, which is what makes it a real
-   * harness rather than a shape the browser drives. It still may not reach a vendor directly: it
-   * calls here, and here is where the grant, the policy and the audit row are. This is what tells
-   * that call apart from anybody else on the network.
-   *
-   * Absent means no Bot may call tools back, and a deployment that wanted them gets a refusal rather
-   * than an open door.
-   */
-  agentToolToken?: string;
   /**
    * The secret the worker presents when it hands a routine run back to this server.
    *
@@ -869,74 +836,6 @@ function url(environment: Environment, name: string): string | undefined {
     throw new Error(`${name} must be a valid URL`);
   }
   return value;
-}
-
-function optionalHttpUrl(
-  environment: Environment,
-  name: string,
-): URL | undefined {
-  const value = optional(environment, name);
-  if (!value) {
-    return undefined;
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(value);
-  } catch {
-    throw new Error(`${name} must be a valid HTTP(S) URL`);
-  }
-
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error(`${name} must be a valid HTTP(S) URL`);
-  }
-
-  return parsed;
-}
-
-/**
- * The Bot in the box, if this deployment has one.
- *
- * A URL with no token would send unauthenticated calls to a Bot that refuses them, so that half
- * alone refuses to start. A token with no URL is the leftover `scripts/start.sh` writes into
- * `.env`; it names nothing and is ignored, so a one-container image can boot from that file.
- */
-function managedAgentConfig(
-  environment: Environment,
-): ManagedAgentConfig | undefined {
-  const endpoint = optionalHttpUrl(environment, "MANAGED_AGENT_AG_UI_URL");
-  // BYO writes a URL too, but does not run our image or hold our deployment token.
-  const alsoRun = optional(environment, "PICKED_HARNESS_IMAGE")
-    ? optionalHttpUrl(environment, "PICKED_HARNESS_URL")
-    : undefined;
-  const token = optional(environment, "MANAGED_AGENT_TOKEN");
-  if (endpoint && !token) {
-    throw new Error(
-      "MANAGED_AGENT_TOKEN must be set when MANAGED_AGENT_AG_UI_URL is set",
-    );
-  }
-  if (alsoRun && !token) {
-    throw new Error(
-      "MANAGED_AGENT_TOKEN must be set when an installed PICKED_HARNESS_URL is set",
-    );
-  }
-  if ((!endpoint && !alsoRun) || !token) {
-    return undefined;
-  }
-  /*
-   * The harness somebody picked during setup is also an endpoint this deployment runs.
-   *
-   * It is a container this deployment started, on a port this deployment chose, holding the token
-   * this deployment generated — the same relationship the Bot in the box has. It was not getting
-   * the token because that was attached by matching one endpoint exactly, so the picked Bot was
-   * registered, addressable, routed to, and answered every call with 401. Only visible by asking it
-   * something in the window.
-   */
-  return {
-    ...(endpoint ? { endpoint } : {}),
-    token,
-    ...(alsoRun ? { alsoRun } : {}),
-  };
 }
 
 function oauthClient(
@@ -1799,7 +1698,6 @@ export function loadConfig(
   const organizationAuthUrl = organizationAuthValue
     ? organizationAuthority(organizationAuthValue)
     : undefined;
-  const managedAgent = managedAgentConfig(environment);
   const githubApp = githubAppConfig(environment);
   const publicUrl = (publicUrlSetting(environment) ?? auth?.baseUrl)?.replace(
     /\/+$/,
@@ -1835,7 +1733,6 @@ export function loadConfig(
     databaseUrl: required(environment, "DATABASE_URL"),
     keyEncryptionKey: deploymentKey,
     ...(webBotAuth ? { webBotAuth } : {}),
-    ...(managedAgent ? { managedAgent } : {}),
     ...(githubApp ? { githubApp } : {}),
     agentEndpointAllowedHosts: agentEndpointAllowedHosts(environment),
     ...thisMachineHost(environment),
@@ -1885,9 +1782,6 @@ export function loadConfig(
     computer: computerConfig(environment),
     ...browserConfig(environment),
     handoff: handoffCaps(environment),
-    ...(optional(environment, "AGENT_TOOL_TOKEN")
-      ? { agentToolToken: optional(environment, "AGENT_TOOL_TOKEN") as string }
-      : {}),
     ...(workerSharedSecret ? { workerSharedSecret } : {}),
   };
   // Read once the rest has been, so a deployment missing something more basic is told that first.

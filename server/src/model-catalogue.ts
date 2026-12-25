@@ -731,10 +731,10 @@ function signInFallback(
  */
 function sendsHarnessTokenAway(
   model: RuntimeModel,
-  environment: Record<string, string | undefined>,
+  _environment: Record<string, string | undefined>,
   asked: { url: string; headers: Record<string, string> },
 ): boolean {
-  const tokens = [model.plan?.token, environment.MANAGED_AGENT_TOKEN]
+  const tokens = [model.plan?.token]
     .map((token) => token?.trim())
     .filter((token): token is string => !!token);
   const carried = Object.values(asked.headers).some((value) =>

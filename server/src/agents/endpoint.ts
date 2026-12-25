@@ -3,7 +3,6 @@ import {
   checkNavigationTarget,
   isNeverAllowedHostname,
 } from "../computer/target";
-import { isManagedEndpoint } from "./managed-endpoint";
 
 /**
  * Where an external agent lives, and whether we are willing to talk to it.
@@ -76,18 +75,6 @@ export function checkAgentEndpoint(
   options: {
     allowPrivateHosts?: boolean;
     allowedHosts?: ReadonlySet<string>;
-    /**
-     * The agent addresses this deployment runs itself: the managed Bot, and the harness picked
-     * during setup.
-     *
-     * These are the deployment's own settings, not addresses a person typed into a form, so the
-     * private-network refusal that guards registrations must not refuse them — a local deployment
-     * keeps its managed Bot on loopback, and a Bot created in the app is bound to exactly that
-     * address. The match is EXACT, on the same identity the run path uses to decide whether the
-     * deployment token is attached (`isManagedEndpoint`): another path on the same host and port
-     * is not the deployment's agent, and stays refused.
-     */
-    managedEndpoints?: readonly (string | URL)[];
   } = {},
 ): EndpointVerdict {
   if (typeof raw !== "string" || !raw.trim()) {
@@ -95,20 +82,6 @@ export function checkAgentEndpoint(
   }
 
   const verdict = checkNavigationTarget(raw.trim(), options);
-  if (
-    !verdict.allowed &&
-    options.managedEndpoints !== undefined &&
-    isManagedEndpoint(raw.trim(), options.managedEndpoints) &&
-    /*
-     * The same floor `namedAsAllowed` keeps: being the deployment's own address only ever
-     * overrules a refusal for being private. The metadata address and anything that is not a web
-     * address are refused before this, whatever the configuration says — a managed endpoint that
-     * IS one of those is a broken deployment, not a reason to dial it.
-     */
-    checkNavigationTarget(raw.trim(), { allowPrivateHosts: true }).allowed
-  ) {
-    return { allowed: true, url: new URL(raw.trim()).toString() };
-  }
   if (!verdict.allowed && namedAsAllowed(raw.trim(), options.allowedHosts)) {
     /*
      * Named, one host at a time, by whoever runs this deployment.
@@ -320,17 +293,8 @@ export function createAgentFetch(
      */
     allowedHosts?: ReadonlySet<string>;
     /**
-     * The stored address only, never a redirect hop. A run bound to the deployment's own agent
-     * dials it directly; nothing reaches it by being redirected there. An outside agent answering
-     * with a `Location` on the deployment's agent would otherwise steer a run into a service this
-     * deployment runs on a private address, so a hop onto it is refused like any other private
-     * address the deployment did not name.
-     */
-    managedEndpoints?: readonly (string | URL)[];
-    /**
      * The name this server's container reaches the person's machine by, when it runs in one there.
-     * A loopback address is dialled through it; see {@link onThisMachine}. The deployment's own
-     * agents are dialled exactly as configured.
+     * A loopback address is dialled through it; see {@link onThisMachine}.
      */
     thisMachineHost?: string;
     fetchImpl?: typeof fetch;
@@ -362,19 +326,16 @@ export function createAgentFetch(
     }
     return new EndpointNotAllowedError(reason);
   };
-  const check = (address: string, managed: "stored" | "hop") =>
+  const check = (address: string) =>
     checkAgentEndpoint(address, {
       ...(options.allowPrivateHosts !== undefined
         ? { allowPrivateHosts: options.allowPrivateHosts }
         : {}),
       ...(options.allowedHosts ? { allowedHosts: options.allowedHosts } : {}),
-      ...(managed === "stored" && options.managedEndpoints
-        ? { managedEndpoints: options.managedEndpoints }
-        : {}),
     });
 
   return async function guardedFetch(url: string, init?: RequestInit) {
-    const stored = check(url, "stored");
+    const stored = check(url);
     if (!stored.allowed) {
       throw refuse(
         url,
@@ -389,11 +350,7 @@ export function createAgentFetch(
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
       // Checked as written, dialled from where this server runs. The translated address is held to
       // the same floor, so no setting can turn an allowed address into the metadata endpoint.
-      const dialled =
-        options.managedEndpoints &&
-        isManagedEndpoint(target, options.managedEndpoints)
-          ? target
-          : onThisMachine(target, options.thisMachineHost);
+      const dialled = onThisMachine(target, options.thisMachineHost);
       if (isNeverAllowedHostname(new URL(dialled).hostname)) {
         throw refuse(
           dialled,
@@ -414,7 +371,7 @@ export function createAgentFetch(
       if (!location) return response;
 
       const next = new URL(location, target).toString();
-      const verdict = check(next, "hop");
+      const verdict = check(next);
       if (!verdict.allowed) {
         throw refuse(
           next,

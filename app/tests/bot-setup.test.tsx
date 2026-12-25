@@ -20,7 +20,6 @@ import {
 } from "@tanstack/react-router";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { KEY_FROM_OPENBOT } from "@/components/agents/callback-token-panel";
 import { SetupSections } from "@/components/bot-profile/setup";
 import {
   ISOLATED_EXPLAINED,
@@ -66,11 +65,6 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-/** What `scripts/start.sh` sets `MANAGED_AGENT_AG_UI_URL` to. */
-const MANAGED = "http://localhost:4201/ag-ui";
-/** The harness OpenBot Desktop runs for the personal starter, as `PICKED_HARNESS_URL` names it. */
-const PICKED = "http://agent-harness:4212";
-
 const actor = {
   id: "owner",
   email: "owner@example.test",
@@ -96,7 +90,6 @@ function me() {
 }
 
 function serve(
-  endpoint: string,
   ownerUserId = actor.id,
   options: {
     isolated?: boolean;
@@ -119,9 +112,6 @@ function serve(
     hidden: false,
     pinned: false,
     deletedAt: null,
-    endpoint,
-    hasAuth: false,
-    hasCallbackToken: false,
     isolated: options.isolated ?? false,
     ...(options.instructions === undefined
       ? {}
@@ -131,8 +121,7 @@ function serve(
     get: async () => profile,
     update: async (_actor: unknown, _id: string, value: object) => {
       updates.push({ ...value });
-      const { endpoint: moved, ...rest } = value as { endpoint?: string };
-      profile = { ...profile, ...rest, endpoint: moved ?? profile.endpoint };
+      profile = { ...profile, ...value };
       return profile;
     },
   } as unknown as AgentProfileStore;
@@ -143,19 +132,13 @@ function serve(
     context.set("actor", actor);
     await next();
   };
-  // Private hosts closed, as on a deployment that did not open them, and the managed Bot named.
   const routes = createAgentRoutes(
     store,
     auth,
-    false,
     undefined,
-    new Set(),
     undefined,
     true,
-    MANAGED,
     undefined,
-    // The addresses this deployment runs, as app.ts names them from its configuration.
-    { token: "deployment-token", endpoints: [MANAGED, PICKED] },
     { available: options.isolationAvailable ?? true },
   );
   globalThis.fetch = Object.assign(
@@ -216,7 +199,7 @@ async function rename(view: ReturnType<typeof draw>, to: string) {
 }
 
 test("the personal edition's Setup has no Visibility or Isolated: one person, one computer", async () => {
-  serve(MANAGED);
+  serve();
   const view = draw("personal");
   expect(await view.findByRole("button", { name: /^Name/ })).toBeTruthy();
   expect(view.queryByText("Visibility")).toBeNull();
@@ -230,7 +213,7 @@ test("the personal edition's Setup has no Visibility or Isolated: one person, on
 test("the starter Bot's Setup edits its instructions apart from what it does", async () => {
   const instructions =
     "You are a personal assistant for one person. Be clear and brief.";
-  serve(PICKED, actor.id, { instructions });
+  serve(actor.id, { instructions });
   const view = draw("personal");
   const user = userEvent.setup({ document: view.baseElement.ownerDocument });
 
@@ -253,7 +236,7 @@ test("the starter Bot's Setup edits its instructions apart from what it does", a
 });
 
 test("a Bot whose instructions are what it does has no separate Instructions row", async () => {
-  serve(MANAGED);
+  serve();
   const view = draw("personal");
   expect(
     await view.findByRole("button", { name: /^What it does/ }),
@@ -265,58 +248,21 @@ test("a Bot whose instructions are what it does has no separate Instructions row
   expect(updates[0]).not.toHaveProperty("instructions");
 });
 
-test("a built-in coworker can be renamed on a deployment whose own Bot lives on localhost", async () => {
-  serve(MANAGED);
+test("a built-in coworker can be renamed from Setup", async () => {
+  serve();
   const view = draw();
 
   await rename(view, "Receipts");
 
-  // Settled one way or the other: saved, or refused with a sentence under the field.
   await waitFor(() =>
     expect(updates.length + view.queryAllByRole("alert").length).toBe(1),
   );
   expect(view.queryByRole("alert")?.textContent ?? null).toBeNull();
   expect(updates[0]).toMatchObject({ name: "Receipts" });
-  // The managed address is left where the store keeps it, not sent back as if somebody typed it.
-  expect(updates[0]?.endpoint).toBeUndefined();
-});
-
-test("a coworker somebody hosts keeps its own endpoint when it is renamed", async () => {
-  serve("https://agents.example.test/ag-ui");
-  const view = draw();
-
-  await rename(view, "Receipts");
-
-  await waitFor(() => expect(updates).toHaveLength(1));
-  expect(updates[0]).toMatchObject({
-    name: "Receipts",
-    endpoint: "https://agents.example.test/ag-ui",
-  });
-});
-
-test("a Bot on the harness OpenBot runs says it can use its tools, and offers no key to make", async () => {
-  serve(PICKED);
-  const view = draw("personal");
-
-  expect(await view.findByText(KEY_FROM_OPENBOT)).toBeTruthy();
-  expect(view.queryByText(/can't use tools/)).toBeNull();
-  expect(view.queryByRole("button", { name: "Generate key" })).toBeNull();
-});
-
-test("a Bot somebody hosts is still offered a key for its tools", async () => {
-  serve("https://agents.example.test/ag-ui");
-  const view = draw("personal");
-
-  expect(
-    await view.findByText(
-      "This Bot has no key yet. It can talk but can't use tools. Generate a key and add it to your agent's configuration.",
-    ),
-  ).toBeTruthy();
-  expect(view.getByRole("button", { name: "Generate key" })).toBeTruthy();
 });
 
 test("someone who cannot manage the Bot reads its setup but cannot open an editor", async () => {
-  serve(MANAGED, "someone-else");
+  serve("someone-else");
   const view = draw();
 
   expect(await view.findByText("Expenses")).toBeTruthy();
@@ -329,7 +275,7 @@ async function isolatedSwitch(view: ReturnType<typeof draw>) {
 }
 
 test("the Isolated row gives a Bot a computer of its own through the real route", async () => {
-  serve(MANAGED);
+  serve();
   const view = draw();
   const toggle = await isolatedSwitch(view);
   expect(toggle.getAttribute("aria-checked")).toBe("false");
@@ -353,7 +299,7 @@ test("the Isolated row gives a Bot a computer of its own through the real route"
 });
 
 test("an isolated Bot's Visibility row says, before it is made public and while it is, that everyone who uses it shares its computer", async () => {
-  serve(MANAGED, actor.id, { isolated: true });
+  serve(actor.id, { isolated: true });
   const view = draw();
   expect(
     await view.findByText(
@@ -362,7 +308,7 @@ test("an isolated Bot's Visibility row says, before it is made public and while 
   ).toBeTruthy();
   cleanup();
 
-  serve(MANAGED, actor.id, { isolated: true, visibility: "public" });
+  serve(actor.id, { isolated: true, visibility: "public" });
   const shared = draw();
   expect(
     await shared.findByText(
@@ -372,7 +318,7 @@ test("an isolated Bot's Visibility row says, before it is made public and while 
   cleanup();
 
   // A Bot on its person's computer has nothing of its own to share, so nothing more is said.
-  serve(MANAGED, actor.id, { visibility: "public" });
+  serve(actor.id, { visibility: "public" });
   const plain = draw();
   expect(
     await plain.findByText("Everyone on Supabots can find and use it."),
@@ -380,7 +326,7 @@ test("an isolated Bot's Visibility row says, before it is made public and while 
 });
 
 test("other edits leave Isolated alone", async () => {
-  serve(MANAGED, actor.id, { isolated: true });
+  serve(actor.id, { isolated: true });
   const view = draw();
   await rename(view, "Receipts");
   await waitFor(() => expect(updates).toHaveLength(1));
@@ -388,7 +334,7 @@ test("other edits leave Isolated alone", async () => {
 });
 
 test("a deployment that cannot make a second computer shows the row disabled, and says why", async () => {
-  serve(MANAGED, actor.id, { isolationAvailable: false });
+  serve(actor.id, { isolationAvailable: false });
   const view = draw();
   const toggle = await isolatedSwitch(view);
   expect(toggle.hasAttribute("data-disabled")).toBe(true);
@@ -397,20 +343,12 @@ test("a deployment that cannot make a second computer shows the row disabled, an
 
 test("somebody an admin has not allowed sees the row disabled, and why", async () => {
   mayIsolate = false;
-  serve(MANAGED);
+  serve();
   const view = draw();
   expect(await view.findByText(ISOLATION_NOT_ALLOWED)).toBeTruthy();
   expect((await isolatedSwitch(view)).hasAttribute("data-disabled")).toBe(true);
 });
 
-/**
- * An isolated Bot whose owner's switch an administrator withdrew.
- *
- * The server decides this from the owner's switch as it is now (`isolated-bots.integration.test.ts`
- * pins that it answers `isolationOffReason: "admin"`); this serves that answer, in the route's own
- * shape, so the row can be held to what it says about it. The routes cannot be mounted here for it:
- * the verdict needs the enterprise controls, which need a database.
- */
 test("an isolated Bot whose owner lost the switch says the admin turned it off, and can still be turned off", async () => {
   mayIsolate = false;
   let agent = {
@@ -423,7 +361,7 @@ test("an isolated Bot whose owner lost the switch says the admin turned it off, 
     hidden: false,
     pinned: false,
     systemOwned: false,
-    endpoint: MANAGED,
+    endpoint: null,
     hasAuth: false,
     hasCallbackToken: false,
     isolated: true,
@@ -471,34 +409,4 @@ test("an isolated Bot whose owner lost the switch says the admin turned it off, 
   await user.click(toggle);
   await waitFor(() => expect(updates).toHaveLength(1));
   expect(updates[0]).toMatchObject({ isolated: false });
-});
-
-/*
- * The starter's subtitle reads the new wording wherever it is drawn, and stays stored as seeded:
- * the Bot is told the stored subtitle. Every in-place edit sends the whole profile back, so the
- * shown wording must never be what goes back unless the person rewrote it.
- */
-test("the starter's subtitle shows the new wording, and an edit sends back the stored one", async () => {
-  const stored = "Everyday life. Powered by LangChain (LangGraph).";
-  const shown =
-    "Everyday life agent. (powered by a LangChain agent; you can bring your own agent from any stack.)";
-  serve(PICKED, actor.id, { title: stored });
-  const view = draw("personal");
-  const user = userEvent.setup({ document: view.baseElement.ownerDocument });
-
-  const titled = await view.findByRole("button", { name: /^Title/ });
-  expect(titled.textContent).toContain(shown);
-  expect(titled.textContent).not.toContain("LangGraph");
-
-  // Another field's edit carries the subtitle as stored.
-  await rename(view, "Assistant");
-  await waitFor(() => expect(updates).toHaveLength(1));
-  expect(updates[0]).toMatchObject({ name: "Assistant", title: stored });
-
-  // The subtitle's own dialog shows the new wording; saved unchanged, it stays as stored.
-  await user.click(view.getByRole("button", { name: /^Title/ }));
-  await view.findByDisplayValue(shown);
-  await user.click(view.getByRole("button", { name: "Save" }));
-  await waitFor(() => expect(updates).toHaveLength(2));
-  expect(updates[1]).toMatchObject({ title: stored });
 });

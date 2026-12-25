@@ -12,7 +12,6 @@ import {
   type LoadToolsForBot,
   type MarkAttachmentsSent,
   type OnSubagentApprovalSuspended,
-  onOpenBotRunner,
   type PickedModel,
   type RecordToolLimitRefusal,
   type ResolveProviderApiKey,
@@ -177,16 +176,12 @@ export function createActorAgentResolver(
       ? (agentId, signal) => acquire(agentId, signal, actor.id)
       : undefined;
     /*
-     * A CHECK-IN RUNS EVERY BOT ON OPENBOT'S OWN RUNNER, and offers it everything it may read.
-     *
-     * A Bot on another framework is built as OpenBot would build it (`onOpenBotRunner`), so its own
-     * endpoint, and any tool that endpoint holds out of OpenBot's sight, is never called while nobody
-     * is watching. And its tools are not narrowed by skill: narrowing picks tools from the latest
-     * message, which for a check-in is OpenBot's own instruction, and its reads are already only what
-     * the person connected (`proactive/scope.ts`), so a narrowing could only drop an app.
+     * A check-in offers everything the Bot may read without skill narrowing: narrowing picks tools
+     * from the latest message, which for a check-in is Supabots's own instruction, and its reads
+     * are already only what the person connected (`proactive/scope.ts`).
      */
     const checkIn = isProactiveInitiator(context?.initiator);
-    const runnable = checkIn ? registered.map(onOpenBotRunner) : registered;
+    const runnable = registered;
     let effectiveModel: RuntimeModel = deps.model;
     if (context?.modelOverride) {
       const resolvedOverride = deps.chooseModel

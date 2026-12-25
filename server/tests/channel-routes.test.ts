@@ -901,10 +901,7 @@ describe("channel route composition", () => {
 
 const databaseUrl = testDatabaseUrl();
 const database = createDatabase(databaseUrl, TEST_POOL);
-const profileStore = createAgentProfileStore(
-  database,
-  new URL("https://managed.example.test/ag-ui"),
-);
+const profileStore = createAgentProfileStore(database);
 const persistentStore = createChannelStore(
   database,
   profileStore,
@@ -1772,10 +1769,7 @@ describe("channel store concurrency", () => {
     const singleConnection = createDatabase(databaseUrl, { max: 1 });
     const store = createChannelStore(
       singleConnection,
-      createAgentProfileStore(
-        singleConnection,
-        new URL("https://managed.example.test/ag-ui"),
-      ),
+      createAgentProfileStore(singleConnection),
       createThreadIdentity("test-deployment"),
     );
     const owner = await createPersistentUser();

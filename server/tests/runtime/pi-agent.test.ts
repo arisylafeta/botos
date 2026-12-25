@@ -729,13 +729,11 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
   });
 
   test("buildAgents honors per-run runModel without leaking cross-provider apiKey or invoking planToolSearch", async () => {
-    const prevHarness = process.env.PICKED_HARNESS_URL;
     const prevRuntime = process.env.SUPABOTS_RUNTIME;
     const prevBotosProvider = process.env.SUPABOTS_PROVIDER;
     const prevBotosModel = process.env.SUPABOTS_MODEL;
     const prevOpenAiBaseUrl = process.env.OPENAI_BASE_URL;
     const prevOpenRouterKey = process.env.OPENROUTER_API_KEY;
-    delete process.env.PICKED_HARNESS_URL;
     delete process.env.SUPABOTS_RUNTIME;
     delete process.env.OPENROUTER_API_KEY;
     process.env.SUPABOTS_PROVIDER = "openrouter";
@@ -828,9 +826,6 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
       ).toBe(false);
     } finally {
       server.stop(true);
-      if (prevHarness !== undefined)
-        process.env.PICKED_HARNESS_URL = prevHarness;
-      else delete process.env.PICKED_HARNESS_URL;
       if (prevRuntime !== undefined) process.env.SUPABOTS_RUNTIME = prevRuntime;
       else delete process.env.SUPABOTS_RUNTIME;
       if (prevBotosProvider !== undefined)
@@ -848,10 +843,8 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
     }
   });
 
-  test("buildAgents wires PiAgUiAgent as default built-in runtime while preserving remote AG-UI agents", async () => {
-    const prevHarness = process.env.PICKED_HARNESS_URL;
+  test("buildAgents wires PiAgUiAgent for built-in Bots and UnavailableBotAgent for tombstones", async () => {
     const prevRuntime = process.env.SUPABOTS_RUNTIME;
-    delete process.env.PICKED_HARNESS_URL;
     delete process.env.SUPABOTS_RUNTIME;
     try {
       const agents = await buildAgents(
@@ -863,15 +856,9 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
             systemPrompt: "Be helpful.",
           },
           {
-            id: "external-bot",
-            name: "External Bot",
-            type: "remote_ag_ui",
-            endpoint: "http://external.internal/ag-ui",
-            standingMessage: {
-              id: "standing-role:external-bot",
-              role: "system",
-              content: "You are External Bot.",
-            },
+            id: "removed-bot",
+            name: "Removed Bot",
+            type: "unavailable",
           },
         ],
         { provider: "anthropic", defaultModel: "claude-sonnet-4-5" },
@@ -880,10 +867,19 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
 
       expect(agents["general-assistant"]).toBeInstanceOf(PiAgUiAgent);
       expect(agents["general-assistant"]?.clone()).toBeInstanceOf(PiAgUiAgent);
-      expect(agents["external-bot"]).not.toBeInstanceOf(PiAgUiAgent);
+      expect(agents["removed-bot"]).toBeDefined();
+      expect(agents["removed-bot"]?.constructor.name).toBe(
+        "UnavailableBotAgent",
+      );
+      const tombstoneEvents = await lastValueFrom(
+        agents["removed-bot"]!.run(makeInput()).pipe(toArray()),
+      );
+      expect(tombstoneEvents).toEqual([
+        expect.objectContaining({
+          type: EventType.RUN_ERROR,
+        }),
+      ]);
     } finally {
-      if (prevHarness !== undefined)
-        process.env.PICKED_HARNESS_URL = prevHarness;
       if (prevRuntime !== undefined) process.env.SUPABOTS_RUNTIME = prevRuntime;
     }
   });

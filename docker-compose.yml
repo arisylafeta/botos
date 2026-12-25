@@ -104,15 +104,8 @@ services:
       # `-` and not `:-`: unset is the supervisor, as it always was, and set empty is no supervisor,
       # which is how OpenBot Desktop runs the personal edition on its one computer.
       COMPUTER_SUPERVISOR_URL: ${COMPUTER_SUPERVISOR_CONTAINER_URL-http://supervisor:4300}
-      # An external managed AG-UI Bot, when the deployment names one. Empty by default: the built-in
-      # Bot runs in this process (server/src/runtime/), and the package drops the row while this is
-      # blank.
-      MANAGED_AGENT_AG_UI_URL: ${MANAGED_AGENT_AG_UI_URL:-}
-      # These have a container address only the deployment knows: the container's own address when
-      # one is given, and otherwise the deployment's, which for anything not on this machine is
-      # already right. An external AG-UI harness, a model endpoint on the host, and an external
-      # Intelligence. The last two empty means the embedded thread/WS engine (server/src/threads/).
-      PICKED_HARNESS_URL: ${PICKED_HARNESS_CONTAINER_URL:-${PICKED_HARNESS_URL:-}}
+      # Container-reachable overrides for host model endpoints and external Intelligence.
+      # Empty means the embedded thread/WS engine (server/src/threads/).
       OPENAI_BASE_URL: ${OPENAI_CONTAINER_BASE_URL:-${OPENAI_BASE_URL:-}}
       INTELLIGENCE_API_URL: ${INTELLIGENCE_CONTAINER_API_URL:-${INTELLIGENCE_API_URL:-}}
       INTELLIGENCE_GATEWAY_WS_URL: ${INTELLIGENCE_CONTAINER_GATEWAY_WS_URL:-${INTELLIGENCE_GATEWAY_WS_URL:-}}
@@ -134,10 +127,8 @@ services:
       # them out of that file and hands them to Compose in its environment, so they reach this
       # container only by being named here. The defaults are the ones every other service in this
       # file and `scripts/start.sh` agree on.
-      AGENT_TOOL_TOKEN: ${AGENT_TOOL_TOKEN:-}
       COMPUTER_TOKEN: ${COMPUTER_TOKEN:-openbot-dev-computer-token}
       KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:-}
-      MANAGED_AGENT_TOKEN: ${MANAGED_AGENT_TOKEN:-}
       SUPERVISOR_TOKEN: ${SUPERVISOR_TOKEN:-openbot-dev-supervisor-token}
       WORKER_SHARED_SECRET: ${WORKER_SHARED_SECRET:-openbot-dev-worker-secret}
       CPK_INTELLIGENCE_API_KEY: ${CPK_INTELLIGENCE_API_KEY:-}

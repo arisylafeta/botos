@@ -66,7 +66,6 @@ ${serverBuild}    env_file: [.env]
       # The embedded thread engine and built-in runtime, never an external service.
       INTELLIGENCE_API_URL: ""
       INTELLIGENCE_GATEWAY_WS_URL: ""
-      PICKED_HARNESS_URL: ""
       COMPUTER_SUPERVISOR_URL: ""
     ports:
       # Loopback only. A public deployment is reached through caddy below.

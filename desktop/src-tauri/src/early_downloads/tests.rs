@@ -1030,11 +1030,7 @@ fn live_the_first_screen_pulls_the_images_install_would() {
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(written.len(), 2, "{written:?}");
-    let harness = crate::harness::HarnessChoice {
-        id: crate::harness::DEFAULT_HARNESS.into(),
-        agent_url: None,
-    };
-    let install = crate::preparation::installation_pull_set(&docker, &root, &root, Some(&harness))
+    let install = crate::preparation::installation_pull_set(&docker, &root, &root)
         .expect("Install's images");
     assert_eq!(early, install);
     assert!(early.iter().any(|image| image.contains("openbot-server@")));
@@ -1066,16 +1062,11 @@ fn live_openbots_own_compose_names_the_images_with_no_engine() {
     .unwrap();
     let cache = temp_root("early-own-compose-cache");
     let compose = crate::install::runnable_compose(&cache, &()).expect("Compose");
-    let harness = crate::harness::HarnessChoice {
-        id: crate::harness::DEFAULT_HARNESS.into(),
-        agent_url: None,
-    };
     let nowhere = root.join(".openbot-early-downloads-nowhere");
     let own = crate::preparation::installation_pull_set_by(
         |settings| crate::stack::standalone_compose_command(&compose, &nowhere, settings),
         &nowhere,
         &root,
-        Some(&harness),
     )
     .expect("the images, from Supabots' own Compose");
     let docker = default_bot_images(&Address::new(Engine::Docker, None), &root).expect("Docker's");

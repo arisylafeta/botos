@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { BotOrb } from "@/components/agents/bot-orb";
 import { ShimmerBar } from "@/components/liquid";
-import { shownSubtitle } from "@/lib/agents/subtitle";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import type { BotAvatarDesign } from "@/lib/settings/bot-avatars";
 
@@ -38,10 +37,7 @@ export function ConversationIntro({
 }) {
   const personal =
     useQuery(deploymentCapabilitiesQueryOptions()).data?.edition === "personal";
-  const about = [
-    agent.title && shownSubtitle(agent.title),
-    agent.roleDescription,
-  ]
+  const about = [agent.title, agent.roleDescription]
     .filter((part): part is string => Boolean(part?.trim()))
     .join(" · ");
   return (

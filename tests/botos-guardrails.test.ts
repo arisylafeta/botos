@@ -194,16 +194,11 @@ describe("BotOS architectural guardrails", () => {
       "shared/release-manifest.schema.json",
       "shared/release-policy.schema.json",
       "shared/security-floor.json",
-      "shared/harnesses.json",
       "shared/kubernetes-promotion.ts",
       "shared/openbot-actor.ts",
       "mobile/src/security-floor.json",
     ];
-    const ignoredLines = [
-      /Powered by OpenBot/,
-      /LEGACY_BUILT_IN_HARNESS_NAME/,
-      /https?:\/\/\S+/,
-    ];
+    const ignoredLines = [/Powered by OpenBot/, /https?:\/\/\S+/];
 
     const violations: string[] = [];
     for (const file of files) {
@@ -340,7 +335,6 @@ describe("BotOS architectural guardrails", () => {
       "OPENBOT_CHATGPT_STORE",
       "OPENBOT_CONTAINER",
       "OPENBOT_FIXTURE_FIRST_LAUNCH",
-      "OPENBOT_HARNESS_NAME",
       "OPENBOT_HEADLESS_TOOL_ERROR",
       "OPENBOT_LEARNED_SKILLS_ERROR",
       "OPENBOT_MODEL_AUTH_REQUIRED",

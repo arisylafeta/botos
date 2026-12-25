@@ -8,7 +8,7 @@ Which sign-in downloads the two plan images.
 Both carry their vendor's sign-in. An install on an API key still downloaded both ahead of Install,
 pulled both at Install, and had its update download the next release's copies, and neither ran.
 Each path that decides what to download is driven here as the app drives it, with the `.env` each
-sign-in's Start writes (`harness::for_credential`, `env::compose`, `vault::split`, `env::write`):
+sign-in's Start writes (`env::compose`, `vault::split`, `env::write`):
 
 - the first screen's early download, before anybody has signed in (`early_downloads::named_images`);
 - Install, and the Install an update makes before its Start (`installation_pull_set_by`);
@@ -22,7 +22,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::env::{Intelligence, Model, ModelCredential, Ports};
-use crate::harness::{HarnessChoice, DEFAULT_HARNESS};
 
 const CHATGPT_PLAN: &str = "openbot-agent-langgraph-agui@";
 const CLAUDE_PLAN: &str = "openbot-agent-claude-sdk@";
@@ -89,17 +88,16 @@ fn compose_stand_in(root: &Path) -> PathBuf {
     path
 }
 
-/// The `.env` Start writes for `credential`, written where Start writes it: the Bot the sign-in
-/// picks, the settings for it, and none of the secrets, which go to the credential store.
+/// The `.env` Start writes for `credential`, written where Start writes it, and none of the
+/// secrets, which go to the credential store.
 fn signed_in(root: &Path, credential: ModelCredential) {
-    let chosen = crate::harness::for_credential(
-        &credential,
-        Some(HarnessChoice {
-            id: DEFAULT_HARNESS.into(),
-            agent_url: None,
-        }),
-    );
-    let picked = crate::harness::picked(chosen.as_ref(), root).unwrap();
+    if let Some(plan) = crate::ai_connection::Plan::of_credential(&credential) {
+        let intent = match plan {
+            crate::ai_connection::Plan::Claude => crate::saved_intent::ModelIntent::ClaudePlan,
+            crate::ai_connection::Plan::ChatGpt => crate::saved_intent::ModelIntent::ChatGptPlan,
+        };
+        crate::saved_intent::record_settled(root, intent).unwrap();
+    }
     let all = crate::env::compose(
         &Intelligence {
             api_url: "https://api.example".into(),
@@ -116,7 +114,6 @@ fn signed_in(root: &Path, credential: ModelCredential) {
         },
         &Ports::default(),
         &[],
-        picked.as_ref(),
         &BTreeMap::new(),
     );
     let (settings, _secrets) = crate::vault::split(all);
@@ -203,10 +200,6 @@ fn the_first_screen_downloads_neither_plan_image() {
 #[cfg(unix)]
 #[test]
 fn install_pulls_a_plan_image_only_for_its_plan() {
-    let default = HarnessChoice {
-        id: DEFAULT_HARNESS.into(),
-        agent_url: None,
-    };
     for sign_in in sign_ins() {
         let root = laid_out("plan-image-install");
         let compose = compose_stand_in(&root);
@@ -217,7 +210,6 @@ fn install_pulls_a_plan_image_only_for_its_plan() {
             |settings| crate::stack::standalone_compose_command(&compose, &root, settings),
             &root,
             &root,
-            Some(&default),
         )
         .unwrap();
         let said = sign_in.said;
@@ -252,10 +244,6 @@ fn an_update_over_a_chatgpt_plan_from_before_the_plan_service_pulls_its_image() 
         |settings| crate::stack::standalone_compose_command(&compose, &root, settings),
         &root,
         &root,
-        Some(&HarnessChoice {
-            id: "langgraph".into(),
-            agent_url: None,
-        }),
     )
     .unwrap();
     assert!(names(&images, CHATGPT_PLAN), "{images:?}");
@@ -291,7 +279,7 @@ fn an_update_downloads_a_plan_image_only_for_its_plan() {
             crate::deployment::reference(&root, crate::plan::SIGN_IN_IMAGE).unwrap(),
             crate::deployment::reference(&root, crate::plan::CHATGPT_SIGN_IN_IMAGE).unwrap(),
         ];
-        super::record(&root, None, pulled).unwrap();
+        super::record(&root, pulled).unwrap();
         let runs = super::images_it_runs(&root).unwrap();
         let ahead = crate::update_ready::openbot_images(&runs, &next);
         let said = sign_in.said;

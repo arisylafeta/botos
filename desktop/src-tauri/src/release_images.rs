@@ -29,7 +29,6 @@ use serde::Serialize;
 
 use crate::deployment::Images;
 use crate::engine::{Address, Engine};
-use crate::harness::{catalogue, HarnessChoice};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ReleaseImages {
@@ -91,44 +90,23 @@ pub fn release_images(compose: &Path, manifest: &Path, cli: &str) -> Result<Rele
     let root = laid_out.0.join("installation");
     let address = Address::new(Engine::Docker, None);
 
-    let mut choices: Vec<Option<HarnessChoice>> = vec![None];
-    choices.extend(
-        catalogue()
-            .into_iter()
-            .filter(|row| row.image.is_some())
-            .map(|row| {
-                Some(HarnessChoice {
-                    id: row.id,
-                    agent_url: None,
-                })
-            }),
-    );
     let mut images = BTreeSet::new();
-    for choice in &choices {
-        let pulled =
-            crate::preparation::installation_pull_set(&address, &root, &release, choice.as_ref())
-                .map_err(|problem| {
-                let picked = choice
-                    .as_ref()
-                    .map_or("no Bot", |choice| choice.id.as_str());
-                format!(
-                    "could not list the images for {picked}: {}{}",
-                    problem.said,
-                    problem
-                        .detail
-                        .map(|detail| format!(" ({detail})"))
-                        .unwrap_or_default()
-                )
-            })?;
-        images.extend(pulled);
+    let pulled =
+        crate::preparation::installation_pull_set(&address, &root, &release).map_err(|problem| {
+            format!(
+                "could not list the images: {}{}",
+                problem.said,
+                problem
+                    .detail
+                    .map(|detail| format!(" ({detail})"))
+                    .unwrap_or_default()
+            )
+        })?;
+    images.extend(pulled);
+    // Plan sign-in and model-transport images, pulled on demand when a person uses a plan.
+    for plan_image in crate::preparation::PLAN_IMAGES {
+        images.insert(crate::deployment::reference(&release, plan_image)?);
     }
-    // The ChatGPT plan's image: no Bot is it, and Install pulls it only on a ChatGPT plan, so no
-    // choice above names it. The app pulls it for everybody on one (`preparation::PLAN_IMAGES`).
-    // The Claude plan's is a Bot, so the choices above name it.
-    images.insert(crate::deployment::reference(
-        &release,
-        crate::plan::CHATGPT_SIGN_IN_IMAGE,
-    )?);
     for repository in &back_end.tagged {
         images.insert(format!("{repository}:{}", back_end.release));
     }
@@ -201,8 +179,6 @@ mod tests {
             // The Claude sign-in's image, and the ChatGPT plan's.
             "ghcr.io/copilotkit/openbot-agent-claude-sdk@sha256:1f007dc9712f86b899410b12c414ff0218eeec11e941c9b3680629df54c407bc",
             "ghcr.io/copilotkit/openbot-agent-langgraph-agui@sha256:7ae4c62fed073506a0a709776640cbb55030da6c8a928603ff649d5d891936fa",
-            // A Bot a person may pick.
-            "ghcr.io/copilotkit/openbot-agent-mastra@sha256:532b21d83ebcd9f964f763316b20834c6d9e4855fcea927d2c8dfe4d1bc3246b",
             // The back end's runtime images at its release's tag, and its pinned ones.
             "ghcr.io/copilotkit/intelligence/app-api:0.16.0-rc.9",
             "ghcr.io/copilotkit/intelligence/realtime-gateway:0.16.0-rc.9",
@@ -217,18 +193,6 @@ mod tests {
             "quay.io/podman/machine-os@sha256:b3f5e2810eecb8778a6dc09283868c1255a06d7c156312c387616d41500d4175",
         ] {
             assert!(has(image), "missing {image} in {:#?}", found.images);
-        }
-        // Every Bot this build can install, and nothing the desktop never runs.
-        for row in catalogue() {
-            if let Some(name) = row.image {
-                assert!(
-                    found
-                        .images
-                        .iter()
-                        .any(|image| image.contains(&format!("/openbot-{name}@"))),
-                    "no image for {name}"
-                );
-            }
         }
         assert!(!found
             .images

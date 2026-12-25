@@ -96,10 +96,7 @@ const store = createPluginStore({
   deploymentId: `acme-${suite}`,
 });
 
-const profiles = createAgentProfileStore(
-  database,
-  new URL("https://managed.example.test/ag-ui"),
-);
+const profiles = createAgentProfileStore(database);
 
 /** Which servers each person holds their own account on, as `index.ts` reads it for Team Bots. */
 async function connectedServers(userId: string): Promise<Set<string>> {

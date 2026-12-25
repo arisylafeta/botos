@@ -72,8 +72,6 @@ async function runStartWithStaleServerProbe(
     "SUPERVISOR_TOKEN=supervisor-token",
     "COMPUTER_TOKEN=computer-token",
     "WORKER_SHARED_SECRET=worker-secret",
-    "MANAGED_AGENT_TOKEN=managed-token",
-    "AGENT_TOOL_TOKEN=agent-tool-token",
     "SUPABOTS_ONE_COMPUTER_EACH=true",
     "DATABASE_URL=postgres://openbot:openbot@localhost:5432/openbot",
   ].filter(
@@ -621,7 +619,7 @@ describe("start.sh Docker services", () => {
       expect(result.curlLog).not.toContain("http://localhost:4200/health");
       expect(result.curlLog).not.toContain("http://localhost:4201/health");
       expect(result.stdout).toContain(
-        "managed coworker endpoint: none (the built-in Bot runs in the server)",
+        "built-in Bot runtime: embedded in server",
       );
       expect(result.stdout).toContain("Ready. http://localhost:3010");
     },

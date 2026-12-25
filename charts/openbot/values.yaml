@@ -267,19 +267,6 @@ config:
     maxPerRun: 3
   # Your own Bot, over AG-UI.
   #
-  # OpenBot is a shell for somebody else's agent, so this is the seam that matters: point it at a
-  # service you run and coworkers created here reach it. Left empty, this deployment has only the
-  # Bots its tenant package declares as built-in, and a package entry whose endpoint resolves to
-  # nothing is dropped rather than registered as a coworker nobody can talk to.
-  #
-  # The address must be reachable from the server pod, so a Service in this cluster is named as
-  # `http://my-agent.my-namespace:8000/ag-ui`, not as localhost.
-  managedAgent:
-    url: ""
-    # The token travels in `secrets.managedAgentToken`. Required whenever a url is set: the server
-    # refuses to start with one and not the other, because an unauthenticated Bot endpoint is an
-    # open door to whatever that Bot can reach.
-
   # Slack and Microsoft Teams, through the OpenTag pairing.
   #
   # `enabled` is the switch, rather than the secret's presence, because a secret held in
@@ -732,8 +719,6 @@ secrets:
   # a few hundred apps (docs/plugins/composio.md). Passed to the server alone as COMPOSIO_API_KEY.
   # From a store, name `composio-api-key` in `externalSecrets.data` instead.
   composioApiKey: ""
-  # Sent to `config.managedAgent.url` on every call. Required when that url is set.
-  managedAgentToken: ""
   # Optional. What the routines CronJob presents to the API server to be recognized as the worker
   # rather than as an unauthenticated caller. Empty, the chart generates one and keeps it (see
   # `routines` above). Set it when something outside this chart fires routines too, or when the chart

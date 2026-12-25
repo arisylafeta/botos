@@ -178,7 +178,7 @@ export async function invoke(command, args) {
         ? {
             values: {},
             saved: { modelApiKeys: { openai: true, anthropic: false }, modelSessions: none, model: "open-ai-api-key" },
-            launch: { harness: { id: "langgraph" } },
+            launch: {},
             localEval: { stack: "local-abc123", ownership: "created", phase: "installed", connected: true },
           }
         : { values: {}, saved: { modelApiKeys: none, modelSessions: none } };

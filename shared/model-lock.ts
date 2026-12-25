@@ -46,7 +46,7 @@ export type LockedEngine = {
 export type ModelLock = {
   /** The day of the run the lock was written from, `YYYY-MM-DD`. */
   checkedAt: string;
-  /** By harness image directory (`agent-claude-sdk`), as `shared/harnesses.json` names it. */
+  /** By engine identifier (e.g. `agent-claude-sdk`). */
   engines: Record<string, LockedEngine>;
 };
 

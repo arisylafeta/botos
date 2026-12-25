@@ -656,11 +656,8 @@ test("hands the desktop's host-access token to the server and nothing else", () 
   expect(holders).toEqual(["server"]);
 });
 
-test("addresses the server's Bots and endpoints from inside the network", () => {
-  const withBots = runComposeConfig({
-    MANAGED_AGENT_AG_UI_URL: "http://127.0.0.1:4201/ag-ui",
-    PICKED_HARNESS_URL: "http://127.0.0.1:4202/run",
-    PICKED_HARNESS_CONTAINER_URL: "http://harness.internal:4202/run",
+test("addresses the server's endpoints from inside the network", () => {
+  const withEndpoints = runComposeConfig({
     OPENAI_BASE_URL: "http://127.0.0.1:3001/api/model-provider/v1",
     OPENAI_CONTAINER_BASE_URL:
       "http://host.docker.internal:3001/api/model-provider/v1",
@@ -668,27 +665,18 @@ test("addresses the server's Bots and endpoints from inside the network", () => 
     INTELLIGENCE_CONTAINER_GATEWAY_WS_URL: "ws://host.docker.internal:14401",
     SUPABOTS_THIS_MACHINE_CONTAINER_HOST: "host.docker.internal",
   });
-  expect(withBots.services.server.environment).toMatchObject({
-    // How the server reaches an agent the person registered on their own loopback.
+  expect(withEndpoints.services.server.environment).toMatchObject({
+    // How the server reaches a service the person runs on their own loopback.
     SUPABOTS_THIS_MACHINE_HOST: "host.docker.internal",
-    // An external managed Bot is passed through as the deployment names it.
-    MANAGED_AGENT_AG_UI_URL: "http://127.0.0.1:4201/ag-ui",
-    PICKED_HARNESS_URL: "http://harness.internal:4202/run",
     OPENAI_BASE_URL: "http://host.docker.internal:3001/api/model-provider/v1",
     // The server's own way to the gateway, and the browser's, which is on the host.
     INTELLIGENCE_GATEWAY_WS_URL: "ws://host.docker.internal:14401",
     INTELLIGENCE_BROWSER_GATEWAY_WS_URL: "ws://localhost:14401",
   });
 
-  // No managed Bot stays no managed Bot, and a remote harness keeps its own address.
-  const without = runComposeConfig({
-    MANAGED_AGENT_AG_UI_URL: "",
-    PICKED_HARNESS_URL: "https://agents.example/run",
-  });
+  const without = runComposeConfig({});
   expect(without.services.server.environment).toMatchObject({
     SUPABOTS_THIS_MACHINE_HOST: "",
-    MANAGED_AGENT_AG_UI_URL: "",
-    PICKED_HARNESS_URL: "https://agents.example/run",
   });
 });
 

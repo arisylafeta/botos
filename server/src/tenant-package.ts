@@ -2,14 +2,8 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  EARLIER_HARNESS_NAMES,
-  HARNESSES,
-  type Harness,
-  OPENBOT_HARNESS_NAME,
-} from "@openbot/shared/harnesses";
 import { isPersonBrowserId } from "@openbot/shared/openbot-browser";
-import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { parse as parseYaml } from "yaml";
 import { DEPLOYMENT_ROUTES } from "./computer/deployment-routes";
 import type { Database } from "./db/client";
@@ -186,7 +180,7 @@ type TenantAgent = {
   title: string;
   roleDescription: string;
   avatarSeed?: string;
-  type: "built_in" | "remote_ag_ui" | "remote_mastra";
+  type: "built_in";
   configuration: Record<string, unknown>;
   /**
    * The package skills this coworker is given, by slug.
@@ -383,25 +377,12 @@ export function expandEnvironment(
 function parseAgents(
   values: unknown[],
   source: string,
-  omittedAgentIds: Set<string>,
+  _omittedAgentIds: Set<string>,
 ): TenantAgent[] {
   return values.flatMap((value) => {
     const agent = asRecord(value, "agent");
-    const type: TenantAgent["type"] | undefined =
-      agent.type === "built-in"
-        ? "built_in"
-        : agent.type === "remote-ag-ui"
-          ? "remote_ag_ui"
-          : // A Mastra server, dialled through `@ag-ui/mastra` rather than an AG-UI route of its
-            // own. Seedable like the others: it is an address, and the same one this deployment
-            // would have been given by hand.
-            agent.type === "remote-mastra"
-            ? "remote_mastra"
-            : undefined;
-    if (!type) {
-      throw new Error(
-        `${source}: agent.type must be built-in, remote-ag-ui or remote-mastra`,
-      );
+    if (agent.type !== "built-in") {
+      throw new Error(`${source}: agent.type must be built-in`);
     }
     const id = requiredString(agent.id, "agent.id");
     /*
@@ -425,14 +406,6 @@ function parseAgents(
         `${source}: agent.id "${id}" is the shape of a person's Supabots browser and cannot name a Bot`,
       );
     }
-    if (type === "remote_ag_ui" || type === "remote_mastra") {
-      const endpoint =
-        typeof agent.endpoint === "string" ? agent.endpoint.trim() : "";
-      if (!endpoint) {
-        omittedAgentIds.add(id);
-        return [];
-      }
-    }
     return [
       {
         id,
@@ -446,31 +419,13 @@ function parseAgents(
           agent.avatar_seed === undefined
             ? undefined
             : requiredString(agent.avatar_seed, "agent.avatar_seed"),
-        type,
-        configuration:
-          type === "built_in"
-            ? {
-                systemPrompt: requiredString(
-                  agent.system_prompt,
-                  "agent.system_prompt",
-                ),
-              }
-            : {
-                endpoint: requiredString(agent.endpoint, "agent.endpoint"),
-                /*
-                 * Which agent on that server, when the server is a roster.
-                 *
-                 * Optional, and only meaningful for Mastra: a package naming one gets that one,
-                 * and a package naming none gets the only agent there or a refusal. Carried here
-                 * so a seeded Mastra Bot is as specific as one added by hand. See
-                 * `pickFromRoster`.
-                 */
-                ...(type === "remote_mastra" &&
-                typeof agent.remote_agent_id === "string" &&
-                agent.remote_agent_id.trim().length > 0
-                  ? { remoteAgentId: agent.remote_agent_id.trim() }
-                  : {}),
-              },
+        type: "built_in",
+        configuration: {
+          systemPrompt: requiredString(
+            agent.system_prompt,
+            "agent.system_prompt",
+          ),
+        },
         skills:
           agent.skills === undefined || agent.skills === null
             ? []
@@ -843,7 +798,7 @@ const PERSONAL_PACKAGE_PATH = fileURLToPath(
   new URL("../../examples/personal", import.meta.url),
 );
 const PERSONAL_ASSISTANT = "personal-assistant";
-const PICKED_HARNESS = "picked-harness";
+const BUILT_IN_RUNTIME_NAME = "Supabots";
 
 /**
  * Every `system_prompt` an earlier OpenBot shipped for the Personal Assistant, newest first, as YAML
@@ -854,38 +809,6 @@ const EARLIER_STARTER_INSTRUCTIONS: readonly string[] = [
   "You are a personal assistant for one person. Help with their email, calendar, research, planning and everyday errands. Be clear and brief, and ask when something is ambiguous rather than guessing. When you send, buy, delete or post anything, say exactly what you are doing; OpenBot asks the person before it happens, so do not ask them yourself first. Never type a password yourself: ask the person to sign in, and wait for them.",
   "You are a personal assistant for one person. Help with their email, calendar, research, planning and everyday errands. Be clear and brief, and ask when something is ambiguous rather than guessing. Before you send, buy, delete or post anything, say exactly what you are about to do. Never type a password yourself: ask the person to sign in, and wait for them.",
 ];
-
-function catalogueNamesOf(harness: Harness): string[] {
-  return [harness.name, ...(EARLIER_HARNESS_NAMES[harness.id] ?? [])];
-}
-
-/**
- * "Powered by <framework>" for any framework the installer can run, longest name first so that
- * an earlier "LangChain (LangGraph)" is read whole rather than as "LangChain" followed by text.
- */
-const POWERED_BY = new RegExp(
-  `Powered by (?:${HARNESSES.filter(({ image }) => image !== null)
-    .flatMap(catalogueNamesOf)
-    .sort((a, b) => b.length - a.length)
-    .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("|")})(?![\\w])`,
-);
-
-/**
- * A subtitle with its "Powered by" part following the harness the installer runs now.
- *
- * Only that part changes, so a subtitle the person wrote around it keeps their words. When what runs
- * the Bot now is not a framework the installer knows by name, the claim is dropped rather than kept
- * untrue, unless it is all the subtitle says.
- */
-function attributionFollowing(title: string, harness: Harness | undefined) {
-  if (!POWERED_BY.test(title)) return title;
-  if (harness) return title.replace(POWERED_BY, `Powered by ${harness.name}`);
-  const rest = title
-    .replace(new RegExp(`\\s*${POWERED_BY.source}\\.?`), "")
-    .trim();
-  return rest || title;
-}
 
 /**
  * A Bot's stored configuration as an object. Earlier desktops stored some as a JSON string, which
@@ -912,69 +835,23 @@ function personalStarterSeed(
   const fallback = tenantPackage.agents.find(
     ({ id }) => id === PERSONAL_ASSISTANT,
   );
-  const picked = tenantPackage.agents.find(({ id }) => id === PICKED_HARNESS);
   const agents = tenantPackage.agents.filter(
-    ({ id }) => id !== PERSONAL_ASSISTANT && id !== PICKED_HARNESS,
+    ({ id }) => id !== PERSONAL_ASSISTANT,
   );
   if (fresh && fallback) {
-    const harness =
-      picked &&
-      HARNESSES.find(
-        ({ name, image }) => image !== null && name === picked.name,
-      );
     // Starter copy is ordinary editable profile text, written only on the first seed.
-    // A Bot that runs here is powered by OpenBot itself, as examples/personal/agents.yaml says.
-    const harnessName = picked
-      ? harness
-        ? harness.name
-        : null
-      : OPENBOT_HARNESS_NAME;
-    const title = harnessName
-      ? `Everyday life. Powered by ${harnessName}.`
-      : "Everyday life.";
-    /*
-     * What it does is the package's `role_description`, the sentence written for the person, and
-     * what a conversation's header shows. Its instructions are the package's `system_prompt`,
-     * written for the model, and they stay where the Bot reads them: the prompt a Bot that runs here
-     * runs on, or the instructions a harness is sent in its standing role.
-     */
-    agents.unshift(
-      picked
-        ? {
-            ...fallback,
-            title,
-            id: picked.id,
-            type: picked.type,
-            configuration: {
-              ...picked.configuration,
-              standingInstructions: String(fallback.configuration.systemPrompt),
-              personalStarter: true,
-            },
-          }
-        : {
-            ...fallback,
-            title,
-            configuration: { ...fallback.configuration, personalStarter: true },
-          },
-    );
+    const title = `Everyday life. Powered by ${BUILT_IN_RUNTIME_NAME}.`;
+    agents.unshift({
+      ...fallback,
+      title,
+      configuration: { ...fallback.configuration, personalStarter: true },
+    });
   }
   const channels = tenantPackage.channels.flatMap((channel) => {
     if (channel.id === PERSONAL_ASSISTANT && !fresh) return [];
-    if (!fresh || !picked || !fallback) return [channel];
-    return [
-      {
-        ...channel,
-        permittedAgents: [
-          ...new Set(
-            channel.permittedAgents.map((id) =>
-              id === PERSONAL_ASSISTANT ? PICKED_HARNESS : id,
-            ),
-          ),
-        ],
-      },
-    ];
+    return [channel];
   });
-  return { agents, channels, picked };
+  return { agents, channels };
 }
 
 export async function synchronizeTenantPackage(
@@ -1074,129 +951,7 @@ export async function synchronizeTenantPackage(
       : undefined;
     const agents = personal?.agents ?? tenantPackage.agents;
     const channels = personal?.channels ?? tenantPackage.channels;
-    const omittedAgentIds = bundledPersonal
-      ? tenantPackage.omittedAgentIds.filter((id) => id !== PICKED_HARNESS)
-      : tenantPackage.omittedAgentIds;
-
-    if (personal?.picked && !freshPersonal) {
-      const { picked } = personal;
-      // Earlier desktops addressed their own container by its Compose service name. A custom
-      // package can share the tenant and Bot IDs, so those IDs alone do not confer ownership.
-      const stored = sql`(case when jsonb_typeof(${agentTable.configuration}) = 'string'
-        then (${agentTable.configuration} #>> '{}')::jsonb
-        else ${agentTable.configuration}
-      end)`;
-      const [legacy] = await transaction
-        .select({ name: agentTable.name, title: agentProfiles.title })
-        .from(agentTable)
-        .innerJoin(agentProfiles, eq(agentTable.id, agentProfiles.agentId))
-        .where(
-          and(
-            eq(agentTable.id, PICKED_HARNESS),
-            eq(agentTable.packageId, deploymentPackage.id),
-            isNull(agentProfiles.ownerUserId),
-            isNull(agentProfiles.deletedAt),
-            sql`coalesce(${stored}->>'personalStarter', 'false') <> 'true'`,
-            sql`(${stored}->'installerManaged' = 'true'::jsonb or ${stored}->>'endpoint' ~ '^http://agent-harness:[0-9]+([/?]|$)')`,
-          ),
-        );
-      const selected = HARNESSES.find(
-        ({ name, image }) => image !== null && name === picked.name,
-      );
-      if (legacy && selected) {
-        const catalogueNames = HARNESSES.flatMap(catalogueNamesOf);
-        // The subtitle says what runs the Bot. Earlier seeds repeated the framework's name there.
-        const catalogueTitles = catalogueNames.flatMap((name) => [
-          name,
-          `Powered by ${name}`,
-        ]);
-        if (catalogueNames.includes(legacy.name)) {
-          await transaction
-            .update(agentTable)
-            .set({ name: selected.name })
-            .where(eq(agentTable.id, PICKED_HARNESS));
-        }
-        if (catalogueTitles.includes(legacy.title)) {
-          await transaction
-            .update(agentProfiles)
-            .set({ title: `Powered by ${selected.name}` })
-            .where(eq(agentProfiles.agentId, PICKED_HARNESS));
-        }
-      }
-      const connection = JSON.stringify({
-        ...picked.configuration,
-        installerManaged: true,
-      });
-      /*
-       * A starter marked as the person's own connection only because it was renamed.
-       *
-       * Up to this release, saving the starter's Setup page with nothing but a new name or title
-       * stored the installer's address back with a "/" added (`http://agent-harness:4212/`) and
-       * marked the connection as the person's, so a later provider change left it dialling a harness
-       * that no longer ran. That address on the installer's own container, with no key, is the mark
-       * of that save: the container only ever runs the harness the installer picked, so no agent of
-       * the person's can live there, and a person who set a key set something of their own and keeps
-       * it. Such a starter goes back to following the installer.
-       */
-      const renamedOnly = sql`(${stored}->'personalStarter' = 'true'::jsonb
-        and ${stored}->'auth' is null
-        and ${stored}->>'endpoint' ~ '^http://agent-harness:[0-9]+/$')`;
-      const [managed] = await transaction
-        .update(agentTable)
-        .set({
-          type: picked.type,
-          configuration: sql`(${stored} - 'remoteAgentId' - 'personalConnection') || ${connection}::text::jsonb`,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(agentTable.id, PICKED_HARNESS),
-            ne(agentTable.type, "built_in"),
-            sql`(coalesce(${stored}->>'personalConnection', 'false') <> 'true' or ${renamedOnly})`,
-            sql`(${stored}->'personalStarter' = 'true'::jsonb
-              or ${stored}->'installerManaged' = 'true'::jsonb
-              or ${stored}->>'endpoint' ~ '^http://agent-harness:[0-9]+([/?]|$)')`,
-            eq(agentTable.packageId, deploymentPackage.id),
-            inArray(
-              agentTable.id,
-              transaction
-                .select({ id: agentProfiles.agentId })
-                .from(agentProfiles)
-                .where(
-                  and(
-                    isNull(agentProfiles.ownerUserId),
-                    isNull(agentProfiles.deletedAt),
-                  ),
-                ),
-            ),
-          ),
-        )
-        .returning({ id: agentTable.id });
-      /*
-       * And what the subtitle says runs it, for a Bot that now runs on what the installer picked.
-       * The starter is seeded "Everyday life. Powered by Claude Agent SDK.", and a person may have
-       * rewritten the first half; either way it went on naming the harness it was moved off. A
-       * connection the person set themselves is not moved above, so its subtitle is not touched.
-       */
-      if (managed) {
-        const [profile] = await transaction
-          .select({ title: agentProfiles.title })
-          .from(agentProfiles)
-          .where(
-            and(
-              eq(agentProfiles.agentId, PICKED_HARNESS),
-              isNull(agentProfiles.ownerUserId),
-            ),
-          );
-        const title = profile && attributionFollowing(profile.title, selected);
-        if (profile && title !== profile.title) {
-          await transaction
-            .update(agentProfiles)
-            .set({ title })
-            .where(eq(agentProfiles.agentId, PICKED_HARNESS));
-        }
-      }
-    }
+    const omittedAgentIds = tenantPackage.omittedAgentIds;
 
     /*
      * A personal starter seeded before what it does and what it is told were kept apart.
@@ -1224,7 +979,7 @@ export async function synchronizeTenantPackage(
         .where(
           and(
             eq(agentTable.packageId, deploymentPackage.id),
-            inArray(agentTable.id, [PERSONAL_ASSISTANT, PICKED_HARNESS]),
+            eq(agentTable.id, PERSONAL_ASSISTANT),
             isNull(agentProfiles.ownerUserId),
           ),
         );
@@ -1232,41 +987,20 @@ export async function synchronizeTenantPackage(
         const configuration = storedConfiguration(starter.configuration);
         if (configuration?.personalStarter !== true) continue;
         if (starter.roleDescription === description) continue;
-        const together =
-          starter.type === "built_in"
-            ? configuration.systemPrompt === starter.roleDescription
-            : typeof configuration.standingInstructions !== "string" ||
-              configuration.standingInstructions.trim() === "";
-        if (!together) continue;
-        const updatedAt = new Date();
-        if (starter.type !== "built_in") {
-          await transaction
-            .update(agentTable)
-            .set({
-              configuration: {
-                ...configuration,
-                standingInstructions: starter.roleDescription,
-              },
-              updatedAt,
-            })
-            .where(eq(agentTable.id, starter.id));
-        }
+        if (
+          starter.type !== "built_in" ||
+          configuration.systemPrompt !== starter.roleDescription
+        )
+          continue;
         await transaction
           .update(agentProfiles)
-          .set({ roleDescription: description, updatedAt })
+          .set({ roleDescription: description, updatedAt: new Date() })
           .where(eq(agentProfiles.agentId, starter.id));
       }
     }
 
     /*
      * A personal starter still running on instructions an earlier OpenBot shipped, word for word.
-     *
-     * The starter's instructions are seeded once and then belong to the person, so a fix to the
-     * package's `system_prompt` reached only fresh installs. The earlier wording told the Bot to ask
-     * whenever something was ambiguous, which stopped it short of finishing, and to ask the person
-     * to sign in and wait, which contradicted OpenBot's own rule that a sign-in is handed over with
-     * a tool call. A starter that still carries one of those texts exactly has never been edited, so
-     * it moves to the current one. One that somebody changed, by a single word, is theirs and stays.
      */
     const shippedInstructions = tenantPackage.agents.find(
       ({ id }) => id === PERSONAL_ASSISTANT,
@@ -1287,18 +1021,18 @@ export async function synchronizeTenantPackage(
         .where(
           and(
             eq(agentTable.packageId, deploymentPackage.id),
-            inArray(agentTable.id, [PERSONAL_ASSISTANT, PICKED_HARNESS]),
+            eq(agentTable.id, PERSONAL_ASSISTANT),
             isNull(agentProfiles.ownerUserId),
           ),
         );
       for (const starter of starters) {
         const configuration = storedConfiguration(starter.configuration);
-        if (configuration?.personalStarter !== true) continue;
-        // Where `starterInstructionsKey` keeps them: the prompt a Bot that runs here runs on, or
-        // the instructions a harness is sent in its standing role.
-        const key =
-          starter.type === "built_in" ? "systemPrompt" : "standingInstructions";
-        const stored = configuration[key];
+        if (
+          configuration?.personalStarter !== true ||
+          starter.type !== "built_in"
+        )
+          continue;
+        const stored = configuration.systemPrompt;
         if (
           typeof stored !== "string" ||
           !EARLIER_STARTER_INSTRUCTIONS.includes(stored.trim())
@@ -1307,7 +1041,10 @@ export async function synchronizeTenantPackage(
         await transaction
           .update(agentTable)
           .set({
-            configuration: { ...configuration, [key]: shippedInstructions },
+            configuration: {
+              ...configuration,
+              systemPrompt: shippedInstructions,
+            },
             updatedAt: new Date(),
           })
           .where(eq(agentTable.id, starter.id));

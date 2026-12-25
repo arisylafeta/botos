@@ -755,8 +755,6 @@ pub fn compose(
     engine: &EngineStatus,
     ports: &Ports,
     images: &[(String, String)],
-    // Absent means no harness was picked, and the package's gated rows stay dropped.
-    harness: Option<&PickedHarness>,
     // What a previous run of THIS deployment already minted, so it is not minted again. Empty on a
     // machine that has never run OpenBot, which is exactly when generating is right.
     kept: &BTreeMap<String, String>,
@@ -1088,18 +1086,6 @@ pub fn compose(
     env.insert("MANAGED_AGENT_AG_UI_URL".into(), String::new());
 
     /*
-     * The picked harness, if there is one.
-     *
-     * Addressed on loopback rather than by a compose service name, because the server is a host
-     * process here and not a container: it reaches a Bot's container the same way, over the port
-     * that service publishes.
-     *
-     * One address and one kind. The package's single row drops itself while the address is blank,
-     * so a deployment that picked nothing registers nothing.
-     */
-    env.extend(harness_settings(harness, ports));
-
-    /*
      * One computer, and every Bot on it is this person's.
      *
      * The personal edition refuses a supervisor (`personalEditionRequirements` in
@@ -1134,26 +1120,15 @@ pub fn compose(
     );
 
     env.extend(ports.settings());
-    // The server is a container on the Bots' network now, so they reach it by name and on its own
-    // port, whichever host port this start published it on.
-    env.insert(
-        "SUPABOTS_TOOL_URL".into(),
-        "http://server:3001/api/agent-tools/call".into(),
-    );
     /*
      * THE MODEL GATEWAY, which is how the AI connection changes with no restart. Every engine sends
      * its model calls to the server's gateway with `MODEL_GATEWAY_TOKEN` (minted below) and the
      * gateway adds the connection's live key per request, so no engine holds a provider key and a
-     * key changed in the app reaches every Bot on its next request. By name, on the Bots' network,
-     * as `SUPABOTS_TOOL_URL` above. See `crate::ai_connection` for the rest.
+     * key changed in the app reaches every Bot on its next request. See `crate::ai_connection`.
      */
     env.extend(crate::ai_connection::gateway_settings());
     if let Some(connection) = crate::ai_connection::connection_setting(&model.credential) {
         env.insert(crate::ai_connection::CONNECTION_ENV.into(), connection);
-    }
-    // A plan's own engine serves a Bot picked for that plan, so the server is pointed there.
-    if let Some(plan) = crate::ai_connection::Plan::serving(&model.credential, harness) {
-        env.extend(plan.picked_harness_settings(harness));
     }
 
     // The whole deployment is on this machine, so the server must be allowed to talk to it.
@@ -1211,140 +1186,11 @@ pub fn compose(
     env
 }
 
-/// The picked harness's settings, as `compose` writes them at Start and the AI connection's
-/// settle rewrites them when a new connection moves the Bot to another engine.
-pub fn harness_settings(
-    harness: Option<&PickedHarness>,
-    ports: &Ports,
-) -> BTreeMap<String, String> {
-    let mut env = BTreeMap::new();
-    // KIND describes the wire protocol, not who runs the endpoint. Always replace this
-    // nonsecret provenance, including when nothing is picked: `write` preserves omitted keys.
-    env.insert(
-        "PICKED_HARNESS_SOURCE".into(),
-        match harness {
-            Some(PickedHarness::Installed { .. }) => "installed",
-            Some(PickedHarness::RemoteAgUi { .. }) => "byo",
-            None => "",
-        }
-        .into(),
-    );
-    // Empty unless a harness runs here, so the address a remote Bot was given is the one used and a
-    // harness picked on an earlier start does not leave its container address behind.
-    env.insert("PICKED_HARNESS_CONTAINER_URL".into(), String::new());
-    if let Some(picked) = harness {
-        match picked {
-            PickedHarness::Installed {
-                image,
-                port,
-                name,
-                mastra,
-                run_path,
-                remote_agent_id,
-            } => {
-                let host_port = ports.harness.unwrap_or(*port);
-                env.insert("PICKED_HARNESS_IMAGE".into(), image.clone());
-                env.insert("PICKED_HARNESS_PORT".into(), port.to_string());
-                env.insert("PICKED_HARNESS_NAME".into(), name.clone());
-                let run_path = run_path.trim();
-                let run_path = if run_path.is_empty() || run_path.starts_with('/') {
-                    run_path.to_string()
-                } else {
-                    format!("/{run_path}")
-                };
-                env.insert(
-                    "PICKED_HARNESS_URL".into(),
-                    format!("http://127.0.0.1:{host_port}{run_path}"),
-                );
-                // The server is a container on the harness's network, so it dials the service by
-                // name on the image's own port, not the host port published for everything else.
-                env.insert(
-                    "PICKED_HARNESS_CONTAINER_URL".into(),
-                    format!("http://agent-harness:{port}{run_path}"),
-                );
-                /*
-                 * The kind, as the package spells it.
-                 *
-                 * Interpolated rather than written as a literal row per kind, because the loader
-                 * refuses an unknown `agent.type` by refusing the whole file: a package carrying a
-                 * literal `remote-mastra` row stops any server predating that kind from starting at
-                 * all, picked or not. Measured, not guessed — it is what a v0.0.8 deployment did.
-                 */
-                env.insert(
-                    "PICKED_HARNESS_KIND".into(),
-                    if *mastra {
-                        "remote-mastra".to_string()
-                    } else {
-                        "remote-ag-ui".to_string()
-                    },
-                );
-                insert_if_given(&mut env, "PICKED_HARNESS_AGENT_ID", remote_agent_id);
-            }
-            PickedHarness::RemoteAgUi {
-                url,
-                name,
-                remote_agent_id,
-            } => {
-                env.insert("PICKED_HARNESS_NAME".into(), name.clone());
-                env.insert("PICKED_HARNESS_URL".into(), url.trim().to_string());
-                env.insert("PICKED_HARNESS_KIND".into(), "remote-ag-ui".into());
-                insert_if_given(&mut env, "PICKED_HARNESS_AGENT_ID", remote_agent_id);
-            }
-        }
-    }
-    env
-}
-
 #[derive(Clone, Debug)]
 pub struct Intelligence {
     pub api_url: String,
     pub gateway_ws_url: String,
     pub api_key: String,
-}
-
-/**
-The harness somebody picked, as the deployment has to describe it.
-
-Registration is not an API call in this product: Bots come from the tenant package, whose
-`agents.yaml` interpolates `${...}` and drops any Bot whose endpoint comes out blank. So a picked
-harness becomes these settings, the package's own gated row materialises, and seeding registers it.
-Nothing new had to be built to make a Bot appear.
-
-`None` is a deployment that has not picked one, which writes nothing and leaves those rows dropped.
-*/
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PickedHarness {
-    Installed {
-        /// The published image, e.g. `openbot-agent-crewai`. Named by the release, not derived.
-        image: String,
-        /// The port that image listens on, fixed by its own Dockerfile.
-        port: u16,
-        /// What the Bot is called on screen.
-        name: String,
-        /// How it is dialled. A Mastra server has no AG-UI route of its own.
-        mastra: bool,
-        /// The run route on that harness. Empty means the server root.
-        run_path: String,
-        /// Which agent on that server, for a Mastra roster. Empty means the only one there.
-        remote_agent_id: String,
-    },
-    RemoteAgUi {
-        /// The AG-UI endpoint the person already runs.
-        url: String,
-        /// What the Bot is called on screen.
-        name: String,
-        /// Reserved for a future remote roster field. Empty means the only one there.
-        remote_agent_id: String,
-    },
-}
-
-impl PickedHarness {
-    pub fn installed_port(&self) -> Option<u16> {
-        match self {
-            Self::Installed { port, .. } => Some(*port),
-            Self::RemoteAgUi { .. } => None,
-        }
-    }
 }
 
 /// The model credential, which belongs to the provider and not to the harness.
@@ -1772,7 +1618,6 @@ mod tests {
                 &engine_status(None),
                 &Ports::default(),
                 &pinned(),
-                None,
                 &BTreeMap::new(),
             );
             let (owned, secrets) = crate::vault::split(settings);
@@ -1932,7 +1777,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
 
@@ -1964,7 +1808,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         ));
         for key in ["CPK_INTELLIGENCE_API_KEY", "INTELLIGENCE_API_KEY"] {
@@ -1999,7 +1842,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         ));
         write(&path, &settings, &secrets).unwrap();
@@ -2025,7 +1867,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(env["INTELLIGENCE_API_URL"], "https://api.example");
@@ -2040,7 +1881,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         for key in [
@@ -2074,7 +1914,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         let kept: BTreeMap<String, String> = MINTED
@@ -2087,7 +1926,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &kept,
         );
         for key in MINTED {
@@ -2111,7 +1949,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         let minted = first.get(name).cloned().expect("the first Start mints it");
@@ -2137,7 +1974,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &kept,
         );
         assert_eq!(again.get(name), Some(&minted), "minted again");
@@ -2153,7 +1989,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &kept,
         );
         assert!(env["KEY_ENCRYPTION_KEY"].trim().len() > 20);
@@ -2167,7 +2002,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         let b = compose(
@@ -2176,7 +2010,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_ne!(a.get("KEY_ENCRYPTION_KEY"), b.get("KEY_ENCRYPTION_KEY"));
@@ -2190,7 +2023,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -2209,7 +2041,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -2230,7 +2061,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -2247,7 +2077,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -2264,7 +2093,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -2306,7 +2134,6 @@ HTTPS_PROXY=http://proxy:8080
                     ..Ports::default()
                 },
                 &pinned(),
-                None,
                 &BTreeMap::new(),
             )
         };
@@ -2350,7 +2177,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         write(&path, &env, &BTreeMap::new()).unwrap();
@@ -2394,7 +2220,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert!(!settings.contains_key("SUPABOTS_ORGANIZATION_AUTH_URL"));
@@ -2434,7 +2259,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &ports,
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         let purge: BTreeMap<String, String> = REMOVED_WHEN_UNSET
@@ -2481,7 +2305,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &ports,
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         let purge: BTreeMap<String, String> = REMOVED_WHEN_UNSET
@@ -2513,7 +2336,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert!(!without.contains_key("ENGINE_SOCKET"));
@@ -2524,7 +2346,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(Some("/run/user/501/podman/podman.sock")),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -2545,7 +2366,6 @@ HTTPS_PROXY=http://proxy:8080
                 &engine_status(socket),
                 &Ports::default(),
                 &pinned(),
-                None,
                 &BTreeMap::new(),
             )
         };
@@ -2571,7 +2391,6 @@ HTTPS_PROXY=http://proxy:8080
                 &engine_status(socket),
                 &Ports::default(),
                 &pinned(),
-                None,
                 &BTreeMap::new(),
             );
             assert_eq!(
@@ -2595,7 +2414,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(env["MANAGED_AGENT_AG_UI_URL"], "");
@@ -2609,7 +2427,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         for key in [
@@ -2635,7 +2452,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         write(&path, &env, &BTreeMap::new()).unwrap();
@@ -2662,7 +2478,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         write(&path, &first, &BTreeMap::new()).unwrap();
@@ -2672,7 +2487,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         write(&path, &second, &BTreeMap::new()).unwrap();
@@ -2702,7 +2516,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         )
     }
@@ -2869,7 +2682,6 @@ HTTPS_PROXY=http://proxy:8080
                 ..Ports::default()
             },
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         write(&path, &moved, &BTreeMap::new()).unwrap();
@@ -2881,11 +2693,6 @@ HTTPS_PROXY=http://proxy:8080
             value_of(&written, "SERVER_INTERNAL_URL"),
             "http://127.0.0.1:3999",
             "a setting that is not a secret was carried forward and is now stale"
-        );
-        assert_eq!(
-            value_of(&written, "SUPABOTS_TOOL_URL"),
-            "http://server:3001/api/agent-tools/call",
-            "Bots call the server container by name, on its own port, whatever the host port"
         );
     }
 
@@ -2917,7 +2724,6 @@ HTTPS_PROXY=http://proxy:8080
                 ..Ports::default()
             },
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         write(&path, &moved, &BTreeMap::new()).unwrap();
@@ -2950,71 +2756,6 @@ HTTPS_PROXY=http://proxy:8080
         assert_eq!(origins.first(), Some(&"http://127.0.0.1:3010"));
         assert!(origins.contains(&"http://localhost:3010"));
         assert!(origins.contains(&"http://[::1]:3010"));
-    }
-
-    #[test]
-    fn selected_harness_uses_dynamic_host_port_without_changing_image_port() {
-        let ports = Ports {
-            harness: Some(52106),
-            ..Ports::default()
-        };
-        let settings = compose(
-            &intelligence(),
-            &Model::default(),
-            &engine_status(None),
-            &ports,
-            &pinned(),
-            Some(&PickedHarness::Installed {
-                image: "synthetic:local".into(),
-                port: 4206,
-                name: "Synthetic".into(),
-                mastra: false,
-                run_path: "/ag-ui".into(),
-                remote_agent_id: String::new(),
-            }),
-            &BTreeMap::new(),
-        );
-        assert_eq!(settings["PICKED_HARNESS_PORT"], "4206");
-        assert_eq!(settings["PICKED_HARNESS_HOST_PORT"], "52106");
-        assert_eq!(
-            settings["PICKED_HARNESS_URL"],
-            "http://127.0.0.1:52106/ag-ui"
-        );
-        // The server container dials the service by name, on the image's port.
-        assert_eq!(
-            settings["PICKED_HARNESS_CONTAINER_URL"],
-            "http://agent-harness:4206/ag-ui"
-        );
-    }
-
-    #[test]
-    fn a_remote_harness_and_no_harness_leave_no_container_address() {
-        let remote = compose(
-            &intelligence(),
-            &Model::default(),
-            &engine_status(None),
-            &Ports::default(),
-            &pinned(),
-            Some(&PickedHarness::RemoteAgUi {
-                url: "https://agents.example/run".into(),
-                name: "Remote".into(),
-                remote_agent_id: String::new(),
-            }),
-            &BTreeMap::new(),
-        );
-        assert_eq!(remote["PICKED_HARNESS_URL"], "https://agents.example/run");
-        assert_eq!(remote["PICKED_HARNESS_CONTAINER_URL"], "");
-
-        let none = compose(
-            &intelligence(),
-            &Model::default(),
-            &engine_status(None),
-            &Ports::default(),
-            &pinned(),
-            None,
-            &BTreeMap::new(),
-        );
-        assert_eq!(none["PICKED_HARNESS_CONTAINER_URL"], "");
     }
 
     /// Local Intelligence answers on loopback; the server's container reaches it through the host.
@@ -3059,7 +2800,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         // The host's own addresses, which the browser reads the gateway's from, at 127.0.0.1.
@@ -3092,7 +2832,6 @@ HTTPS_PROXY=http://proxy:8080
             &engine_status(None),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(env["INTELLIGENCE_API_URL"], "http://127.0.0.1:51796");
@@ -3172,21 +2911,8 @@ mod model_tests {
         }
     }
 
-    /**
-    Every Start points the engines at the model gateway with a token of the deployment's own, tells
-    the server which connection the setup window chose and never its key, and on a Claude plan
-    sends the server to the plan's own engine for the Claude Agent SDK Bot the plan picked.
-    */
     #[test]
-    fn a_start_names_the_gateway_and_the_connection_and_a_plan_serves_its_own_bot() {
-        let claude_sdk = PickedHarness::Installed {
-            image: "ghcr.io/copilotkit/openbot-agent-claude-sdk@sha256:abc".into(),
-            port: 4212,
-            name: "Claude Agent SDK".into(),
-            mastra: false,
-            run_path: String::new(),
-            remote_agent_id: String::new(),
-        };
+    fn a_start_names_the_gateway_and_the_connection() {
         let env = compose(
             &intelligence(),
             &Model {
@@ -3197,7 +2923,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            Some(&claude_sdk),
             &BTreeMap::new(),
         );
         assert!(usable(
@@ -3213,10 +2938,6 @@ mod model_tests {
             r#"{"login":"plan","provider":"anthropic"}"#
         );
         assert_eq!(
-            env["PICKED_HARNESS_CONTAINER_URL"],
-            "http://agent-claude-plan:4212"
-        );
-        assert_eq!(
             env["CLAUDE_PLAN_HARNESS_URL"],
             "http://agent-claude-plan:4212"
         );
@@ -3225,7 +2946,6 @@ mod model_tests {
             "http://agent-chatgpt-plan:4206"
         );
 
-        // The same Bot on an Anthropic key runs in its own container, on the gateway.
         let env = compose(
             &intelligence(),
             &Model {
@@ -3236,15 +2956,10 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            Some(&claude_sdk),
             &BTreeMap::from([(
                 crate::ai_connection::GATEWAY_TOKEN.to_string(),
                 "kept-gateway-token-from-the-last-start".to_string(),
             )]),
-        );
-        assert_eq!(
-            env["PICKED_HARNESS_CONTAINER_URL"],
-            "http://agent-harness:4212"
         );
         // Minted once per installation, as the other tokens are.
         assert_eq!(
@@ -3262,7 +2977,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         for (_, variable) in crate::deployment::IMAGE_VARIABLES {
@@ -3285,7 +2999,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -3306,7 +3019,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(env.get("OPENAI_API_KEY"), Some(&String::new()));
@@ -3330,7 +3042,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -3338,160 +3049,6 @@ mod model_tests {
             Some(&"oauth-token".to_string())
         );
         assert_eq!(env.get("ANTHROPIC_API_KEY"), Some(&String::new()));
-    }
-
-    /// The kind is written the way the package spells it, and the address is the image's own port
-    /// on loopback because the server is a host process rather than a container.
-    ///
-    /// The kind matters beyond correctness: a package carrying a literal `remote-mastra` row stops
-    /// any server predating that kind from starting at all, since the loader refuses an unknown
-    /// `agent.type` by refusing the whole file.
-    #[test]
-    fn a_picked_harness_is_addressed_once_and_named_as_a_kind() {
-        for (mastra, expected, port, run_path, url) in [
-            (false, "remote-ag-ui", 4202, "", "http://127.0.0.1:4202"),
-            (
-                false,
-                "remote-ag-ui",
-                4203,
-                "/agui",
-                "http://127.0.0.1:4203/agui",
-            ),
-            (
-                false,
-                "remote-ag-ui",
-                4204,
-                "/run",
-                "http://127.0.0.1:4204/run",
-            ),
-            (true, "remote-mastra", 4202, "", "http://127.0.0.1:4202"),
-        ] {
-            let env = compose(
-                &intelligence(),
-                &Model::default(),
-                &engine(),
-                &Ports::default(),
-                &pinned(),
-                Some(&PickedHarness::Installed {
-                    image: "openbot-agent-crewai".into(),
-                    port,
-                    name: "CrewAI".into(),
-                    mastra,
-                    remote_agent_id: String::new(),
-                    run_path: run_path.into(),
-                }),
-                &BTreeMap::new(),
-            );
-            assert_eq!(
-                env.get("PICKED_HARNESS_KIND").map(String::as_str),
-                Some(expected)
-            );
-            assert_eq!(env.get("PICKED_HARNESS_URL").map(String::as_str), Some(url));
-        }
-    }
-
-    #[test]
-    fn a_byo_harness_writes_only_the_remote_ag_ui_address_and_kind() {
-        let env = compose(
-            &intelligence(),
-            &Model::default(),
-            &engine(),
-            &Ports::default(),
-            &pinned(),
-            Some(&PickedHarness::RemoteAgUi {
-                url: "https://agent.example/ag-ui".into(),
-                name: "An agent you already run".into(),
-                remote_agent_id: String::new(),
-            }),
-            &BTreeMap::new(),
-        );
-
-        assert_eq!(
-            env.get("PICKED_HARNESS_URL").map(String::as_str),
-            Some("https://agent.example/ag-ui")
-        );
-        assert_eq!(
-            env.get("PICKED_HARNESS_KIND").map(String::as_str),
-            Some("remote-ag-ui")
-        );
-        assert_eq!(
-            env.get("PICKED_HARNESS_NAME").map(String::as_str),
-            Some("An agent you already run")
-        );
-        assert!(!env.contains_key("PICKED_HARNESS_IMAGE"));
-        assert!(!env.contains_key("PICKED_HARNESS_PORT"));
-        assert!(!env.contains_key("PICKED_HARNESS_AGENT_ID"));
-    }
-
-    #[test]
-    fn harness_provenance_is_replaced_and_cleared_in_saved_settings() {
-        let dir = temp_root("harness-provenance");
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join(".env");
-        let installed = PickedHarness::Installed {
-            image: "synthetic-harness".into(),
-            port: 4206,
-            name: "Installed".into(),
-            mastra: false,
-            run_path: "/ag-ui".into(),
-            remote_agent_id: String::new(),
-        };
-        let byo = PickedHarness::RemoteAgUi {
-            url: "https://agent.example/ag-ui".into(),
-            name: "BYO".into(),
-            remote_agent_id: String::new(),
-        };
-        for (selection, expected) in [
-            (Some(&installed), "installed"),
-            (Some(&byo), "byo"),
-            (None, ""),
-            (Some(&installed), "installed"),
-        ] {
-            let values = compose(
-                &intelligence(),
-                &Model::default(),
-                &engine(),
-                &Ports::default(),
-                &pinned(),
-                selection,
-                &BTreeMap::new(),
-            );
-            write(&file, &values, &BTreeMap::new()).unwrap();
-            let saved = std::fs::read_to_string(&file).unwrap();
-            assert_eq!(
-                saved
-                    .lines()
-                    .filter(|line| line.starts_with("PICKED_HARNESS_SOURCE="))
-                    .collect::<Vec<_>>(),
-                [format!("PICKED_HARNESS_SOURCE={expected}")]
-            );
-        }
-        std::fs::remove_dir_all(dir).unwrap();
-    }
-
-    /// Nothing picked writes none of it, so the package's gated rows stay dropped.
-    #[test]
-    fn no_harness_picked_writes_no_harness_settings() {
-        let env = compose(
-            &intelligence(),
-            &Model::default(),
-            &engine(),
-            &Ports::default(),
-            &pinned(),
-            None,
-            &BTreeMap::new(),
-        );
-        for key in [
-            "PICKED_HARNESS_IMAGE",
-            "PICKED_HARNESS_PORT",
-            "PICKED_HARNESS_URL",
-            "PICKED_HARNESS_KIND",
-        ] {
-            assert!(
-                !env.contains_key(key),
-                "{key} was written with nothing picked"
-            );
-        }
     }
 
     /// The must-not case for the other plan. A ChatGPT plan token is not an OpenAI key and is not
@@ -3509,7 +3066,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -3531,7 +3087,6 @@ mod model_tests {
                 &engine(),
                 &Ports::default(),
                 &pinned(),
-                None,
                 &BTreeMap::new(),
             )
         };
@@ -3588,7 +3143,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert!(
@@ -3610,7 +3164,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(env.get("CHATGPT_OAUTH_TOKEN"), Some(&String::new()));
@@ -3677,7 +3230,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -3698,7 +3250,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         for key in ["BOT_MODEL", "AGENT_BOT_MODEL"] {
@@ -3732,7 +3283,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -3758,7 +3308,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(keyed.get("OPENAI_API_KEY"), Some(&"sk-theirs".to_string()));
@@ -3782,7 +3331,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -3818,7 +3366,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -3843,7 +3390,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -3872,7 +3418,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -3900,7 +3445,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -3928,7 +3472,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         assert_eq!(
@@ -3947,7 +3490,6 @@ mod model_tests {
             &engine(),
             &Ports::default(),
             &pinned(),
-            None,
             &BTreeMap::new(),
         );
         // Untouched, not cleared: a key somebody set by hand is theirs to keep while the model

@@ -22,7 +22,7 @@ import {
   parseGoalJudgeVerdict,
   TodoValidationError,
 } from "../../src/bot-dock";
-import { createAgUiEventNormalizer } from "../../src/chat/remote-agent";
+import { createAgUiEventNormalizer } from "../../src/chat/ag-ui-normalizer";
 import { createChatRoutes } from "../../src/chat/routes";
 import { runChannelTurn } from "../../src/chat/runner";
 import { type ChatStore, RunAlreadyActiveError } from "../../src/chat/store";

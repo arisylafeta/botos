@@ -19,8 +19,8 @@ import {
   within,
 } from "@testing-library/react";
 import { type AgentProfile, agentKeys } from "@/lib/agents/queries";
-import { botPath } from "./bots-api";
 import { Route as BotRoute } from "@/routes/_authed/_app/bot";
+import { botPath } from "./bots-api";
 
 let originalRect: typeof HTMLElement.prototype.getBoundingClientRect;
 beforeAll(() => {
@@ -161,63 +161,36 @@ const GENERAL_ASSISTANT = agent({
   title: "Everyday work",
 });
 
-const PICKED_HARNESS = agent({
-  builtIn: false,
-  endpoint: "http://127.0.0.1:4201",
-  id: "picked-harness",
-  packageBotId: "picked-harness",
-  name: "LangGraph",
-  title: "LangGraph",
+const RESEARCHER = agent({
+  id: "researcher",
+  name: "Researcher",
+  title: "Deep research",
 });
 
-test("/bot defaults to the picked harness when this setup selected one", async () => {
+test("/bot defaults to the first visible Bot", async () => {
   const view = renderBot(
-    queryClientWithAgents([GENERAL_ASSISTANT, PICKED_HARNESS]),
+    queryClientWithAgents([GENERAL_ASSISTANT, RESEARCHER]),
   );
 
-  expect(await view.findByRole("heading", { name: "LangGraph" })).toBeTruthy();
+  expect(
+    await view.findByRole("heading", { name: "General Assistant" }),
+  ).toBeTruthy();
   expect(view.getByTestId("copilot-chat").dataset.agentId).toBe(
-    "picked-harness",
+    "general-assistant",
   );
-});
-
-/*
- * A new organization has its own copies of the Bots OpenBot starts with, under generated ids. Each
- * still says which package Bot it is, so /bot opens the picked harness there too.
- */
-test("/bot defaults to a new organization's copy of the picked harness", async () => {
-  const view = renderBot(
-    queryClientWithAgents([
-      agent({
-        id: "bot_4f1c2a",
-        packageBotId: "general-assistant",
-        name: "General Assistant",
-        title: "Everyday work",
-      }),
-      agent({
-        builtIn: false,
-        endpoint: "http://127.0.0.1:4201",
-        id: "bot_9c2e7d",
-        packageBotId: "picked-harness",
-        name: "LangGraph",
-        title: "LangGraph",
-      }),
-    ]),
-  );
-
-  expect(await view.findByRole("heading", { name: "LangGraph" })).toBeTruthy();
-  expect(view.getByTestId("copilot-chat").dataset.agentId).toBe("bot_9c2e7d");
 });
 
 test("/bot with an empty agent query uses the normal default Bot", async () => {
   const view = renderBot(
-    queryClientWithAgents([GENERAL_ASSISTANT, PICKED_HARNESS]),
+    queryClientWithAgents([GENERAL_ASSISTANT, RESEARCHER]),
     "/bot?agent=",
   );
 
-  expect(await view.findByRole("heading", { name: "LangGraph" })).toBeTruthy();
+  expect(
+    await view.findByRole("heading", { name: "General Assistant" }),
+  ).toBeTruthy();
   expect(view.getByTestId("copilot-chat").dataset.agentId).toBe(
-    "picked-harness",
+    "general-assistant",
   );
   expect(view.queryByText('There\'s no Bot called "".')).toBeNull();
   expect(view.queryByText("There are no Bots yet.")).toBeNull();
@@ -232,24 +205,20 @@ test("/bot reports a failed initial roster load instead of claiming there are no
   expect(view.queryByText("No Bots yet")).toBeNull();
 });
 
-test("/bot preserves an explicit agent, including the built-in first agent", async () => {
+test("/bot preserves an explicit agent, including a secondary Bot", async () => {
   const view = renderBot(
-    queryClientWithAgents([GENERAL_ASSISTANT, PICKED_HARNESS]),
-    "/bot?agent=general-assistant",
+    queryClientWithAgents([GENERAL_ASSISTANT, RESEARCHER]),
+    "/bot?agent=researcher",
   );
 
-  expect(
-    await view.findByRole("heading", { name: "General Assistant" }),
-  ).toBeTruthy();
-  expect(view.getByTestId("copilot-chat").dataset.agentId).toBe(
-    "general-assistant",
-  );
+  expect(await view.findByRole("heading", { name: "Researcher" })).toBeTruthy();
+  expect(view.getByTestId("copilot-chat").dataset.agentId).toBe("researcher");
 });
 
 test("/bot preserves an explicit unknown agent as a clear missing-bot state", async () => {
   const view = renderBot(
     queryClientWithAgentsAndFetchedAgent(
-      [GENERAL_ASSISTANT, PICKED_HARNESS],
+      [GENERAL_ASSISTANT, RESEARCHER],
       "missing-agent",
       new Response(null, { status: 404 }),
     ),
@@ -354,7 +323,7 @@ test("/bot opens a live Computer sidebar with ownership controls and preserves t
     { preconnect: originalFetch.preconnect },
   );
   const view = renderBot(
-    queryClientWithAgents([GENERAL_ASSISTANT, PICKED_HARNESS]),
+    queryClientWithAgents([GENERAL_ASSISTANT, RESEARCHER]),
     "/bot?agent=general-assistant",
   );
   const toggle = await view.findByRole("button", { name: "Open Computer" });

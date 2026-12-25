@@ -17,8 +17,6 @@ const baseEnvironment = {
   INTELLIGENCE_GATEWAY_WS_URL: "ws://localhost:7103",
   INTELLIGENCE_API_KEY: "tenant-api-key",
   COPILOTKIT_LICENSE_TOKEN: "license-token",
-  MANAGED_AGENT_AG_UI_URL: " http://localhost:4200/ag-ui ",
-  MANAGED_AGENT_TOKEN: "managed-agent-token",
 };
 
 /**
@@ -94,10 +92,6 @@ describe("deployment configuration", () => {
         licenseToken: "license-token",
       },
     });
-    expect(config.managedAgent).toEqual({
-      endpoint: new URL("http://localhost:4200/ag-ui"),
-      token: "managed-agent-token",
-    });
     expect(config.tenantPackageDirectory).toBe("../examples/fintech");
   });
 
@@ -108,8 +102,6 @@ describe("deployment configuration", () => {
       INTELLIGENCE_API_URL: baseEnvironment.INTELLIGENCE_API_URL,
       INTELLIGENCE_GATEWAY_WS_URL: baseEnvironment.INTELLIGENCE_GATEWAY_WS_URL,
       INTELLIGENCE_API_KEY: baseEnvironment.INTELLIGENCE_API_KEY,
-      MANAGED_AGENT_AG_UI_URL: baseEnvironment.MANAGED_AGENT_AG_UI_URL,
-      MANAGED_AGENT_TOKEN: baseEnvironment.MANAGED_AGENT_TOKEN,
       // Explicit, because no provider means every visitor is the administrator and a deployment has
       // to say it meant that. See single-user.test.ts.
       SUPABOTS_SINGLE_USER: "true",
@@ -259,8 +251,6 @@ describe("deployment configuration", () => {
     const config = loadConfig({
       DATABASE_URL: baseEnvironment.DATABASE_URL,
       KEY_ENCRYPTION_KEY: baseEnvironment.KEY_ENCRYPTION_KEY,
-      MANAGED_AGENT_AG_UI_URL: baseEnvironment.MANAGED_AGENT_AG_UI_URL,
-      MANAGED_AGENT_TOKEN: baseEnvironment.MANAGED_AGENT_TOKEN,
       SUPABOTS_SINGLE_USER: "true",
     });
 
@@ -292,45 +282,6 @@ describe("deployment configuration", () => {
     ).toThrow(
       "GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET must be set together",
     );
-  });
-
-  test("starts without a managed Bot when neither half is set", () => {
-    const environment: Record<string, string | undefined> = {
-      ...baseEnvironment,
-    };
-    delete environment.MANAGED_AGENT_AG_UI_URL;
-    delete environment.MANAGED_AGENT_TOKEN;
-
-    expect(loadConfig(environment).managedAgent).toBeUndefined();
-  });
-
-  test("refuses a URL with no token", () => {
-    const environment: Record<string, string | undefined> = {
-      ...baseEnvironment,
-    };
-    delete environment.MANAGED_AGENT_TOKEN;
-
-    expect(() => loadConfig(environment)).toThrow(
-      "MANAGED_AGENT_TOKEN must be set when MANAGED_AGENT_AG_UI_URL is set",
-    );
-  });
-
-  test("ignores a leftover token when no URL is set", () => {
-    const environment: Record<string, string | undefined> = {
-      ...baseEnvironment,
-    };
-    delete environment.MANAGED_AGENT_AG_UI_URL;
-
-    expect(loadConfig(environment).managedAgent).toBeUndefined();
-  });
-
-  test("refuses a non-HTTP MANAGED_AGENT_AG_UI_URL", () => {
-    expect(() =>
-      loadConfig({
-        ...baseEnvironment,
-        MANAGED_AGENT_AG_UI_URL: "ftp://localhost:4200/ag-ui",
-      }),
-    ).toThrow("MANAGED_AGENT_AG_UI_URL");
   });
 
   test("requires a base64-encoded 32-byte key-encryption key", () => {

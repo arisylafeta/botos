@@ -27,9 +27,6 @@ const ORGANIZATION = "/api/v2/organizations/default";
 /** Where the app sends the Bots operations: the API's address in the one organization. */
 export const BOTS_PATH = `${ORGANIZATION}/bots`;
 
-/** Where a Bot's address is tried before it is saved. */
-export const TEST_CONNECTION_PATH = `${BOTS_PATH}/test-connection`;
-
 /** What each Bot has waiting on the signed-in person, a page at a time. */
 export const BOT_ATTENTION_PATH = `${ORGANIZATION}/people/me/bot-attention`;
 
@@ -51,8 +48,6 @@ export type BotOperation =
   | "unhide"
   | "pin"
   | "unpin"
-  | "issue-callback-token"
-  | "revoke-callback-token"
   | "report-decline"
   | "handoff"
   | "lifecycle"
@@ -147,11 +142,6 @@ export function problemResponse(status: number, detail: string): Response {
     { type: "about:blank", title: "Refused", status, detail },
     { status, headers: { "content-type": "application/problem+json" } },
   );
-}
-
-/** A Bot's new callback token, handed over this once. */
-export function callbackTokenResponse(token: string): Response {
-  return NativeResponse.json({ token });
 }
 
 /** Which Bots a Bot may hand work to: the object itself, not wrapped. */

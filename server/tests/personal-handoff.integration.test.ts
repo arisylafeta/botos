@@ -58,7 +58,7 @@ const pluginStore = createPluginStore({
   encryptionKey: "x".repeat(44),
   policy: () => ({ mode: "enforce", deny: [], allow: ["true"] }),
 });
-const agentProfileStore = createAgentProfileStore(database, undefined);
+const agentProfileStore = createAgentProfileStore(database);
 // The one person on the machine, who is the admin there.
 const actorFor = async (id: string) => ({ id, role: "admin" as const });
 const caps = { maxDepth: 1, maxPerRun: 3 };

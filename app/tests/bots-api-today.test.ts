@@ -37,7 +37,6 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-const MANAGED = "http://managed.invalid/ag-ui";
 const actor = { id: "person-1", email: "person@example.test", role: "user" };
 
 function profile(overrides: Partial<AgentProfile> & { id: string }) {
@@ -52,9 +51,6 @@ function profile(overrides: Partial<AgentProfile> & { id: string }) {
     hidden: false,
     pinned: false,
     deletedAt: null,
-    endpoint: MANAGED,
-    hasAuth: false,
-    hasCallbackToken: false,
     isolated: false,
     ...overrides,
   } satisfies AgentProfile;
@@ -70,17 +66,11 @@ function today() {
       visibility: "public",
       ownerUserId: null,
       systemOwned: true,
-      endpoint: null,
       isolated: true,
-      framework: "OpenBot",
     }),
-    // A person's own, at its own address behind a key, with a callback credential.
+    // A person's own built-in Bot, pinned to their list.
     profile({
       id: "agent_own",
-      endpoint: "https://agents.example.test/ag-ui",
-      hasAuth: true,
-      hasCallbackToken: true,
-      framework: "LangChain",
       pinned: true,
     }),
     // The personal starter, whose instructions are kept apart from what it does.
@@ -131,9 +121,6 @@ function today() {
         1,
       );
     },
-    issueCallbackToken: async () => "unused",
-    revokeCallbackToken: async () => {},
-    agentForCallbackToken: async () => null,
   };
   const routes = createAgentRoutes(
     store,
@@ -141,14 +128,10 @@ function today() {
       context.set("actor", actor as never);
       await next();
     },
-    false,
     undefined,
-    new Set(),
     undefined,
     true,
-    MANAGED,
     undefined,
-    { token: "managed-token", endpoints: [MANAGED] },
     { available: false },
   );
   // Today's server: the v1 Bot routes at /api/agents, and /api/v2 in front of them.
@@ -216,11 +199,11 @@ test("every Bot today's server lists matches the spec's Bot, and nothing more", 
     isolationActive: false,
     isolationOffReason: "deployment",
   });
-  expect(own).toMatchObject({ canManage: true, mine: true, builtIn: false });
+  expect(own).toMatchObject({ canManage: true, mine: true, builtIn: true });
   expect(starter).toMatchObject({
     instructions: "Be brief.",
     builtIn: true,
-    keyFromOpenBot: true,
+    keyFromOpenBot: false,
     assignedToMe: true,
   });
   expect(sent).toEqual(["GET /api/v2/organizations/default/bots"]);

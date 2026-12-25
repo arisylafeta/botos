@@ -14,28 +14,8 @@ export type SetupStep =
   | "connect"
   | "connect_openbot";
 
-const HARNESSES = {
-  crewai: "crewai",
-  llamaindex: "llamaindex",
-  agno: "agno",
-  langgraph: "langgraph",
-  "langgraph-ts": "langgraph_ts",
-  "google-adk": "google_adk",
-  "pydantic-ai": "pydantic_ai",
-  "microsoft-agent-framework": "microsoft_agent_framework",
-  "claude-agent-sdk": "claude_agent_sdk",
-  strands: "strands",
-  ag2: "ag2",
-  langroid: "langroid",
-  mastra: "mastra",
-  "byo-url": "byo_url",
-} as const;
-
-type Harness = (typeof HARNESSES)[keyof typeof HARNESSES];
-
 export type SetupEvent =
   | { kind: "step_viewed"; step: SetupStep }
-  | { kind: "harness_chosen"; harness: Harness }
   | {
       kind: "model_chosen";
       provider:
@@ -48,14 +28,6 @@ export type SetupEvent =
       credential_path: "subscription" | "api_key" | "oauth" | "none";
       custom_base_url: boolean;
     };
-
-export function harnessChoiceEvent(id: string): SetupEvent | null {
-  // Match values rather than indexing with an arbitrary string, including prototype keys.
-  for (const [known, harness] of Object.entries(HARNESSES)) {
-    if (id === known) return { kind: "harness_chosen", harness };
-  }
-  return null;
-}
 
 export function modelChoiceEvent(
   choice: ModelChoice | null,

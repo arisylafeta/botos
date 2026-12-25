@@ -159,7 +159,6 @@ impl Installation {
             &self.address.status(),
             &openbot_env::Ports::default(),
             &images,
-            None,
             &kept,
         );
         settings.insert(

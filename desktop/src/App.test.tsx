@@ -13,7 +13,6 @@ import { act, cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { DOESNT_UPDATE_ITSELF } from "../../shared/desktop-updates";
-import { DEFAULT_HARNESS } from "./harness";
 
 type Invoke = (command: string, args?: unknown) => Promise<unknown>;
 type ProgressEvent = {
@@ -1551,7 +1550,6 @@ test("Install prepares the default Bot in the default folder, with no Bot or fol
       command: "prepare_installation",
       args: {
         root: "/tmp/local-eval-install",
-        harness: { id: DEFAULT_HARNESS },
       },
     },
   ]);
@@ -1675,12 +1673,6 @@ test("Install prepares the default Bot in the default folder, with no Bot or fol
   expect(installing.getByText(/^About \d+ minutes left\.$/)).toBeTruthy();
   expect(installing.getByText(/elapsed/)).toBeTruthy();
   expectPlain(view);
-  expect(
-    setupEvents().filter(
-      (event) =>
-        (event as { event: { kind: string } }).event.kind === "harness_chosen",
-    ),
-  ).toEqual([{ event: { kind: "harness_chosen", harness: "langgraph_ts" } }]);
   // Once the engine answers, Intelligence sets itself up alongside the install, once.
   await waitFor(() =>
     expect(
@@ -3334,7 +3326,7 @@ test("a recorded, connected stack that never launched starts by itself and opens
   setupRootConfiguration("/tmp/local-eval-recorded", async () => ({
     ...savedOpenAiConfiguration(),
     saved: { ...savedOpenAiConfiguration().saved, model: "open-ai-api-key" },
-    installation: { harness: { id: "mastra" } },
+    installation: {},
     localEval: {
       stack: "local-abc123",
       ownership: "created",
@@ -3643,7 +3635,7 @@ function setupConnectedLocalStack(
   setupRootConfiguration(root, async () => ({
     ...savedOpenAiConfiguration(),
     saved: { ...savedOpenAiConfiguration().saved, model: "open-ai-api-key" },
-    launch: { harness: { id: "mastra" } },
+    launch: {},
     localEval: {
       stack: "local-abc123",
       ownership: "created",
@@ -5053,7 +5045,6 @@ test("menu Stop retains the installed root for explicit Start without the wizard
   );
   expect(getStartStackPayload()).toMatchObject({
     root,
-    harness: { id: "mastra" },
   });
   expect(installationCalls()).toHaveLength(0);
 });
@@ -5103,7 +5094,6 @@ test("Start from the Status window after Stop starts Supabots as Start Supabots 
     expect(getStartStackPayload()).toMatchObject({
       root,
       ...LOCAL_ADDRESSES,
-      harness: { id: "mastra" },
     });
     expect(installationCalls()).toHaveLength(0);
     cleanup();
@@ -5114,7 +5104,7 @@ test("Start from the Status window after Stop starts Supabots as Start Supabots 
 test("a completed installation with a recorded stack resumes at the AI step when it has never launched", async () => {
   setupRootConfiguration("/tmp/installed-before-signin", async () => ({
     ...emptyConfiguration(),
-    installation: { harness: { id: "langgraph" } },
+    installation: {},
     localEval: {
       stack: "local-abc123",
       ownership: "created",
@@ -5134,7 +5124,7 @@ test("a completed installation with a recorded stack resumes at the AI step when
 });
 
 /** What an earlier app saved for an installation it connected to hosted Intelligence. */
-function previouslyHostedConfiguration(harness: string) {
+function previouslyHostedConfiguration() {
   return {
     values: {
       INTELLIGENCE_API_KEY: "synthetic-hosted-key",
@@ -5143,17 +5133,15 @@ function previouslyHostedConfiguration(harness: string) {
       SUPABOTS_ORGANIZATION_AUTH_URL: "https://company.example",
     },
     saved: { ...savedOpenAiConfiguration().saved, model: "open-ai-api-key" },
-    launch: { harness: { id: harness } },
-    installation: { harness: { id: harness } },
+    launch: {},
+    installation: {},
     autoStart: true,
   };
 }
 
 test("an installation an earlier app connected to hosted Intelligence starts at the first screen and keeps its install", async () => {
   const root = "/tmp/previously-hosted";
-  setupRootConfiguration(root, async () =>
-    previouslyHostedConfiguration(DEFAULT_HARNESS),
-  );
+  setupRootConfiguration(root, async () => previouslyHostedConfiguration());
   withLocalCli(readyLocal());
   const view = await renderApp();
   await view.findByRole("heading", { name: "Set up Supabots" });
@@ -5169,7 +5157,7 @@ test("an installation an earlier app connected to hosted Intelligence starts at 
   ).toBe(false);
   await installLocal(view);
   await view.findByRole("heading", { name: "Connect your AI" });
-  // The finished install of the same Bot is kept.
+  // The finished install is kept.
   expect(installationCalls()).toEqual([]);
   await userEvent.click(view.getByRole("radio", { name: /OpenAI/ }));
   await userEvent.click(view.getByRole("button", { name: "Continue" }));
@@ -5185,30 +5173,8 @@ test("an installation an earlier app connected to hosted Intelligence starts at 
   expect(getStartStackPayload()).toEqual({
     root,
     ...LOCAL_ADDRESSES,
-    harness: { id: DEFAULT_HARNESS },
     model: { provider: "openai", login: "api-key", saved: true },
   });
-});
-
-test("a previously hosted installation of another Bot installs the default Bot", async () => {
-  const root = "/tmp/previously-hosted-crewai";
-  setupRootConfiguration(root, async () =>
-    previouslyHostedConfiguration("crewai"),
-  );
-  withLocalCli(readyLocal());
-  const view = await renderApp();
-  await view.findByRole("heading", { name: "Set up Supabots" });
-  expect(invokeCalls.some((call) => call.command === "start_stack")).toBe(
-    false,
-  );
-  await installLocal(view);
-  await view.findByRole("heading", { name: "Connect your AI" });
-  expect(installationCalls()).toEqual([
-    {
-      command: "prepare_installation",
-      args: { root, harness: { id: DEFAULT_HARNESS } },
-    },
-  ]);
 });
 
 test.each(["model", "intelligence"])(
@@ -5293,7 +5259,6 @@ test.each(["model", "intelligence"])(
     expect(startsMade).toHaveLength(2);
     expect(startsMade[1].args).toMatchObject({
       root,
-      harness: { id: "mastra" },
       ...(connection === "model"
         ? { model: { apiKey: "refreshed-provider-key" } }
         : {}),
@@ -5323,11 +5288,7 @@ async function reopenAfterUpdate(
 ) {
   setupConnectedLocalStack(root, localStatus("ready", "valid"), {
     saved: { ...savedOpenAiConfiguration().saved, model: "claude-plan" },
-    // Installed with the default Bot, as the window itself installs: what it recorded as finished
-    // has to be installed again all the same. Saved by an earlier app, whose default Bot was the
-    // Python LangGraph image (`langgraph`): this window still knows it as the installation it is
-    // returning to, now that the default is the TypeScript one.
-    launch: { harness: { id: "langgraph" } },
+    launch: {},
   });
   const installed = deferred<null>();
   const previous = invokeHandler;
@@ -5668,7 +5629,6 @@ test("an interrupted shutdown restores saved setup for explicit recovery", async
   expect(getStartStackPayload()).toEqual({
     root,
     ...LOCAL_ADDRESSES,
-    harness: { id: "mastra" },
     model: { provider: "openai", login: "api-key", saved: true },
   });
   expect(
@@ -5907,9 +5867,8 @@ test("setup records telemetry without a consent gate and deduplicates viewed ste
   const events = setupEvents().map(
     (event) => (event as { event: { kind: string; step?: string } }).event,
   );
-  expect(events.slice(0, 3)).toEqual([
+  expect(events.slice(0, 2)).toEqual([
     { kind: "step_viewed", step: "welcome" },
-    { kind: "harness_chosen", harness: "langgraph_ts" } as never,
     { kind: "step_viewed", step: "account" },
   ]);
   expect(events.at(-1)).toEqual({ kind: "step_viewed", step: "model" });
@@ -5958,7 +5917,6 @@ type StartStackPayload = {
   apiKey?: unknown;
   apiUrl?: unknown;
   gatewayWsUrl?: unknown;
-  harness?: unknown;
   model: {
     provider?: unknown;
     login?: unknown;
@@ -6560,7 +6518,7 @@ test("on a clean computer, Install on a disk too full starts the downloads' look
 
 test("an installation already on this computer starts the downloads when the first screen shows, as it always has", async () => {
   setupRootConfiguration("/tmp/previously-hosted-downloads", async () =>
-    previouslyHostedConfiguration("langgraph"),
+    previouslyHostedConfiguration(),
   );
   withLocalCli({ ...readyLocal(), start_early_downloads: null });
   const view = await renderApp();
@@ -6736,7 +6694,7 @@ const WINDOWS_BUSY =
 test("while Windows is busy updating, the saved-setup check says so and then carries on", async () => {
   setupRootConfiguration("/tmp/openbot-windows-busy", async () => ({
     ...emptyConfiguration(),
-    installation: { harness: { id: "mastra" } },
+    installation: {},
   }));
   const check = deferred<null>();
   withLocalCli({ windows_blocker: () => check.promise });
@@ -6939,7 +6897,6 @@ test.each([true, false])(
     expect(getStartStackPayload()).toEqual({
       root: "/tmp/openbot-app-test",
       ...LOCAL_ADDRESSES,
-      harness: { id: DEFAULT_HARNESS },
       model: {
         provider: "openai-compatible",
         login: "endpoint",
@@ -7144,7 +7101,6 @@ test.each(["http://localhost:11434/v1", "https://models.example/v1"])(
     expect(payload).toEqual({
       root: "/tmp/openbot-app-test",
       ...LOCAL_ADDRESSES,
-      harness: { id: DEFAULT_HARNESS },
       model: {
         provider: "openai-compatible",
         login: "endpoint",
@@ -7368,7 +7324,6 @@ for (const provider of [
         login: "plan",
         saved: true,
       },
-      harness: { id: DEFAULT_HARNESS },
     });
     expect(getStartStackPayload()).not.toHaveProperty("apiKey");
   });

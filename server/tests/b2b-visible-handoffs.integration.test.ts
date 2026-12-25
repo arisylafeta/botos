@@ -2,8 +2,8 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { AbstractAgent, type BaseEvent, EventType } from "@ag-ui/client";
 import {
-  answerMessageId,
   answeredBy,
+  answerMessageId,
   HANDED_OVER,
   handedOffBy,
   handoffInputMessageId,
@@ -19,14 +19,13 @@ import {
 import { handoffTool } from "../src/agents/handoff-tool";
 import { createAgentProfileStore } from "../src/agents/profile-store";
 import { createAuditStore } from "../src/audit";
-import { createCredentialStore } from "../src/credentials";
 import {
   cloneAttachmentsToChannel,
   validateAttachmentsForHandoff,
 } from "../src/channels/attachments";
 import { createChannelStore } from "../src/channels/routes";
-import { createChatStore } from "../src/chat/store";
 import { runChannelTurn } from "../src/chat/runner";
+import { createChatStore } from "../src/chat/store";
 import { InMemoryRunHub } from "../src/chat/stream-bus";
 import type {
   ChannelMessageFilePart,
@@ -34,6 +33,7 @@ import type {
   ChannelMessageRole,
   RunContext,
 } from "../src/chat/types";
+import { createCredentialStore } from "../src/credentials";
 import { createDatabase } from "../src/db/client";
 import {
   agentProfiles,
@@ -64,7 +64,7 @@ const RUN_ID = randomUUID();
 
 const auditStore = createAuditStore(database);
 const queue = createWorkQueue(database);
-const profiles = createAgentProfileStore(database, undefined);
+const profiles = createAgentProfileStore(database);
 const channelStore = createChannelStore(database, profiles, {
   mint: () => `thread-${randomUUID()}`,
   validate: () => true,

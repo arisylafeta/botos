@@ -24,17 +24,6 @@ export type AgentProfile = {
   /** An administrator assigned this Team Bot to this person; it stays in their sidebar. */
   assignedToMe?: boolean;
   deletedAt: Date | null;
-  /** Where this coworker runs. Null for the Bot in the box. */
-  endpoint: string | null;
-  /** Whether a key is set for it. Never the key. */
-  hasAuth: boolean;
-  /**
-   * Whether this agent holds a credential for calling tools back.
-   *
-   * A boolean, never the token: the token exists in a readable form once, in the response that issued
-   * it. A surface only needs to know whether to offer "generate" or "rotate".
-   */
-  hasCallbackToken: boolean;
   /**
    * Whether its owner asked for it to have a computer of its own rather than share theirs.
    *
@@ -53,12 +42,6 @@ export type AgentProfile = {
    */
   instructions?: string | null;
   /**
-   * What runs it, by the name a person reads ("LangChain", "OpenBot"), or absent when
-   * OpenBot doesn't know, such as an agent connected by address with no framework named. Read from
-   * what runs it, never its subtitle (`frameworkOf`).
-   */
-  framework?: string;
-  /**
    * How it should sound and behave on a live voice call, added to its voice brain prompt. Trimmed,
    * at most 2,000 characters, null when unset. Kept in `agents.configuration`.
    */
@@ -76,24 +59,9 @@ export type CreateAgentInput = Pick<
   "name" | "title" | "roleDescription" | "visibility"
 > & {
   /**
-   * The AG-UI endpoint this Bot runs on, or undefined for the one in the box.
-   *
-   * This field is the AG-UI endpoint for a customer-provided agent. Without it the Bot runs on the
-   * built-in endpoint.
-   */
-  endpoint?: string;
-  /**
-   * A key this agent sits behind, if any.
-   *
-   * Write-only. It goes to the vault and is never read back to a person: the edit form shows that a
-   * key is set, not what it is. Absent on an update means "leave whatever is there alone", which is
-   * why it is optional rather than defaulting to empty; a blank field must not drop a key.
-   */
-  auth?: { header: string; value: string };
-  /**
    * Whether this Bot gets a computer of its own.
    *
-   * Optional for the reason `auth` is: absent on an update leaves it as it is, so an edit to a
+   * Optional: absent on an update leaves it as it is, so an edit to a
    * Bot's name never moves it between computers, and absent on a create means no. True needs the
    * "Isolated Bots" switch for whoever sends it; false is always allowed.
    */
@@ -103,12 +71,6 @@ export type CreateAgentInput = Pick<
    * ignores it: its instructions are its role description.
    */
   instructions?: string;
-  /**
-   * The framework a person named for an agent they run themselves, by its id in
-   * `shared/harnesses.json`. Read at creation only, and kept in its configuration so the Bot is told
-   * what runs it whatever its subtitle says (`frameworkOf`).
-   */
-  harness?: string;
   /** Voice brain instructions. Absent leaves them as they are; null clears them. */
   voiceInstructions?: string | null;
   /** Live output voice identifier. Absent leaves it as it is; null resets to the default. */

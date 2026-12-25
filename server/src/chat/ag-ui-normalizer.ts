@@ -1,25 +1,6 @@
 import type { ChatStreamChunk } from "./types";
 
-export type RemoteAgentKind = "remote_ag_ui" | "remote_mastra";
-
-export type RemoteAgentRequest = {
-  kind: RemoteAgentKind;
-  endpoint: string;
-  headers?: Record<string, string>;
-  threadId: string;
-  runId: string;
-  messages: Array<{
-    id: string;
-    role: "user" | "assistant" | "system";
-    content: string;
-  }>;
-  state?: Record<string, unknown>;
-  signal?: AbortSignal;
-  /** Optional custom fetch for testing or SSRF-hardened transports. */
-  fetchFn?: typeof fetch;
-};
-
-type RawAgUiEvent = Record<string, unknown> & { type?: unknown };
+export type RawAgUiEvent = Record<string, unknown> & { type?: unknown };
 
 function safeParseJson(raw: string): unknown {
   if (!raw.trim()) return {};
@@ -33,9 +14,9 @@ function safeParseJson(raw: string): unknown {
 /**
  * Built-in PromptDock AG-UI custom events explicitly allowed to cross into the
  * transient AI SDK stream (`data-*`). Never forward `openbot.headless.*` or
- * untrusted remote AG-UI custom events.
+ * untrusted custom events.
  */
-const ALLOWED_BUILTIN_DOCK_CUSTOM_EVENTS = new Set<string>([
+export const ALLOWED_BUILTIN_DOCK_CUSTOM_EVENTS = new Set<string>([
   "subagent.start",
   "subagent.progress",
   "subagent.complete",
@@ -44,11 +25,11 @@ const ALLOWED_BUILTIN_DOCK_CUSTOM_EVENTS = new Set<string>([
 ]);
 
 /**
- * Normalizes a single AG-UI SSE event payload into AI SDK `UIMessageChunk`s.
+ * Normalizes a single AG-UI event payload into AI SDK `UIMessageChunk`s.
  * Keeps tool-arg buffering per `toolCallId` so `tool-input-available` carries parsed input.
  */
 export function createAgUiEventNormalizer(options?: {
-  /** Only true for trusted built-in Pi agents; false for BYO remote AG-UI agents. */
+  /** Only true for trusted built-in Pi agents. */
   allowBuiltInDockEvents?: boolean;
 }) {
   const allowBuiltInDockEvents = options?.allowBuiltInDockEvents === true;
@@ -197,7 +178,7 @@ export function createAgUiEventNormalizer(options?: {
           const message =
             typeof event.message === "string"
               ? event.message
-              : "Remote agent run failed.";
+              : "Agent run failed.";
           return [{ type: "error", errorText: message }];
         }
         case "CUSTOM": {
@@ -217,85 +198,4 @@ export function createAgUiEventNormalizer(options?: {
       }
     },
   };
-}
-
-/**
- * Streams a BYO remote agent (`remote_ag_ui` / `remote_mastra`) via HTTP POST + SSE
- * and yields normalized AI SDK `UIMessageChunk`s with zero `@copilotkit/*` imports.
- */
-export async function* streamRemoteAgentChunks(
-  request: RemoteAgentRequest,
-): AsyncGenerator<ChatStreamChunk> {
-  const doFetch = request.fetchFn ?? fetch;
-  const response = await doFetch(request.endpoint, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "text/event-stream",
-      ...request.headers,
-    },
-    body: JSON.stringify({
-      threadId: request.threadId,
-      runId: request.runId,
-      messages: request.messages,
-      state: request.state ?? {},
-      tools: [],
-      context: [],
-      forwardedProps: { adapter: request.kind },
-    }),
-    signal: request.signal,
-  });
-
-  if (!response.ok || !response.body) {
-    throw new Error(
-      `Remote agent (${request.kind}) returned HTTP ${response.status}.`,
-    );
-  }
-
-  const normalizer = createAgUiEventNormalizer();
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  const drainFrame = (frame: string): ChatStreamChunk[] => {
-    const dataLines: string[] = [];
-    for (const rawLine of frame.split("\n")) {
-      const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
-      if (line.startsWith("data:")) {
-        dataLines.push(line.slice(5).trimStart());
-      }
-    }
-    if (dataLines.length === 0) return [];
-    const payload = dataLines.join("\n").trim();
-    if (!payload || payload === "[DONE]") return [];
-    const parsed = JSON.parse(payload) as RawAgUiEvent;
-    return normalizer.push(parsed);
-  };
-
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder
-        .decode(value, { stream: true })
-        .replaceAll("\r\n", "\n");
-      let boundary = buffer.indexOf("\n\n");
-      while (boundary !== -1) {
-        const frame = buffer.slice(0, boundary);
-        buffer = buffer.slice(boundary + 2);
-        for (const chunk of drainFrame(frame)) {
-          yield chunk;
-        }
-        boundary = buffer.indexOf("\n\n");
-      }
-    }
-    buffer += decoder.decode().replaceAll("\r\n", "\n");
-    if (buffer.trim()) {
-      for (const chunk of drainFrame(buffer)) {
-        yield chunk;
-      }
-    }
-  } finally {
-    reader.releaseLock();
-  }
 }

@@ -26,7 +26,7 @@ function mapLifecycle(raw: V1Lifecycle) {
 }
 
 /**
- * Org-scoped `/bots/*`, `/bot-agents/*`, and `/people/:personId/bot-attention` routes
+ * Org-scoped `/bots/*` and `/people/:personId/bot-attention` routes
  * mounted under `/api/v2/organizations/:organizationId`.
  */
 export function createV2BotRoutes(deps: V2Deps) {
@@ -59,17 +59,6 @@ export function createV2BotRoutes(deps: V2Deps) {
     );
     if (!res.ok) return res.response;
     return c.json({ bot: res.data.agent }, 201);
-  });
-
-  // POST /bots/test-connection (before /:botId)
-  routes.post("/bots/test-connection", async (c) => {
-    const body = await c.req.json().catch(() => null);
-    const res = await delegateV1Json(c, deps, "/api/agents/test-connection", {
-      method: "POST",
-      body,
-    });
-    if (!res.ok) return res.response;
-    return c.json(res.data);
   });
 
   // GET /bots/:botId
@@ -229,32 +218,6 @@ export function createV2BotRoutes(deps: V2Deps) {
     return c.json({ bot: fetched.data.agent });
   });
 
-  // POST /bots/:botId/issue-callback-token
-  routes.post("/bots/:botId/issue-callback-token", async (c) => {
-    const botId = c.req.param("botId");
-    const res = await delegateV1Json<{ token: string }>(
-      c,
-      deps,
-      `/api/agents/${encodeURIComponent(botId)}/callback-token`,
-      { method: "POST" },
-    );
-    if (!res.ok) return res.response;
-    return c.json({ token: res.data.token });
-  });
-
-  // POST /bots/:botId/revoke-callback-token
-  routes.post("/bots/:botId/revoke-callback-token", async (c) => {
-    const botId = c.req.param("botId");
-    const res = await delegateV1Json<{ agent: unknown }>(
-      c,
-      deps,
-      `/api/agents/${encodeURIComponent(botId)}/callback-token`,
-      { method: "DELETE" },
-    );
-    if (!res.ok) return res.response;
-    return c.json({ bot: res.data.agent });
-  });
-
   // POST /bots/:botId/report-decline
   routes.post("/bots/:botId/report-decline", async (c) => {
     const botId = c.req.param("botId");
@@ -406,83 +369,6 @@ export function createV2BotRoutes(deps: V2Deps) {
       nextCursor: null,
     });
   });
-
-  // GET /bots/:botId/delegation
-  routes.get("/bots/:botId/delegation", async (c) => {
-    const botId = c.req.param("botId");
-    const check = await delegateV1Json<{ agent: { canManage?: boolean } }>(
-      c,
-      deps,
-      `/api/agents/${encodeURIComponent(botId)}`,
-      { method: "GET" },
-    );
-    if (!check.ok) return check.response;
-    return c.json({
-      botId,
-      mode: "none",
-      model: null,
-      effort: null,
-      instructions: "",
-      agents: [],
-      canManage: Boolean(check.data?.agent?.canManage),
-    });
-  });
-
-  // PUT /bots/:botId/delegation
-  routes.put("/bots/:botId/delegation", async (c) => {
-    const botId = c.req.param("botId");
-    const check = await delegateV1Json<{ agent: { canManage?: boolean } }>(
-      c,
-      deps,
-      `/api/agents/${encodeURIComponent(botId)}`,
-      { method: "GET" },
-    );
-    if (!check.ok) return check.response;
-    if (!check.data?.agent?.canManage) {
-      return problem(c, 403, "You do not have permission to manage this Bot.", {
-        code: "forbidden",
-      });
-    }
-    const body = (await c.req.json().catch(() => null)) as Record<
-      string,
-      unknown
-    > | null;
-    return c.json({
-      botId,
-      mode: typeof body?.mode === "string" ? body.mode : "none",
-      model: typeof body?.model === "string" ? body.model : null,
-      effort: typeof body?.effort === "string" ? body.effort : null,
-      instructions:
-        typeof body?.instructions === "string" ? body.instructions : "",
-      agents: Array.isArray(body?.agents) ? body.agents : [],
-      canManage: Boolean(check.data?.agent?.canManage),
-    });
-  });
-
-  // /bot-agents — clean empty/typed endpoints for sub-agent registry
-  routes.get("/bot-agents", async (c) =>
-    c.json({ agents: [], nextCursor: null }),
-  );
-  routes.post("/bot-agents", async (c) =>
-    problem(c, 501, "Standalone bot-agents registry is not enabled.", {
-      code: "bot_agents_unavailable",
-    }),
-  );
-  routes.get("/bot-agents/:botAgentId", async (c) =>
-    problem(c, 404, "Bot agent not found.", { code: "bot_agent_not_found" }),
-  );
-  routes.patch("/bot-agents/:botAgentId", async (c) =>
-    problem(c, 404, "Bot agent not found.", { code: "bot_agent_not_found" }),
-  );
-  routes.delete("/bot-agents/:botAgentId", async (c) =>
-    problem(c, 404, "Bot agent not found.", { code: "bot_agent_not_found" }),
-  );
-  routes.post("/bot-agents/:botAgentId/issue-callback-token", async (c) =>
-    problem(c, 404, "Bot agent not found.", { code: "bot_agent_not_found" }),
-  );
-  routes.post("/bot-agents/:botAgentId/revoke-callback-token", async (c) =>
-    problem(c, 404, "Bot agent not found.", { code: "bot_agent_not_found" }),
-  );
 
   return routes;
 }

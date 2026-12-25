@@ -3,7 +3,6 @@ import {
   getBot,
   getBotHandoff,
   listBots,
-  testBotConnection,
   updateBotAvatar,
 } from "@/lib/api/generated/bots/bots";
 import type {
@@ -180,47 +179,4 @@ export function agentHandoffQueryOptions(agentId: string) {
         fallback: "Could not load which Bots this one may ask",
       }),
   });
-}
-
-/** What the server said when it tried the endpoint. */
-export type ConnectionVerdict =
-  | { ok: true; events: string[] }
-  | { ok: false; reason: string };
-
-/** What a person reads when the test itself could not be run. */
-const UNTESTED = "The connection could not be tested.";
-
-/**
- * Ask the server to reach a Bot's address, from where a run will reach it.
- *
- * A plain function rather than a factory: the answer is about this moment, nothing caches it, and
- * there is no key for anything to invalidate. Fails closed, like the other verdicts here: an
- * address that cannot be tested is reported as unreachable, with the server's own sentence when it
- * gave one, rather than thrown at the form.
- *
- * The unsaved key is sent so the test matches the form as it stands, not as it was last saved.
- */
-export async function testAgentConnection(
-  endpoint: string,
-  key: string,
-): Promise<ConnectionVerdict> {
-  try {
-    const verdict = await testBotConnection(
-      organizationId(),
-      {
-        endpoint,
-        ...(key.trim() ? { headers: { Authorization: key.trim() } } : {}),
-      },
-      { "Idempotency-Key": idempotencyKey() },
-      { fallback: UNTESTED },
-    );
-    if (verdict.ok) return { ok: true, events: verdict.events };
-    return { ok: false, reason: verdict.reason ?? UNTESTED };
-  } catch (error) {
-    // A refusal carries the server's sentence (or UNTESTED); a request that never arrived does not.
-    return {
-      ok: false,
-      reason: error instanceof ClientError ? error.message : UNTESTED,
-    };
-  }
 }

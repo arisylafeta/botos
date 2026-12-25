@@ -9,7 +9,7 @@ import { cleanup, render } from "@testing-library/react";
  */
 mock.module("@/lib/marks", () => ({
   markFor: (id: string | null | undefined) =>
-    id === "langgraph" ? "data:image/svg+xml,<svg/>" : null,
+    id === "anthropic" ? "data:image/svg+xml,<svg/>" : null,
 }));
 
 const { HarnessMark, MARK_TILE } = await import(
@@ -21,7 +21,7 @@ afterEach(() => cleanup());
 afterAll(() => GlobalRegistrator.unregister());
 
 test("draws the vendored mark for a brand that has one", () => {
-  const { container } = render(<HarnessMark id="langgraph" name="LangGraph" />);
+  const { container } = render(<HarnessMark id="anthropic" name="Anthropic" />);
   const img = container.querySelector("img");
   expect(img?.getAttribute("src")).toBe("data:image/svg+xml,<svg/>");
 });
@@ -44,7 +44,7 @@ test("draws no image at all for a brand with no usable mark", () => {
  */
 test("still holds the tile's width, so unmarked rows line up with marked ones", () => {
   // The same reserved column on both; only a drawn mark gets the white tile dark mode puts behind it.
-  const marked = render(<HarnessMark id="langgraph" name="LangGraph" />);
+  const marked = render(<HarnessMark id="anthropic" name="Anthropic" />);
   expect(marked.container.firstElementChild?.className).toStartWith(MARK_TILE);
   cleanup();
   const bare = render(<HarnessMark id={null} name="Unmarked" />);
@@ -52,7 +52,7 @@ test("still holds the tile's width, so unmarked rows line up with marked ones", 
 });
 
 test("never announces the brand twice, because the name is drawn beside it", () => {
-  const { container } = render(<HarnessMark id="langgraph" name="LangGraph" />);
+  const { container } = render(<HarnessMark id="anthropic" name="Anthropic" />);
   expect(container.querySelector("img")?.getAttribute("aria-hidden")).toBe(
     "true",
   );

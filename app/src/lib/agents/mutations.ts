@@ -4,9 +4,7 @@ import {
   deleteBot,
   duplicateBot,
   hideBot,
-  issueBotCallbackToken,
   pinBot,
-  revokeBotCallbackToken,
   unhideBot,
   unpinBot,
   updateBot,
@@ -17,7 +15,6 @@ import type {
   UpdateBotAvatarRequest,
 } from "@/lib/api/generated/model";
 import { idempotencyKey, organizationId } from "@/lib/api/request";
-import { botAgentKeys } from "@/lib/bot-agents/queries";
 import { channelKeys } from "@/lib/channels/queries";
 import { grantPlugin, revokePlugin } from "@/lib/plugins/mutations";
 import { syncBotAvatarsFromServer } from "@/lib/settings/bot-avatars";
@@ -171,11 +168,6 @@ export function deleteAgentMutationOptions(queryClient: QueryClient) {
       // A read of it already on its way is dropped too, not left to land in the cache.
       await queryClient.cancelQueries(ofThisBot);
       queryClient.removeQueries(ofThisBot);
-      // How it worked goes with it, and the agents it used now count one Bot fewer.
-      const itsDelegation = { queryKey: botAgentKeys.delegation(agentId) };
-      await queryClient.cancelQueries(itsDelegation);
-      queryClient.removeQueries(itsDelegation);
-      void queryClient.invalidateQueries({ queryKey: botAgentKeys.list() });
       void queryClient.invalidateQueries({ queryKey: channelKeys.list() });
       void queryClient.invalidateQueries({ queryKey: channelKeys.searches() });
       return queryClient.invalidateQueries({
@@ -183,37 +175,6 @@ export function deleteAgentMutationOptions(queryClient: QueryClient) {
         predicate: (query) => query.queryKey[2] !== agentId,
       });
     },
-  });
-}
-
-/**
- * Issue this Bot a credential for calling tools back, and hand it over once.
- *
- * The token is in this response and nowhere else, ever again, so the caller has to show it to the
- * person immediately. Calling this on a Bot that already has one rotates it, which is how a leaked
- * token is retired.
- */
-export function issueCallbackTokenMutationOptions(queryClient: QueryClient) {
-  return mutationOptions({
-    mutationFn: async (agentId: string): Promise<string> =>
-      (
-        await issueBotCallbackToken(organizationId(), agentId, once(), {
-          fallback: FALLBACK,
-        })
-      ).token,
-    onSuccess: () => invalidateAgents(queryClient),
-  });
-}
-
-/** Take the credential away. The Bot may still talk; it may not reach anything outside a chat. */
-export function revokeCallbackTokenMutationOptions(queryClient: QueryClient) {
-  return mutationOptions({
-    mutationFn: async (agentId: string) => {
-      await revokeBotCallbackToken(organizationId(), agentId, once(), {
-        fallback: FALLBACK,
-      });
-    },
-    onSuccess: () => invalidateAgents(queryClient),
   });
 }
 

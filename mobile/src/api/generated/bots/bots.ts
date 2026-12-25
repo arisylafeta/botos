@@ -4,9 +4,6 @@
 import type {
   BotActivity,
   BotAttentionPage,
-  BotCallbackToken,
-  BotConnectionTest,
-  BotConnectionTestRequest,
   BotDeclineReport,
   BotHandoff,
   BotLifecycle,
@@ -189,54 +186,6 @@ export const deleteBot = async (
   });
 };
 
-export const getTestBotConnectionUrl = (organizationId: string) => {
-  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/bots/test-connection`;
-};
-
-/**
- * Send one short run to an AG-UI address from where OpenBot's runs will reach it, before a Bot is saved with it, and say what came back. The address is checked as saving checks it, so this can't reach an address a Bot could not be saved with. A failed test is an answer, not an error: ok is false and reason says what went wrong in words a person can act on. An address this deployment runs is tried with the token its runs use. Nothing is saved.
- * @summary Test a Bot's address
- */
-export const testBotConnection = async (
-  organizationId: string,
-  botConnectionTestRequest: BotConnectionTestRequest,
-  options?: Parameters<typeof apiRequest>[1],
-): Promise<BotConnectionTest> => {
-  const getHeaders = (
-    h?: NonNullable<RequestInit["headers"]>,
-  ): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(
-          h as Iterable<Iterable<string>>,
-          (entry) => Array.from(entry) as [string, string],
-        ),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<
-      string | readonly string[] | undefined
-    >(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-  return apiRequest<BotConnectionTest>(
-    getTestBotConnectionUrl(organizationId),
-    {
-      ...options,
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...getHeaders(options?.headers),
-      },
-      body: JSON.stringify(botConnectionTestRequest),
-    },
-  );
-};
-
 export const getUpdateBotAvatarUrl = (
   organizationId: string,
   botId: string,
@@ -379,56 +328,6 @@ export const unpinBot = async (
     ...options,
     method: "POST",
   });
-};
-
-export const getIssueBotCallbackTokenUrl = (
-  organizationId: string,
-  botId: string,
-) => {
-  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/bots/${encodeURIComponent(String(botId))}/issue-callback-token`;
-};
-
-/**
- * Give a Bot a new credential for calling OpenBot's tools back, and return it this once: it is never returned again, and the audit trail records that one was issued, never what it is. Issuing one for a Bot that has one replaces it, which is how a leaked token is retired. Only whoever may manage the Bot may issue one.
- * @summary Issue a Bot's callback token
- */
-export const issueBotCallbackToken = async (
-  organizationId: string,
-  botId: string,
-  options?: Parameters<typeof apiRequest>[1],
-): Promise<BotCallbackToken> => {
-  return apiRequest<BotCallbackToken>(
-    getIssueBotCallbackTokenUrl(organizationId, botId),
-    {
-      ...options,
-      method: "POST",
-    },
-  );
-};
-
-export const getRevokeBotCallbackTokenUrl = (
-  organizationId: string,
-  botId: string,
-) => {
-  return `/api/v2/organizations/${encodeURIComponent(String(organizationId))}/bots/${encodeURIComponent(String(botId))}/revoke-callback-token`;
-};
-
-/**
- * Take away a Bot's credential for calling OpenBot's tools back. It can still hold a conversation; it can't reach anything outside one. Only whoever may manage the Bot may revoke it. Revoking a token that is not there changes nothing.
- * @summary Revoke a Bot's callback token
- */
-export const revokeBotCallbackToken = async (
-  organizationId: string,
-  botId: string,
-  options?: Parameters<typeof apiRequest>[1],
-): Promise<BotResponse> => {
-  return apiRequest<BotResponse>(
-    getRevokeBotCallbackTokenUrl(organizationId, botId),
-    {
-      ...options,
-      method: "POST",
-    },
-  );
 };
 
 export const getReportBotDeclineUrl = (

@@ -1,20 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import {
-  mintRunAssertion,
-  type RunAssertion,
-} from "../src/agents/callback-token";
+import type { RunAssertion } from "../src/agents/callback-token";
 import type { HandoffWork } from "../src/agents/handoff-runner";
 import {
   authoriseCoordinationRun,
   createCoordinationTools,
 } from "../src/agents/handoff-tool";
-import { createApp, type DeploymentToolCaller } from "../src/app";
 import type { AuditStore } from "../src/audit";
-import { loadConfig } from "../src/config";
-import { testEnvironment } from "./support/environment";
 
-const KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-const TOKEN = "remote-coordination-test-token";
 const RUN: RunAssertion = {
   botId: "remote-researcher",
   actorId: "person-1",
@@ -23,80 +15,6 @@ const RUN: RunAssertion = {
   depth: 1,
   initiator: { kind: "routine", id: "routine-1" },
 };
-
-function callbackApp(caller: DeploymentToolCaller) {
-  const parameters: Parameters<typeof createApp> = [
-    loadConfig(
-      testEnvironment({ AGENT_TOOL_TOKEN: TOKEN, KEY_ENCRYPTION_KEY: KEY }),
-    ),
-  ];
-  parameters[28] = caller;
-  return createApp(...parameters);
-}
-
-describe("remote coordination on the signed tool callback", () => {
-  test("carries the entire signed run instead of caller supplied scope", async () => {
-    const captured: Parameters<DeploymentToolCaller>[0][] = [];
-    const app = callbackApp(async (input) => {
-      captured.push(input);
-      return { text: "queued", isError: false };
-    });
-
-    const response = await app.request("/api/agent-tools/call", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-openbot-agent-token": TOKEN,
-      },
-      body: JSON.stringify({
-        name: "message_bot",
-        args: { bot: "knowledge", task: "Find the incident" },
-        botId: "another-bot",
-        actorId: "another-person",
-        threadId: "another-thread",
-        depth: 0,
-        initiator: { kind: "person" },
-        run: mintRunAssertion(DELEGATED, KEY),
-      }),
-    });
-
-    expect(response.status).toBe(200);
-    expect(captured).toHaveLength(1);
-    expect(captured[0]).toMatchObject({
-      name: "message_bot",
-      botId: RUN.botId,
-      actorId: RUN.actorId,
-      initiator: RUN.initiator,
-      run: DELEGATED,
-    });
-  });
-
-  test.each([
-    ["an unknown token", "unknown-token", mintRunAssertion(RUN, KEY)],
-    ["an expired run", TOKEN, mintRunAssertion(RUN, KEY, 0)],
-    ["a forged run", TOKEN, mintRunAssertion(RUN, "another-key")],
-  ])("refuses %s before dispatch", async (_label, presented, run) => {
-    let dispatched = false;
-    const app = callbackApp(async () => {
-      dispatched = true;
-      return { text: "queued", isError: false };
-    });
-    const response = await app.request("/api/agent-tools/call", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-openbot-agent-token": presented,
-      },
-      body: JSON.stringify({
-        name: "ask_person",
-        args: { question: "Which team?" },
-        run,
-      }),
-    });
-    expect(response.status).toBe(401);
-    expect(dispatched).toBe(false);
-  });
-});
 
 const WORK: HandoffWork = {
   fromBotId: "source-bot",

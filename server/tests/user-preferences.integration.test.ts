@@ -13,7 +13,7 @@ const database = createDatabase(testDatabaseUrl(), TEST_POOL);
 const store = createUserPreferencesStore(database);
 const channelStore = createChannelStore(
   database,
-  createAgentProfileStore(database, undefined),
+  createAgentProfileStore(database),
   createThreadIdentity("tour-test"),
 );
 const ids: string[] = [];

@@ -4,11 +4,7 @@ import {
   type RunErrorCategory,
   sanitizeRunError,
 } from "@openbot/shared/run-error";
-import {
-  createAgUiEventNormalizer,
-  type RemoteAgentKind,
-  streamRemoteAgentChunks,
-} from "./remote-agent";
+import { createAgUiEventNormalizer } from "./ag-ui-normalizer";
 import type { ChatStore } from "./store";
 import { isInMemoryRunHub, type StreamBus } from "./stream-bus";
 import {
@@ -33,15 +29,8 @@ export type ResolvedAgentExecution = (
   | {
       kind: "ag_ui_events";
       events: AsyncIterable<Record<string, unknown> & { type?: unknown }>;
-      /** Must only be `true` for trusted built-in `PiAgUiAgent` runs (never BYO remote agents). */
+      /** Must only be `true` for trusted built-in `PiAgUiAgent` runs. */
       allowBuiltInDockEvents?: boolean;
-    }
-  | {
-      kind: RemoteAgentKind;
-      endpoint: string;
-      headers?: Record<string, string>;
-      state?: Record<string, unknown>;
-      fetchFn?: typeof fetch;
     }
 ) & {
   /** Optional provider identifier for structured analytics/error logging. */
@@ -66,7 +55,7 @@ export type ChatRunErrorLogEvent = {
 export type ChatRunnerDeps = {
   store: ChatStore;
   streamBus: StreamBus;
-  /** Resolve how to execute a turn for the given `RunContext` (Pi agent or BYO remote agent). */
+  /** Resolve how to execute a turn for the given `RunContext` (embedded Pi agent). */
   resolveExecution: (input: {
     ctx: RunContext;
     runId: string;
@@ -110,13 +99,6 @@ export type RunChannelTurnResult = {
   parts: ChannelMessagePart[];
   error: string | null;
 };
-
-function messageTextOf(message: ChannelMessageRecord): string {
-  return message.parts
-    .map((part) => (part.type === "text" ? part.text : ""))
-    .filter(Boolean)
-    .join("\n");
-}
 
 function isAbortError(error: unknown, signal: AbortSignal): boolean {
   if (signal.aborted) return true;
@@ -307,10 +289,6 @@ export function createMessagePartAccumulator() {
 
 async function* normalizeExecutionChunks(
   execution: ResolvedAgentExecution,
-  ctx: RunContext,
-  runId: string,
-  messages: ChannelMessageRecord[],
-  signal: AbortSignal,
   onInterrupt?: () => void,
 ): AsyncGenerator<ChatStreamChunk> {
   if (execution.kind === "chunks") {
@@ -319,46 +297,24 @@ async function* normalizeExecutionChunks(
     }
     return;
   }
-  if (execution.kind === "ag_ui_events") {
-    const normalizer = createAgUiEventNormalizer({
-      allowBuiltInDockEvents: execution.allowBuiltInDockEvents === true,
-    });
-    for await (const event of execution.events) {
-      if (
-        (event.type === "CUSTOM" &&
-          event.name === "openbot.headless.waiting") ||
-        (event.type === "RUN_FINISHED" && event.outcome === "interrupt")
-      ) {
-        onInterrupt?.();
-      }
-      for (const chunk of normalizer.push(event)) {
-        yield chunk;
-      }
+  const normalizer = createAgUiEventNormalizer({
+    allowBuiltInDockEvents: execution.allowBuiltInDockEvents === true,
+  });
+  for await (const event of execution.events) {
+    if (
+      (event.type === "CUSTOM" && event.name === "openbot.headless.waiting") ||
+      (event.type === "RUN_FINISHED" && event.outcome === "interrupt")
+    ) {
+      onInterrupt?.();
     }
-    return;
-  }
-  const remoteMessages = messages.map((msg) => ({
-    id: msg.id,
-    role: msg.role,
-    content: messageTextOf(msg),
-  }));
-  for await (const chunk of streamRemoteAgentChunks({
-    kind: execution.kind,
-    endpoint: execution.endpoint,
-    headers: execution.headers,
-    threadId: ctx.threadId,
-    runId,
-    messages: remoteMessages,
-    state: execution.state,
-    signal,
-    fetchFn: execution.fetchFn,
-  })) {
-    yield chunk;
+    for (const chunk of normalizer.push(event)) {
+      yield chunk;
+    }
   }
 }
 
 /**
- * Unified server-side turn pipeline over Pi or BYO remote agents.
+ * Unified server-side turn pipeline over embedded Pi agents.
  * Decoupled from client HTTP disconnects: keeps streaming into `StreamBus`,
  * refreshes `channel_runs.heartbeat_at`, persists completed/paused/partial
  * `channel_messages`, and CAS-transitions `channel_runs` at completion.
@@ -407,16 +363,9 @@ export async function runChannelTurn(
     if (execution.provider) resolvedProvider = execution.provider;
     if (execution.model) resolvedModel = execution.model;
 
-    for await (const chunk of normalizeExecutionChunks(
-      execution,
-      ctx,
-      input.runId,
-      input.messages,
-      signal,
-      () => {
-        hadInterrupt = true;
-      },
-    )) {
+    for await (const chunk of normalizeExecutionChunks(execution, () => {
+      hadInterrupt = true;
+    })) {
       if (signal.aborted) {
         terminalStatus = "stopped";
         break;

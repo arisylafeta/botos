@@ -3,12 +3,12 @@ import { randomUUID } from "node:crypto";
 import { FIRING_FRAME, frameFiring } from "@openbot/shared/routine-firing";
 import { eq, sql } from "drizzle-orm";
 import postgres from "postgres";
+import { createAgentProfileStore } from "../src/agents/profile-store";
+import type { AgentActor } from "../src/agents/profile-types";
 import {
   CHANNEL_ACTIVITY_TOPIC,
   type ChannelActivityEvent,
 } from "../src/channels/events";
-import { createAgentProfileStore } from "../src/agents/profile-store";
-import type { AgentActor } from "../src/agents/profile-types";
 import { createChannelStore } from "../src/channels/routes";
 import {
   CHANNEL_SUMMARY_KIND,
@@ -33,10 +33,7 @@ import { TEST_POOL, testDatabaseUrl } from "./support/database";
 
 const databaseUrl = testDatabaseUrl();
 const database = createDatabase(databaseUrl, TEST_POOL);
-const profileStore = createAgentProfileStore(
-  database,
-  new URL("https://managed.example.test/ag-ui"),
-);
+const profileStore = createAgentProfileStore(database);
 const store = createChannelStore(
   database,
   profileStore,

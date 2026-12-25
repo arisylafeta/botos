@@ -518,26 +518,6 @@ const ALLOW: Allowed[] = [
       "upstream merge — came with origin/main 30a40979, written without this guard",
   },
   {
-    file: "app/tests/bot-callback-token.test.tsx",
-    shape: "c",
-    context: [
-      '"generating a key shows it once, and Done puts it away for good"',
-    ],
-    expression:
-      'expect(writes).toEqual([{method:"POST",path:botOperationPath(BOT,"issue-callback-token"),key:expect.stringMatching(/^[0-9a-f]{32}$/),body:undefined,},])',
-    finding:
-      "upstream merge — came with origin/main 30a40979, written without this guard",
-  },
-  {
-    file: "app/tests/bot-callback-token.test.tsx",
-    shape: "c",
-    context: ['"revoking a key is the API\'s revoke, with a key of its own"'],
-    expression:
-      'expect(writes).toEqual([{method:"POST",path:botOperationPath(BOT,"revoke-callback-token"),key:expect.stringMatching(/^[0-9a-f]{32}$/),body:undefined,},])',
-    finding:
-      "upstream merge — came with origin/main 30a40979, written without this guard",
-  },
-  {
     file: "app/tests/bot-manage.test.tsx",
     shape: "c",
     context: [],
@@ -1274,14 +1254,6 @@ const ALLOW: Allowed[] = [
     ],
     expression:
       'expect(twice.events.map((event)=>({eventType:event.eventType,reason:(event.payloadas{reason?:string}).reason,})),).toEqual([{eventType:"agent.handoff_offered",reason:undefined},{eventType:"agent.handoff_refused",reason:"duplicate"},])',
-    finding: "NEW (round 2 did not find this)",
-  },
-  {
-    file: "server/tests/agent-test-connection-headers.test.ts",
-    shape: "c",
-    context: ['"parseConnectionHeaders"', '"absent headers stay absent"'],
-    expression:
-      "expect(parseConnectionHeaders(undefined)).toEqual({ok:true,value:undefined,})",
     finding: "NEW (round 2 did not find this)",
   },
   {

@@ -80,28 +80,15 @@ COMPUTER_TOKEN="$(setting COMPUTER_TOKEN openbot-dev-computer-token)"
 # must set a real WORKER_SHARED_SECRET.
 WORKER_SHARED_SECRET="$(setting WORKER_SHARED_SECRET openbot-dev-worker-secret)"
 
-# The secret the server sends to a managed Bot, generated and written back on first run.
-#
-# Not a fixed default like the two above. Those reach services bound to loopback; a Bot publishes a
-# port, so a well-known token from a public repository would be no boundary at all. Generated once
-# per machine and persisted, because the server and the Bot are separate processes that have to
-# agree on it across restarts.
-#
-# Written into .env rather than exported for this run alone, so `docker compose up` by hand later
-# sees the same value the script used.
-# The built-in Bot runs inside the server (server/src/runtime/), so no Bot process is started and no
-# managed endpoint is named unless .env names an external one.
-#
 # The personal edition's one computer carries only the one person's Bots, so it is started as theirs,
 # which lets them record in a Bot's browser (agent-computer's person-access.ts).
 EDITION="$(setting SUPABOTS_EDITION team)"
-MANAGED_AGENT_AG_UI_URL="$(setting MANAGED_AGENT_AG_UI_URL "")"
 if [ "$EDITION" = "personal" ]; then
   COMPUTER_PERSON_ID=personal
 else
   COMPUTER_PERSON_ID=
 fi
-export MANAGED_AGENT_AG_UI_URL COMPUTER_PERSON_ID
+export COMPUTER_PERSON_ID
 
 # Whether this run minted a secret that something already running may not have.
 #
@@ -109,51 +96,6 @@ export MANAGED_AGENT_AG_UI_URL COMPUTER_PERSON_ID
 # the two are easy to confuse because one is observable and the other is not. Everything below that
 # skips work because a service "is already up" has to consult this first.
 SECRETS_ROTATED=false
-
-MANAGED_AGENT_TOKEN="$(setting MANAGED_AGENT_TOKEN "")"
-if [ -z "$MANAGED_AGENT_TOKEN" ]; then
-  SECRETS_ROTATED=true
-  MANAGED_AGENT_TOKEN="$(openssl rand -base64 32)"
-  if grep -qE '^MANAGED_AGENT_TOKEN=' "$ROOT/.env"; then
-    # A present but empty line, which is what .env.example ships.
-    tmp="$(mktemp)"
-    grep -vE '^MANAGED_AGENT_TOKEN=' "$ROOT/.env" > "$tmp"
-    printf 'MANAGED_AGENT_TOKEN=%s\n' "$MANAGED_AGENT_TOKEN" >> "$tmp"
-    mv "$tmp" "$ROOT/.env"
-  else
-    printf '\nMANAGED_AGENT_TOKEN=%s\n' "$MANAGED_AGENT_TOKEN" >> "$ROOT/.env"
-  fi
-  printf '\033[2m%s\033[0m\n' "Generated MANAGED_AGENT_TOKEN and wrote it to .env."
-fi
-export MANAGED_AGENT_TOKEN
-
-# The secret a framework Bot presents when it calls a tool back through this server. The other
-# direction of the pair above: that one is the server proving itself to the Bot, this one is the Bot
-# proving itself to the server, and they are deliberately two different secrets.
-#
-# Generated here for the same reason, and it has to be. `.env.example` ships it empty, which is the
-# right default for a deployment: absent, no Bot may call tools back and it is told so rather than
-# quietly allowed. On a laptop that default meant every MCP tool was dead on arrival. An
-# administrator could enable Google Drive, grant `search_files` to a Bot, read "May call this tool"
-# on the grant screen, and get "This Bot has no credential for calling tools back through its
-# deployment" on every single call, with no audit row, because the call never reached the server to
-# be recorded.
-AGENT_TOOL_TOKEN="$(setting AGENT_TOOL_TOKEN "")"
-if [ -z "$AGENT_TOOL_TOKEN" ]; then
-  SECRETS_ROTATED=true
-  AGENT_TOOL_TOKEN="$(openssl rand -base64 32)"
-  if grep -qE '^AGENT_TOOL_TOKEN=' "$ROOT/.env"; then
-    # A present but empty line, which is what .env.example ships.
-    tmp="$(mktemp)"
-    grep -vE '^AGENT_TOOL_TOKEN=' "$ROOT/.env" > "$tmp"
-    printf 'AGENT_TOOL_TOKEN=%s\n' "$AGENT_TOOL_TOKEN" >> "$tmp"
-    mv "$tmp" "$ROOT/.env"
-  else
-    printf '\nAGENT_TOOL_TOKEN=%s\n' "$AGENT_TOOL_TOKEN" >> "$ROOT/.env"
-  fi
-  printf '\033[2m%s\033[0m\n' "Generated AGENT_TOOL_TOKEN and wrote it to .env."
-fi
-export AGENT_TOOL_TOKEN
 
 green() { printf '\033[32m%s\033[0m\n' "$1"; }
 red()   { printf '\033[31m%s\033[0m\n' "$1"; }
@@ -288,19 +230,7 @@ export COMPUTER_PORT SUPERVISOR_PORT
 COMPOSE_PROGRESS=quiet docker compose up -d --build "${SERVICES[@]}" >/dev/null
 wait_for "http://localhost:$COMPUTER_PORT/health" "agent-computer"
 
-# Resolved at the top, where the default that .env deliberately does not carry is applied. Reading
-# .env again here would have demanded the line be present in a file the comment above that default
-# says must not contain it, which is how this came to refuse every fresh clone: `cp .env.example
-# .env` leaves it commented out, so the grep matched nothing.
-#
-# It failed silently, too. Under `set -o pipefail` a grep that matches nothing fails its whole
-# pipeline, and `set -e` then aborts the assignment before the check below could say why. The same
-# grep survives inside `setting()` only because `local v="$(...)"` takes `local`'s own exit status
-# and masks it. So: report what was resolved, and do not re-read the file.
-# The fallback stays outside the expansion: inside "${VAR:-...}" bash reads an apostrophe as an opening
-# quote, which swallowed the script up to the next one and ran the words in later comments.
-MANAGED_ENDPOINT_LINE="none (the built-in Bot runs in the server)"
-green "  managed coworker endpoint: ${MANAGED_AGENT_AG_UI_URL:-$MANAGED_ENDPOINT_LINE}"
+green "  built-in Bot runtime: embedded in server"
 
 # Automatic Learning collects nothing until a container is assigned. The server assigns this
 # project's `openbot` container on its own once it exists (server/src/learning/auto-assign.ts), but

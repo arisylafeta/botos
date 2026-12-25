@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
-import { retireReplacedKey } from "../src/agents/auth-header";
 import { createAgentRoutes } from "../src/agents/routes";
 import type { AuditEventInput, AuditStore } from "../src/audit";
 import type { AppVariables } from "../src/auth/guards";
@@ -34,8 +33,6 @@ function app(overrides: Record<string, unknown> = {}) {
     setHidden: async () => undefined,
     setPinned: async () => undefined,
     softDelete: async () => undefined,
-    issueCallbackToken: async () => "the-token-nobody-records",
-    revokeCallbackToken: async () => undefined,
     ...overrides,
   } as never;
 
@@ -44,7 +41,7 @@ function app(overrides: Record<string, unknown> = {}) {
     await next();
   };
 
-  const routes = createAgentRoutes(store, requireUser, true, auditStore);
+  const routes = createAgentRoutes(store, requireUser, auditStore);
   return { rows, hono: new Hono().route("/api/agents", routes) };
 }
 
@@ -65,48 +62,15 @@ const json = (body: Record<string, unknown>) => ({
 });
 
 describe("what a Bot is, on the trail", () => {
-  test("creating one records the endpoint it was pointed at", async () => {
-    const { rows, hono } = app();
-
-    await hono.request(
-      "http://t/api/agents",
-      json({ endpoint: "https://partner.example/ag-ui" }),
-    );
-
-    expect(rows[0]?.eventType).toBe("bot.created");
-    expect(rows[0]?.targetId).toBe("bot-1");
-    expect(rows[0]?.payload.endpoint).toBe("https://partner.example/ag-ui");
-    expect(rows[0]?.actorUserId).toBe("u1");
-  });
-
-  test("repointing one records where to", async () => {
-    // The dangerous edit. It decides which host conversation content is sent to.
-    const { rows, hono } = app();
-
-    await hono.request("http://t/api/agents/bot-1", {
-      ...json({ endpoint: "https://elsewhere.example/ag-ui" }),
-      method: "PATCH",
-    });
-
-    expect(rows[0]?.eventType).toBe("bot.updated");
-    expect(rows[0]?.payload.endpoint).toBe("https://elsewhere.example/ag-ui");
-  });
-
-  /*
-   * The other dangerous edit, and the one the trail was silent about.
-   *
-   * `visibility` is not a display preference. `accessFilter` admits a public coworker to every
-   * signed-in person, and `canRunAgent` is `canAccessAgent`, so public hands everybody in the
-   * deployment the right to act as this Bot and spend the connector grants it holds. It is one click
-   * in the coworker dialog.
-   */
   test("creating one records who may reach it", async () => {
     const { rows, hono } = app();
 
     await hono.request("http://t/api/agents", json({ visibility: "private" }));
 
     expect(rows[0]?.eventType).toBe("bot.created");
+    expect(rows[0]?.targetId).toBe("bot-1");
     expect(rows[0]?.payload.visibility).toBe("private");
+    expect(rows[0]?.actorUserId).toBe("u1");
   });
 
   test("opening one to the whole deployment says so", async () => {
@@ -122,8 +86,6 @@ describe("what a Bot is, on the trail", () => {
   });
 
   test("an edit that leaves it private says that too", async () => {
-    // Carried on every row rather than only on the row that moved it: reading the trail forward has
-    // to tell you what was reachable at each point, and the route has no before to compare against.
     const { rows, hono } = app();
 
     await hono.request("http://t/api/agents/bot-1", {
@@ -134,47 +96,11 @@ describe("what a Bot is, on the trail", () => {
     expect(rows[0]?.payload.visibility).toBe("private");
   });
 
-  test("a replaced key is noted and never recorded", async () => {
-    const { rows, hono } = app();
-
-    await hono.request("http://t/api/agents/bot-1", {
-      ...json({
-        endpoint: "https://partner.example/ag-ui",
-        auth: { header: "Authorization", value: "Bearer sk-do-not-log-me" },
-      }),
-      method: "PATCH",
-    });
-
-    expect(rows[0]?.payload.keyReplaced).toBe(true);
-    expect(JSON.stringify(rows[0]?.payload)).not.toContain("sk-do-not-log-me");
-  });
-
-  test("issuing a callback token records that, never the token", async () => {
-    // A trail that records credentials is a credential store with worse access control.
-    const { rows, hono } = app();
-
-    const response = await hono.request(
-      "http://t/api/agents/bot-1/callback-token",
-      { method: "POST" },
-    );
-
-    expect(await response.json()).toEqual({
-      token: "the-token-nobody-records",
-    });
-    expect(rows[0]?.eventType).toBe("bot.callback_token_issued");
-    expect(JSON.stringify(rows[0])).not.toContain("the-token-nobody-records");
-  });
-
   test.each([
     ["/api/agents/bot-1/hide", "POST", "bot.hidden"],
     ["/api/agents/bot-1/unhide", "POST", "bot.unhidden"],
     ["/api/agents/bot-1/pin", "POST", "bot.pinned"],
     ["/api/agents/bot-1/unpin", "POST", "bot.unpinned"],
-    [
-      "/api/agents/bot-1/callback-token",
-      "DELETE",
-      "bot.callback_token_revoked",
-    ],
     ["/api/agents/bot-1", "DELETE", "bot.deleted"],
   ])("%s writes %s", async (path, method, eventType) => {
     const { rows, hono } = app();
@@ -264,7 +190,6 @@ describe("what a Bot is, on the trail", () => {
     const routes = createAgentRoutes(
       { setHidden: async () => undefined } as never,
       requireUser,
-      true,
       failing,
     );
     const hono = new Hono<{ Variables: AppVariables }>().route(
@@ -277,80 +202,5 @@ describe("what a Bot is, on the trail", () => {
     });
 
     expect(response.status).toBe(204);
-  });
-});
-
-/**
- * Rotating a key is the standard answer to a suspected leak, and it only answers it if the old one
- * stops working. Editing a Bot's key wrote a new vault row and repointed the agent at it, leaving
- * the previous one decryptable and still valid with nothing listing it.
- */
-describe("retiring the key an edit replaced", () => {
-  function vault() {
-    const revoked: string[] = [];
-    return {
-      revoked,
-      store: { revoke: async (id: string) => void revoked.push(id) },
-    };
-  }
-
-  test("revokes the one that was replaced", async () => {
-    const { revoked, store } = vault();
-
-    await retireReplacedKey(
-      store,
-      { auth: { credentialId: "old-key" } },
-      { auth: { credentialId: "new-key" } },
-    );
-
-    expect(revoked).toEqual(["old-key"]);
-  });
-
-  test("never revokes the one just stored", async () => {
-    // The direction that would be a catastrophe: the Bot would stop working the moment its key was
-    // rotated, and the leaked one would be the survivor.
-    const { revoked, store } = vault();
-
-    await retireReplacedKey(
-      store,
-      { auth: { credentialId: "same-key" } },
-      { auth: { credentialId: "same-key" } },
-    );
-
-    expect(revoked).toEqual([]);
-  });
-
-  test("does nothing when there was no key before", async () => {
-    const { revoked, store } = vault();
-
-    await retireReplacedKey(store, {}, { auth: { credentialId: "new-key" } });
-
-    expect(revoked).toEqual([]);
-  });
-
-  test("retires the key when a Bot is removed entirely", async () => {
-    // Deleting the Bot was the last chance anybody had to retire its credential.
-    const { revoked, store } = vault();
-
-    await retireReplacedKey(store, { auth: { credentialId: "old-key" } }, {});
-
-    expect(revoked).toEqual(["old-key"]);
-  });
-
-  test("a vault that refuses does not fail the edit", async () => {
-    // The new key is stored and the Bot works. This is loud and it is not fatal.
-    const store = {
-      revoke: async () => {
-        throw new Error("the vault is unavailable");
-      },
-    };
-
-    await expect(
-      retireReplacedKey(
-        store,
-        { auth: { credentialId: "old-key" } },
-        { auth: { credentialId: "new-key" } },
-      ),
-    ).resolves.toBeUndefined();
   });
 });

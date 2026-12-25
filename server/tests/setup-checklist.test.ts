@@ -451,10 +451,8 @@ const SENTINELS = {
   OPENTAG_SHARED_SECRET: "sentinel-opentag-secret-0123456789abcdef",
   COMPUTER_TOKEN: "sentinel-computer-token-5c90",
   SUPERVISOR_TOKEN: "sentinel-supervisor-token-a1d4",
-  MANAGED_AGENT_TOKEN: "sentinel-managed-agent-token-66e2",
   GOOGLE_OAUTH_CLIENT_SECRET: "sentinel-google-secret-3f17",
   BETTER_AUTH_SECRET: "sentinel-better-auth-secret-long-enough-9a0b",
-  AGENT_TOOL_TOKEN: "sentinel-agent-tool-token-8812",
   WORKER_SHARED_SECRET: "sentinel-worker-secret-c4e0",
 };
 

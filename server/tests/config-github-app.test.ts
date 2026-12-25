@@ -13,8 +13,6 @@ const baseEnvironment = {
   INTELLIGENCE_GATEWAY_WS_URL: "ws://localhost:7103",
   INTELLIGENCE_API_KEY: "tenant-api-key",
   COPILOTKIT_LICENSE_TOKEN: "license-token",
-  MANAGED_AGENT_AG_UI_URL: " http://localhost:4200/ag-ui ",
-  MANAGED_AGENT_TOKEN: "managed-agent-token",
 };
 
 /** Single-user mode has no sign-in, so nothing supplies BETTER_AUTH_URL and no public URL resolves. */

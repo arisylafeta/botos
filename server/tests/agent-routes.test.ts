@@ -215,8 +215,6 @@ describe("agent input parser", () => {
         avatarSeed: "forged-avatar",
         deletedAt: "now",
         systemOwned: true,
-        // `endpoint` is a real field for BYO-agent; validation protects it rather than refusing it
-        // as a forged field. See agent-endpoint.test.ts.
         endpoint: "https://agents.example.com/ag-ui",
       }),
     ).toEqual({
@@ -226,7 +224,6 @@ describe("agent input parser", () => {
         title: "Finance Operations",
         roleDescription: "Reviews receipts.",
         visibility: "private",
-        endpoint: "https://agents.example.com/ag-ui",
       },
     });
   });
@@ -504,8 +501,9 @@ describe("agent lifecycle routes", () => {
           systemOwned: false,
           canManage: true,
           mine: true,
-          builtIn: false,
+          builtIn: true,
           endpoint: null,
+          framework: "Supabots",
           runsOnOpenBotModel: true,
           keyFromOpenBot: false,
           hasAuth: false,
@@ -528,8 +526,9 @@ describe("agent lifecycle routes", () => {
           systemOwned: false,
           canManage: false,
           mine: false,
-          builtIn: false,
+          builtIn: true,
           endpoint: null,
+          framework: "Supabots",
           runsOnOpenBotModel: true,
           keyFromOpenBot: false,
           hasAuth: false,
@@ -552,8 +551,9 @@ describe("agent lifecycle routes", () => {
           systemOwned: true,
           canManage: false,
           mine: false,
-          builtIn: false,
+          builtIn: true,
           endpoint: null,
+          framework: "Supabots",
           runsOnOpenBotModel: true,
           keyFromOpenBot: false,
           hasAuth: false,
@@ -661,14 +661,13 @@ describe("agent lifecycle routes", () => {
       expect(response.status).toBe(method === "POST" ? 201 : 200);
     }
 
-    // The endpoint reaches the store because it is a real field; everything else forged does not.
-    const expected = {
-      ...validInput,
-      endpoint: "https://agents.example.com/ag-ui",
-    };
     expect(store.calls).toEqual([
-      ["create", actor, expected],
-      ["update", actor, "agent-1", expected],
+      [
+        "create",
+        actor,
+        { ...validInput, systemPrompt: validInput.roleDescription },
+      ],
+      ["update", actor, "agent-1", validInput],
     ]);
   });
 
@@ -843,7 +842,7 @@ describe("which Bots a Bot may hand work to", () => {
   } as const;
 
   function appWith(
-    handoff: Parameters<typeof createAgentRoutes>[5],
+    handoff: Parameters<typeof createAgentRoutes>[3],
     who: { id: string; email: string; role: "admin" | "user" } = admin,
   ) {
     const app = new Hono<{ Variables: AppVariables }>();
@@ -854,17 +853,7 @@ describe("which Bots a Bot may hand work to", () => {
       context.set("actor", who);
       await next();
     };
-    app.route(
-      "/",
-      createAgentRoutes(
-        fakeStore(),
-        asWho,
-        false,
-        undefined,
-        new Set(),
-        handoff,
-      ),
-    );
+    app.route("/", createAgentRoutes(fakeStore(), asWho, undefined, handoff));
     return app;
   }
 
@@ -933,9 +922,7 @@ describe("which Bots a Bot may hand work to", () => {
           },
         }),
         requireUser,
-        false,
         undefined,
-        new Set(),
         { enabled: true, reachableFrom: async () => ["knowledge"] },
       ),
     );
@@ -963,12 +950,9 @@ test("agents: making a Bot public that uses a shared app says what needs approva
     createAgentRoutes(
       store,
       requireUser,
-      false,
       undefined,
-      new Set(),
       undefined,
       false,
-      undefined,
       sharedUse,
     ),
   );

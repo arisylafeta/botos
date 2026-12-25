@@ -110,7 +110,6 @@ mod security_floor_ipc {
                     "root": self.root, "apiUrl": "https://intelligence.example.test",
                     "gatewayWsUrl": "wss://gateway.example.test",
                     "model": {"provider": "openai-compatible", "login": "endpoint", "baseUrl": "http://127.0.0.1:11434/v1", "model": "synthetic-model", "apiKey": ""},
-                    "harness": null,
                 }),
             )
         }

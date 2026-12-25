@@ -39,12 +39,6 @@ const ROSTER = [
     visibility: "public",
   },
   {
-    id: "picked-harness",
-    name: "OpenBot",
-    roleDescription: "the package-selected harness",
-    visibility: "public",
-  },
-  {
     id: "risk-analyst",
     name: "Risk Analyst",
     roleDescription: "regulatory and compliance questions",
@@ -67,9 +61,6 @@ function profile(input: {
   return {
     avatarSeed: input.id,
     deletedAt: null,
-    endpoint: input.id === "picked-harness" ? "http://127.0.0.1:4201" : null,
-    hasAuth: false,
-    hasCallbackToken: false,
     hidden: false,
     pinned: false,
     isolated: false,
@@ -162,26 +153,7 @@ async function post(
 }
 
 describe("choosing the default route target", () => {
-  test("prefers the package-picked harness over earlier public coworkers", () => {
-    expect(
-      defaultRoutingProfile([
-        profile({
-          id: "general-assistant",
-          name: "General Assistant",
-          roleDescription: "everyday work",
-          visibility: "public",
-        }),
-        profile({
-          id: "picked-harness",
-          name: "OpenBot",
-          roleDescription: "the package-selected harness",
-          visibility: "public",
-        }),
-      ])?.id,
-    ).toBe("picked-harness");
-  });
-
-  test("keeps the existing public then first fallback when no package pick exists", () => {
+  test("prefers the first public coworker then first fallback", () => {
     expect(
       defaultRoutingProfile([
         profile({
@@ -200,12 +172,12 @@ describe("choosing the default route target", () => {
     ).toBe("shared-bot");
   });
 
-  test("the route endpoint passes the package pick as the router default", async () => {
+  test("the route endpoint passes the first public coworker as the router default", async () => {
     const { server, defaults } = app({ undecided: "unconfident" });
 
     await post(server, { text: "show me hacker news" });
 
-    expect(defaults).toEqual(["picked-harness"]);
+    expect(defaults).toEqual(["general-assistant"]);
   });
 });
 

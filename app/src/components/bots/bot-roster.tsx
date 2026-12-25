@@ -26,7 +26,6 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
 import { groupRoster } from "@/lib/agents/roster";
-import { shownSubtitle } from "@/lib/agents/subtitle";
 import {
   type BotAttention,
   botAttentionQueryOptions,
@@ -207,7 +206,7 @@ function BotRow({
   // Paused is its own pill on the row, so the summary leaves it out.
   const summary = state ? attentionSummary(state, stopped(agent.id)) : "";
   const waiting = state ? waitingOnYou(state) : 0;
-  const line = summary || shownSubtitle(agent.title);
+  const line = summary || agent.title;
   return (
     <Item
       className="flex-nowrap"

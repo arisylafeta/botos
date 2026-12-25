@@ -68,7 +68,6 @@ import {
   agentQueryOptions,
   type AgentProfile as Bot,
 } from "@/lib/agents/queries";
-import { shownSubtitle } from "@/lib/agents/subtitle";
 import { botAppsQueryOptions } from "@/lib/app-access/queries";
 import { markFor } from "@/lib/marks";
 import { mediaSettingsQueryOptions } from "@/lib/media/settings";
@@ -239,12 +238,12 @@ function Hero({ profile }: { profile: Bot }) {
   const updateProfile = useMutation(updateAgentMutationOptions(queryClient));
   const [editingIdentity, setEditingIdentity] = useState(false);
   const [nameDraft, setNameDraft] = useState(profile.name);
-  const [titleDraft, setTitleDraft] = useState(shownSubtitle(profile.title));
+  const [titleDraft, setTitleDraft] = useState(profile.title);
 
   const startIdentityEdit = () => {
     updateProfile.reset();
     setNameDraft(profile.name);
-    setTitleDraft(shownSubtitle(profile.title));
+    setTitleDraft(profile.title);
     setEditingIdentity(true);
   };
 
@@ -252,9 +251,7 @@ function Hero({ profile }: { profile: Bot }) {
     const nextName = nameDraft.trim();
     const nextTitle = titleDraft.trim();
     if (!nextName) return;
-    const preservedTitle =
-      nextTitle === shownSubtitle(profile.title) ? profile.title : nextTitle;
-    if (nextName === profile.name && preservedTitle === profile.title) {
+    if (nextName === profile.name && nextTitle === profile.title) {
       setEditingIdentity(false);
       return;
     }
@@ -263,7 +260,7 @@ function Hero({ profile }: { profile: Bot }) {
         agentId: profile.id,
         input: profileUpdateInput(profile, {
           name: nextName,
-          title: preservedTitle,
+          title: nextTitle,
         }),
       });
       setEditingIdentity(false);
@@ -410,7 +407,7 @@ function Hero({ profile }: { profile: Bot }) {
           </div>
           {profile.title ? (
             <p className="w-full text-balance text-[13px] text-muted-foreground">
-              {shownSubtitle(profile.title)}
+              {profile.title}
             </p>
           ) : null}
         </div>

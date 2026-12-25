@@ -10,7 +10,6 @@ import {
   useEarlyDownloads,
 } from "./EarlyDownloads";
 import { handover } from "./handover";
-import { currentChoice, DEFAULT_HARNESS, type HarnessChoice } from "./harness";
 import { isHttpEndpointUrl } from "./http-endpoint-url";
 import {
   LocalIntelligence,
@@ -65,7 +64,6 @@ import {
 import { ShuttingDown, useQuitStatus } from "./ShuttingDown";
 import { StartFresh } from "./StartFresh";
 import {
-  harnessChoiceEvent,
   modelChoiceEvent,
   recordSetupEvent,
   type SetupStep,
@@ -85,8 +83,8 @@ type AlreadyConfigured = {
   values: Record<string, string>;
   saved: NonNullable<HeldConfiguration["saved"]>;
   /** Reported only for an installation with a local Intelligence stack recorded. */
-  launch?: { harness: HarnessChoice | null } | null;
-  installation?: { harness: HarnessChoice | null } | null;
+  launch?: Record<string, unknown> | null;
+  installation?: Record<string, unknown> | null;
   autoStart?: boolean;
   /** The local evaluation's checkpoint, when this installation has one. */
   localEval?: {
@@ -106,12 +104,8 @@ type ReleaseOutcome = ReleaseMove & {
   notice?: Problem | null;
 };
 
-function installationKeyFor(root: string, harness: HarnessChoice | null) {
-  return JSON.stringify([
-    root.trim(),
-    harness?.id ?? DEFAULT_HARNESS,
-    harness?.agentUrl?.trim() ?? "",
-  ]);
+function installationKeyFor(root: string) {
+  return JSON.stringify([root.trim()]);
 }
 
 /**
@@ -421,16 +415,6 @@ function LocalSetup({
   const [localConnected, setLocalConnected] = useState(false);
   // A relaunch found a connected stack it may start.
   const [localAutoStart, setLocalAutoStart] = useState(false);
-  /*
-   * Which Bot and which model, as two separate answers.
-   *
-   * Held here rather than inside the screens so going Back does not lose what was already chosen:
-   * the flow is resumable at the screen it stopped on, and a wizard that asks twice is one nobody
-   * finishes. `null` means not answered yet, which is what decides the screen below.
-   */
-  const [harness, setHarness] = useState<HarnessChoice | null>({
-    id: DEFAULT_HARNESS,
-  });
   const [model, setModel] = useState<ModelChoice | null>(null);
   /*
    * The model as of the latest choice, without waiting for a render.
@@ -475,7 +459,7 @@ function LocalSetup({
     key: string;
     status: "preparing" | "complete" | "failed";
   } | null>(null);
-  const installationKey = installationKeyFor(root, harness);
+  const installationKey = installationKeyFor(root);
   const installationReady =
     preparation?.key === installationKey && preparation.status === "complete";
   /*
@@ -673,16 +657,16 @@ function LocalSetup({
   }, [root, intelligenceOffered]);
   // Stop OpenBot was chosen in this window: nothing local starts again on its own.
   const stoppedByChoice = useRef(false);
-  const credentialContext = useRef([root, model, harness, step]);
+  const credentialContext = useRef([root, model, step]);
   useEffect(() => {
-    const next = [root, model, harness, step];
+    const next = [root, model, step];
     if (
       next.some((value, index) => value !== credentialContext.current[index])
     ) {
       credentialContext.current = next;
       setFailure(null);
     }
-  }, [root, model, harness, step]);
+  }, [root, model, step]);
 
   // Windows is busy installing an update, which holds the Windows check (`setup:windows-busy`).
   const [windowsBusy, setWindowsBusy] = useState(false);
@@ -840,9 +824,7 @@ function LocalSetup({
         ).catch(() => false);
         if (!active) return;
         if (installed) {
-          const saved = installed.harness && currentChoice(installed.harness);
-          const key = installationKeyFor(found, saved);
-          setHarness(saved);
+          const key = installationKeyFor(found);
           setPreparation({ key, status: "complete" });
           if (configured?.localEval) {
             setModel(resumedModel);
@@ -919,9 +901,9 @@ function LocalSetup({
   }, [recoverFromStart, checkWindows]);
 
   /** True when the installation completed. */
-  async function install(nextHarness = harness): Promise<boolean> {
+  async function install(): Promise<boolean> {
     if (busy || !root.trim()) return false;
-    const installationKey = installationKeyFor(root, nextHarness);
+    const installationKey = installationKeyFor(root);
     setBusy(true);
     setFailure(null);
     setRecoveryFailure(null);
@@ -938,7 +920,6 @@ function LocalSetup({
     try {
       await invoke("prepare_installation", {
         root: root.trim(),
-        harness: nextHarness,
       });
       setSteps((current) => settleProgress(current));
       setPreparation({ key: installationKey, status: "complete" });
@@ -972,16 +953,14 @@ function LocalSetup({
   /** `again`: what was recorded as installed is not what this app starts, so install anyway. */
   function beginLocalInstall(again = false): Promise<boolean> {
     if (localInstall.current) return localInstall.current;
-    const choice = { id: DEFAULT_HARNESS };
-    setHarness(choice);
     if (
       !again &&
-      preparation?.key === installationKeyFor(root, choice) &&
+      preparation?.key === installationKeyFor(root) &&
       preparation.status === "complete"
     ) {
       return Promise.resolve(true);
     }
-    const started = install(choice).then((ok) => {
+    const started = install().then((ok) => {
       // A failed install is started again by the next Install, not remembered.
       if (!ok) localInstall.current = null;
       return ok;
@@ -1074,9 +1053,6 @@ function LocalSetup({
         // implies. Sending a bare key here is what made `ANTHROPIC_API_KEY` and a plan token
         // expressible at the same time.
         model: nextModel,
-        // By id only. The image, the port and how it is dialled are facts about the harness, and
-        // the window carrying them would be a second list to keep in step with the catalogue.
-        harness,
       };
       // The installation runs this app's own release: one that does not is upgraded as part of
       // this Start. An upgrade that fails is undone and the version it had starts instead.
@@ -1369,8 +1345,6 @@ function LocalSetup({
 
   /** The first screen's Install, once this computer is ready for it. */
   function installHere() {
-    // The default Bot, recorded as a choice of it would be.
-    recordSetupEvent(harnessChoiceEvent(DEFAULT_HARNESS));
     // The account is the first screen; OpenBot installs behind it meanwhile.
     setStep("account");
     void beginLocalInstall();

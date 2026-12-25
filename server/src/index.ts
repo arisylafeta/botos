@@ -353,7 +353,6 @@ import {
   PRIVATE_SHARE_TOOL_REF,
 } from "./proactive/private-share";
 import {
-  guardProactiveCallback,
   restrictCoordinationForRun,
   restrictToolsForRun,
 } from "./proactive/restriction";
@@ -570,20 +569,9 @@ const learningSettings = withLearningAutoAssign(
 );
 learningAutoAssign.start();
 await initializeDevActorUser(database, config.singleUser);
-// The vault, built before the agent store because a customer's agent may sit behind a key and that
-// key belongs here rather than on the agent row. See agents/auth-header.ts.
 const credentialStore = createCredentialStore(database);
 const identityStore = createIdentityStore(database, credentialStore);
-const agentVault = {
-  store: credentialStore,
-  reader: credentialStore,
-  encryptionKey: config.keyEncryptionKey,
-};
-const agentProfileStore = createAgentProfileStore(
-  database,
-  config.managedAgent?.endpoint,
-  agentVault,
-);
+const agentProfileStore = createAgentProfileStore(database);
 // Read here rather than beside the synchronise below, because the package names the deployment and
 // the channel store needs that name before it can mint a thread id.
 const tenantPackage = await loadTenantPackage(config.tenantPackageDirectory);
@@ -626,11 +614,7 @@ const channelActivityListener = await startChannelActivityListener(
   channelEvents,
 );
 const roleRepository = createRoleRepository(database);
-const loadAgentsForActor = createRuntimeAgentLoader(
-  database,
-  agentVault,
-  config.managedAgent,
-);
+const loadAgentsForActor = createRuntimeAgentLoader(database);
 await synchronizeTenantPackage(database, tenantPackage);
 /*
  * Built before `auth`, because the deny list is consulted during sign-in and the store is what
@@ -2465,12 +2449,6 @@ const agentFetch = createAgentFetch({
   allowPrivateHosts: config.computer?.allowPrivateHosts === true,
   // Named addresses are reachable on every hop, not only the one that was registered.
   allowedHosts: config.agentEndpointAllowedHosts,
-  // The deployment's own agent, at exactly its configured addresses: a local deployment keeps it
-  // on loopback, which the private-network check would otherwise refuse on every run.
-  managedEndpoints: [
-    config.managedAgent?.endpoint,
-    config.managedAgent?.alsoRun,
-  ].filter((url): url is URL => url !== undefined),
   // An agent the person runs on their own loopback, reached from this server's container.
   ...(config.thisMachineHost
     ? { thisMachineHost: config.thisMachineHost }
@@ -3659,49 +3637,7 @@ const app = createApp(
   // desktop worker must authenticate with a fresh token for this run.
   hostAccessBroker,
   process.env.SUPABOTS_DESKTOP_HOST_TOKEN,
-  async (input) => {
-    const proactiveRefusal = await guardProactiveCallback(input, checkInScope);
-    if (proactiveRefusal) return proactiveRefusal;
-    const coordinated = await coordination.call(input);
-    if (coordinated) return coordinated;
-    const followUp = wakeUpTools({
-      store: wakeUpStore,
-      ownerUserId: input.actorId,
-      agentId: input.botId,
-      ...(input.initiator ? { initiator: input.initiator } : {}),
-    }).find((candidate) => candidate.name === input.name);
-    if (followUp) {
-      const text = await followUp.execute(input.args);
-      return { text, isError: text.startsWith(REFUSAL_MARKER) };
-    }
-    const { name, args, botId, actorId, initiator } = input;
-    const memory = offeredMemoryTools(config.edition, {
-      store: personalMemoryStore,
-      ingestion: memoryIngestion,
-      ownerUserId: actorId,
-      agentId: botId,
-    }).find((candidate) => candidate.name === name);
-    if (memory) {
-      const text = await memory.execute(args);
-      return { text, isError: text.startsWith(REFUSAL_MARKER) };
-    }
-    if (!name.startsWith("host_")) return null;
-    const tool = hostAccessTools({
-      broker: hostAccessBroker,
-      botId,
-      actorId,
-      auditStore: bootAuditStore,
-      ...(initiator ? { initiator } : {}),
-    }).find((candidate) => candidate.name === name);
-    if (!tool) {
-      return {
-        text: `${REFUSAL_MARKER} That host tool is not available for this Bot right now.`,
-        isError: true,
-      };
-    }
-    const text = await tool.execute(args);
-    return { text, isError: text.startsWith(REFUSAL_MARKER) };
-  },
+  undefined,
   // The app directory, behind the same client the plugin store and the transport already share.
   // Absent without a key, which leaves the routes reporting no broker rather than listing apps
   // nobody could connect.

@@ -19,10 +19,7 @@ import { createVoiceSessionStore } from "../src/voice/sessions";
 import { TEST_POOL, testDatabaseUrl } from "./support/database";
 
 const database = createDatabase(testDatabaseUrl(), TEST_POOL);
-const profiles = createAgentProfileStore(
-  database,
-  new URL("https://managed.example.test/ag-ui"),
-);
+const profiles = createAgentProfileStore(database);
 const channelStore = createChannelStore(
   database,
   profiles,

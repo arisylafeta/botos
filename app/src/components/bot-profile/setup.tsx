@@ -1,12 +1,9 @@
-import { isBuiltInHarnessName } from "@openbot/shared/harnesses";
 import {
   IconChevronRight,
-  IconCpu,
   IconDeviceDesktop,
   IconEye,
   IconId,
   IconNotes,
-  IconPlugConnected,
   IconShieldCheck,
   IconTag,
   IconTextCaption,
@@ -14,7 +11,6 @@ import {
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Fragment, useState } from "react";
 import type { ZodType } from "zod";
-import { CallbackTokenPanel } from "@/components/agents/callback-token-panel";
 import { ChoiceSelect } from "@/components/bots/choice-select";
 import { FormDialog } from "@/components/bots/form-dialog";
 import { BotRows } from "@/components/bots/liquid";
@@ -47,7 +43,6 @@ import {
 } from "@/lib/agents/isolation";
 import { updateAgentMutationOptions } from "@/lib/agents/mutations";
 import type { AgentProfile } from "@/lib/agents/queries";
-import { shownSubtitle } from "@/lib/agents/subtitle";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
 import { myCapabilitiesQueryOptions } from "@/lib/enterprise/queries";
 import { cn } from "@/lib/utils";
@@ -106,20 +101,9 @@ export function SetupSections({ agent }: { agent: AgentProfile }) {
       input: profileUpdateInput(agent, patch),
     });
   const open = TEXT_FIELDS.find((entry) => entry.field === editing);
-  /*
-   * The subtitle as a person reads it everywhere else (lib/agents/subtitle.ts). Saved back unchanged,
-   * it stays as stored: the Bot is told the stored subtitle, and a save of the shown wording would
-   * change that.
-   */
-  const shown = (field: TextField) =>
-    field === "title" ? shownSubtitle(agent.title) : agent[field];
+  const shown = (field: TextField) => agent[field];
   const saveText = (field: TextField, value: string) =>
-    save({
-      [field]:
-        field === "title" && value === shownSubtitle(agent.title)
-          ? agent.title
-          : value,
-    });
+    save({ [field]: value });
   const fields = TEXT_FIELDS.filter(
     ({ field }) =>
       field !== "instructions" || typeof agent.instructions === "string",
@@ -203,7 +187,6 @@ export function SetupSections({ agent }: { agent: AgentProfile }) {
           ) : null}
         </BotRows>
       </PageSection>
-      <ConnectionSection agent={agent} />
       {open ? (
         <EditTextDialog
           label={open.label}
@@ -465,63 +448,5 @@ function EditTextDialog({
         />
       )}
     </FormDialog>
-  );
-}
-
-/**
- * Where it runs. A built-in Bot runs on the deployment's own Bot, whose process already holds the
- * deployment's tool credential, so there is nothing to connect. When it runs on an engine other
- * than OpenBot's own agent (a Bot made from New Bot runs on LangGraph (TypeScript)), the Bot API
- * names it as the Bot's framework, and a row under Built in says so.
- */
-function ConnectionSection({ agent }: { agent: AgentProfile }) {
-  const builtIn = !agent.endpoint || agent.builtIn;
-  const engine =
-    builtIn && agent.framework && !isBuiltInHarnessName(agent.framework)
-      ? agent.framework
-      : undefined;
-  return (
-    <PageSection title="Connection">
-      <BotRows>
-        <Item size="sm">
-          <ItemMedia variant="icon">
-            <IconPlugConnected />
-          </ItemMedia>
-          <ItemContent>
-            <ItemTitle>{builtIn ? "Built in" : "Agent URL"}</ItemTitle>
-            <ItemDescription
-              className={
-                builtIn ? "text-pretty" : "line-clamp-none break-all font-mono"
-              }
-            >
-              {builtIn
-                ? "Runs inside Supabots. There's nothing to connect."
-                : agent.endpoint}
-            </ItemDescription>
-          </ItemContent>
-        </Item>
-        {engine ? (
-          <>
-            <Separator />
-            <Item size="sm">
-              <ItemMedia variant="icon">
-                <IconCpu />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>Runs on</ItemTitle>
-                <ItemDescription>{engine}</ItemDescription>
-              </ItemContent>
-            </Item>
-          </>
-        ) : null}
-      </BotRows>
-      {!builtIn && agent.canManage ? (
-        <CallbackTokenPanel
-          agentId={agent.id}
-          hasToken={agent.hasCallbackToken}
-          fromOpenBot={agent.keyFromOpenBot === true}
-        />
-      ) : null}
-    </PageSection>
   );
 }

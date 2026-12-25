@@ -1380,16 +1380,6 @@ describe("API v2 Core — Review Regressions (#1–#9)", () => {
       },
     );
     await assertProblem(profRes, 403, "admin_only");
-
-    const delRes = await memberApp.request(
-      "http://openbot.test/api/v2/organizations/default/bots/bot-1/delegation",
-      {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ mode: "auto" }),
-      },
-    );
-    await assertProblem(delRes, 403, "forbidden");
   });
 
   test("#8 304 Not Modified passes through without RFC-9457 conversion", async () => {

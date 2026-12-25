@@ -1,7 +1,5 @@
 import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
-import type { ManagedAgentConfig } from "../config";
 import { type RegisteredAgent, registeredAgentFromRow } from "../agent-builder";
-import type { CredentialSecretReader } from "../credentials";
 import type { Database } from "../db/client";
 import {
   agentProfiles,
@@ -11,8 +9,6 @@ import {
   channels,
 } from "../db/schema";
 import { teamBotAccess } from "../team-bots/access";
-import { agentAuthHeaders, authFromConfiguration } from "./auth-header";
-import { isManagedEndpoint } from "./managed-endpoint";
 import type { AgentActor } from "./profile-types";
 
 /**
@@ -22,13 +18,7 @@ import type { AgentActor } from "./profile-types";
  * read into the process for an actor who cannot see it, and "we fetched it but did not show it" is
  * the shape most accidental disclosures take.
  */
-export function createRuntimeAgentLoader(
-  database: Database,
-  /** Resolves a customer agent's key at load time. Absent means no agent can carry one. */
-  vault?: { reader: CredentialSecretReader; encryptionKey: string },
-  /** Secret for the deployment-managed Bot. Never sent to customer-owned endpoints. */
-  managedAgent?: ManagedAgentConfig,
-) {
+export function createRuntimeAgentLoader(database: Database) {
   return async (actor: AgentActor): Promise<RegisteredAgent[]> => {
     const [active, tombstones] = await Promise.all([
       selectActiveAgents(database, actor),
@@ -41,40 +31,6 @@ export function createRuntimeAgentLoader(
     for (const row of active) {
       const agent = registeredAgentFromRow(row);
       if (!agent) continue;
-      const isRemoteAgent =
-        agent.type === "remote_ag_ui" || agent.type === "remote_mastra";
-      // The key is resolved per load, rather than being cached on the row: revoking a
-      // credential then takes effect on the next run rather than on the next restart.
-      if (isRemoteAgent && vault) {
-        const headers = await agentAuthHeaders({
-          reader: vault.reader,
-          encryptionKey: vault.encryptionKey,
-          auth: authFromConfiguration(row.configuration),
-        });
-        if (headers) agent.headers = headers;
-      }
-      /*
-       * Every endpoint this deployment runs gets the token, not just the first one.
-       *
-       * Matching a single endpoint left the harness picked during setup without it: registered,
-       * addressable, routed to, and answering `401 unauthorised` to everything. Its container is
-       * this deployment's own, started on a port this deployment chose with this token in its
-       * environment, so it is the same relationship the Bot in the box has.
-       */
-      if (isRemoteAgent && managedAgent) {
-        // Config parses URLs, while package rows retain their original spelling. Compare both
-        // in canonical form so scheme/host case cannot silently drop the deployment token.
-        const ours = isManagedEndpoint(agent.endpoint, [
-          managedAgent.endpoint,
-          managedAgent.alsoRun,
-        ]);
-        if (ours) {
-          agent.headers = {
-            ...agent.headers,
-            "x-openbot-agent-token": managedAgent.token,
-          };
-        }
-      }
       registered.set(agent.id, agent);
     }
     for (const row of tombstones) {

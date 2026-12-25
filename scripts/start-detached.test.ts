@@ -59,8 +59,6 @@ test("startup closes updater pipes while its background services remain live", a
       "SUPABOTS_LEARNING_AUTO_ASSIGN=false",
       "COMPOSIO_API_KEY=synthetic-configured-key",
       "SUPABOTS_BROKER_PROVIDER=composio",
-      "MANAGED_AGENT_TOKEN=synthetic-managed-token",
-      "AGENT_TOOL_TOKEN=synthetic-tool-token",
     ].join("\n"),
   );
   // Answers start.sh's `psql -tAc "select to_regclass('public.<table>')"` the way psql does: the one

@@ -102,18 +102,6 @@ paths:
                   title: Finance Operations
                   roleDescription: Review receipts, categorize expenses, and prepare reimbursement reports.
                   visibility: private
-              ownAgent:
-                summary: An agent somebody runs themselves, behind a key.
-                value:
-                  name: Expense Review
-                  title: ''
-                  roleDescription: Review receipts.
-                  visibility: private
-                  endpoint: https://agents.example.com/ag-ui
-                  auth:
-                    header: Authorization
-                    value: Bearer example-key
-                  harness: langgraph
       responses:
         '201':
           description: The Bot was created.
@@ -278,68 +266,6 @@ paths:
           $ref: './common.yaml#/components/responses/ServerError'
         default:
           $ref: './common.yaml#/components/responses/UnexpectedError'
-  /api/v2/organizations/{organizationId}/bots/test-connection:
-    parameters:
-      - $ref: './common.yaml#/components/parameters/OrganizationId'
-    post:
-      tags: [Bots]
-      operationId: testBotConnection
-      summary: Test a Bot's address
-      description: >-
-        Send one short run to an AG-UI address from where OpenBot's runs will
-        reach it, before a Bot is saved with it, and say what came back. The
-        address is checked as saving checks it, so this can't reach an address
-        a Bot could not be saved with. A failed test is an answer, not an
-        error: ok is false and reason says what went wrong in words a person
-        can act on. An address this deployment runs is tried with the token
-        its runs use. Nothing is saved.
-      security:
-        - webSession: []
-        - appOAuth: [bots:write]
-        - apiKey: []
-      parameters:
-        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/BotConnectionTestRequest'
-            examples:
-              withKey:
-                value:
-                  endpoint: https://agents.example.com/ag-ui
-                  headers:
-                    Authorization: Bearer example-key
-      responses:
-        '200':
-          description: What the address answered, or why it couldn't be reached.
-          headers:
-            Cache-Control:
-              $ref: './common.yaml#/components/headers/PrivateNoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BotConnectionTest'
-              examples:
-                answered:
-                  $ref: '#/components/examples/BotConnectionAnswered'
-                refused:
-                  $ref: '#/components/examples/BotConnectionRefused'
-        '400':
-          $ref: './common.yaml#/components/responses/InvalidRequest'
-        '401':
-          $ref: './common.yaml#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/BotForbidden'
-        '404':
-          $ref: './common.yaml#/components/responses/OrganizationNotFound'
-        '409':
-          $ref: './common.yaml#/components/responses/IdempotencyConflict'
-        '500':
-          $ref: './common.yaml#/components/responses/ServerError'
-        default:
-          $ref: './common.yaml#/components/responses/UnexpectedError'
   /api/v2/organizations/{organizationId}/bots/{botId}/avatar:
     parameters:
       - $ref: './common.yaml#/components/parameters/OrganizationId'
@@ -375,6 +301,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/BotResponse'
+              examples:
+                updated:
+                  $ref: '#/components/examples/CreatedBot'
         '400':
           $ref: '#/components/responses/InvalidBot'
         '401':
@@ -608,99 +537,6 @@ paths:
           $ref: './common.yaml#/components/responses/Unauthenticated'
         '403':
           $ref: './common.yaml#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/BotNotFound'
-        '409':
-          $ref: './common.yaml#/components/responses/IdempotencyConflict'
-        '500':
-          $ref: './common.yaml#/components/responses/ServerError'
-        default:
-          $ref: './common.yaml#/components/responses/UnexpectedError'
-  /api/v2/organizations/{organizationId}/bots/{botId}/issue-callback-token:
-    parameters:
-      - $ref: './common.yaml#/components/parameters/OrganizationId'
-      - $ref: '#/components/parameters/BotId'
-    post:
-      tags: [Bots]
-      operationId: issueBotCallbackToken
-      summary: Issue a Bot's callback token
-      description: >-
-        Give a Bot a new credential for calling OpenBot's tools back, and
-        return it this once: it is never returned again, and the audit trail
-        records that one was issued, never what it is. Issuing one for a Bot
-        that has one replaces it, which is how a leaked token is retired. Only
-        whoever may manage the Bot may issue one.
-      security:
-        - webSession: []
-        - appOAuth: [bots:write]
-        - apiKey: []
-      parameters:
-        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
-      responses:
-        '200':
-          description: The new token, shown once.
-          headers:
-            Cache-Control:
-              $ref: './common.yaml#/components/headers/PrivateNoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BotCallbackToken'
-              examples:
-                issued:
-                  $ref: '#/components/examples/BotCallbackTokenExample'
-        '400':
-          $ref: './common.yaml#/components/responses/InvalidRequest'
-        '401':
-          $ref: './common.yaml#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/BotForbidden'
-        '404':
-          $ref: '#/components/responses/BotNotFound'
-        '409':
-          $ref: './common.yaml#/components/responses/IdempotencyConflict'
-        '500':
-          $ref: './common.yaml#/components/responses/ServerError'
-        default:
-          $ref: './common.yaml#/components/responses/UnexpectedError'
-  /api/v2/organizations/{organizationId}/bots/{botId}/revoke-callback-token:
-    parameters:
-      - $ref: './common.yaml#/components/parameters/OrganizationId'
-      - $ref: '#/components/parameters/BotId'
-    post:
-      tags: [Bots]
-      operationId: revokeBotCallbackToken
-      summary: Revoke a Bot's callback token
-      description: >-
-        Take away a Bot's credential for calling OpenBot's tools back. It can
-        still hold a conversation; it can't reach anything outside one. Only
-        whoever may manage the Bot may revoke it. Revoking a token that is not
-        there changes nothing.
-      security:
-        - webSession: []
-        - appOAuth: [bots:write]
-        - apiKey: []
-      parameters:
-        - $ref: './common.yaml#/components/parameters/IdempotencyKey'
-      responses:
-        '200':
-          description: The Bot, with no callback token.
-          headers:
-            Cache-Control:
-              $ref: './common.yaml#/components/headers/PrivateNoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/BotResponse'
-              examples:
-                revoked:
-                  $ref: '#/components/examples/CreatedBot'
-        '400':
-          $ref: './common.yaml#/components/responses/InvalidRequest'
-        '401':
-          $ref: './common.yaml#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/BotForbidden'
         '404':
           $ref: '#/components/responses/BotNotFound'
         '409':
@@ -1718,22 +1554,6 @@ components:
           $ref: '#/components/schemas/Bot'
         sharedApps:
           $ref: '#/components/schemas/SharedAppsAfterChange'
-    BotKey:
-      type: object
-      description: >-
-        A key the Bot's address sits behind. Write-only: stored encrypted and
-        never returned. A blank value sets no key.
-      additionalProperties: false
-      required: [value]
-      properties:
-        header:
-          type: string
-          pattern: ^[A-Za-z0-9-]*$
-          description: The header it is sent in. Blank or absent means Authorization.
-        value:
-          type: string
-          writeOnly: true
-          description: The header's value.
     BotName:
       type: string
       minLength: 1
@@ -1748,23 +1568,8 @@ components:
       minLength: 1
       maxLength: 1000
       description: >-
-        What it does, 1 to 1000 characters once trimmed. A Bot with no endpoint
-        runs on these words.
-    BotEndpoint:
-      type: string
-      description: >-
-        The AG-UI address it runs at: empty, or an absolute http or https
-        address, the only kinds the server has ever taken. Empty or absent on
-        create means it runs inside OpenBot; empty or absent on a change leaves
-        it as it is. An address that fits can still be refused: the server
-        refuses one this deployment may not reach, such as a private network
-        address on a deployment that keeps Bots off it.
-      anyOf:
-        - type: string
-          maxLength: 0
-        - type: string
-          format: uri
-          pattern: ^[Hh][Tt][Tt][Pp][Ss]?://
+        What it does, 1 to 1000 characters once trimmed. The Bot runs on these
+        words.
     BotIsolated:
       type: boolean
       description: >-
@@ -1870,10 +1675,6 @@ components:
           $ref: '#/components/schemas/BotRoleDescription'
         visibility:
           $ref: '#/components/schemas/BotVisibility'
-        endpoint:
-          $ref: '#/components/schemas/BotEndpoint'
-        auth:
-          $ref: '#/components/schemas/BotKey'
         isolated:
           $ref: '#/components/schemas/BotIsolated'
         instructions:
@@ -1886,10 +1687,7 @@ components:
             - $ref: '#/components/schemas/BotAvatarDesign'
             - type: 'null'
     CreateBotRequest:
-      description: >-
-        A new Bot: a Bot's fields, and the framework it is built on. One closed
-        object, not BotFields with harness added in an allOf, because each
-        closed part of an allOf would refuse the other's fields.
+      description: A new built-in Bot's fields.
       type: object
       additionalProperties: false
       required: [name, title, roleDescription, visibility]
@@ -1902,10 +1700,6 @@ components:
           $ref: '#/components/schemas/BotRoleDescription'
         visibility:
           $ref: '#/components/schemas/BotVisibility'
-        endpoint:
-          $ref: '#/components/schemas/BotEndpoint'
-        auth:
-          $ref: '#/components/schemas/BotKey'
         isolated:
           $ref: '#/components/schemas/BotIsolated'
         instructions:
@@ -1917,36 +1711,6 @@ components:
           oneOf:
             - $ref: '#/components/schemas/BotAvatarDesign'
             - type: 'null'
-        harness:
-          type: string
-          description: >-
-            The framework an agent somebody runs themselves is built on, by
-            its id in OpenBot's harness list (shared/harnesses.json), which
-            the server checks every create against. Empty means none was
-            named, as for an agent somebody already runs. "byo-url" is not
-            one: it names no framework. Kept only with an endpoint, with one
-            exception: "langgraph-ts" sent with no endpoint asks for a Bot
-            that runs inside OpenBot on OpenBot's own LangGraph (TypeScript)
-            engine, which is what the New Bot sheet sends. The deployment
-            decides what each run uses: a Claude plan keeps the Claude Agent
-            SDK engine, and an administrator may switch new Bots back to the
-            built-in agent.
-          enum:
-            - ''
-            - crewai
-            - llamaindex
-            - agno
-            - langgraph
-            - langgraph-ts
-            - google-adk
-            - antigravity
-            - pydantic-ai
-            - microsoft-agent-framework
-            - claude-agent-sdk
-            - strands
-            - ag2
-            - langroid
-            - mastra
     UpdateBotRequest:
       description: A Bot's fields after the change.
       allOf:
@@ -1969,57 +1733,6 @@ components:
           description: >-
             When true, writes avatarDesign only if the Bot currently has no
             persisted avatarDesign.
-    BotConnectionTestRequest:
-      type: object
-      additionalProperties: false
-      required: [endpoint]
-      properties:
-        endpoint:
-          type: string
-          maxLength: 2048
-          description: >-
-            The AG-UI address to try. Anything that is not an address a Bot
-            could be saved with is answered with ok false and the reason.
-        headers:
-          type: object
-          description: >-
-            Headers to send with the run, such as the key the address sits
-            behind, as name to value. Never stored.
-          maxProperties: 32
-          propertyNames:
-            pattern: ^[A-Za-z0-9-]{1,64}$
-          additionalProperties:
-            type: string
-            maxLength: 4096
-            pattern: ^[\x01-\x09\x0B\x0C\x0E-\xFF]*$
-    BotConnectionTest:
-      type: object
-      description: >-
-        What the address answered. ok true: it answered with AG-UI events,
-        listed in events. ok false: reason says why not.
-      required: [ok, events, reason]
-      properties:
-        ok:
-          type: boolean
-          description: Whether an AG-UI agent answered at the address.
-        events:
-          type: array
-          description: The AG-UI event types that came back, in order. Empty when ok is false.
-          items:
-            type: string
-        reason:
-          type: [string, 'null']
-          description: Why the test failed, in words a person can act on. Null when ok is true.
-    BotCallbackToken:
-      type: object
-      required: [token]
-      properties:
-        token:
-          type: string
-          minLength: 1
-          description: >-
-            The Bot's credential for calling OpenBot's tools back. Returned
-            this once and never again.
     BotDeclineReport:
       type: object
       additionalProperties: false
@@ -2785,22 +2498,6 @@ components:
           needsApproval:
             - serverId: composio-gmail
               title: Gmail
-    BotConnectionAnswered:
-      summary: An agent answered.
-      value:
-        ok: true
-        events: [RUN_STARTED, TEXT_MESSAGE_START, TEXT_MESSAGE_CONTENT, TEXT_MESSAGE_END, RUN_FINISHED]
-        reason: null
-    BotConnectionRefused:
-      summary: The address needs a key.
-      value:
-        ok: false
-        events: []
-        reason: The agent refused this request. If it needs a key, add it as a header.
-    BotCallbackTokenExample:
-      summary: A new token.
-      value:
-        token: obcb_7f3a9c2e5d1b4f60a8e2c9d4b1f7e3a6
     BotHandoffExample:
       summary: May hand work to one other Bot.
       value:

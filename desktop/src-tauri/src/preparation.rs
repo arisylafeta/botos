@@ -7,7 +7,6 @@ use sha2::{Digest, Sha256};
 use crate::{
     deployment,
     engine::{Address, Engine},
-    harness::HarnessChoice,
     paths,
     problem::Problem,
     stack,
@@ -24,14 +23,11 @@ pub const ENGINE: &str = ".openbot-engine.json";
 #[derive(Serialize, Deserialize)]
 struct Prepared {
     fingerprint: String,
-    harness: Option<HarnessChoice>,
     images: Vec<String>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-pub struct Launch {
-    pub harness: Option<HarnessChoice>,
-}
+#[derive(Clone, Default, Serialize, Deserialize)]
+pub struct Launch {}
 
 #[derive(Serialize, Deserialize)]
 struct Launched {
@@ -45,7 +41,7 @@ fn prepared_digest(root: &Path) -> Option<String> {
         .map(|bytes| format!("{:x}", Sha256::digest(bytes)))
 }
 
-pub fn record_launch(root: &Path, harness: Option<&HarnessChoice>) -> Result<(), Problem> {
+pub fn record_launch(root: &Path) -> Result<(), Problem> {
     let preparation = prepared_digest(root)
         .ok_or_else(|| required("The completed installation record is unavailable."))?;
     write_record(
@@ -53,9 +49,7 @@ pub fn record_launch(root: &Path, harness: Option<&HarnessChoice>) -> Result<(),
         LAUNCH,
         &Launched {
             preparation,
-            launch: Launch {
-                harness: harness.cloned(),
-            },
+            launch: Launch {},
         },
     )
 }
@@ -76,10 +70,8 @@ pub fn launch(root: &Path) -> Option<Launch> {
 /// Completed installation is independent of sign-in and runtime state. This passive checkpoint
 /// only selects the recovery screen; Start still verifies the assets and selected engine.
 pub fn installation(root: &Path) -> Option<Launch> {
-    let record: Prepared = serde_json::from_slice(&std::fs::read(root.join(FILE)).ok()?).ok()?;
-    Some(Launch {
-        harness: record.harness,
-    })
+    let _record: Prepared = serde_json::from_slice(&std::fs::read(root.join(FILE)).ok()?).ok()?;
+    Some(Launch {})
 }
 
 /// The images the last finished install of `root` pulled, from its completed-installation record,
@@ -142,12 +134,10 @@ pub const PLAN_IMAGES: [&str; 2] = [
 The plan images ([`PLAN_IMAGES`]) the installation in `root` runs, from the `.env` its last Start
 wrote:
 
-- A Claude plan names the Claude Agent SDK as its Bot (`PICKED_HARNESS_IMAGE`): only a plan picks
-  that Bot (`harness::for_credential`).
 - A plan recorded for the installation (`stack::plan_engine`) runs its own engine: the Claude Agent
   SDK for a Claude plan, the Python LangGraph image for a ChatGPT plan. Every Start names both plan
   engines' addresses whatever the plan, so the address says nothing. An installation from before the
-  plan ran as a service names only the plan's token store.
+  plan ran as a service names only the plan's token store (or a legacy `PICKED_HARNESS_IMAGE`).
 
 Every other sign-in names neither, and an installation nobody has signed in to has no `.env`.
 */
@@ -406,71 +396,49 @@ pub(crate) fn require_images_within(
 }
 
 /// Written only after dependencies and every image have finished successfully.
-pub fn record(
-    root: &Path,
-    harness: Option<&HarnessChoice>,
-    images: Vec<String>,
-) -> Result<(), Problem> {
+pub fn record(root: &Path, images: Vec<String>) -> Result<(), Problem> {
     write_record(
         root,
         FILE,
         &Prepared {
             fingerprint: fingerprint(root)?,
-            harness: harness.cloned(),
             images,
         },
     )
 }
 
-pub fn complete(
-    root: &Path,
-    harness: Option<&HarnessChoice>,
-    images: Vec<String>,
-    address: &Address,
-) -> Result<(), Problem> {
-    complete_with(root, harness, images, |images| {
-        require_images(address, images)
-    })
+pub fn complete(root: &Path, images: Vec<String>, address: &Address) -> Result<(), Problem> {
+    complete_with(root, images, |images| require_images(address, images))
 }
 
 fn complete_with(
     root: &Path,
-    harness: Option<&HarnessChoice>,
     images: Vec<String>,
     verify: impl FnOnce(&[String]) -> Result<(), Problem>,
 ) -> Result<(), Problem> {
     verify(&images)?;
-    record(root, harness, images)
+    record(root, images)
 }
 
-/// `selection=None` is the auth check, which has no authority to change the Bot selection.
-///
 /// No runtime and no packages: everything OpenBot runs is a container now, so what Start needs from
 /// the installation is the deployment it laid out and the images it downloaded.
-pub fn require(
-    root: &Path,
-    selection: Option<&Option<HarnessChoice>>,
-    address: &Address,
-) -> Result<(), Problem> {
-    require_with(root, selection, |images| require_images(address, images))
+pub fn require(root: &Path, address: &Address) -> Result<(), Problem> {
+    require_with(root, |images| require_images(address, images))
 }
 
 /// Whether a deployment is this app's own release is not asked here: Start upgrades one that is
 /// not before it gets this far (see `upgrade`).
 fn require_with(
     root: &Path,
-    selection: Option<&Option<HarnessChoice>>,
     verify: impl FnOnce(&[String]) -> Result<(), Problem>,
 ) -> Result<(), Problem> {
     let record: Prepared = serde_json::from_slice(
         &std::fs::read(root.join(FILE)).map_err(|e| required(e.to_string()))?,
     )
     .map_err(|e| required(e.to_string()))?;
-    if record.fingerprint != fingerprint(root)?
-        || selection.is_some_and(|selection| selection != &record.harness)
-    {
+    if record.fingerprint != fingerprint(root)? {
         return Err(required(
-            "The deployment folder or Bot selection changed after installation.",
+            "The deployment folder changed after installation.",
         ));
     }
     if let Some(problem) = stack::deployment_problem(root) {
@@ -495,20 +463,18 @@ fn require_with(
 }
 
 /// Every image Install pulls for the release laid out in `release`, run as `root`'s project: the
-/// Compose services desktop runs with the picked Bot, the migration, and a plan's image only for an
-/// installation on that plan ([`plan_images`]); never the agents this installation does not run or
-/// the all-in-one image desktop never runs.
+/// Compose services desktop runs, the migration, and a plan's image only for an installation on
+/// that plan ([`plan_images`]); never the agents this installation does not run or the all-in-one
+/// image desktop never runs.
 pub fn installation_pull_set(
     address: &Address,
     root: &Path,
     release: &Path,
-    harness: Option<&HarnessChoice>,
 ) -> Result<Vec<String>, Problem> {
     installation_pull_set_by(
         |settings| stack::compose_command_for(address, root, settings),
         root,
         release,
-        harness,
     )
 }
 
@@ -519,15 +485,9 @@ pub fn installation_pull_set_by(
     compose: impl FnOnce(&stack::Secrets) -> std::process::Command,
     root: &Path,
     release: &Path,
-    harness: Option<&HarnessChoice>,
 ) -> Result<Vec<String>, Problem> {
-    let picked = crate::harness::picked(harness, release).map_err(Problem::from)?;
-    let settings = image_settings(release, picked.as_ref())?;
-    let installed = picked
-        .as_ref()
-        .and_then(|picked| picked.installed_port())
-        .is_some();
-    let mut images = stack::installation_images_by(compose(&settings), root, release, installed)?;
+    let settings = image_settings(release)?;
+    let mut images = stack::installation_images_by(compose(&settings), root, release, false)?;
     // A plan's image only for an installation on that plan. A first install has no sign-in yet:
     // a sign-in to a plan pulls its image (`PLAN_IMAGES`).
     for published in plan_images(root) {
@@ -539,16 +499,9 @@ pub fn installation_pull_set_by(
 }
 
 /// Public Compose overrides suffice to identify and download software before authentication.
-pub fn image_settings(
-    root: &Path,
-    picked: Option<&crate::env::PickedHarness>,
-) -> Result<stack::Secrets, Problem> {
+pub fn image_settings(root: &Path) -> Result<stack::Secrets, Problem> {
     let mut settings: stack::Secrets = deployment::image_variables(root)?.into_iter().collect();
     settings.insert("IMAGE_PULL_POLICY".into(), "missing".into());
-    if let Some(crate::env::PickedHarness::Installed { image, port, .. }) = picked {
-        settings.insert("PICKED_HARNESS_IMAGE".into(), image.clone());
-        settings.insert("PICKED_HARNESS_PORT".into(), port.to_string());
-    }
     Ok(settings)
 }
 
@@ -609,11 +562,8 @@ mod tests {
             Self { root }
         }
 
-        fn prepared(&self, harness: Option<&HarnessChoice>) {
-            complete_with(&self.root, harness, vec!["synthetic-image".into()], |_| {
-                Ok(())
-            })
-            .unwrap();
+        fn prepared(&self) {
+            complete_with(&self.root, vec!["synthetic-image".into()], |_| Ok(())).unwrap();
         }
     }
 
@@ -631,8 +581,8 @@ mod tests {
         let f = Fixture::new();
         // Exactly what an earlier app wrote, in place before it prepared the installation.
         std::fs::write(deployment::stamp_path(&f.root), r#"{"version":"v-test"}"#).unwrap();
-        f.prepared(None);
-        let problem = require_with(&f.root, None, |_| Ok(()))
+        f.prepared();
+        let problem = require_with(&f.root, |_| Ok(()))
             .expect_err("a deployment missing folders this app copies cannot start");
         assert!(problem.said.contains("Finish installing"));
     }
@@ -642,8 +592,8 @@ mod tests {
     #[test]
     fn a_clean_machine_installs_and_starts_from_the_compose_file_and_the_images() {
         let f = Fixture::new();
-        complete_with(&f.root, None, vec!["synthetic-image".into()], |_| Ok(())).unwrap();
-        require_with(&f.root, Some(&None), |images| {
+        complete_with(&f.root, vec!["synthetic-image".into()], |_| Ok(())).unwrap();
+        require_with(&f.root, |images| {
             assert_eq!(images, ["synthetic-image"]);
             Ok(())
         })
@@ -667,13 +617,13 @@ mod tests {
     #[test]
     fn failed_image_preparation_cannot_publish_completion() {
         let f = Fixture::new();
-        let result = complete_with(&f.root, None, vec!["missing-image".into()], |_| {
+        let result = complete_with(&f.root, vec!["missing-image".into()], |_| {
             Err(required("missing image"))
         });
         assert!(result.is_err());
         assert!(!f.root.join(FILE).exists());
         assert!(installation(&f.root).is_none());
-        complete_with(&f.root, None, vec!["now-present".into()], |_| Ok(())).unwrap();
+        complete_with(&f.root, vec!["now-present".into()], |_| Ok(())).unwrap();
         assert!(f.root.join(FILE).is_file());
         assert!(installation(&f.root).is_some());
         assert!(
@@ -690,8 +640,8 @@ mod tests {
             "services:\n  postgres: {}\n  supervisor: {}\n",
         )
         .unwrap();
-        f.prepared(None);
-        let problem = require_with(&f.root, Some(&None), |_| Ok(())).unwrap_err();
+        f.prepared();
+        let problem = require_with(&f.root, |_| Ok(())).unwrap_err();
         assert!(
             format!("{problem:?}").contains("before Supabots ran its server in a container"),
             "{problem:?}"
@@ -699,27 +649,19 @@ mod tests {
     }
 
     #[test]
-    fn changed_bot_requires_installation() {
+    fn changed_deployment_requires_installation() {
         let f = Fixture::new();
-        let chosen = Some(HarnessChoice {
-            id: "langgraph".into(),
-            agent_url: None,
-        });
-        f.prepared(chosen.as_ref());
-        require_with(&f.root, Some(&chosen), |_| Ok(())).unwrap();
-        assert!(require_with(&f.root, Some(&None), |_| panic!(
-            "wrong selection must stop first"
-        ))
-        .is_err());
+        f.prepared();
+        require_with(&f.root, |_| Ok(())).unwrap();
         // The images are Start's business.
-        assert!(require_with(&f.root, Some(&chosen), |_| Err(required("missing image"))).is_err());
+        assert!(require_with(&f.root, |_| Err(required("missing image"))).is_err());
         // And the deployment Compose runs.
         std::fs::write(
             f.root.join("docker-compose.yml"),
             format!("{COMPOSE}  x: {{}}\n"),
         )
         .unwrap();
-        let refused = require_with(&f.root, Some(&chosen), |_| Ok(())).unwrap_err();
+        let refused = require_with(&f.root, |_| Ok(())).unwrap_err();
         // The window goes back to Install for it rather than stopping on the sentence.
         assert_eq!(
             refused.connection,
@@ -728,21 +670,17 @@ mod tests {
     }
 
     #[test]
-    fn successful_launch_remembers_exact_root_and_bot_without_credentials() {
+    fn successful_launch_remembers_exact_root_without_credentials() {
         let f = Fixture::new();
-        let chosen = HarnessChoice {
-            id: "byo-url".into(),
-            agent_url: Some("https://agent.example/ag-ui".into()),
-        };
-        f.prepared(Some(&chosen));
+        f.prepared();
         let config = f.root.join("app-config");
         assert!(launch(&f.root).is_none());
-        record_launch(&f.root, Some(&chosen)).unwrap();
+        record_launch(&f.root).unwrap();
         save_selected_root(&config, &f.root).unwrap();
         // The fixture's root is canonical, so `\\?\C:\...` on Windows; the record keeps it plain.
         let remembered = paths::plain(f.root.clone());
         assert_eq!(selected_root(&config), Some(remembered.clone()));
-        assert_eq!(launch(&f.root).unwrap().harness, Some(chosen));
+        assert!(launch(&f.root).is_some());
         invalidate(&f.root).unwrap();
         assert!(launch(&f.root).is_none());
         assert_eq!(

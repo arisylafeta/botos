@@ -3,13 +3,11 @@ import { randomUUID } from "node:crypto";
 import { deriveSeededBotAvatarDesign } from "@openbot/shared/bot-avatar-design";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { authFromConfiguration } from "../src/agents/auth-header";
 import {
   AgentNotFoundError,
   AgentNotManageableError,
   type AgentProfileStore,
   createAgentProfileStore,
-  ManagedAgentUnavailableError,
   ProtectedAgentError,
 } from "../src/agents/profile-store";
 import type {
@@ -36,11 +34,7 @@ import { TEST_POOL, testDatabaseUrl } from "./support/database";
 
 const databaseUrl = testDatabaseUrl();
 const database = createDatabase(databaseUrl, TEST_POOL);
-const managedAgentAgUiUrl = new URL("https://managed.example.test/ag-ui");
-const store: AgentProfileStore = createAgentProfileStore(
-  database,
-  managedAgentAgUiUrl,
-);
+const store: AgentProfileStore = createAgentProfileStore(database);
 const testPrefix = `agent-profile-store-${randomUUID()}`;
 const createdUserIds: string[] = [];
 const createdAgentIds: string[] = [];
@@ -115,9 +109,9 @@ async function createProfileFixture(options: {
   await database.insert(agents).values({
     id: agentId,
     name,
-    type: "remote_ag_ui",
+    type: "built_in",
     configuration: options.configuration ?? {
-      endpoint: "https://seed.example.test/ag-ui",
+      systemPrompt: roleDescription,
     },
     packageId: options.packageId,
   });
@@ -185,10 +179,7 @@ async function racePackageAttachment(
   const namedDatabaseUrl = new URL(databaseUrl);
   namedDatabaseUrl.searchParams.set("application_name", applicationName);
   const namedDatabase = createDatabase(namedDatabaseUrl.toString(), TEST_POOL);
-  const namedStore = createAgentProfileStore(
-    namedDatabase,
-    managedAgentAgUiUrl,
-  );
+  const namedStore = createAgentProfileStore(namedDatabase);
   const writeAcquired = deferred();
   const releaseAttachment = deferred();
   const attachment = database.transaction(async (transaction) => {
@@ -251,27 +242,20 @@ async function agentRow(agentId: string): Promise<{
 }
 
 describe("agent profile store integration", () => {
-  test("editing a duplicate replaces its copied standing instructions", async () => {
+  test("editing a duplicate replaces its copied system prompt", async () => {
     const owner = await createUser();
-    const source = await createProfileFixture({ owner });
-    await database
-      .update(agents)
-      .set({
-        configuration: {
-          endpoint: "https://seed.example.test/ag-ui",
-          standingInstructions: "Handle email and calendars.",
-        },
-      })
-      .where(eq(agents.id, source.agentId));
+    const source = await createProfileFixture({
+      owner,
+      configuration: {
+        systemPrompt: "Handle email and calendars.",
+      },
+    });
     const copy = await store.duplicate(owner, source.agentId);
     createdAgentIds.push(copy.id);
     const runtime = createRuntimeAgentLoader(database);
     const before = (await runtime(owner)).find((agent) => agent.id === copy.id);
-    if (before?.type !== "remote_ag_ui")
-      throw new Error("Expected remote copy");
-    expect(before.standingMessage.content).toContain(
-      "Handle email and calendars.",
-    );
+    if (before?.type !== "built_in") throw new Error("Expected built-in copy");
+    expect(before.systemPrompt).toContain("Handle email and calendars.");
     await store.update(owner, copy.id, {
       name: "Research Bot",
       title: "Research",
@@ -279,42 +263,14 @@ describe("agent profile store integration", () => {
       visibility: "private",
     });
     const after = (await runtime(owner)).find((agent) => agent.id === copy.id);
-    if (after?.type !== "remote_ag_ui") throw new Error("Expected remote copy");
-    expect(after.standingMessage.content).toContain(
-      "Only research public sources.",
-    );
-    expect(after.standingMessage.content).not.toContain(
-      "Handle email and calendars.",
-    );
+    if (after?.type !== "built_in") throw new Error("Expected built-in copy");
+    expect(after.systemPrompt).toContain("Only research public sources.");
+    expect(after.systemPrompt).not.toContain("Handle email and calendars.");
   });
 
-  test("refuses to create a coworker with no endpoint when this deployment has no managed Bot", async () => {
+  test("creates a coworker that runs here", async () => {
     const owner = await createUser();
-    const withoutManaged = createAgentProfileStore(database, undefined);
-
-    await expect(
-      withoutManaged.create(owner, {
-        name: "No Endpoint",
-        title: "Needs an address",
-        roleDescription: "Should not land on a missing Bot.",
-        visibility: "private",
-      }),
-    ).rejects.toBeInstanceOf(ManagedAgentUnavailableError);
-  });
-
-  /**
-   * The coworker with nowhere to send it, and the instruction it actually runs on.
-   *
-   * `registeredAgentFromRow` gives a `built_in` agent its `configuration.systemPrompt` and NO
-   * standing role message, so that column is the whole of what such a coworker is ever told —
-   * `agentProfiles.roleDescription` never reaches it. These two tests exist because the pair can
-   * drift silently: creating writes both, and an edit that wrote only the profile left every screen
-   * showing new instructions while the Bot went on following the old ones, for good, with nothing
-   * anywhere to say so.
-   */
-  test("creates a coworker that runs here when there is nowhere to send it", async () => {
-    const owner = await createUser();
-    const withoutManaged = createAgentProfileStore(database, undefined);
+    const withoutManaged = createAgentProfileStore(database);
 
     const created = await withoutManaged.create(owner, {
       name: "Runs Here",
@@ -330,19 +286,12 @@ describe("agent profile store integration", () => {
     expect(row.configuration.systemPrompt).toBe(
       "Answer from the ledger and quote the line you used.",
     );
-    // No address was given and none was invented; that is what makes it built_in rather than remote.
     expect(row.configuration.endpoint).toBeUndefined();
   });
 
-  /*
-   * The new starter wording is display only (app/src/lib/agents/subtitle.ts). The store hands every
-   * reader the subtitle as stored: the Bot's voice call is told it, a New Bot interview reads it,
-   * and an edit to any other field sends it back. Mapped here, an edit would store the new wording
-   * and the Bot would be told it.
-   */
   test("voice settings round-trip through agents.configuration without touching other keys", async () => {
     const owner = await createUser();
-    const withoutManaged = createAgentProfileStore(database, undefined);
+    const withoutManaged = createAgentProfileStore(database);
     const base = {
       name: "Voice Bot",
       title: "Calls",
@@ -405,7 +354,7 @@ describe("agent profile store integration", () => {
 
   test("a subtitle stored under LangChain's earlier name is read as stored", async () => {
     const owner = await createUser();
-    const withoutManaged = createAgentProfileStore(database, undefined);
+    const withoutManaged = createAgentProfileStore(database);
     const created = await withoutManaged.create(owner, {
       name: "Seeded Before The Rename",
       title: "Everyday life. Powered by LangChain (LangGraph).",
@@ -422,7 +371,7 @@ describe("agent profile store integration", () => {
 
   test("an edit moves the instruction such a coworker actually runs on", async () => {
     const owner = await createUser();
-    const withoutManaged = createAgentProfileStore(database, undefined);
+    const withoutManaged = createAgentProfileStore(database);
     const created = await withoutManaged.create(owner, {
       name: "Runs Here",
       title: "Everyday Work",
@@ -887,85 +836,6 @@ describe("agent profile store integration", () => {
     expect(duplicateMappings).toHaveLength(0);
   });
 
-  test("copies the source's own endpoint rather than repointing the copy at the managed Bot", async () => {
-    const owner = await createUser();
-    const source = await createProfileFixture({
-      owner,
-      configuration: { endpoint: "https://hosted.example.test/ag-ui" },
-    });
-
-    const duplicate = await store.duplicate(owner, source.agentId);
-    createdAgentIds.push(duplicate.id);
-
-    expect(duplicate.endpoint).toBe("https://hosted.example.test/ag-ui");
-    expect(duplicate.endpoint).not.toBe(managedAgentAgUiUrl.toString());
-  });
-
-  test("gives a copy of an endpoint-less source the managed Bot, as its source had", async () => {
-    const owner = await createUser();
-    const created = await store.create(owner, {
-      name: `Created ${randomUUID()}`,
-      title: "Created Title",
-      roleDescription: "Created role description.",
-      visibility: "private",
-    } as CreateAgentInput);
-    createdAgentIds.push(created.id);
-
-    const duplicate = await store.duplicate(owner, created.id);
-    createdAgentIds.push(duplicate.id);
-
-    expect(duplicate.endpoint).toBe(managedAgentAgUiUrl.toString());
-  });
-
-  test("does not carry the source's stored key onto the copy", async () => {
-    const owner = await createUser();
-    const source = await createProfileFixture({
-      owner,
-      configuration: {
-        endpoint: "https://hosted.example.test/ag-ui",
-        auth: { header: "Authorization", credentialId: "credential-1" },
-      },
-    });
-    expect((await profileById(owner, source.agentId)).hasAuth).toBe(true);
-
-    const duplicate = await store.duplicate(owner, source.agentId);
-    createdAgentIds.push(duplicate.id);
-
-    expect(duplicate.hasAuth).toBe(false);
-    const [row] = await database
-      .select({ configuration: agents.configuration })
-      .from(agents)
-      .where(eq(agents.id, duplicate.id));
-    expect(authFromConfiguration(row?.configuration)).toBeNull();
-  });
-
-  test("duplicates a coworker with its own endpoint on a deployment with no managed Bot", async () => {
-    const unmanagedStore = createAgentProfileStore(database, undefined);
-    const owner = await createUser();
-    const source = await createProfileFixture({
-      owner,
-      configuration: { endpoint: "https://hosted.example.test/ag-ui" },
-    });
-
-    const duplicate = await unmanagedStore.duplicate(owner, source.agentId);
-    createdAgentIds.push(duplicate.id);
-
-    expect(duplicate.endpoint).toBe("https://hosted.example.test/ag-ui");
-  });
-
-  test("refuses to duplicate an endpoint-less coworker with no managed Bot to fall back to", async () => {
-    const unmanagedStore = createAgentProfileStore(database, undefined);
-    const owner = await createUser();
-    const source = await createProfileFixture({
-      owner,
-      configuration: {},
-    });
-
-    await expect(
-      unmanagedStore.duplicate(owner, source.agentId),
-    ).rejects.toBeInstanceOf(ManagedAgentUnavailableError);
-  });
-
   test("soft deletes a profile from reads and lists while retaining its raw rows", async () => {
     const owner = await createUser();
     const source = await createProfileFixture({ owner, visibility: "public" });
@@ -1038,7 +908,7 @@ describe("agent profile store integration", () => {
     }
   });
 
-  test("creates a caller-owned remote AG-UI profile with the requested visibility", async () => {
+  test("creates a caller-owned built-in profile with the requested visibility", async () => {
     const owner = await createUser();
     const input: CreateAgentInput = {
       name: `Created ${randomUUID()}`,
@@ -1068,58 +938,30 @@ describe("agent profile store integration", () => {
     expect(canonical).toMatchObject({
       id: created.id,
       name: input.name,
-      type: "remote_ag_ui",
-      configuration: { endpoint: managedAgentAgUiUrl.toString() },
+      type: "built_in",
+      configuration: { systemPrompt: input.roleDescription },
       packageId: null,
     });
   });
 
-  /*
-   * The personal starter on the harness picked at setup sits at the address of the container
-   * OpenBot started for it, "agent-harness:4206" on OpenBot Desktop. Its Bot page names the
-   * framework instead, so the profile it reads says which one runs it, by what runs it.
-   */
-  test("serves the framework a Bot runs on, read from what runs it, for its Bot page", async () => {
-    const saved = {
-      PICKED_HARNESS_URL: process.env.PICKED_HARNESS_URL,
-      PICKED_HARNESS_IMAGE: process.env.PICKED_HARNESS_IMAGE,
-      PICKED_HARNESS_SOURCE: process.env.PICKED_HARNESS_SOURCE,
-    };
-    process.env.PICKED_HARNESS_URL = "http://agent-harness:4206";
-    process.env.PICKED_HARNESS_IMAGE =
-      "ghcr.io/copilotkit/openbot-agent-langgraph-agui:0.3.3";
-    delete process.env.PICKED_HARNESS_SOURCE;
-    try {
-      const owner = await createUser();
-      const picked = await createProfileFixture({
-        owner,
-        title: "Everyday life.",
-        configuration: { endpoint: "http://agent-harness:4206" },
-      });
-      const unnamed = await createProfileFixture({ owner });
-      const app = new Hono<{ Variables: AppVariables }>();
-      app.route(
-        "/",
-        createAgentRoutes(store, async (context, next) => {
-          context.set("actor", { ...owner, email: `${owner.id}@example.test` });
-          await next();
-        }),
-      );
-      const detail = async (agentId: string) =>
-        (
-          (await (
-            await app.request(`http://openbot.test/${agentId}`)
-          ).json()) as { agent: Record<string, unknown> }
-        ).agent;
+  test("serves Supabots as the framework for built-in Bots", async () => {
+    const owner = await createUser();
+    const builtIn = await createProfileFixture({ owner });
+    const app = new Hono<{ Variables: AppVariables }>();
+    app.route(
+      "/",
+      createAgentRoutes(store, async (context, next) => {
+        context.set("actor", { ...owner, email: `${owner.id}@example.test` });
+        await next();
+      }),
+    );
+    const detail = async (agentId: string) =>
+      (
+        (await (
+          await app.request(`http://openbot.test/${agentId}`)
+        ).json()) as { agent: Record<string, unknown> }
+      ).agent;
 
-      expect((await detail(picked.agentId)).framework).toBe("LangChain");
-      // An agent connected by address with no framework named: OpenBot doesn't know, so it says none.
-      expect(await detail(unnamed.agentId)).not.toHaveProperty("framework");
-    } finally {
-      for (const [name, value] of Object.entries(saved)) {
-        if (value === undefined) delete process.env[name];
-        else process.env[name] = value;
-      }
-    }
+    expect((await detail(builtIn.agentId)).framework).toBe("Supabots");
   });
 });

@@ -36,10 +36,7 @@ import { TEST_POOL, testDatabaseUrl } from "./support/database";
 
 const databaseUrl = testDatabaseUrl();
 const database = createDatabase(databaseUrl, TEST_POOL);
-const profileStore = createAgentProfileStore(
-  database,
-  new URL("https://managed.example.test/ag-ui"),
-);
+const profileStore = createAgentProfileStore(database);
 const store = createChannelStore(
   database,
   profileStore,

@@ -3,12 +3,12 @@
  *
  * Replaces `server/src/copilot.ts` (3,474 LOC):
  * - Built-in Bots run directly on `PiAgUiAgent` (`@mariozechner/pi-agent-core` + `pi-ai`).
- * - Remote AG-UI and Mastra Bots keep their `AbstractAgent` transport seam.
+ * - Soft-deleted Bots remain readable via `UnavailableBotAgent`.
  * - No `CopilotRuntime`, no `BuiltInAgentWithSaneHistory`, no `IntelligenceAgentRunner`.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type AbstractAgent, EventType, HttpAgent } from "@ag-ui/client";
+import { type AbstractAgent, EventType } from "@ag-ui/client";
 import {
   appConnectionsGuidance,
   type ComputerGuidance,
@@ -39,7 +39,6 @@ import type { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { HeadlessToolsMiddleware } from "@openbot/toolkit/headless-tools";
 import { defer, from, map, Observable, switchMap } from "rxjs";
 import { ACTION_CARD_PROMPT_GUIDANCE } from "./action-cards/tools";
-import { frameworkOf } from "./agents/framework";
 import {
   type PlanModelConfig,
   planModelForEnvironment,
@@ -49,7 +48,6 @@ import {
   type RefusingProvider,
   sayingProviderRefusals,
 } from "./agents/provider-refusal";
-import { discoverRemoteMastraAgent } from "./agents/remote-mastra-agent";
 import { isUnattended, runModeOf } from "./agents/run-mode";
 import {
   OPENBOT_TOOL_LIMIT,
@@ -57,7 +55,6 @@ import {
   toolLimitRefusal,
 } from "./agents/tool-limit";
 import { fitToolLimit } from "./agents/tool-search";
-import { sayingWhenUnreachable } from "./agents/unreachable";
 import type { AuditInitiator } from "./audit";
 import {
   attachmentIdsIn,
@@ -115,7 +112,6 @@ export type AgentStandingProfile = {
 
 type AgentRunInput = Parameters<AbstractAgent["run"]>[0];
 type AgentMessage = AgentRunInput["messages"][number];
-export type StandingRoleMessage = Extract<AgentMessage, { role: "system" }>;
 
 type RegisteredBuiltInAgent = {
   id: string;
@@ -126,19 +122,6 @@ type RegisteredBuiltInAgent = {
   framework?: string;
 };
 
-type RegisteredRemoteAgentFacts = {
-  id: string;
-  name: string;
-  endpoint: string;
-  remoteAgentId?: string;
-  standingMessage: StandingRoleMessage;
-  headers?: Record<string, string>;
-};
-
-type RegisteredRemoteAgent =
-  | (RegisteredRemoteAgentFacts & { type: "remote_ag_ui" })
-  | (RegisteredRemoteAgentFacts & { type: "remote_mastra" });
-
 type RegisteredUnavailableAgent = {
   id: string;
   name: string;
@@ -148,7 +131,6 @@ type RegisteredUnavailableAgent = {
 
 export type RegisteredAgent =
   | RegisteredBuiltInAgent
-  | RegisteredRemoteAgent
   | RegisteredUnavailableAgent;
 
 export type RuntimeModel = {
@@ -309,20 +291,10 @@ export type RecordToolLimitRefusal = (
   refused: { tools: number; limit: number; provider: string },
 ) => Promise<void>;
 
-const STANDING_ROLE_ID_PREFIX = "standing-role:";
 const BUILT_IN_OPENAI_FALLBACK_MODEL = "gpt-5.6-terra";
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
 }
 
 export function normalizeModelBaseUrls(
@@ -412,36 +384,6 @@ function identityGuidance(
   ].join(" ");
 }
 
-export function standingRoleMessage(
-  profile: AgentStandingProfile,
-  instructions?: string,
-  framework?: string,
-): StandingRoleMessage {
-  const title = profile.title.trimEnd();
-  const titleEnd = /[.!?]$/.test(title) ? "" : ".";
-  return {
-    id: `${STANDING_ROLE_ID_PREFIX}${profile.id}`,
-    role: "system",
-    content: [
-      ...promptSection(
-        "identity",
-        [
-          `You are ${profile.name}, ${title}${titleEnd} ${selfAddressGuidance(profile.name)}`,
-          ...(framework ? [frameworkGuidance(framework)] : []),
-        ].join(" "),
-      ),
-      ...promptSection(
-        "role",
-        [
-          profile.roleDescription,
-          ...(instructions ? [instructions] : []),
-          ROLE_SCOPE_GUIDANCE,
-        ].join("\n\n"),
-      ),
-    ].join("\n\n"),
-  };
-}
-
 type RuntimeAgentRow = {
   id: string;
   name: string;
@@ -455,53 +397,19 @@ export function registeredAgentFromRow(
   row: RuntimeAgentRow,
 ): RegisteredAgent | null {
   if (!isPlainObject(row.configuration)) return null;
-  const configuration = row.configuration;
-  if (row.type === "built_in") {
-    const systemPrompt = configuration.systemPrompt;
-    const trimmed = typeof systemPrompt === "string" ? systemPrompt.trim() : "";
-    return trimmed.length > 0
-      ? {
-          id: row.id,
-          name: row.name,
-          type: "built_in",
-          systemPrompt: trimmed,
-          ...(row.title.trim() ? { title: row.title.trim() } : {}),
-          framework: frameworkOf(row),
-        }
-      : null;
-  }
-  const endpoint = configuration.endpoint;
-  const remoteAgentId = configuration.remoteAgentId;
-  return typeof endpoint === "string" && isHttpUrl(endpoint)
+  if (row.type !== "built_in") return null;
+  const systemPrompt = row.configuration.systemPrompt;
+  const trimmed = typeof systemPrompt === "string" ? systemPrompt.trim() : "";
+  return trimmed.length > 0
     ? {
         id: row.id,
         name: row.name,
-        type: row.type === "remote_mastra" ? "remote_mastra" : "remote_ag_ui",
-        endpoint,
-        ...(typeof remoteAgentId === "string" && remoteAgentId.length > 0
-          ? { remoteAgentId }
-          : {}),
-        standingMessage: standingRoleMessage(
-          row,
-          typeof configuration.standingInstructions === "string"
-            ? configuration.standingInstructions.trim()
-            : undefined,
-          frameworkOf(row),
-        ),
+        type: "built_in",
+        systemPrompt: trimmed,
+        ...(row.title.trim() ? { title: row.title.trim() } : {}),
+        framework: "Supabots",
       }
     : null;
-}
-
-/** Converts a remote Bot to run on BotOS's native Pi runner when unattended (e.g. proactive check-ins). */
-export function onOpenBotRunner(agent: RegisteredAgent): RegisteredAgent {
-  if (agent.type === "built_in" || agent.type === "unavailable") return agent;
-  return {
-    id: agent.id,
-    name: agent.name,
-    type: "built_in",
-    systemPrompt: agent.standingMessage.content,
-    framework: "Supabots",
-  };
 }
 
 class UnavailableBotAgent extends PiAgUiAgent {
@@ -855,60 +763,17 @@ export async function inlineMessageAttachments(
   return inlineToolImages(next);
 }
 
-async function buildRemoteAgent(
-  agent: RegisteredRemoteAgent,
-  stallGuard: StallGuard | undefined,
-  agentFetch: AgentFetch | undefined,
-  initiator?: AuditInitiator,
-): Promise<AbstractAgent> {
-  const dial = stallGuard
-    ? stallGuard.watch(
-        { id: agent.id, name: agent.name, ...(initiator ? { initiator } : {}) },
-        agentFetch,
-      )
-    : agentFetch;
-
-  if (agent.type === "remote_ag_ui") {
-    return sayingWhenUnreachable(
-      new HttpAgent({
-        agentId: agent.id,
-        url: agent.endpoint,
-        headers: agent.headers,
-        ...(dial ? { fetch: dial } : {}),
-      }),
-      { id: agent.id, name: agent.name },
-    );
-  }
-
-  const picked = await discoverRemoteMastraAgent({
-    agentId: agent.id,
-    baseUrl: agent.endpoint,
-    preferredAgentId: agent.remoteAgentId,
-    headers: agent.headers,
-    ...(dial ? { fetch: dial as typeof fetch } : {}),
-  });
-  if (!picked) {
-    return new UnavailableBotAgent({
-      id: agent.id,
-      name: agent.name,
-      type: "unavailable",
-      reason: `${agent.name} did not advertise a runnable remote agent.`,
-    });
-  }
-  return sayingWhenUnreachable(picked, { id: agent.id, name: agent.name });
-}
-
 export async function buildAgents(
   registered: readonly RegisteredAgent[],
   model: RuntimeModel,
   apiKey: string | null,
-  stallGuard?: StallGuard,
+  _stallGuard?: StallGuard,
   loadTools?: LoadToolsForBot,
   _signRun?: SignRun,
   computerGuidance?: ComputerGuidance,
   loadVendors?: () => Promise<readonly string[]>,
   _selection?: ToolSelection,
-  agentFetch?: AgentFetch,
+  _agentFetch?: AgentFetch,
   handoff?: HandoffForRun,
   loadInstructions?: LoadInstructions,
   initiator?: AuditInitiator,
@@ -935,16 +800,6 @@ export async function buildAgents(
     registered.map(async (agent) => {
       if (agent.type === "unavailable") {
         entries[agent.id] = new UnavailableBotAgent(agent);
-        return;
-      }
-
-      if (agent.type !== "built_in") {
-        entries[agent.id] = await buildRemoteAgent(
-          agent,
-          stallGuard,
-          agentFetch,
-          initiator,
-        );
         return;
       }
 

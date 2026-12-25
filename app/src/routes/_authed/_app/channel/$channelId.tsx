@@ -29,9 +29,7 @@ import {
 } from "@/components/liquid";
 import { TranscriptSkeleton } from "@/components/skeletons";
 import { TaskDetails } from "@/components/tasks/task-details";
-import { agentListQueryOptions } from "@/lib/agents/queries";
 import { channelArtifactsQueryOptions } from "@/lib/artifacts";
-import { useBotModelChoice } from "@/lib/bot-agents/queries";
 import { saveLastBotChat } from "@/lib/channels/last-bot-chat";
 import { conversationLoadFailure } from "@/lib/channels/load-failure";
 import { useMarkOpenChannelRead } from "@/lib/channels/mark-read";
@@ -535,26 +533,19 @@ function ChannelBody({
  * already known to take no pick.
  */
 function PendingChannelShell({
-  agentId,
   channelId,
 }: {
-  agentId: string | undefined;
+  agentId?: string | undefined;
   /** So the `+` holds its place from the first frame, disabled until `ChannelChat` takes over. */
   channelId: string;
 }) {
-  const agents = useQuery(agentListQueryOptions());
-  const bot = agentId
-    ? agents.data?.find((profile) => profile.id === agentId)
-    : undefined;
-  const choice = useBotModelChoice(bot);
-  const holdsModel = bot === undefined || choice.deciding || choice.takes;
   return (
     <TranscriptSkeleton
       channelId={channelId}
       modelPicker={
         <ModelPicker
           catalogue={undefined}
-          loading={holdsModel}
+          loading
           onChange={ignorePick}
           value={undefined}
         />

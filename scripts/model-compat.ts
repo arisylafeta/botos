@@ -229,7 +229,7 @@ export function usableModels(
 // Providers and harnesses.
 // ---------------------------------------------------------------------------------------------
 
-/** A row of shared/harnesses.json, the fields this reads. */
+/** A harness entry with its image, port, and credential configuration. */
 export type Harness = {
   image: string | null;
   credential: string;
@@ -338,7 +338,7 @@ function provider(id: string): Provider {
   return found;
 }
 
-/** The providers a harness can run on, by the credential shared/harnesses.json gives it. */
+/** The providers a harness can run on, by the credential its config gives it. */
 export function providersFor(harness: Harness): ProviderId[] {
   if (!harness.image || !harness.port) return [];
   switch (harness.credential) {
@@ -357,8 +357,7 @@ export function providersFor(harness: Harness): ProviderId[] {
  * The harnesses the check runs: every published harness, and every engine the model lock names
  * whether it is published yet or not. An engine the lock names offers a model only once it has
  * passed here, so it is checked from before its first release (its `source` image, built from this
- * checkout; a `latest` that isn't published yet is an inconclusive row). A lock entry with no row
- * in shared/harnesses.json has nothing to start, so it is not run. `only` narrows to the named
+ * checkout; a `latest` that isn't published yet is an inconclusive row). `only` narrows to the named
  * image directories.
  */
 export function probedHarnesses(
@@ -380,9 +379,7 @@ function readProbed(only?: readonly string[]): Harness[] {
   const published: string[] = JSON.parse(
     readFileSync(join(ROOT, ".github/published-images.json"), "utf8"),
   );
-  const { harnesses } = JSON.parse(
-    readFileSync(join(ROOT, "shared/harnesses.json"), "utf8"),
-  ) as { harnesses: Harness[] };
+  const harnesses: Harness[] = [];
   const lockPath = join(ROOT, "shared/model-lock.json");
   const lock = existsSync(lockPath)
     ? (JSON.parse(readFileSync(lockPath, "utf8")) as ModelLock)
@@ -1126,7 +1123,7 @@ async function check(argv: string[]): Promise<number> {
   const harnesses = readProbed(options.harnesses);
   if (!harnesses.length)
     throw new Error(
-      "No harness matches --harness: it must be published, or named in shared/model-lock.json, and have a row in shared/harnesses.json.",
+      "No harness matches --harness: legacy harness images have been retired.",
     );
 
   const wanted = new Set(

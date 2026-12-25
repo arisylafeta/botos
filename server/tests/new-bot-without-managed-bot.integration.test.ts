@@ -39,7 +39,6 @@ const config = loadConfig(
     INITIAL_ADMIN_EMAILS: undefined,
     SUPABOTS_SINGLE_USER: "true",
     AGENT_COMPUTER_URL: "http://127.0.0.1:4100",
-    MANAGED_AGENT_AG_UI_URL: "",
   }),
 );
 
@@ -54,7 +53,7 @@ const app = createApp(
   undefined,
   undefined,
   undefined,
-  createAgentProfileStore(database, config.managedAgent?.endpoint),
+  createAgentProfileStore(database),
 );
 
 beforeAll(async () => {
@@ -69,10 +68,6 @@ afterAll(async () => {
     await database.delete(agents).where(eq(agents.id, id));
   }
   await database.$client.end({ timeout: 5 });
-});
-
-test("the deployment has no Bot in the box", () => {
-  expect(config.managedAgent).toBeUndefined();
 });
 
 test("the New Bot sheet is told a Bot can run here", async () => {

@@ -23,7 +23,7 @@ mod test_support;
 
 use openbot_desktop_lib::{
     acquire, app_update, deployment, deployment_release, docker_config, early_downloads, engine,
-    engine_versions, env as openbot_env, harness, host_access, install, local_eval,
+    engine_versions, env as openbot_env, host_access, install, local_eval,
     local_eval_state, logging, machine_size, own_machine, preparation,
     problem::{LeftoverReset, Problem},
     provider, pull_metrics, quiet, recorder_external, recorder_host, recorder_install,
@@ -1963,7 +1963,6 @@ struct DesktopSteps {
     app: tauri::AppHandle,
     root: PathBuf,
     address: engine::Address,
-    harness: Option<harness::HarnessChoice>,
     start: Option<StartWith>,
 }
 
@@ -2073,7 +2072,6 @@ impl upgrade::Steps for DesktopSteps {
         tauri::async_runtime::block_on(prepare_installation_inner(
             self.app.clone(),
             self.root.to_string_lossy().into(),
-            self.harness.clone(),
         ))
     }
 
@@ -2087,7 +2085,6 @@ impl upgrade::Steps for DesktopSteps {
             with.api_url.clone(),
             with.gateway_ws_url.clone(),
             with.model.clone(),
-            self.harness.clone(),
         ))
     }
 
@@ -2127,14 +2124,13 @@ async fn upgrade_and_start(
     api_url: String,
     gateway_ws_url: String,
     model: ChosenModel,
-    harness: Option<harness::HarnessChoice>,
 ) -> Result<upgrade::Outcome, Problem> {
     desktop_connected::local_only(&app)?;
     let asked = std::time::Instant::now();
     log::info!("[update] asked to update the installation in {root} and start it");
     let selected = stack::root_from(&root);
     let status = app.clone();
-    let ran = upgrade_and_start_now(app, root, api_url, gateway_ws_url, model, harness)
+    let ran = upgrade_and_start_now(app, root, api_url, gateway_ws_url, model)
         .await
         .map(|mut outcome| {
             outcome.notice = outcome.notice.map(|notice| explained(notice, &selected));
@@ -2166,7 +2162,6 @@ async fn upgrade_and_start_now(
     api_url: String,
     gateway_ws_url: String,
     model: ChosenModel,
-    harness: Option<harness::HarnessChoice>,
 ) -> Result<upgrade::Outcome, Problem> {
     let selected = stack::root_from(&root);
     // Below the security floor this app's own release is not safe either: only its update helps.
@@ -2192,7 +2187,6 @@ async fn upgrade_and_start_now(
             gateway_ws_url: gateway_ws_url.clone(),
             model: model.clone(),
         };
-        let chosen = harness.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let saved = preparation::saved_engine(&target);
             let address = tauri::async_runtime::block_on(engine_ready(&handle, saved))?.pin()?;
@@ -2200,7 +2194,6 @@ async fn upgrade_and_start_now(
                 app: handle.clone(),
                 root: target.clone(),
                 address,
-                harness: chosen,
                 start: Some(with),
             };
             let recovering = upgrade::interrupted(&target);
@@ -2239,7 +2232,7 @@ async fn upgrade_and_start_now(
         let kept = deployment::installed(&selected)
             .map(|found| found.version)
             .unwrap_or_default();
-        start_stack(app.clone(), root, api_url, gateway_ws_url, model, harness).await?;
+        start_stack(app.clone(), root, api_url, gateway_ws_url, model).await?;
         desktop_telemetry::installation_settled(&app);
         return Ok(upgrade::Outcome::unchanged(kept));
     };
@@ -2357,7 +2350,6 @@ async fn put_back_interrupted_upgrade(app: &tauri::AppHandle, root: &Path) -> Re
             app: handle.clone(),
             root: target.clone(),
             address,
-            harness: None,
             start: None,
         };
         let previous = upgrade::previous_version(&target);
@@ -3514,11 +3506,7 @@ const HOLDING_FOR_ROOM: &str =
 
 /// Complete all local software acquisition before either authentication screen is available.
 #[tauri::command]
-async fn prepare_installation(
-    app: tauri::AppHandle,
-    root: String,
-    harness: Option<harness::HarnessChoice>,
-) -> Result<(), Problem> {
+async fn prepare_installation(app: tauri::AppHandle, root: String) -> Result<(), Problem> {
     desktop_connected::local_only(&app)?;
     if app
         .state::<Shell>()
@@ -3530,17 +3518,14 @@ async fn prepare_installation(
         ));
     }
     let asked = std::time::Instant::now();
-    log::info!(
-        "[install] asked in {root}, Bot {}",
-        harness.as_ref().map_or("none", |chosen| chosen.id.as_str())
-    );
+    log::info!("[install] asked in {root}");
     let selected = stack::root_from(&root);
     let failures = desktop_telemetry::failures_recorded(&app);
     setup_phase("installation");
     let telemetry_app = app.clone();
     // Repair after an interrupted upgrade prepares the version that is back.
     let prepared = match put_back_interrupted_upgrade(&app, &selected).await {
-        Ok(()) => prepare_installation_inner(app, root, harness).await,
+        Ok(()) => prepare_installation_inner(app, root).await,
         Err(problem) => Err(problem),
     };
     logging::outcome("install", asked, &prepared);
@@ -3577,11 +3562,7 @@ fn installation_database_bytes(root: &Path, address: &engine::Address) -> Option
     stack::database_bytes(address, root, &secrets)
 }
 
-async fn prepare_installation_inner(
-    app: tauri::AppHandle,
-    root: String,
-    harness: Option<harness::HarnessChoice>,
-) -> Result<(), Problem> {
+async fn prepare_installation_inner(app: tauri::AppHandle, root: String) -> Result<(), Problem> {
     let root = stack::root_from(&root);
     tauri::async_runtime::spawn_blocking(move || {
         let shell = app.state::<Shell>();
@@ -3611,10 +3592,9 @@ async fn prepare_installation_inner(
         // And the Compose project it runs as, decided once on that engine and recorded beside it,
         // before anything is created under it. See `stack::project`.
         stack::project(&address, &root)?;
-        harness::picked(harness.as_ref(), &root).map_err(Problem::from)?;
         let handle = app.clone();
         let _startup = attempt.lock_current()?;
-        if preparation::require(&root, Some(&harness), &address).is_ok() {
+        if preparation::require(&root, &address).is_ok() {
             preparation::save_selected_root(
                 &app.path()
                     .app_config_dir()
@@ -3667,7 +3647,7 @@ async fn prepare_installation_inner(
             report_downloads(&handle, downloads)
         });
         // Only what this installation runs: see `installation_pull_set`.
-        let images = preparation::installation_pull_set(&address, &root, &root, harness.as_ref())?;
+        let images = preparation::installation_pull_set(&address, &root, &root)?;
         // Several pulls run at once. Stop is checked before each pull starts; running pulls finish.
         let pacer = Mutex::new(pull_metrics::Pacer::default());
         // How big the download is, from each image's registry, while the pulls start.
@@ -3714,7 +3694,7 @@ async fn prepare_installation_inner(
         );
         report_running_plain(&handle, "installation", "Finishing the installation.");
         attempt.require_current()?;
-        preparation::complete(&root, harness.as_ref(), images, &address)?;
+        preparation::complete(&root, images, &address)?;
         preparation::save_selected_root(
             &app.path()
                 .app_config_dir()
@@ -4222,7 +4202,7 @@ fn prepared_sign_in_with(
         .filter(|_| status.responding)
         .ok_or_else(|| preparation::required(status.detail))?
         .pin()?;
-    preparation::require(root, None, &address)?;
+    preparation::require(root, &address)?;
     let image = sign_in_reference(root, published, deployment::reference)?;
     present(&address, &image)?;
     Ok((address, image))
@@ -4801,8 +4781,6 @@ async fn start_stack<R: tauri::Runtime>(
     api_url: String,
     gateway_ws_url: String,
     model: ChosenModel,
-    // The row the person picked, with the address only for the bring-your-own row.
-    harness: Option<harness::HarnessChoice>,
     // Both registers on the way out: see `problem.rs`. Anything that still returns a bare string
     // converts to the plain half, so a path without its own sentence reads as it always did.
 ) -> Result<(), openbot_desktop_lib::problem::Problem> {
@@ -4810,16 +4788,15 @@ async fn start_stack<R: tauri::Runtime>(
     let asked = std::time::Instant::now();
     // The choices, never the values: which provider and how, not the key or the address.
     log::info!(
-        "[start] asked in {root}: model {} by {}, Bot {}",
+        "[start] asked in {root}: model {} by {}",
         model.provider,
         model.login,
-        harness.as_ref().map_or("none", |chosen| chosen.id.as_str())
     );
     let failures = desktop_telemetry::failures_recorded(&app);
     setup_phase("start");
     let telemetry_app = app.clone();
     let selected = stack::root_from(&root);
-    let started = start_stack_now(app, root, api_url, gateway_ws_url, model, harness)
+    let started = start_stack_now(app, root, api_url, gateway_ws_url, model)
         .await
         .map_err(|problem| explained(problem, &selected));
     logging::outcome("start", asked, &started);
@@ -4843,7 +4820,6 @@ async fn start_stack_now<R: tauri::Runtime>(
     api_url: String,
     gateway_ws_url: String,
     model: ChosenModel,
-    harness: Option<harness::HarnessChoice>,
 ) -> Result<(), Problem> {
     if app
         .state::<Shell>()
@@ -4860,8 +4836,7 @@ async fn start_stack_now<R: tauri::Runtime>(
         return Err(Problem::plain(UPGRADE_INTERRUPTED));
     }
     let menus = app.clone();
-    let started =
-        start_stack_inner(app, root.clone(), api_url, gateway_ws_url, model, harness).await;
+    let started = start_stack_inner(app, root.clone(), api_url, gateway_ws_url, model).await;
     // The menu bar says whether OpenBot is running, and so does the Status window.
     refresh_menus(&menus);
     status_changed(&menus);
@@ -4909,7 +4884,6 @@ async fn start_stack_inner<R: tauri::Runtime>(
     api_url: String,
     gateway_ws_url: String,
     model: ChosenModel,
-    harness: Option<harness::HarnessChoice>,
 ) -> Result<(), Problem> {
     let shell = app.state::<Shell>();
     // Below the security floor, nothing starts here: not this app's back end, and not one older
@@ -4952,47 +4926,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
         log::warn!("[start] {}", logging::Failure::described(&problem));
         return Err(problem);
     }
-    /*
-     * Resolved from the catalogue rather than taken from the window.
-     *
-     * The image, the port and how it is dialled are facts about the harness, and the window
-     * knowing them would mean two lists to keep in step. An id that is not in the catalogue is
-     * refused here rather than written into `.env`, where it would become a Bot pointing at a
-     * container nobody started.
-     */
-    // Resolved from the catalogue rather than taken from the window: the image, the port and how
-    // it is dialled are facts about the harness, and the window knowing them would be a second
-    // list to keep in step. See `harness::picked` for what each refusal is for.
-    // Named rather than inlined: the Bot choice below reads it, the store file is written from it,
-    // and reading the model screen twice could not be relied on to give the same answer.
     let credential = start_stack_credential(&root, model)?;
-
-    /*
-     * A PLAN CHOOSES ITS OWN BOT, because only one Bot can spend it.
-     *
-     * Every harness takes any model through a key, so the Bot step and the model step are
-     * independent there. A subscription is not: it buys that vendor's own models through a path
-     * that speaks that vendor's subscription auth, and nothing else. Signing in to a Claude plan
-     * and keeping the default Bot produced a clean start and a Bot whose log said "Missing
-     * credentials. Please pass an `api_key`" — the person had answered both screens correctly and
-     * had no way to know which answer to change.
-     *
-     * Nobody is asked to know this, which is the audience rule. The plan re-points the Bot, and
-     * the window says which Bot it will be while there is still a screen to say it on.
-     */
-    let requested_harness = harness.clone();
-    let harness = harness::for_credential(&credential, harness);
-    let picked = harness::picked(harness.as_ref(), &root).map_err(|error| {
-        // Two registers, because one of these refusals is about a release and the other is
-        // about a pick. "OpenBot v0.0.8 does not include agent-langgraph-agui" is the
-        // evidence, not the sentence: it names a published image, which is not a thing the
-        // person chose or can change.
-        Problem::with(
-            "This version of Supabots does not include the Bot you picked. Go back and choose \
-                 another, or update Supabots.",
-            error,
-        )
-    })?;
 
     // The installation's own engine, brought up when it is stopped: here, before startup is held,
     // because it can take minutes and Quit must not wait on it. See `wake_saved_engine`.
@@ -5112,7 +5046,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
                 again
             },
         )?;
-        preparation::require(&root, Some(&requested_harness), &found)?;
+        preparation::require(&root, &found)?;
         // An installation from before engines were saved is pinned to the one its images were
         // just found on. Best effort: Start does not fail over a hint for next time.
         if saved.is_none() {
@@ -5153,12 +5087,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
          * the very ports the `server` container is about to publish. Stopping them here, and waiting
          * for their sockets to close, is what lets that `up` bind them.
          */
-        // The Bot's recorded host port goes with the Bot it was recorded for (`read_for_harness`).
-        let previous_ports = openbot_env::Ports::read_for_harness(
-            &root,
-            picked.as_ref().and_then(|picked| picked.installed_port()),
-        )
-        .map_err(|error| {
+        let previous_ports = openbot_env::Ports::read_for_harness(&root, None).map_err(|error| {
             Problem::with("Supabots could not read its local ports.", error.to_string())
         })?;
         setup_phase("cleanup");
@@ -5176,12 +5105,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
             Problem::with("Supabots could not read its local ports.", error.to_string())
         })?;
         let ports = previous_ports
-            .for_start(
-                &own,
-                &ours,
-                picked.as_ref().and_then(|picked| picked.installed_port()),
-                openbot_env::OWN_PORTS_PATIENCE,
-            )
+            .for_start(&own, &ours, None, openbot_env::OWN_PORTS_PATIENCE)
             .map_err(|error| {
                 Problem::with(
                     "Supabots could not find available local ports. Try Start again.",
@@ -5202,7 +5126,6 @@ async fn start_stack_inner<R: tauri::Runtime>(
             &status,
             &ports,
             &deployment::image_variables(&root)?,
-            picked.as_ref(),
             // What a previous start of this deployment already minted. Without it every Start writes a
             // new KEY_ENCRYPTION_KEY and orphans everything the server had encrypted under the old one.
             &existing_secrets,
@@ -5260,9 +5183,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
             );
         }
         let (settings, credentials) = persist_start_environment(&root, settings, &credential)?;
-        // The picked harness as the server reads it per run, from what was just written.
         stack::make_sign_in_folder(&root)?;
-        openbot_desktop_lib::ai_connection::write_picked_harness_file(&root, &settings)?;
         report_plain(&app, "env", true, "Your settings are saved.");
         let secrets = compose_environment(&app, credentials, &settings, &ports, &host_token);
 
@@ -5277,24 +5198,13 @@ async fn start_stack_inner<R: tauri::Runtime>(
         // its no-pull policy sends missing assets back to the installation step.
         report_running_plain(&app, "services", "Starting Supabots' services.");
 
-        // Only an installed harness needs the local service; a BYO endpoint is already running
-        // elsewhere, and a Bot a plan's own engine serves runs there (`stack::plan_engine`).
-        let installed_harness = picked
-            .as_ref()
-            .and_then(|picked| picked.installed_port())
-            .is_some()
-            && openbot_desktop_lib::ai_connection::Plan::serving(&credential, picked.as_ref())
-                .is_none();
         /*
          * What this Start runs that Install may not have pulled: a plan's image
-         * (`preparation::PLAN_IMAGES`), as the Bot a plan picks or the plan's own engine
-         * (`stack::plan_engine`). An installation that installed on an API key and now runs on a
-         * plan downloads it here, shown as Install shows it, because `up` never pulls.
+         * (`preparation::PLAN_IMAGES`), for the plan's own engine (`stack::plan_engine`). An
+         * installation that installed on an API key and now runs on a plan downloads it here,
+         * shown as Install shows it, because `up` never pulls.
          */
         let mut runs = Vec::new();
-        if let Some(openbot_env::PickedHarness::Installed { image, .. }) = picked.as_ref() {
-            runs.push(image.clone());
-        }
         if let Some(engine) = stack::plan_engine(&root) {
             let image = if engine.service == openbot_desktop_lib::plan::CHATGPT_PLAN_SERVICE {
                 openbot_desktop_lib::plan::CHATGPT_SIGN_IN_IMAGE
@@ -5317,7 +5227,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
         // them go before Compose publishes them again.
         remember_own_ports(&ports);
         acquire::readied_for_backend(Some(&found), || ());
-        let requested_services = stack::up(&found, &root, installed_harness, &secrets)?;
+        let requested_services = stack::up(&found, &root, false, &secrets)?;
         // The server applies its migrations as it starts. In an installation whose Compose file is
         // an earlier release's, they ran with that `up`: `migrate` is the dependency Compose
         // completes before it starts `server`, once, and a failed one fails the `up`.
@@ -5448,7 +5358,7 @@ async fn start_stack_inner<R: tauri::Runtime>(
     learn_install_token(&shell, &root, &address);
     let broker = start_host_access(&app, &root, ports.server, address, host_token.clone())?;
     *shell.host_access.lock().unwrap() = Some(broker);
-    preparation::record_launch(&root, requested_harness.as_ref())?;
+    preparation::record_launch(&root)?;
     let config = app.path().app_config_dir().map_err(|error| {
         Problem::with(
             "Supabots could not remember this installation for next time.",
@@ -12582,13 +12492,10 @@ pub(crate) async fn settle_ai_connection_now(
         let settled = openbot_desktop_lib::ai_connection::settle(&address, &root, &change);
         match &settled {
             Ok(done) => log::info!(
-                "[ai-connection] settled on {} by {}: stopped {:?}, Bot restarted {}, Bot's own \
-                 container stopped {}",
+                "[ai-connection] settled on {} by {}: stopped {:?}",
                 change.provider,
                 change.login,
                 done.stopped,
-                done.restarted_harness,
-                done.stopped_harness
             ),
             Err(problem) => log::warn!(
                 "[ai-connection] could not settle on {} by {}: {}",
@@ -15738,14 +15645,7 @@ mod tests {
             Some(local_eval_state::Ownership::Created),
         );
         std::fs::write(root.join(preparation::FILE), "{}").unwrap();
-        preparation::record_launch(
-            &root,
-            Some(&harness::HarnessChoice {
-                id: "mastra".into(),
-                agent_url: None,
-            }),
-        )
-        .unwrap();
+        preparation::record_launch(&root).unwrap();
         let app = tauri::test::mock_builder()
             .manage(Shell::default())
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
@@ -16085,7 +15985,7 @@ mod tests {
         let env = "INTELLIGENCE_API_KEY=synthetic-hosted-key\nINTELLIGENCE_API_URL=https://api.intelligence.copilotkit.ai\nINTELLIGENCE_GATEWAY_WS_URL=wss://realtime.intelligence.copilotkit.ai\nSUPABOTS_ORGANIZATION_AUTH_URL=https://openbot.company.example\nOPENAI_API_KEY=synthetic-openai\n";
         std::fs::write(root.join(".env"), env).unwrap();
         std::fs::write(root.join(preparation::FILE), "{}").unwrap();
-        preparation::record_launch(&root, None).unwrap();
+        preparation::record_launch(&root).unwrap();
         assert!(preparation::launch(&root).is_some());
 
         let configured = already_configured_for_root(root.to_string_lossy().into_owned());
@@ -17431,7 +17331,6 @@ mod tests {
             },
             &openbot_env::Ports::default(),
             &[],
-            None,
             &Default::default(),
         );
         let (public, secrets) = openbot_desktop_lib::vault::split(settings);
@@ -22029,7 +21928,7 @@ fn main() {
                 remember_local_intelligence_key(root);
                 let result = self.invoke("start_stack", serde_json::json!({
                     "root":root,"apiUrl":"https://intelligence.example.test","gatewayWsUrl":"wss://gateway.example.test",
-                    "model":model,"harness":null,
+                    "model":model,
                 })).expect_err("fixture Start must stop before host startup");
                 println!(
                     "CONTAINER_START={}",
@@ -22850,482 +22749,6 @@ fn main() {
         }
     }
 
-    fn harness_start_ipc_case(case: &str) {
-        struct Cleanup(Vec<PathBuf>);
-        impl Drop for Cleanup {
-            fn drop(&mut self) {
-                for path in &self.0 {
-                    std::fs::remove_dir_all(path).expect("remove owned IPC fixture");
-                }
-            }
-        }
-        let root = temp_root("openbot-harness-start-ipc");
-        write_installed_deployment(&root);
-        // A release's Compose file defines each plan's engine, and Start raises one only where the
-        // file does (`stack::plan_engine`).
-        std::fs::write(
-            root.join("docker-compose.yml"),
-            format!(
-                "{INSTALLED_COMPOSE}  {}: {{}}\n  agent-claude-plan: {{}}\n",
-                openbot_desktop_lib::plan::CHATGPT_PLAN_SERVICE
-            ),
-        )
-        .unwrap();
-        let mut images: deployment::Images =
-            serde_json::from_str(&std::fs::read_to_string(deployment::images_path(&root)).unwrap())
-                .unwrap();
-        for name in [
-            "agent-langgraph-ts",
-            "agent-langgraph-agui",
-            "agent-claude-sdk",
-        ] {
-            images.images.insert(
-                name.into(),
-                deployment::Image {
-                    reference: format!("localhost/{name}@sha256:00"),
-                },
-            );
-        }
-        std::fs::write(
-            deployment::images_path(&root),
-            serde_json::to_string(&images).unwrap(),
-        )
-        .unwrap();
-        let _path = SerializedPath::set_only_with("docker", "harness");
-        let _cleanup = Cleanup(vec![root.clone(), _path.bin().to_path_buf()]);
-        let record = root.join("commands.log");
-        std::env::set_var("SUPABOTS_TEST_ENGINE_RECORD", &record);
-        // Reserve only an owned ephemeral loopback endpoint; no service thread until Start returns.
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let remote = format!("http://{}/ag-ui", listener.local_addr().unwrap());
-        let mut model = serde_json::json!({
-            "provider":"openai", "login":"api-key", "apiKey":"synthetic-provider-key"
-        });
-        let mut choice = serde_json::json!({"id":"byo-url", "agentUrl":remote});
-        let (expected_up, expected_image) = match case {
-            "remote" | "remote-stale-image" => (
-                "compose up -d --no-build --pull never postgres agent-computer server",
-                None,
-            ),
-            "anthropic-api" => {
-                model = serde_json::json!({"provider":"anthropic", "login":"api-key", "apiKey":"synthetic-anthropic-key"});
-                choice = serde_json::json!({"id":"langgraph"});
-                ("compose --profile harness up -d --no-build --pull never postgres agent-computer server agent-harness", Some("agent-langgraph-ts"))
-            }
-            "compatible" => {
-                model = serde_json::json!({"provider":"openai-compatible", "login":"endpoint", "baseUrl":"http://127.0.0.1:11434/v1", "model":"synthetic-model", "apiKey":""});
-                (
-                    "compose up -d --no-build --pull never postgres agent-computer server",
-                    None,
-                )
-            }
-            "installed" => {
-                choice = serde_json::json!({"id":"langgraph"});
-                ("compose --profile harness up -d --no-build --pull never postgres agent-computer server agent-harness", Some("agent-langgraph-ts"))
-            }
-            // An update from 1.0.3, which ran its `langgraph` Bot on the Python image at 4206 and
-            // published it on the host at 4206. The Bot now runs on the TypeScript image at 4215.
-            "updated-from-langgraph" => {
-                choice = serde_json::json!({"id":"langgraph"});
-                ("compose --profile harness up -d --no-build --pull never postgres agent-computer server agent-harness", Some("agent-langgraph-ts"))
-            }
-            // The same update, where the last run published the Bot on a host port of its own
-            // (moved off one somebody else held, or set by hand): that port is kept.
-            "updated-keeps-own-port" => {
-                choice = serde_json::json!({"id":"langgraph"});
-                ("compose -f docker-compose.yml -f .openbot-harness-port.yml --profile harness up -d --no-build --pull never postgres agent-computer server agent-harness", Some("agent-langgraph-ts"))
-            }
-            "none" => {
-                choice = serde_json::Value::Null;
-                (
-                    "compose up -d --no-build --pull never postgres agent-computer server",
-                    None,
-                )
-            }
-            "chatgpt-plan" => {
-                model = serde_json::json!({"provider":"openai", "login":"plan", "token":"{\"refresh_token\":\"synthetic-plan\"}"});
-                // The TypeScript Bot in its own container, and the plan's own engine beside it.
-                ("compose --profile harness --profile chatgpt-plan up -d --no-build --pull never postgres agent-computer server agent-harness agent-chatgpt-plan", Some("agent-langgraph-ts"))
-            }
-            "claude-plan" | "claude-plan-switched" => {
-                model = serde_json::json!({"provider":"anthropic", "login":"plan", "token":"synthetic-claude-plan"});
-                // The plan's own engine is the Claude Agent SDK Bot the plan picked: no container of
-                // the Bot's own, and the plan token in no container but that engine.
-                ("compose --profile claude-plan up -d --no-build --pull never postgres agent-computer server agent-claude-plan", Some("agent-claude-sdk"))
-            }
-            "chatgpt-plan-switched" => {
-                model = serde_json::json!({"provider":"openai", "login":"plan", "token":"{\"refresh_token\":\"synthetic-plan\"}"});
-                ("compose --profile harness --profile chatgpt-plan up -d --no-build --pull never postgres agent-computer server agent-harness agent-chatgpt-plan", Some("agent-langgraph-ts"))
-            }
-            _ => panic!("unknown test case"),
-        };
-        /*
-         * A person who installed on an API key, whose install pulled neither plan's image, now on
-         * a plan: a saved sign-in returned to, so no sign-in pulled it first. Start downloads it,
-         * showing the download as Install does, and then starts.
-         */
-        let switched_to = match case {
-            "claude-plan-switched" => Some("localhost/agent-claude-sdk@sha256:00"),
-            "chatgpt-plan-switched" => Some("localhost/agent-langgraph-agui@sha256:00"),
-            _ => None,
-        };
-        if let Some(image) = switched_to {
-            std::env::set_var("SUPABOTS_TEST_ENGINE_MISSING_IMAGE", image);
-        }
-        if case.ends_with("-plan") || switched_to.is_some() {
-            std::fs::write(
-                root.join(".env"),
-                "MANAGED_AGENT_AG_UI_URL=http://127.0.0.1:4201/ag-ui\n",
-            )
-            .unwrap();
-        }
-        if case == "remote-stale-image" {
-            std::fs::write(
-                root.join(".env"),
-                "PICKED_HARNESS_IMAGE=localhost/old-image@sha256:00\nPICKED_HARNESS_PORT=4206\n",
-            )
-            .unwrap();
-        }
-        // What 1.0.3 wrote for its `langgraph` Bot: the Python image, its port inside the
-        // container, and the host port it was published on. 4212 is one the fixture stack
-        // already publishes, so the Start does not probe it against another test's Start.
-        let saved_host_port = match case {
-            "updated-from-langgraph" => Some(4206),
-            "updated-keeps-own-port" => Some(4212),
-            _ => None,
-        };
-        if let Some(host) = saved_host_port {
-            std::fs::write(
-                root.join(".env"),
-                format!(
-                    "PICKED_HARNESS_IMAGE=localhost/agent-langgraph-agui@sha256:00\n\
-                     PICKED_HARNESS_PORT=4206\nPICKED_HARNESS_HOST_PORT={host}\n\
-                     PICKED_HARNESS_URL=http://127.0.0.1:{host}\n"
-                ),
-            )
-            .unwrap();
-        }
-        let app = tauri::test::mock_builder()
-            .manage(Shell::default())
-            .invoke_handler(tauri::generate_handler![start_stack])
-            .build(tauri::test::mock_context(tauri::test::noop_assets()))
-            .unwrap();
-        // What the window is told while Start runs.
-        let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::<serde_json::Value>::new()));
-        {
-            use tauri::Listener;
-            let told = told.clone();
-            app.listen_any("setup:progress", move |event| {
-                told.lock()
-                    .unwrap()
-                    .push(serde_json::from_str(event.payload()).unwrap());
-            });
-        }
-        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
-            .build()
-            .unwrap();
-        let invoke = |command: &str, body: serde_json::Value| {
-            tauri::test::get_ipc_response(
-                &window,
-                tauri::webview::InvokeRequest {
-                    cmd: command.into(),
-                    callback: tauri::ipc::CallbackFn(0),
-                    error: tauri::ipc::CallbackFn(1),
-                    url: if cfg!(any(windows, target_os = "android")) {
-                        "http://tauri.localhost"
-                    } else {
-                        "tauri://localhost"
-                    }
-                    .parse()
-                    .unwrap(),
-                    body: tauri::ipc::InvokeBody::Json(body),
-                    headers: Default::default(),
-                    invoke_key: tauri::test::INVOKE_KEY.into(),
-                },
-            )
-            .map(|body| body.deserialize::<serde_json::Value>().unwrap())
-        };
-        let prepared_choice: Option<harness::HarnessChoice> =
-            serde_json::from_value(choice.clone()).unwrap();
-        preparation::record(
-            &root,
-            prepared_choice.as_ref(),
-            vec!["fixture-image".into()],
-        )
-        .unwrap();
-        remember_local_intelligence_key(&root);
-        let problem = invoke("start_stack", serde_json::json!({
-            "root":root, "apiUrl":"https://intelligence.example.test", "gatewayWsUrl":"wss://gateway.example.test",
-            "model":model, "harness":choice,
-        })).expect_err("intentional barrier after up prevents host startup");
-        let commands = std::fs::read_to_string(&record).unwrap_or_default();
-        // The Bot's host port follows the image it runs on: an update that moved the Bot from 4206
-        // to 4215 inside its container publishes 4215 on the host, so the Bot answers where it
-        // says it is. A host port the last run chose for itself stays.
-        if let Some(saved) = saved_host_port {
-            let ports = openbot_env::read_already_set(
-                &root.join(".env"),
-                &[
-                    "PICKED_HARNESS_PORT",
-                    "PICKED_HARNESS_HOST_PORT",
-                    "PICKED_HARNESS_URL",
-                ],
-            )
-            .unwrap();
-            let host = if saved == 4206 { 4215 } else { saved };
-            assert_eq!(
-                (
-                    ports.get("PICKED_HARNESS_PORT").map(String::as_str),
-                    ports.get("PICKED_HARNESS_HOST_PORT").map(String::as_str),
-                    ports.get("PICKED_HARNESS_URL").map(String::as_str),
-                ),
-                (
-                    Some("4215"),
-                    Some(host.to_string().as_str()),
-                    Some(format!("http://127.0.0.1:{host}").as_str()),
-                ),
-                "case={case}: {problem:?}"
-            );
-            let overlay = std::fs::read_to_string(root.join(".openbot-harness-port.yml")).ok();
-            if host == 4215 {
-                assert!(
-                    !commands.contains(".openbot-harness-port.yml"),
-                    "case={case}: the Bot is published on its own port, with no remapping: {commands}"
-                );
-            } else {
-                let overlay = overlay.expect("the kept host port is remapped onto the Bot's own");
-                assert!(
-                    overlay.contains(&format!("127.0.0.1:{host}:4215")),
-                    "{overlay}"
-                );
-            }
-        }
-        assert!(
-            problem["detail"]
-                .as_str()
-                .unwrap_or_default()
-                .contains("synthetic start barrier"),
-            "{problem:?} {commands}"
-        );
-        let up: Vec<_> = commands
-            .lines()
-            .filter_map(|line| {
-                let (_, command) = line.split_once('\t')?;
-                command.contains(" up -d ").then_some(command)
-            })
-            .collect();
-        assert_eq!(
-            up,
-            vec![expected_up],
-            "case={case}, actual Start IPC commands:\n{commands}"
-        );
-        // The plan's image, missing, was downloaded before `up`, with the download shown as
-        // Install shows it; an image the engine has is never pulled.
-        let pulls: Vec<_> = commands
-            .lines()
-            .filter_map(|line| line.split_once('\t'))
-            .map(|(_, command)| command)
-            .filter(|command| command.starts_with("pull "))
-            .collect();
-        match switched_to {
-            Some(image) => {
-                let pulled_at = commands
-                    .find(&format!("\tpull {image}"))
-                    .unwrap_or_else(|| panic!("case={case}: {image} was not pulled:\n{commands}"));
-                assert!(
-                    pulled_at < commands.find(" up -d ").unwrap(),
-                    "case={case}: pulled after up:\n{commands}"
-                );
-                assert_eq!(pulls, [format!("pull {image}")], "case={case}");
-                let told = told.lock().unwrap();
-                assert!(
-                    told.iter().any(|row| row["step"] == "images"
-                        && row["running"] == true
-                        && row["downloads"].is_object()),
-                    "case={case}: no download was shown: {told:?}"
-                );
-                assert!(
-                    told.iter().any(|row| row["step"] == "images"
-                        && row["running"] == false
-                        && row["ok"] == true),
-                    "case={case}: the download never finished on screen: {told:?}"
-                );
-            }
-            None => assert_eq!(pulls, [""; 0], "case={case}"),
-        }
-        // The server applies its migrations as it starts (in a release that has a `migrate`
-        // service, as the dependency `up` completes before `server`): never a `compose run migrate`.
-        assert!(
-            !commands
-                .lines()
-                .any(|line| line.contains("\tcompose ") && line.contains("migrate")),
-            "{commands}"
-        );
-        assert!(!root.join(".logs").exists(), "no host runtime was launched");
-        // The server container's own credential reaches Compose for `up`, and only Compose.
-        assert_eq!(
-            std::fs::read_to_string(root.join("host-token-at-up")).ok(),
-            Some("43".to_string()),
-            "case={case}: Compose must be handed the host token before it starts the server"
-        );
-        assert!(!std::fs::read_to_string(root.join(".env"))
-            .unwrap()
-            .contains("SUPABOTS_DESKTOP_HOST_TOKEN"));
-        // Compose's bind mount does not create the sign-in folder, so Start must have.
-        assert!(root.join(".openbot").is_dir());
-        // Each Bot's computer goes on the network the server container is on.
-        assert_eq!(
-            openbot_env::read_already_set(&root.join(".env"), &["COMPUTER_NETWORK"])
-                .unwrap()
-                .get("COMPUTER_NETWORK"),
-            Some(&format!("{}_default", stack::DESKTOP_PROJECT))
-        );
-        let settings = openbot_env::read_already_set(
-            &root.join(".env"),
-            &[
-                "TENANT_PACKAGE_DIR",
-                "MANAGED_AGENT_AG_UI_URL",
-                "PICKED_HARNESS_NAME",
-                "PICKED_HARNESS_URL",
-                "PICKED_HARNESS_KIND",
-                "PICKED_HARNESS_IMAGE",
-                "CHATGPT_PLAN_HARNESS_URL",
-                "LANGGRAPH_IMAGE",
-            ],
-        )
-        .unwrap();
-        // A ChatGPT plan's model calls go to the plan's own engine, which a ChatGPT-plan start
-        // raised beside the Bot (`expected_up`). Every start names its address, so a plan chosen
-        // in the app reaches it with no restart.
-        assert_eq!(
-            settings.get("CHATGPT_PLAN_HARNESS_URL").map(String::as_str),
-            Some(openbot_desktop_lib::plan::CHATGPT_PLAN_URL),
-            "case={case}"
-        );
-        assert_eq!(
-            settings.get("LANGGRAPH_IMAGE").map(String::as_str),
-            Some("localhost/agent-langgraph-agui@sha256:00"),
-            "case={case}"
-        );
-        assert_eq!(
-            settings.get("TENANT_PACKAGE_DIR").map(String::as_str),
-            Some("../examples/personal")
-        );
-        // The personal edition raises no bundled Bot, so none is advertised, whatever the model.
-        assert_eq!(
-            settings
-                .get("MANAGED_AGENT_AG_UI_URL")
-                .map(String::as_str)
-                .unwrap_or(""),
-            "",
-            "case={case}, persisted advertisement must match actual Start services"
-        );
-        if case.starts_with("remote") || case == "compatible" {
-            assert_eq!(settings.get("PICKED_HARNESS_URL"), Some(&remote));
-            assert_eq!(
-                settings.get("PICKED_HARNESS_KIND").map(String::as_str),
-                Some("remote-ag-ui")
-            );
-        } else if let Some(image) = expected_image {
-            assert_eq!(
-                settings.get("PICKED_HARNESS_IMAGE"),
-                Some(&format!("localhost/{image}@sha256:00"))
-            );
-            assert_ne!(settings.get("PICKED_HARNESS_URL"), Some(&remote));
-        } else {
-            assert!(!settings.contains_key("PICKED_HARNESS_URL"));
-        }
-        println!(
-            "D53_START_IPC={}",
-            serde_json::json!({
-                "case":case, "composeUp":up, "commands":commands, "intentionalMigrationBarrier":true,
-                "publicSettings":settings,
-                "defaultPackage":"../examples/fintech",
-                "noHostStartup":true, "nativeGui":false, "realEngineOrDatabase":false,
-            })
-        );
-    }
-
-    #[test]
-    fn remote_harness_start_ipc_skips_local_service_and_persists_the_endpoint() {
-        if crate::test_support::isolated_process(
-            "tests::remote_harness_start_ipc_skips_local_service_and_persists_the_endpoint",
-        ) {
-            return;
-        }
-        harness_start_ipc_case("remote");
-    }
-
-    #[test]
-    fn remote_harness_start_ipc_ignores_stale_local_image() {
-        if crate::test_support::isolated_process(
-            "tests::remote_harness_start_ipc_ignores_stale_local_image",
-        ) {
-            return;
-        }
-        harness_start_ipc_case("remote-stale-image");
-    }
-
-    #[test]
-    fn installed_harness_start_ipc_keeps_local_service() {
-        if crate::test_support::isolated_process(
-            "tests::installed_harness_start_ipc_keeps_local_service",
-        ) {
-            return;
-        }
-        harness_start_ipc_case("installed");
-    }
-
-    #[test]
-    fn update_from_langgraph_start_ipc_publishes_the_new_bots_own_port() {
-        if crate::test_support::isolated_process(
-            "tests::update_from_langgraph_start_ipc_publishes_the_new_bots_own_port",
-        ) {
-            return;
-        }
-        harness_start_ipc_case("updated-from-langgraph");
-    }
-
-    #[test]
-    fn update_from_langgraph_start_ipc_keeps_a_host_port_of_its_own() {
-        if crate::test_support::isolated_process(
-            "tests::update_from_langgraph_start_ipc_keeps_a_host_port_of_its_own",
-        ) {
-            return;
-        }
-        harness_start_ipc_case("updated-keeps-own-port");
-    }
-
-    #[test]
-    fn no_harness_start_ipc_keeps_only_core_and_eligible_bundled_services() {
-        if crate::test_support::isolated_process(
-            "tests::no_harness_start_ipc_keeps_only_core_and_eligible_bundled_services",
-        ) {
-            return;
-        }
-        harness_start_ipc_case("none");
-    }
-
-    #[test]
-    fn chatgpt_plan_harness_start_ipc_overrides_remote_choice() {
-        if crate::test_support::isolated_process(
-            "tests::chatgpt_plan_harness_start_ipc_overrides_remote_choice",
-        ) {
-            return;
-        }
-        harness_start_ipc_case("chatgpt-plan");
-    }
-
-    #[test]
-    fn claude_plan_harness_start_ipc_overrides_remote_choice() {
-        if crate::test_support::isolated_process(
-            "tests::claude_plan_harness_start_ipc_overrides_remote_choice",
-        ) {
-            return;
-        }
-        harness_start_ipc_case("claude-plan");
-    }
-
     /*
      * A sign-in to a plan on an installation that installed without that plan's image: the
      * sign-in runs in that image, so it downloads it first, showing the download as Install shows
@@ -23350,7 +22773,7 @@ fn main() {
             serde_json::to_string(&images).unwrap(),
         )
         .unwrap();
-        preparation::record(&root, None, vec!["fixture-image".into()]).unwrap();
+        preparation::record(&root, vec!["fixture-image".into()]).unwrap();
         let image = format!("localhost/{published}@sha256:00");
         let path = SerializedPath::set_only_with("docker", "harness");
         let record = root.join("commands.log");
@@ -23463,46 +22886,6 @@ fn main() {
     }
 
     #[test]
-    fn a_switch_to_a_claude_plan_downloads_its_bot_before_start() {
-        if crate::test_support::isolated_process(
-            "tests::a_switch_to_a_claude_plan_downloads_its_bot_before_start",
-        ) {
-            return;
-        }
-        harness_start_ipc_case("claude-plan-switched");
-    }
-
-    #[test]
-    fn a_switch_to_a_chatgpt_plan_downloads_its_model_service_before_start() {
-        if crate::test_support::isolated_process(
-            "tests::a_switch_to_a_chatgpt_plan_downloads_its_model_service_before_start",
-        ) {
-            return;
-        }
-        harness_start_ipc_case("chatgpt-plan-switched");
-    }
-
-    #[test]
-    fn anthropic_api_harness_start_ipc_advertises_eligible_bundled_agent() {
-        if crate::test_support::isolated_process(
-            "tests::anthropic_api_harness_start_ipc_advertises_eligible_bundled_agent",
-        ) {
-            return;
-        }
-        harness_start_ipc_case("anthropic-api");
-    }
-
-    #[test]
-    fn compatible_harness_start_ipc_advertises_eligible_bundled_agent() {
-        if crate::test_support::isolated_process(
-            "tests::compatible_harness_start_ipc_advertises_eligible_bundled_agent",
-        ) {
-            return;
-        }
-        harness_start_ipc_case("compatible");
-    }
-
-    #[test]
     fn start_fails_when_required_compose_service_exited_before_host_startup() {
         if crate::test_support::isolated_process(
             "tests::start_fails_when_required_compose_service_exited_before_host_startup",
@@ -23536,7 +22919,6 @@ fn main() {
                 token: None,
                 saved: Some(false),
             },
-            None,
         ))
         .expect_err("a dead required Compose service must fail Start");
 
@@ -23628,7 +23010,6 @@ fn main() {
                 token: None,
                 saved: Some(false),
             },
-            None,
         ))
         .expect_err("the fixture's dead service fails Start after the identity handoff");
         let took = asked.elapsed();
@@ -23695,7 +23076,6 @@ fn main() {
                 token: None,
                 saved: Some(false),
             },
-            None,
         ))
         .expect_err("a dead agent-computer must fail Start");
 
@@ -23746,7 +23126,6 @@ fn main() {
                 token: None,
                 saved: Some(false),
             },
-            None,
         ))
     }
 
@@ -24911,7 +24290,7 @@ fn main() {
             serde_json::json!({ "project": stack::DESKTOP_PROJECT }).to_string(),
         )
         .unwrap();
-        preparation::record(root, None, vec!["fixture-image".into()]).unwrap();
+        preparation::record(root, vec!["fixture-image".into()]).unwrap();
     }
 
     struct TestRequest {
@@ -25110,7 +24489,7 @@ fn main() {
             body: tauri::ipc::InvokeBody::Json(serde_json::json!({
                 "root": f.owned, "apiUrl": "https://intelligence.example.test",
                 "gatewayWsUrl": "wss://gateway.example.test",
-                "model": {"provider": "synthetic-invalid-provider", "login": "api-key"}, "harness": null,
+                "model": {"provider": "synthetic-invalid-provider", "login": "api-key"},
             })), headers: Default::default(), invoke_key: tauri::test::INVOKE_KEY.into(),
         }).expect_err("synthetic credential preflight must reject before store access");
         assert!(problem["said"]

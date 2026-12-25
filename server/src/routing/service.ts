@@ -9,16 +9,10 @@ import type {
   RoutingUndecided,
 } from "./classify";
 
-const PICKED_HARNESS_AGENT_ID = "picked-harness";
-
 export function defaultRoutingProfile(
   roster: readonly AgentProfile[],
 ): AgentProfile | undefined {
-  return (
-    roster.find((agent) => agent.id === PICKED_HARNESS_AGENT_ID) ??
-    roster.find((agent) => agent.visibility === "public") ??
-    roster[0]
-  );
+  return roster.find((agent) => agent.visibility === "public") ?? roster[0];
 }
 
 export const MAX_ROUTING_TEXT_LENGTH = 10000;

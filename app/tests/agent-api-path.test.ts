@@ -9,8 +9,6 @@ import { createAgentRoutes } from "../../server/src/agents/routes";
 import {
   deleteAgentMutationOptions,
   duplicateAgentMutationOptions,
-  issueCallbackTokenMutationOptions,
-  revokeCallbackTokenMutationOptions,
   setAgentHiddenMutationOptions,
   setAgentPinnedMutationOptions,
   updateAgentMutationOptions,
@@ -50,9 +48,6 @@ function boundary(id: string, refusal?: "unauthenticated" | "forbidden") {
     hidden: false,
     pinned: false,
     deletedAt: null,
-    endpoint: null,
-    hasAuth: false,
-    hasCallbackToken: false,
     isolated: false,
   };
   const record = (operation: string, receivedId: string, value?: unknown) => {
@@ -94,16 +89,6 @@ function boundary(id: string, refusal?: "unauthenticated" | "forbidden") {
     },
     async softDelete(_actor, receivedId) {
       record("softDelete", receivedId);
-    },
-    async issueCallbackToken(_actor, receivedId) {
-      record("issue", receivedId);
-      return "synthetic-not-a-credential";
-    },
-    async revokeCallbackToken(_actor, receivedId) {
-      record("revoke", receivedId);
-    },
-    async agentForCallbackToken() {
-      throw new Error("unexpected callback lookup");
     },
   };
   const auth: Parameters<typeof createAgentRoutes>[1] = async (
@@ -214,26 +199,6 @@ function operations(client: QueryClient, id: string) {
         new MutationObserver(client, deleteAgentMutationOptions(client)).mutate(
           id,
         ),
-    },
-    {
-      method: "POST",
-      suffix: "/callback-token",
-      body: null,
-      run: () =>
-        new MutationObserver(
-          client,
-          issueCallbackTokenMutationOptions(client),
-        ).mutate(id),
-    },
-    {
-      method: "DELETE",
-      suffix: "/callback-token",
-      body: null,
-      run: () =>
-        new MutationObserver(
-          client,
-          revokeCallbackTokenMutationOptions(client),
-        ).mutate(id),
     },
   ];
 }

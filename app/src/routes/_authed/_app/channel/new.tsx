@@ -24,7 +24,6 @@ import { DetailPanel } from "@/components/layout/detail-panel";
 import { GlassIconButton } from "@/components/liquid";
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
 import { agentListQueryOptions, agentQueryOptions } from "@/lib/agents/queries";
-import { useBotModelChoice } from "@/lib/bot-agents/queries";
 import { useStartChannel } from "@/lib/channels/start";
 import { useAttachmentLimits } from "@/lib/deployment/queries";
 import { modelCatalogueQueryOptions } from "@/lib/models/queries";
@@ -136,9 +135,7 @@ function NewConversation({ composition }: { composition: string }) {
     name: profile.name,
   }));
 
-  const modelChoice = useBotModelChoice(activeBot);
-  const takesModel = modelChoice.takes;
-  const pickable = Boolean(activeBot) && takesModel;
+  const pickable = Boolean(activeBot);
   const models = useQuery({
     ...modelCatalogueQueryOptions(),
     enabled: pickable,
@@ -288,7 +285,7 @@ function NewConversation({ composition }: { composition: string }) {
             modelPicker={
               <ModelPicker
                 catalogue={pickable ? models.data : undefined}
-                loading={modelChoice.deciding || (pickable && models.isPending)}
+                loading={pickable && models.isPending}
                 onChange={draftModel.choose}
                 value={draftModel.value}
               />

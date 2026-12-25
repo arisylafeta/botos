@@ -25,9 +25,6 @@ services:
   agent-langgraph:
     ports: !override
       - "127.0.0.1:${LANGGRAPH_PORT:-4201}:4201"
-  agent-harness:
-    ports: !override
-      - "127.0.0.1:${PICKED_HARNESS_PORT:-4202}:${PICKED_HARNESS_PORT:-4202}"
   server:
     ports: !override
       - "127.0.0.1:${APP_PORT:-3010}:3001"

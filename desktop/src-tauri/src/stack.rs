@@ -1511,42 +1511,9 @@ pub fn start_alone(
     })
 }
 
-/// How long [`start_alone`] and [`recreate_harness`] wait for the service's health check, in
-/// seconds. A plan's engine answers in seconds once its image is on the computer.
+/// How long [`start_alone`] waits for the service's health check, in seconds.
+/// A plan's engine answers in seconds once its image is on the computer.
 const ALONE_PATIENCE: &str = "180";
-
-/**
-Recreate the picked harness alone, with the settings now in `.env`, and nothing else: a harness that
-fixes its provider when it starts has to start again to speak the new connection's wire. With the
-harness port overlay `up` uses, so it keeps its port.
-*/
-pub fn recreate_harness(engine: &Address, root: &Path, secrets: &Secrets) -> Result<(), Problem> {
-    crate::logging::timed("compose recreate the picked Bot", || {
-        let mut command = compose_start_command(engine, root, secrets, std::env::consts::OS)?;
-        let output = command
-            .args(["--profile", "harness"])
-            .args(["up", "-d", "--no-deps", "--no-build", "--pull", "never"])
-            .args([
-                "--force-recreate",
-                "--wait",
-                "--wait-timeout",
-                ALONE_PATIENCE,
-            ])
-            .arg("agent-harness")
-            .output()
-            .map_err(|error| {
-                Problem::with(
-                    "Supabots couldn't restart your Bot. Try again.",
-                    format!("could not run {} compose: {error}", engine.engine.binary()),
-                )
-            })?;
-        if output.status.success() {
-            return Ok(());
-        }
-        let raw = command_said(&output.stderr);
-        Err(Problem::with(crate::problem::said_about(&raw), raw))
-    })
-}
 
 /// Stop and remove one service alone, if it runs, and nothing else. One that is not running is
 /// already where this leaves it.
@@ -11307,7 +11274,7 @@ fn main() {
     /// runs (`preparation::installation_pull_set`), pull the ones the engine does not have, and
     /// record the finished install with the engine checked for each (`preparation::complete`).
     fn install_release(engine: &Address, root: &Path) -> Result<(), Problem> {
-        let images = crate::preparation::installation_pull_set(engine, root, root, None)?;
+        let images = crate::preparation::installation_pull_set(engine, root, root)?;
         let mut store = std::fs::read_to_string(root.join(".fixture-images")).unwrap();
         for image in &images {
             if !engine_images(root).contains(image) {
@@ -11315,7 +11282,7 @@ fn main() {
             }
         }
         std::fs::write(root.join(".fixture-images"), store).unwrap();
-        crate::preparation::complete(root, None, images, engine)
+        crate::preparation::complete(root, images, engine)
     }
 
     /// Say that `container` was made from `image`, as the engine knows it.
@@ -11603,7 +11570,7 @@ fn main() {
                     std::fs::remove_file(not_answering).unwrap();
                 })
             };
-            let started = crate::preparation::require(&root, Some(&None), &engine);
+            let started = crate::preparation::require(&root, &engine);
             back.join().unwrap();
             if let Err(problem) = started {
                 panic!("{name}: Start refused an installation that had just finished: {problem:?}");
@@ -11619,7 +11586,7 @@ fn main() {
                 .collect();
             std::fs::write(root.join(".fixture-images"), kept).unwrap();
             let asked = std::time::Instant::now();
-            let refused = crate::preparation::require(&root, Some(&None), &engine).unwrap_err();
+            let refused = crate::preparation::require(&root, &engine).unwrap_err();
             assert!(
                 asked.elapsed() < std::time::Duration::from_secs(1),
                 "{name}: waited"

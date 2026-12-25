@@ -44,10 +44,7 @@ import { TEST_POOL, testDatabaseUrl } from "./support/database";
  */
 const database = createDatabase(testDatabaseUrl(), TEST_POOL);
 const auditStore = createAuditStore(database);
-const store = createAgentProfileStore(
-  database,
-  new URL("https://managed.example.test/ag-ui"),
-);
+const store = createAgentProfileStore(database);
 const suite = randomUUID().slice(0, 8);
 const group = `isolators-${suite}`;
 const admin = {
@@ -133,13 +130,9 @@ function appFor(actor: Actor, available = true) {
     createAgentRoutes(
       store,
       requireUser,
-      false,
       auditStore,
-      new Set(),
       undefined,
       true,
-      undefined,
-      undefined,
       undefined,
       { available },
     ),

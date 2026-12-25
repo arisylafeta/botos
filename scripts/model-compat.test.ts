@@ -387,17 +387,3 @@ test("every provider the Desktop offers by address is checked", () => {
   ].map((url) => url?.replace(/\/+$/, ""));
   for (const preset of presets) expect(checked).toContain(preset);
 });
-
-test("every published harness is one the matrix can run", () => {
-  const published: string[] = JSON.parse(
-    readFileSync(join(ROOT, ".github/published-images.json"), "utf8"),
-  );
-  const { harnesses: known } = JSON.parse(
-    readFileSync(join(ROOT, "shared/harnesses.json"), "utf8"),
-  ) as { harnesses: Harness[] };
-  for (const image of published) {
-    const harness = known.find((row) => row.image === image);
-    expect(harness, image).toBeDefined();
-    expect(providersFor(harness!).length, image).toBeGreaterThan(0);
-  }
-});

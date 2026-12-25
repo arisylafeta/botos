@@ -29,7 +29,6 @@ import {
 import { StarterSuggestions } from "@/components/starter-tour/starter-suggestions";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { artifactKeys } from "@/lib/artifacts";
-import { useBotModelChoice } from "@/lib/bot-agents/queries";
 import { useBotDock } from "@/lib/bot-dock";
 import {
   recordChannelActivityMutationOptions,
@@ -91,16 +90,12 @@ export function ChannelChat({
   const botName = botProfile?.name ?? channel.name;
   const botSeed = botProfile?.avatarSeed ?? runtimeAgentId;
 
-  const modelChoice = useBotModelChoice(botProfile);
-  const picksModel = modelChoice.takes;
+  const picksModel = true;
   const models = useQuery({
     ...modelCatalogueQueryOptions(),
-    enabled: channel.active && picksModel,
+    enabled: channel.active,
   });
-  const runModel = useConversationModel(
-    channel.id,
-    picksModel ? models.data : undefined,
-  );
+  const runModel = useConversationModel(channel.id, models.data);
   const runModelRef = useRef(runModel);
   runModelRef.current = runModel;
   const modelsDataRef = useRef(models.data);
@@ -680,7 +675,6 @@ export function ChannelChat({
                     // Hold the pill's room until it is known whether, and on what, this Bot runs.
                     loading={
                       agentsPending ||
-                      modelChoice.deciding ||
                       (picksModel && (models.isPending || runModel.loading))
                     }
                     onChange={runModel.choose}

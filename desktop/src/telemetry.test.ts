@@ -1,35 +1,6 @@
 import { expect, test } from "bun:test";
-import { DEFAULT_HARNESS } from "./harness";
 import type { ModelChoice } from "./ProviderPicker";
-import {
-  harnessChoiceEvent,
-  modelChoiceEvent,
-  type SetupEvent,
-} from "./telemetry";
-
-test("harness telemetry admits catalogue enums and excludes URLs and unknown IDs", () => {
-  expect(harnessChoiceEvent("byo-url")).toEqual({
-    kind: "harness_chosen",
-    harness: "byo_url",
-  });
-  expect(harnessChoiceEvent("claude-agent-sdk")).toEqual({
-    kind: "harness_chosen",
-    harness: "claude_agent_sdk",
-  });
-  // The default Bot, which the first screen's Install records as chosen.
-  expect(harnessChoiceEvent(DEFAULT_HARNESS)).toEqual({
-    kind: "harness_chosen",
-    harness: "langgraph_ts",
-  });
-  for (const unknown of [
-    "https://private-agent.example",
-    "future-harness",
-    "__proto__",
-    "toString",
-  ]) {
-    expect(harnessChoiceEvent(unknown)).toBeNull();
-  }
-});
+import { modelChoiceEvent, type SetupEvent } from "./telemetry";
 
 type ModelEvent = Extract<SetupEvent, { kind: "model_chosen" }>;
 

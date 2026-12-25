@@ -23,8 +23,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::engine::Address;
-use crate::env::{ModelCredential, PickedHarness};
-use crate::harness::HarnessChoice;
+use crate::env::ModelCredential;
 use crate::problem::Problem;
 use crate::saved_intent::{ModelIntent, SavedIntent};
 use crate::stack::{Alone, Secrets};
@@ -36,15 +35,11 @@ pub const GATEWAY_TOKEN: &str = "MODEL_GATEWAY_TOKEN";
 pub const CONNECTION_ENV: &str = "SUPABOTS_AI_CONNECTION";
 /// When the setup window's AI screen last saved a choice, kept in [`CHOSEN_AT_FILE`].
 pub const CHOSEN_AT_ENV: &str = "SUPABOTS_AI_CONNECTION_CHOSEN_AT";
-/// Where the picked harness's file is, for the server to read per run.
-pub const PICKED_HARNESS_FILE_ENV: &str = "SUPABOTS_PICKED_HARNESS_FILE";
 /// Its own small file rather than a field of `SavedIntent`, which refuses fields it does not know:
 /// an app from before this one would read a record carrying it as no record at all.
 pub const CHOSEN_AT_FILE: &str = ".openbot-ai-chosen-at";
 /// The connection last changed in the app ([`Settled`]).
 pub const SETTLED_FILE: &str = ".openbot-ai-settled.json";
-/// In the sign-in folder, which Compose already mounts into the server at `/openbot`.
-pub const PICKED_HARNESS_FILE: &str = ".openbot/picked-harness.json";
 /// The server's model gateway, by name on the Bots' network, as `SUPABOTS_TOOL_URL` names it.
 const GATEWAY: &str = "http://server:3001/api/model-provider";
 /// The Claude plan's token, in the credential store.
@@ -128,14 +123,6 @@ impl Plan {
         }
     }
 
-    /// The vendor whose plan this is, as the harness catalogue names it (`harness::speaking_for`).
-    fn vendor(self) -> &'static str {
-        match self {
-            Plan::Claude => "anthropic",
-            Plan::ChatGpt => "openai",
-        }
-    }
-
     pub fn of(intent: ModelIntent) -> Option<Plan> {
         match intent {
             ModelIntent::ClaudePlan => Some(Plan::Claude),
@@ -150,62 +137,6 @@ impl Plan {
             ModelCredential::ChatGptPlan { .. } => Some(Plan::ChatGpt),
             _ => None,
         }
-    }
-
-    /// The plan whose own engine is the picked Bot: the plan's, when the Bot picked for it is the
-    /// one its engine runs (which a plan always picks, `harness_for`).
-    pub fn serving(credential: &ModelCredential, harness: Option<&PickedHarness>) -> Option<Plan> {
-        Self::serving_plan(Self::of_credential(credential), harness)
-    }
-
-    pub fn serving_plan(plan: Option<Plan>, harness: Option<&PickedHarness>) -> Option<Plan> {
-        let plan = plan?;
-        match harness? {
-            PickedHarness::Installed { image, port, .. }
-                if *port == plan.port() && image.contains(plan.published_image()) =>
-            {
-                Some(plan)
-            }
-            _ => None,
-        }
-    }
-
-    /// The picked Bot's address, as the plan's own engine: the server dials it by name, and no
-    /// host port is published for it.
-    pub fn picked_harness_settings(
-        self,
-        harness: Option<&PickedHarness>,
-    ) -> BTreeMap<String, String> {
-        let run_path = match harness {
-            Some(PickedHarness::Installed { run_path, .. }) => {
-                let run_path = run_path.trim();
-                if run_path.is_empty() || run_path.starts_with('/') {
-                    run_path.to_string()
-                } else {
-                    format!("/{run_path}")
-                }
-            }
-            _ => String::new(),
-        };
-        let address = format!("{}{run_path}", self.address());
-        BTreeMap::from([
-            ("PICKED_HARNESS_URL".to_string(), address.clone()),
-            ("PICKED_HARNESS_CONTAINER_URL".to_string(), address),
-        ])
-    }
-}
-
-/**
-The Bot a connection runs, as Start picks it: a plan picks the Bot that can spend it, and anything
-else keeps the one the person chose. See `harness::speaking_for` for why a plan decides.
-*/
-pub fn harness_for(plan: Option<Plan>, requested: Option<HarnessChoice>) -> Option<HarnessChoice> {
-    match plan {
-        Some(plan) => crate::harness::speaking_for(plan.vendor()).map(|id| HarnessChoice {
-            id: id.into(),
-            agent_url: None,
-        }),
-        None => requested,
     }
 }
 
@@ -338,12 +269,6 @@ pub fn start_settings(root: &Path) -> BTreeMap<String, String> {
     let mut settings = plan_images(root);
     settings.insert(CHOSEN_AT_ENV.into(), chosen_at(root).unwrap_or_default());
     settings.insert(
-        PICKED_HARNESS_FILE_ENV.into(),
-        root.join(PICKED_HARNESS_FILE)
-            .to_string_lossy()
-            .into_owned(),
-    );
-    settings.insert(
         "SUPABOTS_MODEL_OAUTH_FILE".into(),
         root.join(crate::provider_oauth::FILE)
             .to_string_lossy()
@@ -363,48 +288,6 @@ fn plan_images(root: &Path) -> BTreeMap<String, String> {
                 .map(|image| (plan.image_variable().to_string(), image))
         })
         .collect()
-}
-
-/// The picked harness as the server reads it per run, from `settings` as `.env` has them.
-#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PickedHarnessFile {
-    pub image: String,
-    pub url: String,
-    pub container_url: String,
-    pub kind: String,
-    pub name: String,
-    pub source: String,
-}
-
-impl PickedHarnessFile {
-    pub fn from_settings(settings: &BTreeMap<String, String>) -> Self {
-        let get = |key: &str| settings.get(key).cloned().unwrap_or_default();
-        Self {
-            image: get("PICKED_HARNESS_IMAGE"),
-            url: get("PICKED_HARNESS_URL"),
-            container_url: get("PICKED_HARNESS_CONTAINER_URL"),
-            kind: get("PICKED_HARNESS_KIND"),
-            name: get("PICKED_HARNESS_NAME"),
-            source: get("PICKED_HARNESS_SOURCE"),
-        }
-    }
-}
-
-/// Write the picked harness's file. Replaced whole, so a run reads one harness or the other.
-pub fn write_picked_harness_file(
-    root: &Path,
-    settings: &BTreeMap<String, String>,
-) -> Result<(), Problem> {
-    let failed =
-        |error: String| Problem::with("Supabots couldn't record what your Bot runs on.", error);
-    let path = root.join(PICKED_HARNESS_FILE);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| failed(error.to_string()))?;
-    }
-    let bytes = serde_json::to_vec(&PickedHarnessFile::from_settings(settings))
-        .map_err(|error| failed(error.to_string()))?;
-    crate::env::write_private_file(&path, &bytes).map_err(|error| failed(error.to_string()))
 }
 
 /// The secrets the engines this changes are started with, from the credential store.
@@ -472,27 +355,12 @@ pub struct Change {
 pub struct Settlement {
     /// Plan engines stopped because their plan is no longer the connection.
     pub stopped: Vec<&'static str>,
-    /// The picked Bot was restarted (or started) to speak the new connection.
-    pub restarted_harness: bool,
-    /// The picked Bot's own container was stopped: a plan's engine is the Bot now, or none is.
-    pub stopped_harness: bool,
 }
-
-/// The settings `settle` compares to decide whether the picked Bot must start again.
-const HARNESS_KEYS: [&str; 6] = [
-    "PICKED_HARNESS_IMAGE",
-    "PICKED_HARNESS_PORT",
-    "PICKED_HARNESS_URL",
-    "PICKED_HARNESS_CONTAINER_URL",
-    "BOT_PROVIDER",
-    "BOT_MODEL",
-];
 
 /**
 Settle on the connection now in use, after the server took it (or, after a refusal, on the one it
-reports): record it for Desktop's next Start, stop a plan engine it no longer needs, and, when the
-picked Bot's engine cannot use it, point that Bot at the engine Start would pick and restart only
-that container. The server, the database and every other container keep running.
+reports): record it for Desktop's next Start and stop any plan engine it no longer needs. The
+server, the database and every other container keep running.
 
 Never records when the setup window last chose (`CHOSEN_AT_FILE`): this choice was made in the app,
 and the server already keeps it.
@@ -516,26 +384,7 @@ pub fn settle(engine: &Address, root: &Path, change: &Change) -> Result<Settleme
     .write(root)?;
     crate::saved_intent::record_settled(root, intent)?;
 
-    // The Bot as Start would pick it for this connection.
-    let requested = crate::preparation::launch(root)
-        .or_else(|| crate::preparation::installation(root))
-        .and_then(|launch| launch.harness);
-    let effective = harness_for(plan, requested);
-    let picked = crate::harness::picked(effective.as_ref(), root).map_err(|error| {
-        Problem::with(
-            "This version of Supabots does not include the Bot that connection needs.",
-            error,
-        )
-    })?;
-    let ports = crate::env::Ports::read(root).map_err(|error| {
-        Problem::with("Supabots could not read its local ports.", error.to_string())
-    })?;
-    let serving = Plan::serving_plan(plan, picked.as_ref());
-    let mut settings = crate::env::harness_settings(picked.as_ref(), &ports);
-    if let Some(serving) = serving {
-        settings.extend(serving.picked_harness_settings(picked.as_ref()));
-    }
-    settings.insert("BOT_PROVIDER".into(), bot_provider(intent).into());
+    let mut settings = BTreeMap::new();
     let mut purge = BTreeMap::new();
     match change
         .model
@@ -555,15 +404,6 @@ pub fn settle(engine: &Address, root: &Path, change: &Change) -> Result<Settleme
             purge.insert("BOT_MODEL".to_string(), String::new());
         }
     }
-    if picked.is_none() {
-        for key in [
-            "PICKED_HARNESS_URL",
-            "PICKED_HARNESS_IMAGE",
-            "PICKED_HARNESS_KIND",
-        ] {
-            purge.insert(key.into(), String::new());
-        }
-    }
     settings.insert(
         CONNECTION_ENV.into(),
         serde_json::json!({ "provider": change.provider, "login": change.login }).to_string(),
@@ -572,55 +412,15 @@ pub fn settle(engine: &Address, root: &Path, change: &Change) -> Result<Settleme
     settings.extend(plan_images(root));
 
     let env_file = root.join(".env");
-    let before = crate::env::read_already_set(&env_file, &HARNESS_KEYS)
-        .map_err(|error| Problem::with("Supabots couldn't read its settings.", error.to_string()))?;
     crate::env::write(&env_file, &settings, &purge)
         .map_err(|error| Problem::with("Supabots couldn't save its settings.", error.to_string()))?;
-    write_picked_harness_file(root, &settings)?;
 
     let mut settlement = Settlement::default();
     for other in Plan::ALL.into_iter().filter(|other| Some(*other) != plan) {
         crate::stack::remove_alone(engine, root, other.alone())?;
         settlement.stopped.push(other.alone().service);
     }
-    let installed = matches!(picked, Some(PickedHarness::Installed { .. })) && serving.is_none();
-    if !installed {
-        crate::stack::remove_alone(
-            engine,
-            root,
-            Alone {
-                profile: "harness",
-                service: "agent-harness",
-            },
-        )?;
-        settlement.stopped_harness = true;
-    } else if harness_changed(&before, &settings) {
-        crate::stack::recreate_harness(engine, root, &engine_secrets(root)?)?;
-        settlement.restarted_harness = true;
-    }
     Ok(settlement)
-}
-
-/// The wire a harness that fixes it at start speaks. Empty is Compose's default, OpenAI's.
-fn bot_provider(intent: ModelIntent) -> &'static str {
-    match intent {
-        ModelIntent::AnthropicApiKey | ModelIntent::ClaudePlan => "anthropic",
-        _ => "",
-    }
-}
-
-/// Whether the picked Bot's container would start differently now.
-fn harness_changed(before: &BTreeMap<String, String>, after: &BTreeMap<String, String>) -> bool {
-    HARNESS_KEYS.iter().any(|key| {
-        let value = |settings: &BTreeMap<String, String>| {
-            let value = settings.get(*key).map(|value| value.trim()).unwrap_or("");
-            match (*key, value) {
-                ("BOT_PROVIDER", "") => "openai".to_string(),
-                _ => value.to_string(),
-            }
-        };
-        value(before) != value(after)
-    })
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
@@ -833,51 +633,6 @@ mod tests {
         assert_eq!(connection_setting(&ModelCredential::None), None);
     }
 
-    /// A plan's own engine is the picked Bot only when the Bot picked for that plan is the one its
-    /// engine runs; a ChatGPT plan's TypeScript Bot keeps its own container and calls the engine.
-    #[test]
-    fn a_plan_serves_the_bot_only_when_its_engine_is_that_bot() {
-        let installed = |image: &str, port: u16| PickedHarness::Installed {
-            image: format!("ghcr.io/copilotkit/openbot-{image}@sha256:abc"),
-            port,
-            name: "Bot".into(),
-            mastra: false,
-            run_path: String::new(),
-            remote_agent_id: String::new(),
-        };
-        let claude_sdk = installed("agent-claude-sdk", 4212);
-        let typescript = installed("agent-langgraph-ts", 4215);
-        let claude = ModelCredential::ClaudePlan {
-            token: "sentinel".into(),
-        };
-        let chatgpt = ModelCredential::ChatGptPlan { store: "{}".into() };
-        assert_eq!(
-            Plan::serving(&claude, Some(&claude_sdk)),
-            Some(Plan::Claude)
-        );
-        assert_eq!(Plan::serving(&claude, Some(&typescript)), None);
-        assert_eq!(Plan::serving(&chatgpt, Some(&typescript)), None);
-        assert_eq!(
-            Plan::serving(
-                &ModelCredential::Anthropic {
-                    api_key: "sentinel".into()
-                },
-                Some(&claude_sdk)
-            ),
-            None
-        );
-        let settings = Plan::Claude.picked_harness_settings(Some(&claude_sdk));
-        assert_eq!(
-            settings["PICKED_HARNESS_CONTAINER_URL"],
-            "http://agent-claude-plan:4212"
-        );
-        assert_eq!(
-            settings["PICKED_HARNESS_URL"],
-            "http://agent-claude-plan:4212"
-        );
-        assert_eq!(Plan::ChatGpt.address(), crate::plan::CHATGPT_PLAN_URL);
-    }
-
     /// Every Start writes the gateway and both plan engines' addresses, so a connection changed in
     /// the app reaches them with no restart.
     #[test]
@@ -935,38 +690,6 @@ mod tests {
         assert_eq!(Settled::read(&root), None);
         assert_eq!(start_settings(&root)[CHOSEN_AT_ENV], at);
         std::fs::remove_dir_all(root).unwrap();
-    }
-
-    /// The picked Bot starts again only when what it starts with changed.
-    #[test]
-    fn the_picked_bot_starts_again_only_when_its_settings_changed() {
-        let settings = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
-            pairs
-                .iter()
-                .map(|(k, v)| (k.to_string(), v.to_string()))
-                .collect()
-        };
-        let before = settings(&[
-            ("PICKED_HARNESS_IMAGE", "image"),
-            ("PICKED_HARNESS_CONTAINER_URL", "http://agent-harness:4215"),
-            ("BOT_PROVIDER", ""),
-        ]);
-        assert!(!harness_changed(
-            &before,
-            &settings(&[
-                ("PICKED_HARNESS_IMAGE", "image"),
-                ("PICKED_HARNESS_CONTAINER_URL", "http://agent-harness:4215"),
-                ("BOT_PROVIDER", "openai"),
-            ])
-        ));
-        assert!(harness_changed(
-            &before,
-            &settings(&[
-                ("PICKED_HARNESS_IMAGE", "image"),
-                ("PICKED_HARNESS_CONTAINER_URL", "http://agent-harness:4215"),
-                ("BOT_PROVIDER", "anthropic"),
-            ])
-        ));
     }
 
     /*
@@ -1040,38 +763,14 @@ mod tests {
                     .unwrap()
                     .port()
             };
-            // The Bot the person picked: the Claude Agent SDK, on the gateway token.
-            crate::preparation::record(
-                &root,
-                Some(&HarnessChoice {
-                    id: "claude-agent-sdk".into(),
-                    agent_url: None,
-                }),
-                vec![],
-            )
-            .unwrap();
-            // As Start writes them for that Bot on an Anthropic key.
-            let ports = crate::env::Ports {
-                harness: Some(free()),
-                ..Default::default()
-            };
-            let picked = crate::harness::picked(
-                Some(&HarnessChoice {
-                    id: "claude-agent-sdk".into(),
-                    agent_url: None,
-                }),
-                &root,
-            )
-            .unwrap();
-            let mut env = crate::env::harness_settings(picked.as_ref(), &ports);
-            env.extend(ports.settings());
+            crate::preparation::record(&root, vec![]).unwrap();
+            let ports = crate::env::Ports::default();
+            let mut env = ports.settings();
             env.insert("POSTGRES_PORT".into(), free().to_string());
-            env.insert("BOT_PROVIDER".into(), "anthropic".into());
             env.extend(gateway_settings());
             crate::env::write(&root.join(".env"), &env, &BTreeMap::new()).unwrap();
             for (key, value) in [
                 (GATEWAY_TOKEN, "real-engine-gateway-token"),
-                ("MANAGED_AGENT_TOKEN", "real-engine-managed-token"),
                 (CLAUDE_PLAN_TOKEN, "real-engine-plan-token"),
             ] {
                 crate::vault::remember(&root, key, value).unwrap();
@@ -1081,7 +780,6 @@ mod tests {
                 engine: Address::new(crate::engine::Engine::Docker, None),
                 project,
             };
-            // The rest of OpenBot, as Start raised it: the database and the picked Bot.
             let secrets = engine_secrets(&stack.root).unwrap();
             let output = crate::stack::compose_command_for(&stack.engine, &stack.root, &secrets)
                 .args(["up", "-d", "--wait", "postgres"])
@@ -1092,8 +790,6 @@ mod tests {
                 "{}",
                 String::from_utf8_lossy(&output.stderr)
             );
-            // On its host port, through the overlay Start's own `up` uses.
-            crate::stack::recreate_harness(&stack.engine, &stack.root, &secrets).unwrap();
             stack
         }
 
@@ -1144,8 +840,6 @@ mod tests {
             let _ = crate::stack::compose_command_for(&self.engine, &self.root, &Secrets::new())
                 .args([
                     "--profile",
-                    "harness",
-                    "--profile",
                     "claude-plan",
                     "--profile",
                     "chatgpt-plan",
@@ -1157,14 +851,6 @@ mod tests {
         }
     }
 
-    /**
-    Changing the AI connection in the app leaves OpenBot running.
-
-    Signing in to a Claude plan starts the Claude plan's engine alone, healthy, while the database
-    and the picked Bot keep their containers; moving to an Anthropic key stops that engine alone and
-    leaves the Bot, which already speaks Anthropic's wire through the gateway, as it was; moving to
-    an OpenAI key restarts the Bot alone, to speak OpenAI's wire, and the database never stops.
-    */
     #[test]
     #[ignore = "needs Docker"]
     fn real_engine_changing_the_connection_in_the_app_leaves_openbot_running() {
@@ -1172,7 +858,7 @@ mod tests {
         let at_start = stack.running();
         assert_eq!(
             at_start.keys().collect::<Vec<_>>(),
-            vec!["agent-harness", "postgres"],
+            vec!["postgres"],
             "{at_start:?}"
         );
 
@@ -1182,11 +868,8 @@ mod tests {
             planned["agent-claude-plan"].ends_with(" healthy"),
             "{planned:?}"
         );
-        for service in ["postgres", "agent-harness"] {
-            assert_eq!(planned[service], at_start[service], "{service} was touched");
-        }
-        assert_eq!(planned.len(), 3, "{planned:?}");
-        // The plan's engine was handed the plan token and an empty key, and nothing else was.
+        assert_eq!(planned["postgres"], at_start["postgres"], "postgres was touched");
+        assert_eq!(planned.len(), 2, "{planned:?}");
         let environment = stack
             .engine
             .command()
@@ -1205,15 +888,10 @@ mod tests {
             model: None,
             endpoint_host: None,
         };
-        let settled = settle(&stack.engine, &stack.root, &to_key).unwrap();
-        assert!(
-            !settled.restarted_harness && !settled.stopped_harness,
-            "{settled:?}"
-        );
+        settle(&stack.engine, &stack.root, &to_key).unwrap();
         let on_key = stack.running();
         assert_eq!(on_key.get("agent-claude-plan"), None, "{on_key:?}");
         assert_eq!(on_key["postgres"], at_start["postgres"]);
-        assert_eq!(on_key["agent-harness"], at_start["agent-harness"]);
 
         let to_openai = Change {
             provider: "openai".into(),
@@ -1221,24 +899,17 @@ mod tests {
             model: None,
             endpoint_host: None,
         };
-        let settled = settle(&stack.engine, &stack.root, &to_openai).unwrap();
-        assert!(settled.restarted_harness, "{settled:?}");
+        settle(&stack.engine, &stack.root, &to_openai).unwrap();
         let on_openai = stack.running();
         assert_eq!(
             on_openai["postgres"], at_start["postgres"],
             "the database stopped"
         );
-        assert_ne!(on_openai["agent-harness"], at_start["agent-harness"]);
-        assert_eq!(on_openai.len(), 2, "{on_openai:?}");
-        // Recorded for the next Start, and the server reads the Bot from its file.
+        assert_eq!(on_openai.len(), 1, "{on_openai:?}");
         assert_eq!(
             SavedIntent::read(&stack.root).model,
             Some(ModelIntent::OpenAiApiKey)
         );
-        let picked: PickedHarnessFile =
-            serde_json::from_slice(&std::fs::read(stack.root.join(PICKED_HARNESS_FILE)).unwrap())
-                .unwrap();
-        assert_eq!(picked.container_url, "http://agent-harness:4212");
     }
 
     /// A plan's engine starts alone on a real engine, and a Claude plan never signed in to starts

@@ -15,7 +15,6 @@
 # in that file, and an N+1th is new.
 server/tests/account-mode.integration.test.ts: error TS2769: No overload matches this call.
 server/tests/admin-people-credentials-validation.test.ts: error TS2556: A spread argument must either have a tuple type or be passed to a rest parameter.
-server/tests/agent-auth-header.test.ts: error TS2741: Property 'updateSecret' is missing in type '{ create: () => Promise<{ id: string; revokedAt: null; }>; rotate: (input: CredentialStoreValue & { previousCredentialId: string; }) => Promise<{ id: string; revokedAt: null; }>; revoke: () => Promise<...>; isLive: (id: string) => Promise<...>; findLiveByKey: () => Promise<...>; }' but required in type 'CredentialStore'.
 server/tests/agent-endpoint.test.ts: error TS2741: Property 'preconnect' is missing in type '() => Promise<Response>' but required in type 'typeof fetch'.
 server/tests/agent-endpoint.test.ts: error TS2741: Property 'preconnect' is missing in type '() => Promise<Response>' but required in type 'typeof fetch'.
 server/tests/agent-endpoint.test.ts: error TS2741: Property 'preconnect' is missing in type '() => Promise<Response>' but required in type 'typeof fetch'.

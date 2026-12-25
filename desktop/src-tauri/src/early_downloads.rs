@@ -1283,13 +1283,8 @@ fn lay_out_deployment(root: &Path) -> Result<(), String> {
 /// installation, so nothing is decided or recorded for `root` before Install (`release_images`
 /// reads a release the same way).
 pub fn default_bot_images(engine: &Address, root: &Path) -> Result<Vec<String>, String> {
-    let harness = crate::harness::HarnessChoice {
-        id: crate::harness::DEFAULT_HARNESS.into(),
-        agent_url: None,
-    };
     let nowhere = root.join(".openbot-early-downloads-nowhere");
-    crate::preparation::installation_pull_set(engine, &nowhere, root, Some(&harness)).map_err(
-        |problem| {
+    crate::preparation::installation_pull_set(engine, &nowhere, root).map_err(|problem| {
             format!(
                 "{}{}",
                 problem.said,
@@ -1318,16 +1313,11 @@ pub fn named_images(
     compose: impl FnOnce() -> Result<PathBuf, String>,
 ) -> Result<Vec<String>, String> {
     let compose = compose()?;
-    let harness = crate::harness::HarnessChoice {
-        id: crate::harness::DEFAULT_HARNESS.into(),
-        agent_url: None,
-    };
     let nowhere = root.join(".openbot-early-downloads-nowhere");
     crate::preparation::installation_pull_set_by(
         |settings| crate::stack::standalone_compose_command(&compose, &nowhere, settings),
         &nowhere,
         root,
-        Some(&harness),
     )
     .map_err(|problem| {
         format!(

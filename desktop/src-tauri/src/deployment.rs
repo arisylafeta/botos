@@ -1275,7 +1275,6 @@ mod tests {
             "patches/x.patch",
             "package.json",
             "bun.lock",
-            "shared/harnesses.json",
             "shared/openbot-browser.ts",
             "agent-computer/package.json",
             "agent-computer/src/index.ts",

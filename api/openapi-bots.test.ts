@@ -60,7 +60,7 @@ function operations() {
 test("every Bots and Team Bots operation asks for its resource's read or write scope", () => {
   const all = operations();
   // The five Bot operations, the rest of a Bot's, a person's attention, and every Team Bot one.
-  expect(all.length).toBeGreaterThanOrEqual(30);
+  expect(all.length).toBeGreaterThanOrEqual(28);
   for (const { path, method, scopes } of all) {
     const resource = resourceOf(path);
     expect({ path, method, scopes }).toEqual({

@@ -33,7 +33,7 @@ import { Switch } from "@/components/ui/switch";
 import { grantRoster } from "@/lib/agents/grant-roster";
 import { useBotListScope } from "@/lib/agents/list-scope";
 import { agentListQueryOptions } from "@/lib/agents/queries";
-import { appSetupQueryOptions, appsQueryOptions } from "@/lib/apps/queries";
+import { appsQueryOptions } from "@/lib/apps/queries";
 import { ALWAYS_ON_APP } from "@/lib/connections/rows";
 import { useManagePaths } from "@/lib/manage-paths";
 import { setPluginGrantMutationOptions } from "@/lib/plugins/mutations";
@@ -63,26 +63,11 @@ export function PluginToolPage({
   const paths = useManagePaths();
   const queryClient = useQueryClient();
   const plugins = useQuery(appsQueryOptions());
-  const setup = useQuery(appSetupQueryOptions());
   // Under Admin, every Bot in the organization (lib/agents/list-scope.tsx).
   const scope = useBotListScope();
   const { data: agents } = useQuery(agentListQueryOptions(false, scope));
   /* The ones this person has hidden, so a grant one of them holds still has its switch here. */
   const { data: hiddenAgents } = useQuery(agentListQueryOptions(true, scope));
-  /*
-   * Whether a call from this Bot could be authenticated at all.
-   *
-   * Its own issued credential, or the deployment's shared one. Separate from the grant: the switch
-   * decides whether the tool is offered to the model, this decides whether the call it makes gets
-   * past the front door. A Bot with the grant and neither credential produced "May call this tool"
-   * beside a tool that refused every call, with no audit row, because the call never arrived.
-   */
-  const sharedCallback = setup.data?.botsMayCallBack === true;
-  const canCallBack = (bot: { id: string }) =>
-    sharedCallback ||
-    [...(agents ?? []), ...(hiddenAgents ?? [])].find(
-      (one) => one.id === bot.id,
-    )?.hasCallbackToken === true;
   const [error, setError] = useState<string | null>(null);
 
   const setGrant = useMutation({
@@ -261,9 +246,7 @@ export function PluginToolPage({
                       <ItemDescription className="line-clamp-none">
                         {bot.hidden ? "Hidden from your roster. " : ""}
                         {held
-                          ? canCallBack(bot)
-                            ? `Can call this tool. Every call is still checked against boundaries and logged in ${paths.auditLabel}.`
-                            : "Allowed, but this Bot has no callback token. Every call is refused. Issue one on its page, or set AGENT_TOOL_TOKEN."
+                          ? `Can call this tool. Every call is still checked against boundaries and logged in ${paths.auditLabel}.`
                           : "Can't call this tool. The Bot never sees it."}
                       </ItemDescription>
                     </ItemContent>

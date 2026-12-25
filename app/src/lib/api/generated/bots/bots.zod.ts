@@ -297,12 +297,6 @@ export const createBotBodyTitleMax = 120;
 
 export const createBotBodyRoleDescriptionMax = 1000;
 
-export const createBotBodyEndpointOneMax = 0;
-
-export const createBotBodyEndpointTwoRegExp = new RegExp(
-  "^[Hh][Tt][Tt][Pp][Ss]?:/",
-);
-export const createBotBodyAuthHeaderRegExp = new RegExp("^[A-Za-z0-9-]*$");
 export const createBotBodyInstructionsMax = 1000;
 
 export const CreateBotBody = zod
@@ -323,35 +317,11 @@ export const CreateBotBody = zod
       .min(1)
       .max(createBotBodyRoleDescriptionMax)
       .describe(
-        "What it does, 1 to 1000 characters once trimmed. A Bot with no endpoint runs on these words.",
+        "What it does, 1 to 1000 characters once trimmed. The Bot runs on these words.",
       ),
     visibility: zod
       .enum(["public", "private"])
       .describe("Public Bots are shared with everybody in the organization."),
-    endpoint: zod
-      .union([
-        zod.string().max(createBotBodyEndpointOneMax),
-        zod.url().regex(createBotBodyEndpointTwoRegExp),
-      ])
-      .optional()
-      .describe(
-        "The AG-UI address it runs at: empty, or an absolute http or https address, the only kinds the server has ever taken. Empty or absent on create means it runs inside OpenBot; empty or absent on a change leaves it as it is. An address that fits can still be refused: the server refuses one this deployment may not reach, such as a private network address on a deployment that keeps Bots off it.",
-      ),
-    auth: zod
-      .object({
-        header: zod
-          .string()
-          .regex(createBotBodyAuthHeaderRegExp)
-          .optional()
-          .describe(
-            "The header it is sent in. Blank or absent means Authorization.",
-          ),
-        value: zod.string().describe("The header's value."),
-      })
-      .optional()
-      .describe(
-        "A key the Bot's address sits behind. Write-only: stored encrypted and never returned. A blank value sets no key.",
-      ),
     isolated: zod
       .boolean()
       .optional()
@@ -443,32 +413,8 @@ export const CreateBotBody = zod
       .describe(
         "Optional custom avatar design. Absent or null uses the seed-derived default.",
       ),
-    harness: zod
-      .enum([
-        "",
-        "crewai",
-        "llamaindex",
-        "agno",
-        "langgraph",
-        "langgraph-ts",
-        "google-adk",
-        "antigravity",
-        "pydantic-ai",
-        "microsoft-agent-framework",
-        "claude-agent-sdk",
-        "strands",
-        "ag2",
-        "langroid",
-        "mastra",
-      ])
-      .optional()
-      .describe(
-        'The framework an agent somebody runs themselves is built on, by its id in OpenBot\'s harness list (shared/harnesses.json), which the server checks every create against. Empty means none was named, as for an agent somebody already runs. "byo-url" is not one: it names no framework. Kept only with an endpoint, with one exception: "langgraph-ts" sent with no endpoint asks for a Bot that runs inside OpenBot on OpenBot\'s own LangGraph (TypeScript) engine, which is what the New Bot sheet sends. The deployment decides what each run uses: a Claude plan keeps the Claude Agent SDK engine, and an administrator may switch new Bots back to the built-in agent.',
-      ),
   })
-  .describe(
-    "A new Bot: a Bot's fields, and the framework it is built on. One closed object, not BotFields with harness added in an allOf, because each closed part of an allOf would refuse the other's fields.",
-  );
+  .describe("A new built-in Bot's fields.");
 
 export const CreateBotResponse = zod.object({
   bot: zod
@@ -912,12 +858,6 @@ export const updateBotBodyOneTitleMax = 120;
 
 export const updateBotBodyOneRoleDescriptionMax = 1000;
 
-export const updateBotBodyOneEndpointOneMax = 0;
-
-export const updateBotBodyOneEndpointTwoRegExp = new RegExp(
-  "^[Hh][Tt][Tt][Pp][Ss]?:/",
-);
-export const updateBotBodyOneAuthHeaderRegExp = new RegExp("^[A-Za-z0-9-]*$");
 export const updateBotBodyOneInstructionsMax = 1000;
 
 export const UpdateBotBody = zod
@@ -938,35 +878,11 @@ export const UpdateBotBody = zod
       .min(1)
       .max(updateBotBodyOneRoleDescriptionMax)
       .describe(
-        "What it does, 1 to 1000 characters once trimmed. A Bot with no endpoint runs on these words.",
+        "What it does, 1 to 1000 characters once trimmed. The Bot runs on these words.",
       ),
     visibility: zod
       .enum(["public", "private"])
       .describe("Public Bots are shared with everybody in the organization."),
-    endpoint: zod
-      .union([
-        zod.string().max(updateBotBodyOneEndpointOneMax),
-        zod.url().regex(updateBotBodyOneEndpointTwoRegExp),
-      ])
-      .optional()
-      .describe(
-        "The AG-UI address it runs at: empty, or an absolute http or https address, the only kinds the server has ever taken. Empty or absent on create means it runs inside OpenBot; empty or absent on a change leaves it as it is. An address that fits can still be refused: the server refuses one this deployment may not reach, such as a private network address on a deployment that keeps Bots off it.",
-      ),
-    auth: zod
-      .object({
-        header: zod
-          .string()
-          .regex(updateBotBodyOneAuthHeaderRegExp)
-          .optional()
-          .describe(
-            "The header it is sent in. Blank or absent means Authorization.",
-          ),
-        value: zod.string().describe("The header's value."),
-      })
-      .optional()
-      .describe(
-        "A key the Bot's address sits behind. Write-only: stored encrypted and never returned. A blank value sets no key.",
-      ),
     isolated: zod
       .boolean()
       .optional()
@@ -1305,82 +1221,6 @@ export const DeleteBotHeader = zod.object({
 });
 
 export const DeleteBotResponse = zod.void();
-
-/**
- * Send one short run to an AG-UI address from where OpenBot's runs will reach it, before a Bot is saved with it, and say what came back. The address is checked as saving checks it, so this can't reach an address a Bot could not be saved with. A failed test is an answer, not an error: ok is false and reason says what went wrong in words a person can act on. An address this deployment runs is tried with the token its runs use. Nothing is saved.
- * @summary Test a Bot's address
- */
-
-export const TestBotConnectionParams = zod.object({
-  organizationId: zod
-    .string()
-    .min(1)
-    .describe(
-      "The organization, by its id or its slug. One the caller is not a member of answers as one that does not exist, `default` included.",
-    ),
-});
-
-export const testBotConnectionHeaderIdempotencyKeyMax = 128;
-
-export const TestBotConnectionHeader = zod.object({
-  "Idempotency-Key": zod
-    .string()
-    .min(1)
-    .max(testBotConnectionHeaderIdempotencyKeyMax)
-    .describe(
-      "Generated by the caller for each write it means to make once. Reuse the same key and the same request for 24 hours after an uncertain response; the same key with a different request is a conflict.",
-    ),
-});
-
-export const testBotConnectionBodyEndpointMax = 2048;
-
-export const testBotConnectionBodyHeadersMaxOne = 4096;
-
-export const testBotConnectionBodyHeadersRegExpOne = new RegExp(
-  "^[\\x01-\\x09\\x0B\\x0C\\x0E-\\xFF]*$",
-);
-
-export const TestBotConnectionBody = zod.object({
-  endpoint: zod
-    .string()
-    .max(testBotConnectionBodyEndpointMax)
-    .describe(
-      "The AG-UI address to try. Anything that is not an address a Bot could be saved with is answered with ok false and the reason.",
-    ),
-  headers: zod
-    .record(
-      zod.string(),
-      zod
-        .string()
-        .max(testBotConnectionBodyHeadersMaxOne)
-        .regex(testBotConnectionBodyHeadersRegExpOne),
-    )
-    .optional()
-    .describe(
-      "Headers to send with the run, such as the key the address sits behind, as name to value. Never stored.",
-    ),
-});
-
-export const TestBotConnectionResponse = zod
-  .object({
-    ok: zod
-      .boolean()
-      .describe("Whether an AG-UI agent answered at the address."),
-    events: zod
-      .array(zod.string())
-      .describe(
-        "The AG-UI event types that came back, in order. Empty when ok is false.",
-      ),
-    reason: zod
-      .string()
-      .nullable()
-      .describe(
-        "Why the test failed, in words a person can act on. Null when ok is true.",
-      ),
-  })
-  .describe(
-    "What the address answered. ok true: it answered with AG-UI events, listed in events. ok false: reason says why not.",
-  );
 
 /**
  * Update only the Bot's persisted avatarDesign without touching its name, instructions, visibility, endpoint, or credentials. Setting onlyIfUnset to true guards the write with WHERE avatar_design IS NULL so legacy browser backfills never overwrite a newer avatar design.
@@ -2623,272 +2463,6 @@ export const UnpinBotHeader = zod.object({
 });
 
 export const UnpinBotResponse = zod.object({
-  bot: zod
-    .object({
-      id: zod.string().describe("The Bot's id."),
-      name: zod.string().describe("What the Bot is called."),
-      title: zod
-        .string()
-        .describe("The subtitle under its name. May be empty."),
-      roleDescription: zod
-        .string()
-        .describe("What it does, in its owner's words."),
-      avatarSeed: zod.string().describe("The seed its avatar is drawn from."),
-      avatarDesign: zod
-        .union([
-          zod
-            .object({
-              shape: zod
-                .enum([
-                  "squircle",
-                  "dome",
-                  "hexagon",
-                  "diamond",
-                  "cloud",
-                  "circle",
-                  "galet",
-                  "triangle",
-                  "goutte",
-                  "capsule",
-                  "star",
-                  "clover",
-                  "x-mark",
-                  "candle",
-                ])
-                .describe("Silhouette shape of the Bot avatar."),
-              color: zod
-                .enum([
-                  "cream",
-                  "mint",
-                  "apricot",
-                  "lilac",
-                  "sky",
-                  "butter",
-                  "coral",
-                  "ink",
-                  "bull",
-                  "bear",
-                  "cobalt",
-                  "amber",
-                  "magenta",
-                  "violet",
-                  "teal",
-                  "slate",
-                ])
-                .describe("Body color token of the Bot avatar."),
-              finish: zod
-                .enum(["matte-3d", "flat"])
-                .describe("Surface finish of the Bot avatar."),
-              eyewear: zod
-                .enum([
-                  "none",
-                  "shades",
-                  "round-glasses",
-                  "square-glasses",
-                  "visor",
-                  "dollar-glasses",
-                ])
-                .describe("Eyewear accessory worn by the Bot avatar."),
-              topper: zod
-                .enum([
-                  "none",
-                  "beanie",
-                  "crown",
-                  "halo",
-                  "sprout",
-                  "headphones",
-                  "tuft",
-                  "antenna",
-                ])
-                .describe("Head topper accessory worn by the Bot avatar."),
-            })
-            .describe(
-              "Persisted visual customization for a Bot's avatar. Absent leaves it unchanged on update; null clears back to the deterministic design derived from avatarSeed.",
-            ),
-          zod.null(),
-        ])
-        .optional()
-        .describe(
-          "Persisted visual customization for the Bot's avatar. Null when using the deterministic design derived from avatarSeed.",
-        ),
-      visibility: zod
-        .enum(["public", "private"])
-        .describe("Public Bots are shared with everybody in the organization."),
-      hidden: zod
-        .boolean()
-        .describe("Whether the caller hid it from their own list."),
-      pinned: zod
-        .boolean()
-        .describe("Whether the caller pinned it to the top of their own list."),
-      systemOwned: zod
-        .boolean()
-        .describe(
-          "Whether it comes with OpenBot rather than belonging to a person.",
-        ),
-      packageBotId: zod
-        .string()
-        .nullish()
-        .describe(
-          "Which of the Bots an OpenBot starts with this one is, so a client recognises it in whichever organization it is in. It is the id that Bot has in the install package: the same as id in the organization `default`, and the package's id on another organization's copy, whose own id is generated. Null for a Bot somebody made. Never accepted when a Bot is created or changed.",
-        ),
-      endpoint: zod
-        .string()
-        .nullable()
-        .describe(
-          "The AG-UI address it runs at, as it was stored. Null for a Bot that runs inside OpenBot. Every address saved through this API is an absolute http or https address (see the request's endpoint), but one saved by an older release is returned as it is, so this field states no format.",
-        ),
-      hasAuth: zod
-        .boolean()
-        .describe("Whether a key is set for its address. Never the key."),
-      hasCallbackToken: zod
-        .boolean()
-        .describe(
-          "Whether it holds a credential for calling OpenBot's tools back. Never the credential.",
-        ),
-      isolated: zod
-        .boolean()
-        .describe(
-          "Whether its owner asked for it to have a computer of its own. isolationActive says whether it has one now.",
-        ),
-      instructions: zod
-        .string()
-        .optional()
-        .describe(
-          "What the starter Bot is told, kept apart from its role description. Only the starter Bot has instructions.",
-        ),
-      framework: zod
-        .string()
-        .optional()
-        .describe(
-          'What runs it, by the name a person reads ("LangChain", "OpenBot"). Absent when OpenBot doesn\'t know.',
-        ),
-      canManage: zod
-        .boolean()
-        .describe("Whether the caller may change and delete it."),
-      mine: zod
-        .boolean()
-        .describe(
-          "Whether the caller created it. Separate from canManage, which is also true for an administrator on everybody's Bots.",
-        ),
-      withheld: zod
-        .boolean()
-        .optional()
-        .describe(
-          "Whether it is somebody else's private Bot, listed for an admin's screens (listBots with scope=organization) and nothing more. Such a Bot carries its id, name, avatar and the caller's own state with it only: title and roleDescription are empty, endpoint is null, instructions and framework are absent, hasAuth, hasCallbackToken, isolated, builtIn, runsOnOpenBotModel, keyFromOpenBot and canManage are false. Absent or false on every other Bot.",
-        ),
-      assignedToMe: zod
-        .boolean()
-        .describe("Whether an administrator assigned this Bot to the caller."),
-      builtIn: zod
-        .boolean()
-        .describe(
-          "Whether it runs at the deployment's own managed address, so it needs no callback credential of its own.",
-        ),
-      runsOnOpenBotModel: zod
-        .boolean()
-        .describe(
-          "Whether it runs on OpenBot's model, so a person can pick the model per conversation.",
-        ),
-      keyFromOpenBot: zod
-        .boolean()
-        .describe(
-          "Whether OpenBot gives it a key for its tools on every run, because OpenBot runs it.",
-        ),
-      isolationActive: zod
-        .boolean()
-        .describe("Whether its next run gets a computer of its own."),
-      isolationOffReason: zod
-        .union([
-          zod.literal("admin"),
-          zod.literal("deployment"),
-          zod.literal(null),
-        ])
-        .nullable()
-        .describe(
-          "Why an isolated Bot runs on a shared computer instead. admin: its owner no longer holds Isolated Bots. deployment: this deployment cannot make another computer. Null otherwise.",
-        ),
-    })
-    .describe(
-      "A Bot as the caller sees it. canManage, mine, systemOwned and the isolation fields are the server's verdicts for this caller; a client renders them and never recomputes them. No secret is ever part of a Bot: hasAuth and hasCallbackToken say whether one is set.",
-    ),
-});
-
-/**
- * Give a Bot a new credential for calling OpenBot's tools back, and return it this once: it is never returned again, and the audit trail records that one was issued, never what it is. Issuing one for a Bot that has one replaces it, which is how a leaked token is retired. Only whoever may manage the Bot may issue one.
- * @summary Issue a Bot's callback token
- */
-
-export const issueBotCallbackTokenPathBotIdRegExp = new RegExp("\\S");
-
-export const IssueBotCallbackTokenParams = zod.object({
-  organizationId: zod
-    .string()
-    .min(1)
-    .describe(
-      "The organization, by its id or its slug. One the caller is not a member of answers as one that does not exist, `default` included.",
-    ),
-  botId: zod
-    .string()
-    .min(1)
-    .regex(issueBotCallbackTokenPathBotIdRegExp)
-    .describe("The Bot's id."),
-});
-
-export const issueBotCallbackTokenHeaderIdempotencyKeyMax = 128;
-
-export const IssueBotCallbackTokenHeader = zod.object({
-  "Idempotency-Key": zod
-    .string()
-    .min(1)
-    .max(issueBotCallbackTokenHeaderIdempotencyKeyMax)
-    .describe(
-      "Generated by the caller for each write it means to make once. Reuse the same key and the same request for 24 hours after an uncertain response; the same key with a different request is a conflict.",
-    ),
-});
-
-export const IssueBotCallbackTokenResponse = zod.object({
-  token: zod
-    .string()
-    .min(1)
-    .describe(
-      "The Bot's credential for calling OpenBot's tools back. Returned this once and never again.",
-    ),
-});
-
-/**
- * Take away a Bot's credential for calling OpenBot's tools back. It can still hold a conversation; it can't reach anything outside one. Only whoever may manage the Bot may revoke it. Revoking a token that is not there changes nothing.
- * @summary Revoke a Bot's callback token
- */
-
-export const revokeBotCallbackTokenPathBotIdRegExp = new RegExp("\\S");
-
-export const RevokeBotCallbackTokenParams = zod.object({
-  organizationId: zod
-    .string()
-    .min(1)
-    .describe(
-      "The organization, by its id or its slug. One the caller is not a member of answers as one that does not exist, `default` included.",
-    ),
-  botId: zod
-    .string()
-    .min(1)
-    .regex(revokeBotCallbackTokenPathBotIdRegExp)
-    .describe("The Bot's id."),
-});
-
-export const revokeBotCallbackTokenHeaderIdempotencyKeyMax = 128;
-
-export const RevokeBotCallbackTokenHeader = zod.object({
-  "Idempotency-Key": zod
-    .string()
-    .min(1)
-    .max(revokeBotCallbackTokenHeaderIdempotencyKeyMax)
-    .describe(
-      "Generated by the caller for each write it means to make once. Reuse the same key and the same request for 24 hours after an uncertain response; the same key with a different request is a conflict.",
-    ),
-});
-
-export const RevokeBotCallbackTokenResponse = zod.object({
   bot: zod
     .object({
       id: zod.string().describe("The Bot's id."),

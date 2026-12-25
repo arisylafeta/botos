@@ -67,7 +67,6 @@ const PROVIDER_ENV_NAMES = [
   "SUPABOTS_OPENAI_API",
   "COPILOTKIT_OPENAI_API",
   "SUPABOTS_RUNTIME",
-  "PICKED_HARNESS_URL",
 ] as const;
 
 const savedEnv = new Map<string, string | undefined>();

@@ -27,7 +27,6 @@ import {
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
 import type { AgentProfile } from "@/lib/agents/queries";
-import { shownSubtitle } from "@/lib/agents/subtitle";
 import {
   setBotNotifyMutationOptions,
   setBotPausedMutationOptions,
@@ -209,7 +208,7 @@ export function BotProfileHeader({
         {/* Up to three lines, so a phone shows the whole of a subtitle like the starter's. */}
         {agent.title && (
           <p className="line-clamp-3 text-pretty font-medium tracking-[-0.01em]">
-            {shownSubtitle(agent.title)}
+            {agent.title}
           </p>
         )}
         <p className="mt-0.5 line-clamp-2 text-pretty text-foreground/70 text-sm leading-relaxed">

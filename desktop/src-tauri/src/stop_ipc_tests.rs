@@ -495,7 +495,7 @@ mod stop_ipc {
             "completed preparation",
         )
         .unwrap();
-        preparation::record_launch(&fixture.root, None).unwrap();
+        preparation::record_launch(&fixture.root).unwrap();
         // A launch is offered only with its local Intelligence stack; a shared one is never stopped.
         local_eval_state::begin(
             &fixture.root,
@@ -691,7 +691,6 @@ mod stop_ipc {
             "http://127.0.0.1:1".into(),
             "ws://127.0.0.1:2".into(),
             compatible_choice(None, None),
-            None,
         ));
         assert!(started.is_err(), "{started:?}");
         told.recv_timeout(DEADLINE)

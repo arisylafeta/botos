@@ -21,12 +21,7 @@ import {
   createBotAvatarRoutes,
   type ResolvedBotAvatar,
 } from "./agents/avatar-png";
-import {
-  authoriseAgentCall,
-  parseAgentToolCallInput,
-  type RunAssertion,
-  sameToken,
-} from "./agents/callback-token";
+import { sameToken } from "./agents/callback-token";
 import { computerAccessCheck } from "./agents/computer-access";
 import { deploymentCanIsolate } from "./agents/isolation";
 import {
@@ -49,7 +44,6 @@ import {
 import {
   type AuditEvent,
   type AuditEventType,
-  type AuditInitiator,
   AuditQueryError,
   type AuditReader,
   type AuditStore,
@@ -111,7 +105,6 @@ import {
   CredentialRefusedError,
 } from "./credentials";
 import type { Database } from "./db/client";
-import { withoutStatement } from "./db/query-failure";
 import {
   createDeliveryRoutes,
   createDeliveryWebhookRoutes,
@@ -160,12 +153,7 @@ import { createPluginRoutes } from "./plugins/routes";
 import { createSharedUseRoutes } from "./plugins/shared-use-routes";
 import type { SharedUseStore } from "./plugins/shared-use-store";
 import { createSkillMarketplaceRoutes } from "./plugins/skill-marketplace-routes";
-import {
-  isDeploymentFault,
-  PluginRefusedError,
-  type PluginStore,
-} from "./plugins/store";
-import { REFUSAL_MARKER, vendorAnswer } from "./plugins/tools";
+import type { PluginStore } from "./plugins/store";
 import type { ProactiveEngine } from "./proactive/engine";
 import { createProactiveRoutes } from "./proactive/routes";
 import type { ProactiveStore } from "./proactive/store";
@@ -266,19 +254,6 @@ export const UPLOAD_BODY_LIMIT_BYTES =
  * The address is on the row rather than only the user id, because the id means nothing to a person
  * reading the trail a year later and the user row may be gone by then.
  */
-export type DeploymentToolCallInput = {
-  name: string;
-  args: Record<string, unknown>;
-  botId: string;
-  actorId: string;
-  initiator?: AuditInitiator;
-  /** Full verified scope. A caller cannot choose a different source thread, depth or lease. */
-  run: RunAssertion;
-};
-export type DeploymentToolCaller = (
-  input: DeploymentToolCallInput,
-) => Promise<{ text: string; isError: boolean } | null>;
-
 async function recordPersonEvent(
   auditStore: AuditStore | undefined,
   context: { var: AppVariables },
@@ -454,8 +429,8 @@ export function createApp(
   hostAccessBroker?: HostAccessBroker,
   /** Fresh desktop-only bearer token for the native host worker poll/result channel. */
   desktopHostToken?: string,
-  /** Server-owned tools that are not MCP but use the same signed agent callback route. */
-  deploymentToolCaller?: DeploymentToolCaller,
+  /** Reserved positional slot retained to keep trailing createApp arguments aligned. */
+  _legacyDeploymentToolCaller?: unknown,
   /**
    * The broker behind apps a person connects through Composio rather than an administrator
    * registering an MCP server.
@@ -1852,15 +1827,8 @@ export function createApp(
       createAgentRoutes(
         agentProfileStore,
         requireUser,
-        // The same stance the computer uses: a laptop legitimately talks to its own services, a hosted
-        // deployment must not. Passed from configuration rather than defaulted here, so "hosted and
-        // permissive" cannot happen by forgetting something.
-        config.computer?.allowPrivateHosts ?? false,
         // A Bot's own refusal goes in the same trail as everything else it does.
         auditStore,
-        // Addresses this deployment named, which is how a hosted one reaches an agent on its own
-        // network without dropping the floor for everything else.
-        config.agentEndpointAllowedHosts,
         /*
          * What the Bot's own screen needs to show, and change, which Bots it may hand work to.
          *
@@ -1878,32 +1846,10 @@ export function createApp(
               canHandOn: (agentId) => pluginStore.agentCanHandOn(agentId),
             }
           : undefined,
-        // Whether a Bot made with no address can run here. Always: with a managed Bot it runs there,
-        // and without one `create` makes a `built_in` Bot that runs in this server on the person's
-        // instructions, as the personal edition's Personal Assistant does. Answering "is there a
-        // managed Bot" told OpenBot Desktop, which has none, that nobody could make a Bot at all.
         true,
-        // The managed Bot's address, so a coworker created without an endpoint — which creation
-        // stores as running at this address — can be told apart from one a person hosts.
-        config.managedAgent?.endpoint?.toString(),
         coworker?.shared?.use,
-        // So testing one of our own addresses knocks with the token the run will use, rather than
-        // reporting a refusal for a Bot this deployment started itself.
-        config.managedAgent
-          ? {
-              token: config.managedAgent.token,
-              endpoints: [
-                config.managedAgent.endpoint,
-                config.managedAgent.alsoRun,
-              ].filter((url): url is URL => url !== undefined),
-            }
-          : undefined,
         // Whether a Bot can have a computer of its own here: only where the provider makes computers.
         { available: deploymentCanIsolate(config.computer) },
-        // An agent on the person's own loopback, dialled from this server's container.
-        config.thisMachineHost
-          ? { thisMachineHost: config.thisMachineHost }
-          : undefined,
       ),
     );
     // Choosing a coworker for an untagged message needs the same permission-filtered roster the
@@ -2308,10 +2254,8 @@ export function createApp(
             const person = await peopleStore.find(userId);
             return person !== undefined && !person.revoked;
           },
-          // The deployment-wide fallback a Bot may present, as a yes or no. The secret itself stays
-          // in config and is checked in `/api/agent-tools/call`; the surface only needs to know
-          // whether a Bot without its own credential has any way to call back.
-          botsMayCallBack: Boolean(config.agentToolToken),
+          // Built-in Pi Bots execute granted tools in-process without needing an HTTP callback token.
+          botsMayCallBack: true,
           publicUrl: config.publicUrl,
           appUrl: config.appUrl,
         },
@@ -2319,170 +2263,6 @@ export function createApp(
         coworker?.shared,
       ),
     );
-  }
-
-  /*
-   * Where a framework Bot runs a tool.
-   *
-   * A Bot that runs its own loop, in its own process, is the honest shape: the run does not need a
-   * browser and does not stop when one closes. What it must not have is a route to a vendor that
-   * goes around this deployment, so it calls here and this calls the plugin store, which asks the
-   * same two questions it asks of everything else and writes the same audit row.
-   *
-   * Authenticated by a shared secret rather than a session, because the caller is a service and has
-   * no person behind it. Absent secret means the route does not exist: a deployment that has not
-   * configured this refuses rather than accepting anybody who can reach the port.
-   */
-  if (pluginStore || deploymentToolCaller) {
-    const legacyToken = config.agentToolToken ?? "";
-    app.post("/api/agent-tools/call", async (context) => {
-      /*
-       * Who is calling, and on whose behalf. Two questions, two credentials.
-       *
-       * The header says which agent: its own token, issued to it, stored here only as a hash. The
-       * body's `run` says which Bot and which person, signed by this deployment for this run.
-       *
-       * Both are required, and they are checked against each other. This used to be one
-       * deployment-wide token with the Bot and the actor read straight out of the body, which meant
-       * anything holding that token could spend any Bot's grants and write any name into the audit
-       * trail. A forgeable trail is worse than no trail, because it is believed.
-       */
-      const body = (await context.req.json().catch(() => null)) as {
-        name?: string;
-        args?: Record<string, unknown>;
-        run?: unknown;
-      } | null;
-
-      const verdict = await authoriseAgentCall({
-        presented: context.req.header("x-openbot-agent-token") ?? "",
-        run: body?.run,
-        encryptionKey: config.keyEncryptionKey,
-        legacyToken,
-        lookup: async (hash) =>
-          (await agentProfileStore?.agentForCallbackToken(hash)) ?? null,
-      });
-      if (!verdict.ok) {
-        /*
-         * Recorded, because this is a boundary being held and every other one here leaves a row.
-         *
-         * The three outcomes inside `callTool` are all written after the caller has proved which Bot
-         * it is. A caller that fails to prove it never reaches them, so this refusal used to leave
-         * nothing at all — and it is the refusal behind the product's most confusing failure: a Bot
-         * whose token no longer matches the deployment's has every call rejected here, returns
-         * nothing to its own model, and the model tells the person there were no results. A false
-         * negative delivered as an answer, with the trail agreeing nothing had happened.
-         *
-         * No Bot id and no actor. Both live in the credential that just failed to verify, so writing
-         * them down would put an unproven claim in the record. The tool name comes from the body and
-         * is capped for the same reason: it is untrusted input, kept because "which tool was being
-         * reached for" is the useful half of the question.
-         */
-        if (auditStore) {
-          await recordAuditEvent(auditStore, {
-            eventType: "mcp.callback_refused",
-            targetType: "mcp_tool",
-            initiator: DEPLOYMENT_INITIATOR,
-            targetId:
-              typeof body?.name === "string"
-                ? body.name.slice(0, 120)
-                : "unknown",
-            payload: {
-              refusal: verdict.reason,
-              status: verdict.status,
-              note: "A caller could not prove which Bot it was, so no grant was consulted.",
-            },
-          });
-        }
-        return context.json({ error: verdict.reason }, verdict.status);
-      }
-
-      const parsedCall = parseAgentToolCallInput(body);
-      if (!parsedCall.ok) {
-        return context.json({ error: parsedCall.error }, 400);
-      }
-
-      try {
-        const deploymentResult = await deploymentToolCaller?.({
-          name: parsedCall.value.ref,
-          args: parsedCall.value.args,
-          botId: verdict.botId,
-          actorId: verdict.actorId,
-          initiator: verdict.initiator,
-          run: verdict.run,
-        });
-        if (deploymentResult) return context.json(deploymentResult);
-
-        if (!pluginStore) {
-          return context.json({
-            text: `${REFUSAL_MARKER} That tool is not registered in this deployment.`,
-            isError: true,
-          });
-        }
-
-        const result = await pluginStore.callTool({
-          ref: parsedCall.value.ref,
-          args: parsedCall.value.args,
-          botId: verdict.botId,
-          // From the assertion, never the body: this is the name the audit row will carry.
-          actorId: verdict.actorId,
-          ...(verdict.initiator ? { initiator: verdict.initiator } : {}),
-          // The conversation this run is in, signed with the rest: where a routine asked for "here" posts.
-          ...(verdict.run.threadId ? { threadId: verdict.run.threadId } : {}),
-        });
-        // Worded by the helper the in-process door uses, so a framework Bot's model reads a vendor's
-        // error as the vendor's and not as a result. Neither Bot words it on its way through.
-        return context.json({
-          text: vendorAnswer(result),
-          isError: result.isError,
-        });
-      } catch (error) {
-        /*
-         * A refusal is an answer, not a failure: the Bot says what was blocked and carries on. The
-         * marker leads it so a transcript can draw a refusal without reading the wording.
-         *
-         * AND THE SAME QUESTION THE IN-PROCESS DOOR ASKS, which this one asked of nothing at all.
-         *
-         * CRITERION. Nothing on the `isDeploymentFault` shelf has its message relayed from here,
-         * and nothing leaving here carries a statement or a value bound to one.
-         *
-         * WHAT THIS SURFACE IS. The answer goes into the calling Bot's model as the tool result, so
-         * it is the widest audience an error message in this deployment reaches: a model repeats
-         * what it is handed — to the person asking, into whatever it writes next, and to the next
-         * tool it calls. `plugins/tools.ts` wraps the identical `callTool` for a Bot running in
-         * this process and has refused that shelf for exactly this reason since the
-         * `ServerRowAmbiguousError` finding; the two doors to one store disagreeing meant a query
-         * failure came back as `Failed query: … params: linear, usr_…` through one of them and as a
-         * fixed sentence through the other. Which door a Bot arrives at is a deployment topology
-         * decision and was never a disclosure decision.
-         *
-         * AND THROUGH {@link withoutStatement} AS WELL, because the two answer different questions
-         * and `isDeploymentFault` says so itself: it "settles who may be told, not what". The shelf
-         * decides whether this audience may hear a sentence at all; the door decides what any
-         * sentence is allowed to contain. Today the two overlap on a query failure and this arm can
-         * only be reached by something neither recognises — which is exactly the state the last two
-         * findings in this area were found in, one predicate apart from a leak.
-         *
-         * AND ONLY A REFUSAL CARRIES THE MARKER, which is the in-process door's third question. The
-         * transcript draws an answer that starts with it as a boundary holding, and the model reads
-         * "Refused." as "not allowed". `callTool` throws `PluginRefusedError` for that, and rethrows
-         * a vendor that broke after recording `mcp.call_failed`; marking every throw drew a vendor
-         * outage, or a fault of this deployment's own, as a policy refusing.
-         */
-        if (error instanceof PluginRefusedError) {
-          return context.json({
-            text: `${REFUSAL_MARKER} ${withoutStatement(error)}`,
-            isError: true,
-          });
-        }
-        return context.json({
-          text:
-            error instanceof Error && !isDeploymentFault(error)
-              ? `That tool could not be called: ${withoutStatement(error)}`
-              : "That tool could not be called.",
-          isError: true,
-        });
-      }
-    });
   }
 
   if (sandboxedStore) {

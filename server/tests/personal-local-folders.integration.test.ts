@@ -14,11 +14,8 @@ import {
   installEnterpriseControls,
 } from "../src/admin/controls";
 import { createEnterpriseGate } from "../src/admin/gate";
-import { mintRunAssertion } from "../src/agents/callback-token";
-import { createApp } from "../src/app";
 import { createAuditStore } from "../src/audit";
 import type { AppVariables } from "../src/auth/guards";
-import { loadConfig } from "../src/config";
 import { createDatabase } from "../src/db/client";
 import { setEdition } from "../src/edition";
 import {
@@ -32,7 +29,6 @@ import {
 import { hostAccessTools } from "../src/host-access/tools";
 import { REFUSAL_MARKER } from "../src/plugins/tools";
 import { TEST_POOL, testDatabaseUrl } from "./support/database";
-import { testEnvironment } from "./support/environment";
 
 /**
  * Folders on the person's own machine in the personal edition, which OpenBot Desktop installs.
@@ -44,7 +40,6 @@ import { testEnvironment } from "./support/environment";
  */
 const database = createDatabase(testDatabaseUrl(), TEST_POOL);
 const auditStore = createAuditStore(database);
-const KEY = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 const person = {
   id: `personal-folders-${randomUUID().slice(0, 8)}`,
   email: "dev@openbot.local",
@@ -106,58 +101,6 @@ function folderRoutes(
   return app;
 }
 
-/** The signed callback a Bot's tool call arrives on, dispatching `host_*` as `index.ts` does. */
-function callbackApp(broker: ReturnType<typeof createHostAccessBroker>) {
-  return createApp(
-    loadConfig(
-      testEnvironment({
-        AGENT_TOOL_TOKEN: "legacy-agent-tool-token",
-        KEY_ENCRYPTION_KEY: KEY,
-      }),
-    ),
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    undefined,
-    broker,
-    "desktop-token",
-    async ({ name, args, botId, actorId, initiator }) => {
-      if (!name.startsWith("host_")) return null;
-      const tool = hostAccessTools({ broker, botId, actorId, initiator }).find(
-        (candidate) => candidate.name === name,
-      );
-      if (!tool)
-        return {
-          text: `${REFUSAL_MARKER} That host tool is not available for this Bot right now.`,
-          isError: true,
-        };
-      const text = await tool.execute(args);
-      return { text, isError: text.startsWith(REFUSAL_MARKER) };
-    },
-  );
-}
-
 /** What the desktop's worker does: poll until the server hands it an operation. */
 async function nextOperation(
   broker: ReturnType<typeof createHostAccessBroker>,
@@ -204,7 +147,7 @@ describe("the personal edition with OpenBot Desktop", () => {
     });
   });
 
-  test("a Bot reads a file in the granted folder through the signed callback", async () => {
+  test("a Bot reads a file in the granted folder through hostAccessTools", async () => {
     setEdition("personal");
     const broker = guardedBroker();
     broker.rememberGrant({
@@ -216,20 +159,16 @@ describe("the personal edition with OpenBot Desktop", () => {
     });
     broker.nextDesktopOperation();
 
-    const response = callbackApp(broker).request("/api/agent-tools/call", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-openbot-agent-token": "legacy-agent-tool-token",
-      },
-      body: JSON.stringify({
-        name: "host_read_file",
-        args: { grantId: "grant-notes", path: "todo.txt" },
-        run: mintRunAssertion(
-          { botId: bot, actorId: person.id, runId: "run-notes" },
-          KEY,
-        ),
-      }),
+    const readTool = hostAccessTools({
+      broker,
+      botId: bot,
+      actorId: person.id,
+    }).find((candidate) => candidate.name === "host_read_file");
+    expect(readTool).toBeDefined();
+
+    const resultPromise = readTool!.execute({
+      grantId: "grant-notes",
+      path: "todo.txt",
     });
     const operation = await nextOperation(broker);
     expect(operation).toMatchObject({
@@ -243,12 +182,7 @@ describe("the personal edition with OpenBot Desktop", () => {
       result: { content: "buy milk" },
     });
 
-    const answered = await response;
-    expect(answered.status).toBe(200);
-    expect(await answered.json()).toEqual({
-      text: JSON.stringify({ content: "buy milk" }),
-      isError: false,
-    });
+    expect(await resultPromise).toBe(JSON.stringify({ content: "buy milk" }));
   });
 });
 
