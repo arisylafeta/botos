@@ -84,6 +84,9 @@ describe("OpenClawGatewayDriver wire conformance", () => {
   // Test scenario knobs controlled per test
   let mode: "paired" | "unpaired_1008" | "bad_token_1008" = "paired";
   let disconnectAfterDelta = false;
+  let immediateEmptyWsClose = false;
+  let stallRpcMethod: string | null = null;
+  let holdHttpResponsesStream = false;
   let responsesDisabled = false;
   let observedConnectParams: Record<string, unknown>[] = [];
   let observedRpcs: Array<{ method: string; params: Record<string, unknown> }> =
@@ -158,6 +161,29 @@ describe("OpenClawGatewayDriver wire conformance", () => {
           const stream = new ReadableStream<Uint8Array>({
             start(controller) {
               const enc = new TextEncoder();
+              if (holdHttpResponsesStream) {
+                controller.enqueue(
+                  enc.encode(
+                    `id: 0\nevent: response.created\ndata: ${JSON.stringify({
+                      type: "response.created",
+                      response: { id: "resp_oc_held", model: "openclaw-main" },
+                    })}\n\n`,
+                  ),
+                );
+                // Keep stream open until aborted by disposeConnection / cancelRun
+                req.signal.addEventListener(
+                  "abort",
+                  () => {
+                    try {
+                      controller.close();
+                    } catch {
+                      // already closed
+                    }
+                  },
+                  { once: true },
+                );
+                return;
+              }
               const frames = [
                 {
                   event: "response.created",
@@ -330,13 +356,117 @@ describe("OpenClawGatewayDriver wire conformance", () => {
                 },
               }),
             );
+            if (immediateEmptyWsClose) {
+              setTimeout(() => {
+                ws.close(1011, "empty immediate close");
+              }, 15);
+            }
             return;
           }
 
           observedRpcs.push({ method, params });
 
+          if (stallRpcMethod && method === stallRpcMethod) {
+            // Deliberately withhold response to test immediate rejection on disposeConnection()
+            return;
+          }
+
           if (method === "chat.send") {
             const sessionKey = String(params.sessionKey);
+            const msgText = String(params.message ?? "");
+
+            // Concurrent-run test hooks: Run A stays open; Run B finishes immediately in the same tick!
+            if (msgText.includes("__CONCURRENT_RUN_A__")) {
+              const runId = "oc_run_A";
+              ws.send(
+                JSON.stringify({
+                  type: "res",
+                  id,
+                  ok: true,
+                  payload: { runId, status: "started" },
+                }),
+              );
+              ws.send(
+                JSON.stringify({
+                  type: "event",
+                  event: "chat",
+                  payload: {
+                    sessionKey,
+                    runId,
+                    state: "delta",
+                    delta: "Run A running...",
+                    ts: 1737264010000,
+                  },
+                }),
+              );
+              return;
+            }
+
+            if (msgText.includes("__CONCURRENT_RUN_B__")) {
+              const runId = "oc_run_B";
+              ws.send(
+                JSON.stringify({
+                  type: "res",
+                  id,
+                  ok: true,
+                  payload: { runId, status: "started" },
+                }),
+              );
+              // Immediately emit Run B's delta & final while Run A is watching and BEFORE Run B attaches!
+              ws.send(
+                JSON.stringify({
+                  type: "event",
+                  event: "chat",
+                  payload: {
+                    sessionKey,
+                    runId,
+                    state: "delta",
+                    delta: "Run B fast output",
+                    ts: 1737264011000,
+                  },
+                }),
+              );
+              ws.send(
+                JSON.stringify({
+                  type: "event",
+                  event: "chat",
+                  payload: {
+                    sessionKey,
+                    runId,
+                    state: "final",
+                    text: "Run B fast output",
+                    ts: 1737264011100,
+                  },
+                }),
+              );
+              return;
+            }
+
+            if (msgText.includes("__FINISH_RUN_A__")) {
+              ws.send(
+                JSON.stringify({
+                  type: "res",
+                  id,
+                  ok: true,
+                  payload: { runId: "oc_run_A", status: "ok" },
+                }),
+              );
+              ws.send(
+                JSON.stringify({
+                  type: "event",
+                  event: "chat",
+                  payload: {
+                    sessionKey,
+                    runId: "oc_run_A",
+                    state: "final",
+                    text: "Run A complete",
+                    ts: 1737264012000,
+                  },
+                }),
+              );
+              return;
+            }
+
             const runId = "oc_run_500";
             ws.send(
               JSON.stringify({
@@ -493,6 +623,7 @@ describe("OpenClawGatewayDriver wire conformance", () => {
 
           if (method === "chat.history") {
             const sessionKey = String(params.sessionKey);
+            const msgs = chatHistoryBySession.get(sessionKey) ?? [];
             ws.send(
               JSON.stringify({
                 type: "res",
@@ -500,8 +631,8 @@ describe("OpenClawGatewayDriver wire conformance", () => {
                 ok: true,
                 payload: {
                   sessionKey,
-                  status: "completed",
-                  messages: chatHistoryBySession.get(sessionKey) ?? [],
+                  status: msgs.length > 0 ? "completed" : "running",
+                  messages: msgs,
                 },
               }),
             );
@@ -1034,5 +1165,211 @@ describe("OpenClawGatewayDriver wire conformance", () => {
     const hooksSnippet = buildOpenClawHooksConfigSnippet();
     expect(hooksSnippet).toContain('"allowRequestSessionKey": true');
     expect(hooksSnippet).toContain('"supabots:"');
+  });
+
+  test("concurrent runs on one shared connection buffer Run B frames even while Run A is actively watching", async () => {
+    mode = "paired";
+    disconnectAfterDelta = false;
+    immediateEmptyWsClose = false;
+    const driver = createOpenClawGatewayDriver();
+    const ctx = makeWsCtx({ connectionId: "bga_openclaw_concurrent" });
+
+    const eventsA: BgAgentEvent[] = [];
+    const eventsB: BgAgentEvent[] = [];
+
+    const handleA = await driver.startOrResumeRun(
+      ctx,
+      makeStartInput({
+        sessionId: "bgs_conc_A",
+        runId: "bgr_conc_A",
+        prompt: "__CONCURRENT_RUN_A__",
+      }),
+      (e) => eventsA.push(e),
+    );
+
+    // Start actively watching Run A on the shared WS
+    const watchAPromise = driver.reattachWatch(
+      ctx,
+      {
+        sessionId: "bgs_conc_A",
+        runId: "bgr_conc_A",
+        externalSessionId: handleA.externalSessionId,
+        externalRunId: handleA.externalRunId,
+      },
+      (e) => eventsA.push(e),
+      new AbortController().signal,
+    );
+
+    // Give Run A's watcher a tick to attach and receive its initial delta
+    await new Promise((r) => setTimeout(r, 25));
+
+    // Start Run B on the SAME connectionId while Run A's watcher is active.
+    // The mock server emits Run B's delta + final immediately BEFORE Run B calls reattachWatch!
+    const handleB = await driver.startOrResumeRun(
+      ctx,
+      makeStartInput({
+        sessionId: "bgs_conc_B",
+        runId: "bgr_conc_B",
+        prompt: "__CONCURRENT_RUN_B__",
+      }),
+      (e) => eventsB.push(e),
+    );
+
+    // Give frames time to arrive on the live WS while Run B has not attached yet
+    await new Promise((r) => setTimeout(r, 25));
+
+    // Now Run B attaches reattachWatch: must drain buffered frames and settle without hanging!
+    await driver.reattachWatch(
+      ctx,
+      {
+        sessionId: "bgs_conc_B",
+        runId: "bgr_conc_B",
+        externalSessionId: handleB.externalSessionId,
+        externalRunId: handleB.externalRunId,
+      },
+      (e) => eventsB.push(e),
+      new AbortController().signal,
+    );
+
+    expect(
+      eventsB.some(
+        (e) => e.type === "text.delta" && e.delta === "Run B fast output",
+      ),
+    ).toBe(true);
+    expect(
+      eventsB.some(
+        (e) =>
+          e.type === "run.terminal" &&
+          e.outcome === "completed" &&
+          e.summary === "Run B fast output",
+      ),
+    ).toBe(true);
+
+    // Run A must still be alive on the same WS and finish cleanly
+    await driver.steerRun(ctx, handleA, "__FINISH_RUN_A__");
+    await watchAPromise;
+
+    expect(
+      eventsA.some(
+        (e) =>
+          e.type === "run.terminal" &&
+          e.outcome === "completed" &&
+          e.summary === "Run A complete",
+      ),
+    ).toBe(true);
+
+    await driver.disposeConnection(ctx.connectionId);
+  });
+
+  test("reattachWatch terminates cleanly at maxReconnectAttempts on repeated immediate empty WS closes", async () => {
+    mode = "paired";
+    disconnectAfterDelta = false;
+    immediateEmptyWsClose = true;
+    observedConnectParams = [];
+    chatHistoryBySession = new Map();
+
+    const driver = createOpenClawGatewayDriver({
+      reconnectDelayMs: 5,
+      maxReconnectAttempts: 2,
+    });
+    const ctx = makeWsCtx({ connectionId: "bga_openclaw_empty_eof" });
+
+    try {
+      await expect(
+        driver.reattachWatch(
+          ctx,
+          {
+            sessionId: "bgs_empty_ws",
+            runId: "bgr_empty_ws",
+            externalSessionId: "supabots:bg:bgs_empty_ws",
+            externalRunId: "oc_run_never_settles",
+          },
+          () => {},
+          new AbortController().signal,
+        ),
+      ).rejects.toThrow(/disconnected before run/i);
+
+      // 1 initial attempt + 2 reconnect attempts = 3 handshakes, no infinite oscillation
+      expect(observedConnectParams.length).toBe(3);
+    } finally {
+      immediateEmptyWsClose = false;
+      await driver.disposeConnection(ctx.connectionId);
+    }
+  });
+
+  test("disposeConnection rejects in-flight WS RPCs immediately, aborts connection-scoped HTTP streams, and strips case-insensitive custom authorization", async () => {
+    mode = "paired";
+    disconnectAfterDelta = false;
+    immediateEmptyWsClose = false;
+    responsesDisabled = false;
+
+    const driver = createOpenClawGatewayDriver({ rpcTimeoutMs: 10_000 });
+    const wsCtx = makeWsCtx({ connectionId: "bga_openclaw_dispose_ws" });
+
+    // 1. Open live WS via startOrResumeRun (Run A stays open), then fire a stalled RPC and call disposeConnection
+    const handleA = await driver.startOrResumeRun(
+      wsCtx,
+      makeStartInput({
+        sessionId: "bgs_disp_ws",
+        runId: "bgr_disp_ws",
+        prompt: "__CONCURRENT_RUN_A__",
+      }),
+      () => {},
+    );
+
+    stallRpcMethod = "chat.abort";
+    try {
+      const startedAt = Date.now();
+      const cancelPromise = driver.cancelRun(wsCtx, handleA);
+      // Dispose shortly after sending stalled RPC; must reject promptly (not wait 10s rpcTimeoutMs)
+      setTimeout(() => {
+        void driver.disposeConnection(wsCtx.connectionId);
+      }, 20);
+      await expect(cancelPromise).rejects.toThrow(/WebSocket closed/i);
+      expect(Date.now() - startedAt).toBeLessThan(2_000);
+    } finally {
+      stallRpcMethod = null;
+    }
+
+    // 2. Active HTTP /v1/responses stream is aborted by disposeConnection(connectionId)
+    holdHttpResponsesStream = true;
+    observedHttpRequests = [];
+    const httpCtx = makeWsCtx({
+      connectionId: "bga_openclaw_dispose_http",
+      endpointUrl: httpBaseUrl,
+      remoteConfig: {
+        agentId: "main",
+        httpFallbackOnly: true,
+        customHeaders: {
+          authorization: "Bearer spoofed-lowercase",
+          "X-Custom-Tag": "ok",
+        },
+      },
+    });
+    const httpEvents: BgAgentEvent[] = [];
+    try {
+      const httpRunPromise = driver.startOrResumeRun(
+        httpCtx,
+        makeStartInput({ sessionId: "bgs_disp_http", runId: "bgr_disp_http" }),
+        (e) => httpEvents.push(e),
+      );
+      setTimeout(() => {
+        void driver.disposeConnection(httpCtx.connectionId);
+      }, 40);
+      await httpRunPromise;
+      expect(
+        httpEvents.some(
+          (e) => e.type === "run.terminal" && e.outcome === "cancelled",
+        ),
+      ).toBe(true);
+      const req = observedHttpRequests.find(
+        (r) => r.pathname === "/v1/responses",
+      );
+      expect(req).toBeDefined();
+      expect(req!.headers.authorization).toBe(`Bearer ${GATEWAY_TOKEN}`);
+      expect(req!.headers["x-custom-tag"]).toBe("ok");
+    } finally {
+      holdHttpResponsesStream = false;
+    }
   });
 });

@@ -554,12 +554,13 @@ class OpenClawWsClient {
       timer: ReturnType<typeof setTimeout>;
     }
   >();
-  private readonly eventListeners = new Set<(frame: WsEventFrame) => void>();
+  private readonly eventListeners = new Set<(frame: WsEventFrame) => boolean>();
   private readonly closeListeners = new Set<
     (code: number, reason: string) => void
   >();
   private reqCounter = 0;
   private closed = false;
+  private closeNotified = false;
   private ready = false;
   private activeWatchers = 0;
   private readonly unclaimedEvents: WsEventFrame[] = [];
@@ -616,7 +617,7 @@ class OpenClawWsClient {
     return this.trackedRunIds.size > 0 || this.unclaimedEvents.length > 0;
   }
 
-  subscribe(listener: (frame: WsEventFrame) => void): () => void {
+  subscribe(listener: (frame: WsEventFrame) => boolean): () => void {
     this.eventListeners.add(listener);
     return () => {
       this.eventListeners.delete(listener);
@@ -769,12 +770,21 @@ class OpenClawWsClient {
           }
 
           const eventFrame: WsEventFrame = { event: eventName, payload };
-          if (this.eventListeners.size > 0) {
-            for (const listener of this.eventListeners) {
-              listener(eventFrame);
+          const frameRunId = asString(payload.runId);
+          const isTrackedPendingRun = Boolean(
+            frameRunId && this.trackedRunIds.has(frameRunId),
+          );
+          let claimed = false;
+          for (const listener of this.eventListeners) {
+            if (listener(eventFrame)) {
+              claimed = true;
             }
-          } else if (this.unclaimedEvents.length < 256) {
-            // Buffer frames arriving between chat.send and reattachWatch so none are lost.
+          }
+          if (isTrackedPendingRun || !claimed) {
+            // Buffer frames for runs not yet attached via reattachWatch (including concurrent runs on a shared WS).
+            if (this.unclaimedEvents.length >= 256) {
+              this.unclaimedEvents.shift();
+            }
             this.unclaimedEvents.push(eventFrame);
           }
           return;
@@ -924,22 +934,37 @@ class OpenClawWsClient {
           }
         }
 
-        for (const [id, waiter] of this.pending.entries()) {
-          clearTimeout(waiter.timer);
-          waiter.reject(
-            new OpenClawDriverError(
-              `OpenClaw WebSocket closed (code ${code}${reason ? `: ${reason}` : ""}) while waiting for ${id}.`,
-              { code: "ws_closed" },
-            ),
-          );
-        }
-        this.pending.clear();
-
-        for (const listener of this.closeListeners) {
-          listener(code, reason);
-        }
+        this.finalizeClose(code, reason);
       };
     });
+  }
+
+  private finalizeClose(code: number, reason: string): void {
+    this.closed = true;
+    this.ready = false;
+
+    for (const [id, waiter] of this.pending.entries()) {
+      clearTimeout(waiter.timer);
+      waiter.reject(
+        new OpenClawDriverError(
+          `OpenClaw WebSocket closed (code ${code}${reason ? `: ${reason}` : ""}) while waiting for ${id}.`,
+          { code: "ws_closed" },
+        ),
+      );
+    }
+    this.pending.clear();
+    this.unclaimedEvents.length = 0;
+    this.trackedRunIds.clear();
+
+    if (!this.closeNotified) {
+      this.closeNotified = true;
+      const listeners = [...this.closeListeners];
+      this.closeListeners.clear();
+      this.eventListeners.clear();
+      for (const listener of listeners) {
+        listener(code, reason);
+      }
+    }
   }
 
   request(
@@ -977,14 +1002,17 @@ class OpenClawWsClient {
   }
 
   close(code = 1000, reason = ""): void {
-    if (this.closed) return;
+    const alreadyClosed = this.closed;
     this.closed = true;
     this.ready = false;
-    try {
-      this.socket.close(code, reason);
-    } catch {
-      // Ignore already-closed socket errors
+    if (!alreadyClosed) {
+      try {
+        this.socket.close(code, reason);
+      } catch {
+        // Ignore already-closed socket errors
+      }
     }
+    this.finalizeClose(code, reason);
   }
 
   private sendRaw(frame: Record<string, unknown>): void {
@@ -1090,14 +1118,27 @@ function buildHttpHeaders(
   extra?: Record<string, string>,
 ): Record<string, string> {
   const headers: Record<string, string> = {};
+  const token = ctx.secrets?.outboundToken?.trim();
+  const reservedLower = new Set<string>();
+  if (token) {
+    reservedLower.add("authorization");
+  }
+  if (extra) {
+    for (const k of Object.keys(extra)) {
+      reservedLower.add(k.toLowerCase());
+    }
+  }
   if (ctx.remoteConfig?.customHeaders) {
     for (const [k, v] of Object.entries(ctx.remoteConfig.customHeaders)) {
-      if (typeof k === "string" && typeof v === "string") {
+      if (
+        typeof k === "string" &&
+        typeof v === "string" &&
+        !reservedLower.has(k.toLowerCase())
+      ) {
         headers[k] = v;
       }
     }
   }
-  const token = ctx.secrets?.outboundToken?.trim();
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
@@ -1168,8 +1209,11 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
   private readonly cachedDeviceTokens = new Map<string, string>();
   /** Live WS clients reused across startOrResumeRun -> reattachWatch / control RPCs. */
   private readonly liveClients = new Map<string, OpenClawWsClient>();
-  /** Active HTTP /v1/responses AbortControllers keyed by externalRunId for cancelRun. */
-  private readonly activeHttpRuns = new Map<string, AbortController>();
+  /** Active HTTP /v1/responses AbortControllers keyed by externalRunId for cancelRun & disposeConnection. */
+  private readonly activeHttpRuns = new Map<
+    string,
+    { connectionId: string; controller: AbortController }
+  >();
 
   constructor(opts?: OpenClawDriverOptions) {
     this.rpcTimeoutMs = opts?.rpcTimeoutMs ?? 15_000;
@@ -1594,7 +1638,10 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
     }
 
     let externalRunId = input.runId;
-    this.activeHttpRuns.set(externalRunId, runAbort);
+    this.activeHttpRuns.set(externalRunId, {
+      connectionId: ctx.connectionId,
+      controller: runAbort,
+    });
 
     try {
       const body: Record<string, unknown> = {
@@ -1718,7 +1765,10 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
           if (respId && respId !== externalRunId) {
             this.activeHttpRuns.delete(externalRunId);
             externalRunId = respId;
-            this.activeHttpRuns.set(externalRunId, runAbort);
+            this.activeHttpRuns.set(externalRunId, {
+              connectionId: ctx.connectionId,
+              controller: runAbort,
+            });
           }
           if (!boundEmitted) {
             boundEmitted = true;
@@ -1916,17 +1966,29 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
       }
     };
 
-    const handleWsEvent = (frame: WsEventFrame) => {
+    const handleWsEvent = (frame: WsEventFrame): boolean => {
       const { event, payload } = frame;
       const frameRunId = asString(payload.runId);
       const frameSessionKey = asString(payload.sessionKey);
 
       if (frameRunId && frameRunId !== ref.externalRunId) {
-        return;
+        return false;
       }
       if (frameSessionKey && frameSessionKey !== ref.externalSessionId) {
-        return;
+        return false;
       }
+
+      if (
+        event !== "chat" &&
+        event !== "agent" &&
+        event !== "exec.approval" &&
+        event !== "exec.approval.requested" &&
+        event !== "exec.approval.request"
+      ) {
+        return false;
+      }
+
+      consecutiveReconnects = 0;
 
       const ts = asNumber(payload.ts) ?? Date.now();
       const cursorCandidate =
@@ -1960,7 +2022,7 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
               ts,
             });
           }
-          return;
+          return true;
         }
 
         if (state === "final" || state === "completed") {
@@ -1981,7 +2043,7 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
             ts,
           });
           terminalEmitted = true;
-          return;
+          return true;
         }
 
         if (state === "aborted" || state === "cancelled") {
@@ -1992,7 +2054,7 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
             ts,
           });
           terminalEmitted = true;
-          return;
+          return true;
         }
 
         if (state === "error" || state === "failed") {
@@ -2006,9 +2068,9 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
             ts,
           });
           terminalEmitted = true;
-          return;
+          return true;
         }
-        return;
+        return true;
       }
 
       if (event === "agent") {
@@ -2029,7 +2091,7 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
               ts,
             });
           }
-          return;
+          return true;
         }
 
         if (stream === "thinking" || stream === "reasoning") {
@@ -2045,7 +2107,7 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
               ts,
             });
           }
-          return;
+          return true;
         }
 
         if (stream === "tool") {
@@ -2090,7 +2152,7 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
               outputVal !== undefined ? stringifyCompact(outputVal) : undefined,
             ts,
           });
-          return;
+          return true;
         }
 
         if (stream === "lifecycle") {
@@ -2133,7 +2195,7 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
             terminalEmitted = true;
           }
         }
-        return;
+        return true;
       }
 
       if (
@@ -2173,7 +2235,10 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
           ],
           ts,
         });
+        return true;
       }
+
+      return false;
     };
 
     const recoverViaChatHistory = async (
@@ -2341,10 +2406,11 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
         });
 
         const unsubscribe = client.subscribe((frame) => {
-          handleWsEvent(frame);
+          const claimed = handleWsEvent(frame);
           if (terminalEmitted) {
             notifyEnded?.();
           }
+          return claimed;
         });
         const unsubClose = client.onClose(() => {
           notifyEnded?.();
@@ -2371,7 +2437,6 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
           }
 
           if (!terminalEmitted && !signal.aborted) {
-            consecutiveReconnects = 0;
             await waitEnded;
           }
         } finally {
@@ -2560,8 +2625,8 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
   ): Promise<void> {
     const resolved = resolveTransportMode(ctx);
     if (resolved.mode !== "ws") {
-      const controller = this.activeHttpRuns.get(ref.externalRunId);
-      controller?.abort();
+      const active = this.activeHttpRuns.get(ref.externalRunId);
+      active?.controller.abort();
       this.activeHttpRuns.delete(ref.externalRunId);
       return;
     }
@@ -2604,6 +2669,12 @@ export class OpenClawGatewayDriver implements BackgroundAgentDriver {
     if (client) {
       client.close(1000, "disposed");
       this.liveClients.delete(connectionId);
+    }
+    for (const [runId, active] of this.activeHttpRuns.entries()) {
+      if (active.connectionId === connectionId) {
+        active.controller.abort();
+        this.activeHttpRuns.delete(runId);
+      }
     }
     this.cachedDeviceTokens.delete(connectionId);
     this.ephemeralIdentities.delete(connectionId);

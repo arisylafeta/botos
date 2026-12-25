@@ -27,6 +27,7 @@ describe("HermesGatewayDriver wire conformance", () => {
   let baseUrl = "";
   let recorded: RecordedRequest[] = [];
   let dropFirstSseAfterSeq1 = false;
+  let emptyEofSseMode = false;
   let sseAttemptsForRun = new Map<string, number>();
   let toolsetsHaveSupabots = true;
   let runTerminalMode: "completed" | "failed" | "cancelled" = "completed";
@@ -288,6 +289,10 @@ describe("HermesGatewayDriver wire conformance", () => {
             start(controller) {
               const encoder = new TextEncoder();
               controller.enqueue(encoder.encode(": open\n\n"));
+              if (emptyEofSseMode) {
+                controller.close();
+                return;
+              }
               for (const frame of allFrames) {
                 if (frame.seq <= lastSeq) continue;
                 if (dropFirstSseAfterSeq1 && attempt === 1 && frame.seq > 1) {
@@ -787,5 +792,51 @@ describe("HermesGatewayDriver wire conformance", () => {
     expect(snippet.yaml).toContain("X-Hermes-Profile");
     expect(snippet.yaml).toContain('value_from: "profile"');
     expect(snippet.cliCommand).toContain("hermes mcp add supabots");
+  });
+
+  test("reattachWatch terminates cleanly at maxReconnectAttempts on repeated empty-EOF 200 SSE streams and strips case-insensitive custom authorization", async () => {
+    recorded = [];
+    dropFirstSseAfterSeq1 = false;
+    emptyEofSseMode = true;
+    sseAttemptsForRun = new Map();
+
+    const driver = createHermesGatewayDriver({
+      reconnectDelayMs: 5,
+      maxReconnectAttempts: 2,
+    });
+
+    try {
+      await expect(
+        driver.reattachWatch(
+          makeCtx({
+            remoteConfig: {
+              customHeaders: {
+                authorization: "Bearer spoofed-lowercase-token",
+                "X-Trace-Id": "trace-42",
+              },
+            },
+          }),
+          {
+            sessionId: "bgs_eof",
+            runId: "bgr_eof",
+            externalSessionId: "hsess_eof",
+            externalRunId: "run_empty_eof",
+          },
+          () => {},
+          new AbortController().signal,
+        ),
+      ).rejects.toThrow(/without a terminal event/i);
+
+      const sseReqs = recorded.filter(
+        (r) => r.pathname === "/v1/runs/run_empty_eof/events",
+      );
+      // 1 initial attempt + 2 reconnect attempts = 3 total, no infinite loop
+      expect(sseReqs.length).toBe(3);
+      // Case-insensitive custom authorization must not override or merge with Bearer token
+      expect(sseReqs[0]!.headers.authorization).toBe(`Bearer ${DEFAULT_KEY}`);
+      expect(sseReqs[0]!.headers["x-trace-id"]).toBe("trace-42");
+    } finally {
+      emptyEofSseMode = false;
+    }
   });
 });

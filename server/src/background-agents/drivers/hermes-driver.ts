@@ -232,9 +232,19 @@ function buildHeaders(
   extra?: Record<string, string>,
 ): Record<string, string> {
   const headers: Record<string, string> = {};
+  const reservedLower = new Set<string>(["authorization"]);
+  if (extra) {
+    for (const k of Object.keys(extra)) {
+      reservedLower.add(k.toLowerCase());
+    }
+  }
   if (ctx.remoteConfig?.customHeaders) {
     for (const [k, v] of Object.entries(ctx.remoteConfig.customHeaders)) {
-      if (typeof k === "string" && typeof v === "string") {
+      if (
+        typeof k === "string" &&
+        typeof v === "string" &&
+        !reservedLower.has(k.toLowerCase())
+      ) {
         headers[k] = v;
       }
     }
@@ -1347,8 +1357,8 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
       }
 
       trackSessionRotation(res.headers.get("X-Hermes-Session-Id"));
-      consecutiveErrors = 0;
 
+      let receivedFrameThisAttempt = false;
       if (res.body) {
         try {
           for await (const frame of readSseFrames(res.body, signal)) {
@@ -1366,6 +1376,8 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
             if (!isRecord(parsed)) continue;
             const eventName = asString(parsed.event) ?? frame.event ?? "";
             if (!eventName) continue;
+            receivedFrameThisAttempt = true;
+            consecutiveErrors = 0;
             handleParsedEvent(eventName, parsed, frame.id);
             if (terminalEmitted) {
               return;
@@ -1377,8 +1389,11 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
           if (consecutiveErrors > this.maxReconnectAttempts) {
             throw new HermesDriverError(
               `Hermes SSE stream read failed: ${err instanceof Error ? err.message : String(err)}`,
+              { code: "sse_read_failed" },
             );
           }
+          await sleepWithAbort(this.reconnectDelayMs, signal);
+          continue;
         }
       }
 
@@ -1392,9 +1407,12 @@ export class HermesGatewayDriver implements BackgroundAgentDriver {
         return;
       }
 
-      consecutiveErrors += 1;
+      consecutiveErrors = receivedFrameThisAttempt ? 1 : consecutiveErrors + 1;
       if (consecutiveErrors > this.maxReconnectAttempts) {
-        return;
+        throw new HermesDriverError(
+          `Hermes SSE stream for run ${ref.externalRunId} ended without a terminal event after ${this.maxReconnectAttempts} reconnect attempts.`,
+          { code: "sse_disconnected" },
+        );
       }
       await sleepWithAbort(this.reconnectDelayMs, signal);
     }
