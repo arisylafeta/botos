@@ -34,6 +34,10 @@ const DECIDED_AT_RUN_TIME: Record<string, string> = {
     "TinyFish web_search and web_fetch HeadlessTools adapted to GrantedTools in the same file.",
   "server/src/index.ts: tool.name":
     "A responsibility run's tools handed to the headless runner. Each is registered, and checked, where it is made.",
+  "server/src/index.ts: tool.definition.name":
+    "Computer tools forwarded to subagent runs. Each computer tool is registered, and checked, where it is made.",
+  "server/src/runtime/subagent-tool.ts: tool.name":
+    "Runtime tools adapted into Pi AgentTool instances for subagent runs. Each is registered, and checked, where it is made.",
   "server/src/responsibilities/wiring.ts: tool.name":
     "A responsibility run's tools handed to the headless runner. Each is registered, and checked, where it is made.",
   "server/src/agents/plan-model.ts: tool.name":

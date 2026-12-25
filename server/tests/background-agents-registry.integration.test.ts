@@ -77,6 +77,7 @@ const store = createBgAgentRegistryStore({
   credentialStore,
   encryptionKey,
   auditStore,
+  allowLocalHostSubprocess: true,
   endpointOptions: {
     allowPrivateHosts: false,
     dnsLookup: dnsStub,
