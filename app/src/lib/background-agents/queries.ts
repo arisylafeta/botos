@@ -345,7 +345,7 @@ export function useBackgroundAgentSessionAction() {
   });
 }
 
-export const BACKGROUND_AGENT_STREAM_EVENTS = [
+const BACKGROUND_AGENT_STREAM_EVENTS = [
   "connected",
   "session.updated",
   "run.updated",

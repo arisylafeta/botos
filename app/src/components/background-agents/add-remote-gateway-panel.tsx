@@ -7,13 +7,13 @@ import { useMemo, useState } from "react";
 import { InfoTip, SegmentedTabs } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { toast } from "@/components/ui/toast";
 import {
   type BackgroundAgentManifest,
+  mcpCallbackUrl,
   slugifyAgentName,
 } from "@/lib/background-agents";
 import { cn } from "@/lib/utils";
-import { AgentMarkPlate, BgStatusPill } from "./bg-parts";
+import { AgentMarkPlate, BgStatusPill, copyToClipboard } from "./bg-parts";
 
 export type RemotePreset = "hermes" | "openclaw" | "a2a";
 
@@ -47,13 +47,6 @@ export interface AddRemoteGatewayPanelProps {
   onA2aUrlChange: (value: string) => void;
   onA2aTokenChange: (value: string) => void;
   onDiscoverA2a: () => void;
-}
-
-function copySnippet(text: string, label: string) {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    void navigator.clipboard.writeText(text).catch(() => {});
-  }
-  toast.add({ title: `Copied ${label}`, type: "info" });
 }
 
 const REMOTE_PRESETS = [
@@ -107,13 +100,6 @@ export function AddRemoteGatewayPanel({
 }: AddRemoteGatewayPanelProps) {
   const [setupOpen, setSetupOpen] = useState(false);
 
-  const callbackBaseUrl =
-    typeof window !== "undefined" &&
-    window.location?.origin &&
-    window.location.origin !== "null"
-      ? window.location.origin
-      : "https://supabots.example.com";
-
   const effectiveHermesPrefix = useMemo(() => {
     const clean =
       hermesUrl.trim().replace(/\/$/, "") || "https://hermes.example.com:8642";
@@ -128,23 +114,23 @@ export function AddRemoteGatewayPanel({
     return `# ~/.hermes/profiles/${p}/config.yaml
 mcp_servers:
   supabots:
-    url: "${callbackBaseUrl}/api/background-agents/mcp/connections/bga_${slug}"
+    url: "${mcpCallbackUrl(`bga_${slug}`)}"
     headers:
       Authorization: "Bearer <generated_on_connect>"
     identity_header:
       name: "X-Hermes-Profile"
       value_from: "profile"`;
-  }, [callbackBaseUrl, hermesProfile]);
+  }, [hermesProfile]);
 
   const openclawMcpSnippet = useMemo(
     () => `openclaw mcp set supabots '{
-  "url": "${callbackBaseUrl}/api/background-agents/mcp/connections/bga_openclaw",
+  "url": "${mcpCallbackUrl("bga_openclaw")}",
   "transport": "streamable-http",
   "headers": { "Authorization": "Bearer <generated_on_connect>" },
   "connectionTimeoutMs": 5000,
   "requestTimeoutMs": 20000
 }'`,
-    [callbackBaseUrl],
+    [],
   );
 
   const templateLoginHint =
@@ -236,7 +222,7 @@ mcp_servers:
               Gateway URL
             </label>
             <Input
-              className="h-8 font-mono text-[12px]"
+              className="font-mono text-base md:h-8 md:text-[12px]"
               id="bg-hermes-url"
               onChange={(e) => onHermesUrlChange(e.target.value)}
               placeholder="https://hermes.example.com:8642"
@@ -256,7 +242,7 @@ mcp_servers:
                 </span>
               </label>
               <Input
-                className="h-8 font-mono text-[12px]"
+                className="font-mono text-base md:h-8 md:text-[12px]"
                 id="bg-hermes-profile"
                 onChange={(e) => onHermesProfileChange(e.target.value)}
                 placeholder="ops"
@@ -271,7 +257,7 @@ mcp_servers:
                 API_SERVER_KEY
               </label>
               <Input
-                className="h-8 font-mono text-[12px]"
+                className="font-mono text-base md:h-8 md:text-[12px]"
                 id="bg-hermes-key"
                 onChange={(e) => onHermesKeyChange(e.target.value)}
                 placeholder="Profile Bearer secret (≥16 chars)"
@@ -300,7 +286,9 @@ mcp_servers:
                 Supabots MCP Callback YAML
               </span>
               <Button
-                onClick={() => copySnippet(hermesYamlSnippet, "Hermes YAML")}
+                onClick={() =>
+                  void copyToClipboard(hermesYamlSnippet, "Hermes YAML")
+                }
                 size="xs"
                 type="button"
                 variant="secondary"
@@ -342,7 +330,7 @@ mcp_servers:
               Gateway endpoint
             </label>
             <Input
-              className="h-8 font-mono text-[12px]"
+              className="font-mono text-base md:h-8 md:text-[12px]"
               id="bg-openclaw-url"
               onChange={(e) => onOpenclawUrlChange(e.target.value)}
               placeholder={
@@ -363,7 +351,7 @@ mcp_servers:
                 Agent ID
               </label>
               <Input
-                className="h-8 font-mono text-[12px]"
+                className="font-mono text-base md:h-8 md:text-[12px]"
                 id="bg-openclaw-agent"
                 onChange={(e) => onOpenclawAgentIdChange(e.target.value)}
                 placeholder="main"
@@ -378,7 +366,7 @@ mcp_servers:
                 Gateway token
               </label>
               <Input
-                className="h-8 font-mono text-[12px]"
+                className="font-mono text-base md:h-8 md:text-[12px]"
                 id="bg-openclaw-token"
                 onChange={(e) => onOpenclawTokenChange(e.target.value)}
                 placeholder="Paste OpenClaw gateway token"
@@ -404,7 +392,7 @@ mcp_servers:
               </div>
               <Button
                 onClick={() =>
-                  copySnippet(
+                  void copyToClipboard(
                     "openclaw devices list && openclaw devices approve ",
                     "pairing command",
                   )
@@ -433,7 +421,10 @@ mcp_servers:
               </span>
               <Button
                 onClick={() =>
-                  copySnippet(openclawMcpSnippet, "OpenClaw MCP snippet")
+                  void copyToClipboard(
+                    openclawMcpSnippet,
+                    "OpenClaw MCP snippet",
+                  )
                 }
                 size="xs"
                 type="button"
@@ -461,15 +452,16 @@ mcp_servers:
                 A2A server base URL
               </label>
               <InfoTip label="About A2A discovery">
-                Fetches{" "}
-                <code className="font-mono">/.well-known/agent-card.json</code>{" "}
-                with <code className="font-mono">A2A-Version: 1.0</code> (v0.3
+                Fetches the server&apos;s well-known{" "}
+                <code className="font-mono">agent-card.json</code> discovery
+                document with{" "}
+                <code className="font-mono">A2A-Version: 1.0</code> (v0.3
                 fallback).
               </InfoTip>
             </div>
             <div className="flex items-center gap-2">
               <Input
-                className="h-8 flex-1 font-mono text-[12px]"
+                className="flex-1 font-mono text-base md:h-8 md:text-[12px]"
                 id="bg-a2a-url"
                 onChange={(e) => onA2aUrlChange(e.target.value)}
                 placeholder="https://agent.example.com"
@@ -514,7 +506,7 @@ mcp_servers:
               </span>
             </label>
             <Input
-              className="h-8 font-mono text-[12px]"
+              className="font-mono text-base md:h-8 md:text-[12px]"
               id="bg-a2a-token"
               onChange={(e) => onA2aTokenChange(e.target.value)}
               placeholder="Paste token from provider"

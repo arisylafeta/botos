@@ -16,11 +16,7 @@ import {
   PageSection,
   PageShell,
 } from "@/components/layout/page-shell";
-import {
-  SearchField,
-  SecondaryGlassButton,
-  ShimmerBar,
-} from "@/components/liquid";
+import { SearchField, ShimmerBar } from "@/components/liquid";
 import { BrokerAppSheet } from "@/components/plugins/broker-app-sheet";
 import { Button } from "@/components/ui/button";
 import {
@@ -64,7 +60,7 @@ type StatusFilter = "all" | "added" | "connected";
 type ConnectFilter = "all" | "sign-in" | "key";
 
 const CHIP_BASE =
-  "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100";
+  "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100 max-md:min-h-11";
 const CHIP_ACTIVE =
   "border-transparent bg-primary text-primary-foreground shadow-xs";
 const CHIP_IDLE =
@@ -94,6 +90,7 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
   const [categoryFilter, setCategoryFilter] = React.useState<string>("all");
   const [visibleCount, setVisibleCount] = React.useState(PAGE_SIZE);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [errorEntryId, setErrorEntryId] = React.useState<string | null>(null);
 
   const directory = useQuery(cachedDirectoryQueryOptions());
 
@@ -101,21 +98,26 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
   const directoryAdd = useDirectoryAdd();
 
   /*
-   * Patch cached directory entries with freshly installed apps so an Add is reflected immediately
-   * even while the 30-minute directory cache is still warm.
+   * Reconcile cached directory entries in both directions once installed apps load so newly added
+   * or removed apps are reflected immediately even while the 30-minute directory cache is warm.
    */
   const entries = React.useMemo(() => {
     const raw = directory.data ?? [];
-    const addedFrom = new Map(
-      (installedApps.data ?? []).flatMap((app) =>
-        app.directoryEntryId ? [[app.directoryEntryId, app.id] as const] : [],
-      ),
-    );
-    return raw.map((entry) =>
-      entry.appId === null && addedFrom.has(entry.id)
-        ? { ...entry, appId: addedFrom.get(entry.id) ?? null }
-        : entry,
-    );
+    if (!installedApps.data) return raw;
+    const addedFrom = new Map<string, string>();
+    const installedIds = new Set<string>();
+    for (const app of installedApps.data) {
+      installedIds.add(app.id);
+      if (app.directoryEntryId) {
+        addedFrom.set(app.directoryEntryId, app.id);
+      }
+    }
+    return raw.map((entry) => {
+      const nextAppId =
+        addedFrom.get(entry.id) ??
+        (entry.appId && installedIds.has(entry.appId) ? entry.appId : null);
+      return entry.appId === nextAppId ? entry : { ...entry, appId: nextAppId };
+    });
   }, [directory.data, installedApps.data]);
 
   const categories = React.useMemo(() => {
@@ -211,10 +213,12 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
    * sign-in flow.
    */
   const handleAdd = (entry: DirectoryApp) => {
+    setErrorEntryId(entry.id);
     directoryAdd.add(personal ? entry : { ...entry, connectsWith: "nothing" });
   };
 
   const handleConnect = (entry: DirectoryApp, serverId: string) => {
+    setErrorEntryId(entry.id);
     directoryAdd.connect(entry, serverId);
   };
 
@@ -257,6 +261,10 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
 
   const signingInEntry = directoryAdd.signingIn
     ? (entries.find((e) => e.id === directoryAdd.signingIn) ?? null)
+    : null;
+
+  const activeErrorEntryId = directoryAdd.error
+    ? (directoryAdd.signingIn ?? errorEntryId)
     : null;
 
   return (
@@ -376,6 +384,17 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
           ) : null}
         </div>
 
+        {directory.error && directory.data ? (
+          <InlineNotice
+            className="mt-3"
+            onRetry={() => void directory.refetch()}
+            quiet
+            retrying={directory.isFetching}
+          >
+            {directory.error.message || directoryReadFailure(provider)}
+          </InlineNotice>
+        ) : null}
+
         {directory.isPending && !directory.data ? (
           <DelayedShimmer label="Loading apps">
             <div className="mt-3 flex h-4 items-center px-0.5">
@@ -483,12 +502,14 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
 
             {remaining > 0 ? (
               <div className="mt-5 flex justify-center">
-                <SecondaryGlassButton
+                <Button
                   onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
                   size="sm"
+                  type="button"
+                  variant="secondary"
                 >
                   Load more ({remaining.toLocaleString()} remaining)
-                </SecondaryGlassButton>
+                </Button>
               </div>
             ) : null}
           </>
@@ -507,7 +528,11 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
             : null
         }
         entry={selectedEntry}
-        error={directoryAdd.error}
+        error={
+          selectedEntry && activeErrorEntryId === selectedEntry.id
+            ? directoryAdd.error
+            : null
+        }
         isAdding={selectedEntry ? directoryAdd.isAdding(selectedEntry) : false}
         isSigningIn={
           selectedEntry ? directoryAdd.isSigningIn(selectedEntry) : false
@@ -625,38 +650,43 @@ function DirectoryGridCard({
           {state.kind === "loading" ? (
             <ShimmerBar h={28} round w={60} />
           ) : state.kind === "addable" ? (
-            <SecondaryGlassButton
-              className="h-7 min-w-[60px] px-3 text-[12px]"
+            <Button
+              className="h-7 min-w-[60px] px-3 text-[12px] max-md:min-h-11"
               disabled={isAdding || isSigningIn}
               onClick={onAdd}
               size="sm"
+              type="button"
+              variant="secondary"
             >
               {isAdding ? "Adding…" : "Add"}
-            </SecondaryGlassButton>
+            </Button>
           ) : state.kind === "not_connected" ? (
             connectLink ? (
-              <SecondaryGlassButton
+              <Button
                 aria-label={`Connect ${entry.title}`}
-                asChild
-                className="h-7 min-w-[60px] px-3 text-[12px]"
+                className="h-7 min-w-[60px] px-3 text-[12px] max-md:min-h-11"
+                render={<Link {...connectLink} />}
                 size="sm"
+                variant="secondary"
               >
-                <Link {...connectLink}>Connect</Link>
-              </SecondaryGlassButton>
+                Connect
+              </Button>
             ) : (
-              <SecondaryGlassButton
+              <Button
                 aria-label={isSigningIn ? undefined : `Connect ${entry.title}`}
-                className="h-7 min-w-[60px] px-3 text-[12px]"
+                className="h-7 min-w-[60px] px-3 text-[12px] max-md:min-h-11"
                 disabled={isSigningIn}
                 onClick={onConnect}
                 size="sm"
+                type="button"
+                variant="secondary"
               >
                 {isSigningIn ? `Waiting for ${entry.title}…` : "Connect"}
-              </SecondaryGlassButton>
+              </Button>
             )
           ) : (
             <Button
-              className="h-7 px-2.5 text-[12px] text-muted-foreground hover:text-foreground"
+              className="h-7 px-2.5 text-[12px] text-muted-foreground hover:text-foreground max-md:min-h-11"
               onClick={onSelect}
               size="sm"
               type="button"

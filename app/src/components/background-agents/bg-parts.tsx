@@ -8,9 +8,11 @@ import {
 import type * as React from "react";
 import { HarnessMark } from "@/components/agents/harness-mark";
 import { Pill, type PillTone } from "@/components/liquid/pill";
-import type {
-  BackgroundAgent,
-  BackgroundAgentDriverId,
+import { toast } from "@/components/ui/toast";
+import {
+  type BackgroundAgent,
+  type BackgroundAgentDriverId,
+  mcpCallbackUrl,
 } from "@/lib/background-agents";
 import { markFor } from "@/lib/marks";
 import { cn } from "@/lib/utils";
@@ -275,15 +277,33 @@ export function agentDetailLine(agent: BackgroundAgent): string {
   return [fullCmd, workspace, worktree].filter(Boolean).join(" · ");
 }
 
+export { mcpCallbackUrl };
+
 /**
- * Builds the real Supabots MCP callback URL for a connected Background Agent.
+ * Copies text to the clipboard and only shows a confirmation toast once the write resolves.
  */
-export function buildAgentMcpCallbackUrl(agentId: string): string {
-  const origin =
-    typeof window !== "undefined" &&
-    window.location?.origin &&
-    window.location.origin !== "null"
-      ? window.location.origin
-      : "https://supabots.example.com";
-  return `${origin}/api/background-agents/mcp/connections/${encodeURIComponent(agentId)}`;
+export async function copyToClipboard(
+  text: string,
+  label: string,
+): Promise<boolean> {
+  if (typeof navigator === "undefined" || !navigator.clipboard?.writeText) {
+    toast.add({
+      title: `Couldn't copy ${label}`,
+      description: "Clipboard access is unavailable in this browser.",
+      type: "error",
+    });
+    return false;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.add({ title: `Copied ${label}`, type: "info" });
+    return true;
+  } catch {
+    toast.add({
+      title: `Couldn't copy ${label}`,
+      description: "Copy it manually from the box.",
+      type: "error",
+    });
+    return false;
+  }
 }

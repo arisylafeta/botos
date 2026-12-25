@@ -373,11 +373,30 @@ export async function retryVoiceSessionSummary(
   );
   if (!saved?.session) throw new Error("Couldn't retry the summary.");
   const session = recordOf(saved.session);
-  queryClient.setQueryData<VoiceSessionRecord[]>(
-    keys.saved(channelId),
-    (entries) => upsert(entries, session),
+  if (
+    queryClient.getQueryData<VoiceSessionRecord[]>(keys.saved(channelId)) !==
+    undefined
+  ) {
+    queryClient.setQueryData<VoiceSessionRecord[]>(
+      keys.saved(channelId),
+      (entries) => upsert(entries, session),
+    );
+  }
+  const pendingEntries = queryClient.getQueryData<VoiceChatEntry[]>(
+    keys.pending(channelId),
   );
+  if (pendingEntries?.some((entry) => entry.id === session.id)) {
+    queryClient.setQueryData<VoiceChatEntry[]>(
+      keys.pending(channelId),
+      (entries) =>
+        upsert(entries, {
+          ...session,
+          ...(saved.notice === undefined ? {} : { saveError: saved.notice }),
+        }),
+    );
+  }
   await Promise.all([
+    queryClient.invalidateQueries({ queryKey: keys.saved(channelId) }),
     queryClient.invalidateQueries({ queryKey: keys.archive() }),
     queryClient.invalidateQueries({ queryKey: channelKeys.all }),
   ]);

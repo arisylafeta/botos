@@ -77,13 +77,12 @@ type MemoryTab = "all" | "standing_rules" | "needs_review" | "sources";
 type MemorySort = "newest" | "updated" | "pinned";
 
 /**
- * A fact the person tells their Bots directly, with optional Standing rule toggle and scope.
+ * A fact the person tells their Bots directly, with optional Standing rule toggle.
  */
 export function RememberFact() {
   const [open, setOpen] = useState(false);
   const [content, setContent] = useState("");
   const [standingRule, setStandingRule] = useState(false);
-  const [scope, setScope] = useState<MemoryScope>("user_global");
   const formId = useId();
   const remember = useMutation(createMemoryMutationOptions(queryClient));
 
@@ -96,7 +95,6 @@ export function RememberFact() {
         onClick={() => {
           setContent("");
           setStandingRule(false);
-          setScope("user_global");
           remember.reset();
           setOpen(true);
         }}
@@ -118,7 +116,6 @@ export function RememberFact() {
                 remember.mutate(
                   {
                     content,
-                    scope,
                     ...(standingRule
                       ? { pinned: true, kind: "procedural" as const }
                       : {}),
@@ -127,7 +124,6 @@ export function RememberFact() {
                     onSuccess: () => {
                       setContent("");
                       setStandingRule(false);
-                      setScope("user_global");
                       setOpen(false);
                     },
                   },
@@ -165,28 +161,6 @@ export function RememberFact() {
                   id={`${formId}-standing-rule`}
                   onCheckedChange={setStandingRule}
                 />
-              </div>
-
-              <div className="flex items-center justify-between gap-3">
-                <FieldLabel htmlFor={`${formId}-scope`}>Scope</FieldLabel>
-                <Select
-                  items={[
-                    { value: "user_global", label: "All Bots" },
-                    { value: "bot_private", label: "Private" },
-                  ]}
-                  onValueChange={(value) => {
-                    if (value) setScope(value as MemoryScope);
-                  }}
-                  value={scope}
-                >
-                  <SelectTrigger className="w-40" id={`${formId}-scope`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="user_global">All Bots</SelectItem>
-                    <SelectItem value="bot_private">Private</SelectItem>
-                  </SelectContent>
-                </Select>
               </div>
             </form>
             {remember.error ? (

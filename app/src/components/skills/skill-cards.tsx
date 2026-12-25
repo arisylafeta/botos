@@ -19,7 +19,7 @@ export const SKILL_CARD_SURFACE = cn(
   "min-w-0 transition-[border-color,background-color] duration-fast ease-out",
 );
 
-export const SKILL_CARD = cn(
+const SKILL_CARD = cn(
   SKILL_CARD_SURFACE,
   "flex flex-col justify-between gap-2.5 p-3.5 hover:border-border/80",
 );

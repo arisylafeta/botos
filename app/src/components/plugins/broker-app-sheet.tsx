@@ -5,17 +5,13 @@ import {
   InlineNotice,
   StatusPill,
 } from "@/components/connections/liquid-parts";
-import {
-  Pill,
-  PrimaryButton,
-  SecondaryGlassButton,
-  ShimmerBar,
-} from "@/components/liquid";
+import { Pill, ShimmerBar } from "@/components/liquid";
 import {
   BreadthNote,
   CoverageNote,
   KeyNeededNote,
 } from "@/components/plugins/broker-directory";
+import { Button } from "@/components/ui/button";
 import {
   Sheet,
   SheetContent,
@@ -197,21 +193,25 @@ export function BrokerAppSheet({
           (state.kind === "connected" ||
             state.kind === "added" ||
             state.kind === "not_connected") ? (
-            <SecondaryGlassButton asChild size="sm">
-              <Link {...manageLink}>
-                Open app
-                <IconArrowUpRight aria-hidden="true" className="size-3.5" />
-              </Link>
-            </SecondaryGlassButton>
+            <Button
+              render={<Link {...manageLink} />}
+              size="sm"
+              variant="secondary"
+            >
+              Open app
+              <IconArrowUpRight aria-hidden="true" className="size-3.5" />
+            </Button>
           ) : null}
 
           {state.kind === "loading" ? (
             <ShimmerBar h={32} round w={88} />
           ) : state.kind === "addable" ? (
-            <PrimaryButton
+            <Button
               disabled={isAdding || isSigningIn}
               onClick={() => onAdd(entry)}
               size="sm"
+              type="button"
+              variant="default"
             >
               {isAdding
                 ? "Adding…"
@@ -220,23 +220,27 @@ export function BrokerAppSheet({
                   : personal && how === "key"
                     ? "Add & configure"
                     : "Add"}
-            </PrimaryButton>
+            </Button>
           ) : state.kind === "not_connected" ? (
             connectLink ? (
-              <PrimaryButton asChild size="sm">
-                <Link {...connectLink}>
-                  Configure key
-                  <IconArrowUpRight aria-hidden="true" className="size-3.5" />
-                </Link>
-              </PrimaryButton>
+              <Button
+                render={<Link {...connectLink} />}
+                size="sm"
+                variant="default"
+              >
+                Configure key
+                <IconArrowUpRight aria-hidden="true" className="size-3.5" />
+              </Button>
             ) : (
-              <PrimaryButton
+              <Button
                 disabled={isSigningIn}
                 onClick={() => onConnect(entry, state.serverId)}
                 size="sm"
+                type="button"
+                variant="default"
               >
                 {isSigningIn ? `Waiting for ${entry.title}…` : "Sign in"}
-              </PrimaryButton>
+              </Button>
             )
           ) : null}
         </SheetFooter>

@@ -8,13 +8,17 @@ import { useState } from "react";
 import { GlassSwitch, InfoTip } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { toast } from "@/components/ui/toast";
 import type {
   BackgroundAgentManifest,
   DetectedLocalAgent,
 } from "@/lib/background-agents";
 import { cn } from "@/lib/utils";
-import { AgentMarkPlate, BgStatusPill, inferMarkForAgent } from "./bg-parts";
+import {
+  AgentMarkPlate,
+  BgStatusPill,
+  copyToClipboard,
+  inferMarkForAgent,
+} from "./bg-parts";
 import { BotGrantsPicker } from "./bot-grants-picker";
 import type { GrantableBot } from "./bot-grants-popover";
 
@@ -30,13 +34,6 @@ export interface AddLocalCliPanelProps {
   onWorkspaceChange: (value: string) => void;
   onWorktreeChange: (checked: boolean) => void;
   onToggleBot: (botId: string) => void;
-}
-
-function copyCommand(text: string, label: string) {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    void navigator.clipboard.writeText(text).catch(() => {});
-  }
-  toast.add({ title: `Copied ${label}`, type: "info" });
 }
 
 export function AddLocalCliPanel({
@@ -130,7 +127,10 @@ export function AddLocalCliPanel({
                   </code>
                   <Button
                     onClick={() =>
-                      copyCommand(entry.cmd, `${entry.label} install command`)
+                      void copyToClipboard(
+                        entry.cmd,
+                        `${entry.label} install command`,
+                      )
                     }
                     size="xs"
                     type="button"
@@ -265,7 +265,7 @@ export function AddLocalCliPanel({
             </div>
             <Button
               onClick={() =>
-                copyCommand(
+                void copyToClipboard(
                   pickedBinary.loginCommand ?? `${pickedBinary.command} login`,
                   "login command",
                 )
@@ -306,7 +306,7 @@ export function AddLocalCliPanel({
           </InfoTip>
         </div>
         <Input
-          className="h-8 font-mono text-[12px]"
+          className="font-mono text-base md:h-8 md:text-[12px]"
           id="bg-local-workspace"
           onChange={(e) => onWorkspaceChange(e.target.value)}
           placeholder="~/projects/my-repo"

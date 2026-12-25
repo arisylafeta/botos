@@ -522,7 +522,7 @@ export function RoutineRunsDrawer({
   return (
     <Sheet onOpenChange={onOpenChange} open={target !== null}>
       <SheetContent
-        className="w-full gap-0 p-0 sm:max-w-lg"
+        className="gap-0 p-0 data-[side=right]:w-[calc(100%-1rem)] data-[side=right]:sm:max-w-[512px]"
         side="right"
         variant="inset"
       >

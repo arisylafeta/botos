@@ -200,10 +200,27 @@ function TurnCadenceScrubber({
     });
   }, [call, needle]);
 
+  const [focusedIndex, setFocusedIndex] = useState(0);
+  const buttonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  // Reset roving focus when switching to a different call.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: call.id is the intentional reset key.
+  useEffect(() => {
+    setFocusedIndex(0);
+  }, [call.id]);
+
   if (bars.length === 0) return null;
 
+  const rovingIndex = Math.min(focusedIndex, bars.length - 1);
+
+  const moveFocus = (nextIndex: number) => {
+    const clamped = Math.max(0, Math.min(bars.length - 1, nextIndex));
+    setFocusedIndex(clamped);
+    buttonRefs.current[clamped]?.focus();
+  };
+
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span className="font-medium">Turn cadence</span>
         <span className="flex items-center gap-3">
@@ -223,9 +240,11 @@ function TurnCadenceScrubber({
           </span>
         </span>
       </div>
-      <fieldset
+      <div
         aria-label="Turn cadence waveform scrubber"
-        className="flex h-11 w-full items-end gap-[2px] rounded-[10px] border border-border/70 bg-foreground/[0.025] px-2 py-1.5"
+        aria-orientation="horizontal"
+        className="flex h-11 w-full min-w-0 items-end gap-[2px] overflow-x-auto rounded-[10px] border border-border/70 bg-foreground/[0.025] px-2 py-1.5"
+        role="toolbar"
       >
         {bars.map((bar) => {
           const isActive = activeTurnId === bar.id;
@@ -234,7 +253,30 @@ function TurnCadenceScrubber({
               aria-label={`Jump to turn ${bar.index + 1}, ${bar.speaker} (${bar.chars} characters)`}
               className="group/bar flex h-full min-w-[4px] flex-1 cursor-pointer items-end rounded-[2px] py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)"
               key={bar.id}
-              onClick={() => onSelectTurn(bar.id, bar.index)}
+              onClick={() => {
+                setFocusedIndex(bar.index);
+                onSelectTurn(bar.id, bar.index);
+              }}
+              onFocus={() => setFocusedIndex(bar.index)}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowRight") {
+                  event.preventDefault();
+                  moveFocus(bar.index + 1);
+                } else if (event.key === "ArrowLeft") {
+                  event.preventDefault();
+                  moveFocus(bar.index - 1);
+                } else if (event.key === "Home") {
+                  event.preventDefault();
+                  moveFocus(0);
+                } else if (event.key === "End") {
+                  event.preventDefault();
+                  moveFocus(bars.length - 1);
+                }
+              }}
+              ref={(node) => {
+                buttonRefs.current[bar.index] = node;
+              }}
+              tabIndex={bar.index === rovingIndex ? 0 : -1}
               title={`Turn ${bar.index + 1} · ${bar.speaker}`}
               type="button"
             >
@@ -254,7 +296,7 @@ function TurnCadenceScrubber({
             </button>
           );
         })}
-      </fieldset>
+      </div>
     </div>
   );
 }
@@ -412,7 +454,6 @@ export function VoiceCallDetail({
             buttonVariants({ variant: "outline", size: "xs" }),
             pillBtn,
           )}
-          hash={call.anchorMessageId ?? undefined}
           params={{ channelId: call.channelId }}
           to="/channel/$channelId"
         >

@@ -598,3 +598,16 @@ export async function sendBackgroundAgentSessionAction(
 export function backgroundAgentsStreamUrl(): string {
   return `${BASE}/stream`;
 }
+
+/**
+ * Builds the real Supabots MCP callback URL for a connected Background Agent.
+ */
+export function mcpCallbackUrl(agentId: string): string {
+  const origin =
+    typeof window !== "undefined" &&
+    window.location?.origin &&
+    window.location.origin !== "null"
+      ? window.location.origin
+      : "https://supabots.example.com";
+  return `${origin}${BASE}/mcp/connections/${encodeURIComponent(agentId)}`;
+}

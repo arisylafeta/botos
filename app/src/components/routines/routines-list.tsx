@@ -118,6 +118,18 @@ function rowHasError(row: MergedRoutine): boolean {
       row.routine.lastRun?.status === "skipped"
     );
   }
+  if (row.kind === "goal") {
+    return (
+      row.goal.status === "failed" ||
+      row.goal.status === "error" ||
+      row.routines.some(
+        (routine) =>
+          routine.conversation.gone ||
+          routine.lastRun?.status === "failed" ||
+          routine.lastRun?.status === "skipped",
+      )
+    );
+  }
   if (row.kind === "check-in") {
     return (
       row.checkIn.lastRun?.outcome === "failed" ||
@@ -191,6 +203,7 @@ function RoutineGridCard({
   togglePending?: boolean;
 }) {
   const more = detail?.filter(Boolean) ?? [];
+  const rowBusy = Boolean(runPending || togglePending);
 
   return (
     <article className="flex flex-col justify-between gap-3 rounded-[14px] border border-border bg-card/[0.97] p-4 shadow-xs transition-colors hover:border-foreground/15">
@@ -248,7 +261,7 @@ function RoutineGridCard({
         <div className="flex flex-wrap items-center gap-1">
           <Button
             className="h-7 px-2 text-xs"
-            disabled={runDisabled || runPending}
+            disabled={runDisabled || rowBusy}
             onClick={onRunNow}
             size="sm"
             type="button"
@@ -268,7 +281,7 @@ function RoutineGridCard({
           {showPauseToggle && onTogglePause ? (
             <Button
               className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-              disabled={togglePending}
+              disabled={rowBusy}
               onClick={onTogglePause}
               size="sm"
               type="button"
@@ -481,7 +494,9 @@ function GoalCard({
           ? { text: "Paused", tone: "neutral" }
           : goal.status === "completed"
             ? { text: "Completed", tone: "success" }
-            : { text: "Active", tone: "success" }
+            : goal.status === "failed" || goal.status === "error"
+              ? { text: "Failed", tone: "danger" }
+              : { text: "Active", tone: "success" }
       }
       timing={
         <>

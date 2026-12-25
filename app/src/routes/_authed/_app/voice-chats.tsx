@@ -26,7 +26,6 @@ import {
 import {
   InfoTip,
   Pill,
-  PrimaryButton,
   SearchField,
   type SegmentedTabOption,
   SegmentedTabs,
@@ -231,8 +230,7 @@ function VoiceChatsPage() {
   // Resolve the selected call: explicit `?session` if present, otherwise auto-select newest on desktop.
   const selectedCall = useMemo(() => {
     if (target) {
-      const exact = calls.find((call) => call.id === target);
-      if (exact) return exact;
+      return calls.find((call) => call.id === target) ?? null;
     }
     if (isDesktop) return shown[0] ?? null;
     return null;
@@ -403,7 +401,7 @@ function VoiceChatsPage() {
               open={Boolean(selectedCall)}
             >
               <SheetContent
-                className="w-full max-w-full gap-0 overflow-hidden p-0 sm:max-w-lg"
+                className="gap-0 overflow-hidden p-0 data-[side=right]:w-[calc(100%-1rem)] data-[side=right]:sm:max-w-[512px]"
                 side="right"
               >
                 <SheetTitle className="sr-only">
@@ -446,10 +444,10 @@ function NewVoiceChatButton() {
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger
         render={
-          <PrimaryButton size="sm" type="button">
+          <Button size="sm" type="button" variant="default">
             <IconPlus className="size-3.5" />
             New voice chat
-          </PrimaryButton>
+          </Button>
         }
       />
       <PopoverContent align="end" className="w-64 gap-2 p-2.5" side="bottom">

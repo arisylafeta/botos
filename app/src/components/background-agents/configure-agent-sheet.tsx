@@ -11,17 +11,17 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { toast } from "@/components/ui/toast";
-import type {
-  BackgroundAgent,
-  UpdateBackgroundAgentInput,
+import {
+  type BackgroundAgent,
+  mcpCallbackUrl,
+  type UpdateBackgroundAgentInput,
 } from "@/lib/background-agents";
 import {
   AgentMarkPlate,
   agentDetailLine,
   agentStatusPresentation,
   BgStatusPill,
-  buildAgentMcpCallbackUrl,
+  copyToClipboard,
   inferMarkForAgent,
 } from "./bg-parts";
 import type { GrantableBot } from "./bot-grants-popover";
@@ -41,20 +41,6 @@ export interface ConfigureAgentSheetProps {
   onRotateToken: (agent: BackgroundAgent) => void;
   onDismissRotatedToken?: () => void;
   onToggleBotGrant: (agentId: string, botId: string, granted: boolean) => void;
-}
-
-function copyText(text: string, label: string) {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    void navigator.clipboard
-      .writeText(text)
-      .then(() => toast.add({ title: `Copied ${label}`, type: "info" }))
-      .catch(() =>
-        toast.add({
-          title: `Copy the ${label} manually from the box`,
-          type: "info",
-        }),
-      );
-  }
 }
 
 /**
@@ -107,7 +93,7 @@ export function ConfigureAgentSheet({
 
   const status = agentStatusPresentation(agent);
   const grantedSet = new Set(agent.grantedBotIds ?? []);
-  const mcpCallbackUrl = buildAgentMcpCallbackUrl(agent.id);
+  const callbackUrl = mcpCallbackUrl(agent.id);
 
   const handleSave = async () => {
     setError(null);
@@ -172,7 +158,7 @@ export function ConfigureAgentSheet({
               Display name
             </label>
             <Input
-              className="h-8 text-[12px]"
+              className="text-base md:h-8 md:text-[12px]"
               id="bg-config-name"
               onChange={(e) => setName(e.target.value)}
               value={name}
@@ -293,7 +279,9 @@ export function ConfigureAgentSheet({
                   MCP callback URL
                 </span>
                 <Button
-                  onClick={() => copyText(mcpCallbackUrl, "MCP callback URL")}
+                  onClick={() =>
+                    void copyToClipboard(callbackUrl, "MCP callback URL")
+                  }
                   size="xs"
                   type="button"
                   variant="secondary"
@@ -306,7 +294,7 @@ export function ConfigureAgentSheet({
                 className="block break-all rounded-md border border-hairline bg-background px-2 py-1.5 font-mono text-[11px] text-foreground select-all"
                 data-slot="mcp-callback-url"
               >
-                {mcpCallbackUrl}
+                {callbackUrl}
               </code>
             </div>
 
@@ -321,7 +309,9 @@ export function ConfigureAgentSheet({
                   </span>
                   <div className="flex items-center gap-1">
                     <Button
-                      onClick={() => copyText(rotatedToken, "callback token")}
+                      onClick={() =>
+                        void copyToClipboard(rotatedToken, "callback token")
+                      }
                       size="xs"
                       type="button"
                       variant="secondary"

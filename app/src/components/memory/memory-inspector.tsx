@@ -1,5 +1,4 @@
 import {
-  IconArrowUpRight,
   IconCheck,
   IconDatabase,
   IconExternalLink,
@@ -68,7 +67,7 @@ function clip(content: string, max = 72) {
 export interface MemoryInspectorProps {
   memory: MemoryRecord;
   botName: string;
-  memories: readonly MemoryRecord[];
+  memories?: readonly MemoryRecord[];
   onSelectMemory?: (id: string) => void;
   onDeleted?: () => void;
 }
@@ -80,8 +79,6 @@ export interface MemoryInspectorProps {
 export function MemoryInspector({
   memory,
   botName,
-  memories,
-  onSelectMemory,
   onDeleted,
 }: MemoryInspectorProps) {
   const id = useId();
@@ -105,16 +102,7 @@ export function MemoryInspector({
   const isPinned = Boolean(memory.pinned);
   const isStandingRule = isPinned && kind === "procedural";
   const unreviewed = !heldByIntelligence && memory.reviewState === "unreviewed";
-  const isSuperseded =
-    Boolean(memory.supersededBy) || memory.isActive === false;
   const isDirty = draft.trim() !== memory.content.trim();
-
-  const supersedingMemory = memory.supersededBy
-    ? memories.find((entry) => entry.id === memory.supersededBy)
-    : undefined;
-  const supersededMemories = memories.filter(
-    (entry) => entry.supersededBy === memory.id,
-  );
 
   const SourceIcon = heldByIntelligence
     ? IconDatabase
@@ -188,7 +176,6 @@ export function MemoryInspector({
           {!heldByIntelligence && !memory.enabled ? (
             <Pill tone="neutral">Paused</Pill>
           ) : null}
-          {isSuperseded ? <Pill tone="neutral">Superseded</Pill> : null}
         </div>
 
         {/* Unreviewed verification callout */}
@@ -216,7 +203,7 @@ export function MemoryInspector({
         <Field>
           <FieldLabel htmlFor={`${id}-content`}>Content</FieldLabel>
           <Textarea
-            className="min-h-32 resize-y whitespace-pre-wrap text-sm leading-relaxed"
+            className="min-h-32 resize-y whitespace-pre-wrap text-base leading-relaxed md:text-sm"
             id={`${id}-content`}
             maxLength={6000}
             onChange={(event) => setDraft(event.target.value)}
@@ -425,76 +412,6 @@ export function MemoryInspector({
             </div>
           ) : null}
         </dl>
-
-        {/* Lineage */}
-        {memory.supersededBy || supersededMemories.length > 0 ? (
-          <>
-            <Separator />
-            <dl className="space-y-2.5 text-xs">
-              {memory.supersededBy ? (
-                <div className="space-y-1">
-                  <dt className="text-muted-foreground">Superseded by</dt>
-                  <dd>
-                    {supersedingMemory && onSelectMemory ? (
-                      <button
-                        className="flex w-full items-center justify-between gap-2 rounded-lg border border-border/60 bg-foreground/[0.03] px-2.5 py-2 text-left text-foreground transition-colors hover:bg-foreground/[0.06]"
-                        onClick={() => onSelectMemory(supersedingMemory.id)}
-                        type="button"
-                      >
-                        <span className="line-clamp-2 min-w-0 flex-1">
-                          {supersedingMemory.content}
-                        </span>
-                        <IconArrowUpRight
-                          aria-hidden="true"
-                          className="size-3.5 shrink-0 text-muted-foreground"
-                        />
-                      </button>
-                    ) : (
-                      <span className="font-mono text-[11px] text-foreground">
-                        {memory.supersededBy}
-                      </span>
-                    )}
-                  </dd>
-                </div>
-              ) : null}
-
-              {supersededMemories.length > 0 ? (
-                <div className="space-y-1">
-                  <dt className="text-muted-foreground">
-                    Supersedes ({supersededMemories.length})
-                  </dt>
-                  <dd className="space-y-1">
-                    {supersededMemories.map((older) =>
-                      onSelectMemory ? (
-                        <button
-                          className="flex w-full items-center justify-between gap-2 rounded-lg border border-border/60 bg-foreground/[0.03] px-2.5 py-1.5 text-left text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
-                          key={older.id}
-                          onClick={() => onSelectMemory(older.id)}
-                          type="button"
-                        >
-                          <span className="truncate">
-                            {clip(older.content)}
-                          </span>
-                          <IconArrowUpRight
-                            aria-hidden="true"
-                            className="size-3 shrink-0"
-                          />
-                        </button>
-                      ) : (
-                        <div
-                          className="truncate text-muted-foreground"
-                          key={older.id}
-                        >
-                          {clip(older.content)}
-                        </div>
-                      ),
-                    )}
-                  </dd>
-                </div>
-              ) : null}
-            </dl>
-          </>
-        ) : null}
 
         <Separator />
 

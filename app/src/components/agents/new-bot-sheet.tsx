@@ -226,7 +226,7 @@ function NewBotFlow({
 
   const named = name.trim() !== "";
   const busy = createAgent.isPending || createRoutine.isPending;
-  const canContinue = !busy && named;
+  const canContinue = !busy && (activeTab === "capabilities" || named);
 
   const create = async () => {
     const trimmedName = name.trim();
@@ -294,7 +294,12 @@ function NewBotFlow({
   }
 
   const submit = () => {
-    if (!canContinue) return;
+    if (busy) return;
+    if (!named) {
+      setActiveTab("basics");
+      setNameError("Give this Bot a name.");
+      return;
+    }
     // The failure is shown from the mutation's own state; nothing more to do with it here.
     void Promise.resolve(create()).catch(() => undefined);
   };
@@ -1332,13 +1337,3 @@ function IsolatedRow({
     </div>
   );
 }
-
-/**
- * Filled rather than outlined, so the list reads as a set of things to pick and not as a stack of
- * cards. An inset tile: it fills on hover, gives a little on press, and the chosen one takes the
- * selection fill, a ring in the accent and a check. The ring is drawn inside the tile, so choosing
- * one never shifts the rows. An alias of the shared `SURFACE_CARD_CLASSES.option`, kept so callers in
- * other features (Delegation, the Agents sheet) keep importing it from here.
- */
-export const OPTION_CLASSES =
-  "flex w-full cursor-pointer items-center gap-3 rounded-[10px] border border-hairline bg-[color-mix(in_oklab,var(--card)_96%,var(--foreground))] px-3 py-2.5 text-left outline-none transition-colors duration-fast hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) aria-pressed:border-primary/50 aria-pressed:bg-[color-mix(in_oklab,var(--primary)_9%,var(--card))]";

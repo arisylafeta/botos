@@ -4,7 +4,7 @@ import {
   IconCopy,
   IconRefresh,
 } from "@tabler/icons-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SegmentedTabs } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,7 +13,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { toast } from "@/components/ui/toast";
 import {
   type BackgroundAgent,
   type BackgroundAgentCommandConfig,
@@ -25,6 +24,7 @@ import {
   type DetectedLocalAgent,
   type DriverCapabilities,
   type DriverProbeResult,
+  mcpCallbackUrl,
   type ProbeDraftInput,
   slugifyAgentName,
   validateBackgroundAgentManifest,
@@ -40,7 +40,7 @@ import {
   AddRemoteGatewayPanel,
   type RemotePreset,
 } from "./add-remote-gateway-panel";
-import { buildAgentMcpCallbackUrl } from "./bg-parts";
+import { copyToClipboard } from "./bg-parts";
 import type { GrantableBot } from "./bot-grants-popover";
 
 export type AddSheetTab = "local" | "remote" | "manifest";
@@ -68,13 +68,6 @@ export interface AddAgentSheetProps {
   onCreateAgent: (
     input: CreateBackgroundAgentInput,
   ) => Promise<CreatedAgentResult | undefined> | Promise<void>;
-}
-
-function copyText(text: string, label: string) {
-  if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-    void navigator.clipboard.writeText(text).catch(() => {});
-  }
-  toast.add({ title: `Copied ${label}`, type: "info" });
 }
 
 function buildPostCreateSnippet(
@@ -149,9 +142,14 @@ export function AddAgentSheet({
   );
 
   // Local CLI state (empty workspace + neutral placeholder)
-  const [selectedLocalId, setSelectedLocalId] = useState<string>(
-    detected[0]?.id ?? "",
-  );
+  const [selectedLocalId, setSelectedLocalId] = useState<string>(() => {
+    if (initialTemplate) {
+      return (
+        detected.find((d) => d.manifestId === initialTemplate.id)?.id ?? ""
+      );
+    }
+    return detected[0]?.id ?? "";
+  });
   const [workspace, setWorkspace] = useState<string>("");
   const [worktreeEnabled, setWorktreeEnabled] = useState<boolean>(true);
   const [selectedBotIds, setSelectedBotIds] = useState<string[]>(() =>
@@ -184,31 +182,51 @@ export function AddAgentSheet({
   );
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  const prevOpenRef = useRef(false);
+  const detectedRef = useRef(detected);
+  detectedRef.current = detected;
+
   useEffect(() => {
-    if (!open) return;
-    setTab(initialTab);
-    setSubmitError(null);
-    setRemoteTestResult(null);
-    setCreatedResult(null);
-    if (initialManifestJson) {
-      setManifestText(initialManifestJson);
-      setManifestMode("editor");
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = open;
+
+    if (wasOpen && !open) {
+      setHermesKey("");
+      setOpenclawToken("");
+      setA2aToken("");
+      setCreatedResult(null);
+      return;
     }
-    if (initialTemplate) {
-      if (initialTemplate.driver === "hermes_gateway") {
-        setRemotePreset("hermes");
-      } else if (initialTemplate.driver === "openclaw_gateway") {
-        setRemotePreset("openclaw");
-      } else if (initialTemplate.driver === "a2a_http") {
-        setRemotePreset("a2a");
+
+    if (!wasOpen && open) {
+      setTab(initialTab);
+      setSubmitError(null);
+      setRemoteTestResult(null);
+      setCreatedResult(null);
+      if (initialManifestJson) {
+        setManifestText(initialManifestJson);
+        setManifestMode("editor");
       }
-      const match = detected.find((d) => d.manifestId === initialTemplate.id);
-      if (match) setSelectedLocalId(match.id);
-      if (initialTemplate.local?.worktree?.defaultEnabled !== undefined) {
-        setWorktreeEnabled(initialTemplate.local.worktree.defaultEnabled);
+      if (initialTemplate) {
+        if (initialTemplate.driver === "hermes_gateway") {
+          setRemotePreset("hermes");
+        } else if (initialTemplate.driver === "openclaw_gateway") {
+          setRemotePreset("openclaw");
+        } else if (initialTemplate.driver === "a2a_http") {
+          setRemotePreset("a2a");
+        }
+        const match = detectedRef.current.find(
+          (d) => d.manifestId === initialTemplate.id,
+        );
+        setSelectedLocalId(match ? match.id : "");
+        if (initialTemplate.local?.worktree?.defaultEnabled !== undefined) {
+          setWorktreeEnabled(initialTemplate.local.worktree.defaultEnabled);
+        }
+      } else {
+        setSelectedLocalId(detectedRef.current[0]?.id ?? "");
       }
     }
-  }, [open, initialTab, initialManifestJson, initialTemplate, detected]);
+  }, [open, initialTab, initialManifestJson, initialTemplate]);
 
   useEffect(() => {
     if (!open) return;
@@ -220,16 +238,26 @@ export function AddAgentSheet({
   }, [open, edition, bots]);
 
   useEffect(() => {
+    if (initialTemplate) {
+      const match = detected.find((d) => d.manifestId === initialTemplate.id);
+      if (match && !selectedLocalId) {
+        setSelectedLocalId(match.id);
+      }
+      return;
+    }
     if (
       detected.length > 0 &&
       !detected.some((d) => d.id === selectedLocalId)
     ) {
       setSelectedLocalId(detected[0]?.id ?? "");
     }
-  }, [detected, selectedLocalId]);
+  }, [detected, selectedLocalId, initialTemplate]);
 
-  const pickedBinary =
-    detected.find((b) => b.id === selectedLocalId) ?? detected[0] ?? null;
+  const pickedBinary = selectedLocalId
+    ? (detected.find((b) => b.id === selectedLocalId) ?? null)
+    : initialTemplate
+      ? null
+      : (detected[0] ?? null);
   const manifestValidation = useMemo(
     () => validateBackgroundAgentManifest(manifestText),
     [manifestText],
@@ -755,7 +783,7 @@ function CreatedConfirmationBody({
   template: BackgroundAgentManifest | null;
   onDone: () => void;
 }) {
-  const mcpUrl = buildAgentMcpCallbackUrl(createdAgent.id);
+  const mcpUrl = mcpCallbackUrl(createdAgent.id);
   const snippet = buildPostCreateSnippet(
     createdAgent,
     callbackToken,
@@ -784,7 +812,7 @@ function CreatedConfirmationBody({
               MCP callback URL
             </span>
             <Button
-              onClick={() => copyText(mcpUrl, "MCP callback URL")}
+              onClick={() => void copyToClipboard(mcpUrl, "MCP callback URL")}
               size="xs"
               type="button"
               variant="secondary"
@@ -804,7 +832,9 @@ function CreatedConfirmationBody({
               One-time callback token
             </span>
             <Button
-              onClick={() => copyText(callbackToken, "callback token")}
+              onClick={() =>
+                void copyToClipboard(callbackToken, "callback token")
+              }
               size="xs"
               type="button"
               variant="secondary"
@@ -824,7 +854,9 @@ function CreatedConfirmationBody({
               {snippet.title}
             </span>
             <Button
-              onClick={() => copyText(snippet.content, "MCP setup snippet")}
+              onClick={() =>
+                void copyToClipboard(snippet.content, "MCP setup snippet")
+              }
               size="xs"
               type="button"
               variant="secondary"
