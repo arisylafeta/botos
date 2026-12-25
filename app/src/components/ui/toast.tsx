@@ -7,7 +7,7 @@ import {
 import {
   IconAlertOctagon,
   IconAlertTriangle,
-  IconCircleCheck,
+  IconCheck,
   IconInfoCircle,
   IconLoader,
   IconX,
@@ -86,26 +86,45 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   );
 }
 
-function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
+function Toast({
+  className,
+  compact = false,
+  tone,
+  ...props
+}: ToastPrimitive.Root.Props & { compact?: boolean; tone?: string }) {
+  const borderTone =
+    tone === "error"
+      ? "border-[color-mix(in_oklab,var(--destructive)_38%,var(--border))]"
+      : tone === "warning"
+        ? "border-[color-mix(in_oklab,var(--warning)_38%,var(--border))]"
+        : tone === "success" || tone === "loading"
+          ? "border-[color-mix(in_oklab,var(--primary)_26%,var(--border))]"
+          : "border-border/80";
+
   return (
     <ToastPrimitive.Root
       data-slot="toast"
+      data-compact={compact ? "" : undefined}
       className={cn(
-        "group/toast pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] liquid-float w-full origin-bottom rounded-2xl outline-none select-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) motion-reduce:[transition:opacity_120ms]!",
-        "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)*-1+calc(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))]",
-        "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_420ms_var(--ease-out),opacity_320ms_var(--ease-out),height_150ms]",
+        "group/toast pointer-events-auto absolute inset-x-0 bottom-0 z-[calc(1000-var(--toast-index))] mx-auto origin-bottom border bg-card/[0.97] text-card-foreground shadow-[0_12px_32px_-10px_rgba(0,0,0,0.48),inset_0_1px_0_0_color-mix(in_oklab,var(--foreground)_10%,transparent)] backdrop-blur-md outline-none select-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) sm:right-0 sm:left-auto sm:mx-0 motion-reduce:[transition:opacity_120ms]!",
+        compact
+          ? "w-fit max-w-[min(calc(100vw-1.5rem),22rem)] rounded-full"
+          : "w-full rounded-2xl",
+        borderTone,
+        "[--gap:0.625rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)*-1+calc(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))] [--peek:0.625rem] [--scale:calc(max(0,1-(var(--toast-index)*0.08)))] [--shrink:calc(1-var(--scale))]",
+        "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_380ms_cubic-bezier(0.22,1,0.36,1),opacity_240ms_ease-out,height_150ms]",
         "after:absolute after:top-full after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
         "data-expanded:h-(--toast-height) data-expanded:[transform:translateX(var(--toast-swipe-movement-x))_translateY(var(--offset-y))]",
-        "data-limited:opacity-0 data-starting-style:[transform:translateY(150%)]",
-        "[&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:[transform:translateY(150%)]",
+        "data-limited:opacity-0 data-starting-style:opacity-0 data-starting-style:[transform:translateY(24px)_scale(0.94)]",
+        "[&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:opacity-0 [&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:[transform:translateY(16px)_scale(0.95)]",
         "data-ending-style:data-[swipe-direction=down]:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]",
         "data-ending-style:data-[swipe-direction=left]:[transform:translateX(calc(var(--toast-swipe-movement-x)-150%))_translateY(var(--offset-y))]",
         "data-ending-style:data-[swipe-direction=right]:[transform:translateX(calc(var(--toast-swipe-movement-x)+150%))_translateY(var(--offset-y))]",
         "data-ending-style:data-[swipe-direction=up]:[transform:translateY(calc(var(--toast-swipe-movement-y)-150%))]",
-        "data-expanded:data-ending-style:data-[swipe-direction=down]:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]",
-        "data-expanded:data-ending-style:data-[swipe-direction=left]:[transform:translateX(calc(var(--toast-swipe-movement-x)-150%))_translateY(var(--offset-y))]",
-        "data-expanded:data-ending-style:data-[swipe-direction=right]:[transform:translateX(calc(var(--toast-swipe-movement-x)+150%))_translateY(var(--offset-y))]",
-        "data-expanded:data-ending-style:data-[swipe-direction=up]:[transform:translateY(calc(var(--toast-swipe-movement-y)-150%))]",
+        "data-expanded:data-[swipe-direction=down]:data-ending-style:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]",
+        "data-expanded:data-[swipe-direction=left]:data-ending-style:[transform:translateX(calc(var(--toast-swipe-movement-x)-150%))_translateY(var(--offset-y))]",
+        "data-expanded:data-[swipe-direction=right]:data-ending-style:[transform:translateX(calc(var(--toast-swipe-movement-x)+150%))_translateY(var(--offset-y))]",
+        "data-expanded:data-[swipe-direction=up]:data-ending-style:[transform:translateY(calc(var(--toast-swipe-movement-y)-150%))]",
         className,
       )}
       {...props}
@@ -113,12 +132,17 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
   );
 }
 
-function ToastContent({ className, ...props }: ToastPrimitive.Content.Props) {
+function ToastContent({
+  className,
+  compact = false,
+  ...props
+}: ToastPrimitive.Content.Props & { compact?: boolean }) {
   return (
     <ToastPrimitive.Content
       data-slot="toast-content"
       className={cn(
-        "flex h-full items-center gap-3 overflow-hidden py-3 pr-3 pl-4 transition-opacity duration-base ease-out data-behind:opacity-0 data-expanded:opacity-100",
+        "flex h-full items-center overflow-hidden transition-opacity duration-base ease-out data-behind:opacity-0 data-expanded:opacity-100",
+        compact ? "gap-2.5 py-2 pr-4 pl-2.5" : "gap-3 py-3 pr-3 pl-3.5",
         className,
       )}
       {...props}
@@ -186,42 +210,83 @@ function ToastClose({
   );
 }
 
-const TOAST_ICONS: Record<string, React.ReactNode> = {
-  success: <IconCircleCheck aria-hidden="true" className="text-success" />,
-  info: <IconInfoCircle aria-hidden="true" className="text-muted-foreground" />,
-  warning: <IconAlertTriangle aria-hidden="true" className="text-warning" />,
-  error: <IconAlertOctagon aria-hidden="true" className="text-destructive" />,
-  loading: <IconLoader aria-hidden="true" className="animate-spin" />,
+const TOAST_ICONS: Record<string, { icon: React.ReactNode; badge: string }> = {
+  success: {
+    icon: <IconCheck aria-hidden="true" className="size-3.5" stroke={2.5} />,
+    badge:
+      "bg-[color-mix(in_oklab,var(--primary)_18%,transparent)] text-primary",
+  },
+  info: {
+    icon: <IconInfoCircle aria-hidden="true" className="size-3.5" />,
+    badge: "bg-muted text-muted-foreground",
+  },
+  warning: {
+    icon: <IconAlertTriangle aria-hidden="true" className="size-3.5" />,
+    badge:
+      "bg-[color-mix(in_oklab,var(--warning)_18%,transparent)] text-warning",
+  },
+  error: {
+    icon: <IconAlertOctagon aria-hidden="true" className="size-3.5" />,
+    badge:
+      "bg-[color-mix(in_oklab,var(--destructive)_18%,transparent)] text-destructive",
+  },
+  loading: {
+    icon: <IconLoader aria-hidden="true" className="size-3.5 animate-spin" />,
+    badge:
+      "bg-[color-mix(in_oklab,var(--primary)_14%,transparent)] text-primary",
+  },
 };
 
 function ToastIcon({ type }: { type: string | undefined }) {
-  const icon = type ? TOAST_ICONS[type] : undefined;
-  if (!icon) return null;
+  const entry = type ? TOAST_ICONS[type] : undefined;
+  if (!entry) return null;
   return (
     <span
       data-slot="toast-icon"
-      className="shrink-0 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-[18px]"
+      className={cn(
+        "flex size-6 shrink-0 items-center justify-center rounded-full [&_svg]:pointer-events-none",
+        entry.badge,
+      )}
     >
-      {icon}
+      {entry.icon}
     </span>
   );
 }
 
 function ToastList() {
   const { toasts } = ToastPrimitive.useToastManager();
-  return toasts.map((toastItem) => (
-    <Toast key={toastItem.id} toast={toastItem}>
-      <ToastContent>
-        <ToastIcon type={toastItem.type} />
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-1">
-          <ToastTitle />
-          <ToastDescription />
-        </div>
-        <ToastAction />
-        <ToastClose />
-      </ToastContent>
-    </Toast>
-  ));
+  return toasts.map((toastItem) => {
+    const compact =
+      !toastItem.description &&
+      !toastItem.actionProps &&
+      toastItem.type !== "error" &&
+      toastItem.timeout !== 0;
+
+    return (
+      <Toast
+        key={toastItem.id}
+        toast={toastItem}
+        compact={compact}
+        tone={toastItem.type}
+      >
+        <ToastContent compact={compact}>
+          <ToastIcon type={toastItem.type} />
+          {compact ? (
+            <ToastTitle className="truncate whitespace-nowrap text-[13px] font-medium tracking-[-0.01em]" />
+          ) : (
+            <>
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5">
+                <ToastTitle />
+                <ToastDescription />
+              </div>
+              <ToastAction />
+              <ToastClose />
+            </>
+          )}
+        </ToastContent>
+      </Toast>
+    );
+  });
 }
 
 function Toaster({
