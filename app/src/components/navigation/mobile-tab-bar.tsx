@@ -209,7 +209,9 @@ export function useMobileChatDock(): MobileChatDockValue | null {
 const OVERLAY_SCROLLER_SELECTOR =
   '[role="dialog"], [data-slot="popover-content"], [data-slot="combobox-content"], [data-slot="sheet-content"]';
 
-function readClampedScrollTop(target: EventTarget | null): number | null {
+export function readClampedScrollTop(
+  target: EventTarget | null,
+): number | null {
   if (!target || typeof window === "undefined") return null;
   const minHeight = window.innerHeight / 2;
 

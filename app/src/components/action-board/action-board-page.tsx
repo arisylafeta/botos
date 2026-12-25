@@ -230,7 +230,7 @@ export function ActionBoardView({
 
       {/* Spatial OS Desktop Grid — full-height scroller so cards glide smoothly under the floating composer */}
       <div
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="min-h-0 flex-1 overflow-y-auto scroll-pb-36 max-md:scroll-pb-[calc(var(--safe-bottom-tab-bar)+8.5rem)]"
         data-slot="action-board-scroller"
       >
         <div className="mx-auto w-full max-w-[1380px] px-4 pb-36 max-md:pb-[calc(var(--safe-bottom-tab-bar)+8.5rem)] sm:px-6">

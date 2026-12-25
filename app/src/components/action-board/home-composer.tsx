@@ -31,7 +31,10 @@ import {
   DOCK_MORPH_SPRING,
 } from "@/components/channels/composer/frosted-shell";
 import { IconWaveform } from "@/components/icons/waveform";
-import { useMobileChatDock } from "@/components/navigation/mobile-tab-bar";
+import {
+  readClampedScrollTop,
+  useMobileChatDock,
+} from "@/components/navigation/mobile-tab-bar";
 import { toast } from "@/components/ui/toast";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
@@ -179,14 +182,17 @@ export function HomeComposer({
   const rootRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const navMorphButtonRef = useRef<HTMLButtonElement>(null);
+  const orbButtonRef = useRef<HTMLButtonElement>(null);
+  const focusComposerOnExpandRef = useRef(false);
   const prevNavExpanded = useRef(false);
   const grabberTouchStartY = useRef<number | null>(null);
   const submitInFlightRef = useRef(false);
   const scrollStateRef = useRef<{
+    target: EventTarget | null;
     lastTop: number;
     anchorTop: number;
     direction: "down" | "up" | null;
-  }>({ lastTop: 0, anchorTop: 0, direction: null });
+  }>({ target: null, lastTop: 0, anchorTop: 0, direction: null });
   const canCollapseRef = useRef(false);
   canCollapseRef.current =
     morphActive &&
@@ -196,25 +202,41 @@ export function HomeComposer({
     mentionTrigger === null;
 
   useEffect(() => {
+    if (!orbActive && focusComposerOnExpandRef.current) {
+      focusComposerOnExpandRef.current = false;
+      requestAnimationFrame(() => {
+        navMorphButtonRef.current?.focus();
+      });
+    } else if (
+      orbActive &&
+      typeof document !== "undefined" &&
+      rootRef.current?.contains(document.activeElement) &&
+      document.activeElement !== orbButtonRef.current
+    ) {
+      requestAnimationFrame(() => {
+        orbButtonRef.current?.focus();
+      });
+    }
+  }, [orbActive]);
+
+  useEffect(() => {
     if (!morphActive || navExpanded) {
       setScrollCollapsed(false);
       return;
     }
 
     const onScroll = (event: Event) => {
-      const target = event.target;
-      if (!(target instanceof HTMLElement)) return;
-      if (target.scrollHeight <= target.clientHeight + 4) return;
-      if (
-        target.closest(
-          '[data-slot="popover-content"], [role="listbox"], [role="dialog"]',
-        )
-      ) {
+      const top = readClampedScrollTop(event.target);
+      if (top === null) return;
+
+      const state = scrollStateRef.current;
+      if (state.target !== event.target) {
+        state.target = event.target;
+        state.lastTop = top;
+        state.anchorTop = top;
+        state.direction = null;
         return;
       }
-
-      const top = target.scrollTop;
-      const state = scrollStateRef.current;
 
       if (
         !canCollapseRef.current ||
@@ -545,8 +567,10 @@ export function HomeComposer({
             onClick={() => {
               scrollStateRef.current.direction = null;
               scrollStateRef.current.anchorTop = scrollStateRef.current.lastTop;
+              focusComposerOnExpandRef.current = true;
               setScrollCollapsed(false);
             }}
+            ref={orbButtonRef}
             style={{ borderRadius: 9999 }}
             transition={morphTransition}
             type="button"
