@@ -13,6 +13,7 @@ import {
   type UpdateActionCardInput,
   UpdateActionCardInputSchema,
 } from "@openbot/shared/action-card";
+import { redactSecrets } from "@openbot/shared/run-error";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 import type { Database } from "../db/client";
 import { type ActionCardRow, actionCards } from "../db/schema/action-cards";
@@ -166,7 +167,7 @@ function reopenedStateFor(card: Pick<ActionCard, "kind" | "sourceKind">): {
     return { status: "failed", stopReason: "failed" };
   }
   if (card.sourceKind === "background_agent") {
-    if (card.kind === "artifact") {
+    if (card.kind === "artifact" || card.kind === "briefing") {
       return { status: "ready", stopReason: "review" };
     }
     return { status: "needs_you", stopReason: "decision" };
@@ -248,13 +249,30 @@ function parseOrThrow<T>(
   );
 }
 
-function assertChoiceInvariant(
+function assertKindPreviewInvariant(
   kind: ActionCard["kind"],
   preview: ActionCard["preview"] | null | undefined,
 ): void {
-  if (kind === "choice" && preview?.type !== "choices") {
+  if (
+    (kind === "choice" || kind === "decision") &&
+    preview?.type !== "choices"
+  ) {
     throw new ActionCardValidationError(
-      'preview: Choice cards require preview.type === "choices"',
+      'preview: Decision/choice cards require preview.type === "choices" with 2–4 options.',
+    );
+  }
+  if (kind === "questions" && preview?.type !== "questions") {
+    throw new ActionCardValidationError(
+      'preview: Questions cards require preview.type === "questions" with 1–4 items.',
+    );
+  }
+  if (
+    kind === "approval" &&
+    preview?.type !== "draft" &&
+    preview?.type !== "command"
+  ) {
+    throw new ActionCardValidationError(
+      'preview: Approval cards require preview.type === "draft" or "command".',
     );
   }
 }
@@ -265,9 +283,10 @@ function assertValidChoiceSelection(
   choiceId?: string,
 ): void {
   if (outcome !== "approved") return;
+  const isChoiceCard = card.kind === "choice" || card.kind === "decision";
   if (card.preview?.type === "choices") {
     const validIds = new Set(card.preview.options.map((opt) => opt.id));
-    if (card.kind === "choice" && !choiceId) {
+    if (isChoiceCard && !choiceId) {
       throw new ActionCardValidationError(
         "choiceId: A choiceId matching one of the card options is required to approve a choice card.",
       );
@@ -277,11 +296,51 @@ function assertValidChoiceSelection(
         `choiceId: "${choiceId}" is not a valid option for this card.`,
       );
     }
-  } else if (card.kind === "choice") {
+  } else if (isChoiceCard) {
     throw new ActionCardValidationError(
       'Choice card is missing preview.type === "choices" options.',
     );
   }
+}
+
+function assertValidAnswers(
+  card: Pick<ActionCard, "kind" | "preview">,
+  outcome: "approved" | "rejected",
+  answers?: Record<string, string>,
+): void {
+  if (outcome !== "approved") return;
+  if (!answers || Object.keys(answers).length === 0) return;
+
+  if (card.preview?.type !== "questions") {
+    throw new ActionCardValidationError(
+      'answers: Answers can only be submitted for cards with preview.type === "questions".',
+    );
+  }
+  const validIds = new Set(card.preview.items.map((item) => item.id));
+  for (const key of Object.keys(answers)) {
+    if (!validIds.has(key)) {
+      throw new ActionCardValidationError(
+        `answers: "${key}" is not a valid question id for this card.`,
+      );
+    }
+  }
+}
+
+function sanitizePreview(
+  preview: ActionCard["preview"] | null | undefined,
+): ActionCard["preview"] | null | undefined {
+  if (!preview) return preview;
+  if (preview.type === "command") {
+    return {
+      ...preview,
+      command: redactSecrets(preview.command),
+      ...(preview.target !== undefined
+        ? { target: redactSecrets(preview.target) }
+        : {}),
+      impact: redactSecrets(preview.impact),
+    };
+  }
+  return preview;
 }
 
 export function createActionCardStore(
@@ -378,6 +437,7 @@ export function createActionCardStore(
       );
       const timestamp = now();
       const sourceRef = validated.sourceRef ?? null;
+      const sanitizedPreview = sanitizePreview(validated.preview) ?? null;
 
       if (sourceRef) {
         const [existing] = await database
@@ -425,7 +485,7 @@ export function createActionCardStore(
             recommendation: validated.recommendation ?? null,
             verification: validated.verification ?? null,
             rows: validated.rows,
-            preview: validated.preview ?? null,
+            preview: sanitizedPreview,
             ctaLabel: validated.ctaLabel,
             safetyFloor: validated.safetyFloor ?? null,
             recipientLabel: validated.recipientLabel ?? null,
@@ -456,7 +516,7 @@ export function createActionCardStore(
               recommendation: validated.recommendation ?? null,
               verification: validated.verification ?? null,
               rows: validated.rows,
-              preview: validated.preview ?? null,
+              preview: sanitizedPreview,
               ctaLabel: validated.ctaLabel,
               safetyFloor: validated.safetyFloor ?? null,
               recipientLabel: validated.recipientLabel ?? null,
@@ -510,7 +570,7 @@ export function createActionCardStore(
           recommendation: validated.recommendation ?? null,
           verification: validated.verification ?? null,
           rows: validated.rows,
-          preview: validated.preview ?? null,
+          preview: sanitizedPreview,
           ctaLabel: validated.ctaLabel,
           safetyFloor: validated.safetyFloor ?? null,
           recipientLabel: validated.recipientLabel ?? null,
@@ -552,7 +612,7 @@ export function createActionCardStore(
           : validated.preview === null
             ? undefined
             : validated.preview;
-      assertChoiceInvariant(mergedKind, mergedPreview);
+      assertKindPreviewInvariant(mergedKind, mergedPreview);
 
       const timestamp = now();
 
@@ -579,7 +639,9 @@ export function createActionCardStore(
       if (validated.verification !== undefined)
         patch.verification = validated.verification;
       if (validated.rows !== undefined) patch.rows = validated.rows;
-      if (validated.preview !== undefined) patch.preview = validated.preview;
+      if (validated.preview !== undefined) {
+        patch.preview = sanitizePreview(validated.preview) ?? null;
+      }
       if (validated.ctaLabel !== undefined) patch.ctaLabel = validated.ctaLabel;
       if (validated.safetyFloor !== undefined)
         patch.safetyFloor = validated.safetyFloor;
@@ -643,16 +705,26 @@ export function createActionCardStore(
         return rowToActionCard(updated);
       }
 
+      if (existing.status === "done") {
+        throw new ActionCardConflictError(
+          `Action card ${id} is already resolved.`,
+        );
+      }
+
       assertValidChoiceSelection(
         existing,
         validated.outcome,
         validated.choiceId,
       );
+      assertValidAnswers(existing, validated.outcome, validated.answers);
 
+      const hasAnswers =
+        validated.answers && Object.keys(validated.answers).length > 0;
       const resolution: ActionCardResolution = {
         outcome: validated.outcome,
         verb: resolutionVerb(validated.outcome, existing.ctaLabel),
         ...(validated.choiceId ? { choiceId: validated.choiceId } : {}),
+        ...(hasAnswers ? { answers: validated.answers } : {}),
       };
 
       const [updated] = await database
@@ -664,10 +736,22 @@ export function createActionCardStore(
           resolvedAt: timestamp,
           updatedAt: timestamp,
         })
-        .where(and(eq(actionCards.id, id), eq(actionCards.ownerUserId, owner)))
+        .where(
+          and(
+            eq(actionCards.id, id),
+            eq(actionCards.ownerUserId, owner),
+            ne(actionCards.status, "done"),
+          ),
+        )
         .returning();
 
       if (!updated) {
+        const current = await this.getForOwner(owner, id);
+        if (current?.status === "done") {
+          throw new ActionCardConflictError(
+            `Action card ${id} is already resolved.`,
+          );
+        }
         throw new ActionCardNotFoundError(id);
       }
       return rowToActionCard(updated);
@@ -765,6 +849,7 @@ export function createInMemoryActionCardStore(
       );
       const iso = now().toISOString();
       const sourceRef = validated.sourceRef ?? null;
+      const sanitizedPreview = sanitizePreview(validated.preview);
 
       if (sourceRef) {
         const key = sourceKey(ownerUserId, rawInput.sourceKind, sourceRef);
@@ -795,7 +880,7 @@ export function createInMemoryActionCardStore(
               ? { verification: validated.verification }
               : {}),
             rows: validated.rows,
-            ...(validated.preview ? { preview: validated.preview } : {}),
+            ...(sanitizedPreview ? { preview: sanitizedPreview } : {}),
             ctaLabel: validated.ctaLabel,
             ...(validated.safetyFloor
               ? { safetyFloor: validated.safetyFloor }
@@ -844,7 +929,7 @@ export function createInMemoryActionCardStore(
           ? { verification: validated.verification }
           : {}),
         rows: validated.rows,
-        ...(validated.preview ? { preview: validated.preview } : {}),
+        ...(sanitizedPreview ? { preview: sanitizedPreview } : {}),
         ctaLabel: validated.ctaLabel,
         ...(validated.safetyFloor
           ? { safetyFloor: validated.safetyFloor }
@@ -890,7 +975,7 @@ export function createInMemoryActionCardStore(
           : validated.preview === null
             ? undefined
             : validated.preview;
-      assertChoiceInvariant(mergedKind, mergedPreview);
+      assertKindPreviewInvariant(mergedKind, mergedPreview);
 
       const next: ActionCard = {
         ...entry.card,
@@ -933,8 +1018,10 @@ export function createInMemoryActionCardStore(
         next.verification = validated.verification;
 
       if (validated.preview === null) delete next.preview;
-      else if (validated.preview !== undefined)
-        next.preview = validated.preview;
+      else if (validated.preview !== undefined) {
+        const sanitized = sanitizePreview(validated.preview);
+        if (sanitized) next.preview = sanitized;
+      }
 
       if (validated.safetyFloor === null) delete next.safetyFloor;
       else if (validated.safetyFloor !== undefined)
@@ -974,12 +1061,21 @@ export function createInMemoryActionCardStore(
         return structuredClone(next);
       }
 
+      if (entry.card.status === "done") {
+        throw new ActionCardConflictError(
+          `Action card ${id} is already resolved.`,
+        );
+      }
+
       assertValidChoiceSelection(
         entry.card,
         validated.outcome,
         validated.choiceId,
       );
+      assertValidAnswers(entry.card, validated.outcome, validated.answers);
 
+      const hasAnswers =
+        validated.answers && Object.keys(validated.answers).length > 0;
       const next: ActionCard = {
         ...entry.card,
         status: "done",
@@ -988,6 +1084,7 @@ export function createInMemoryActionCardStore(
           outcome: validated.outcome,
           verb: resolutionVerb(validated.outcome, entry.card.ctaLabel),
           ...(validated.choiceId ? { choiceId: validated.choiceId } : {}),
+          ...(hasAnswers ? { answers: validated.answers } : {}),
         },
         resolvedAt: iso,
         updatedAt: iso,

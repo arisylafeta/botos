@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   ACTION_CARD_LIMITS,
+  ACTION_CARD_READ_LIMITS,
   ActionCardPreviewSchema,
   ActionCardSchema,
   ActionCardStageSchema,
@@ -65,28 +66,37 @@ describe("shared/action-card Zod schemas", () => {
     expect(
       ActionCardSchema.safeParse({
         ...validBaseCard,
-        headline: "a".repeat(ACTION_CARD_LIMITS.headlineMax),
+        headline: "a".repeat(ACTION_CARD_READ_LIMITS.headlineMax),
       }).success,
     ).toBe(true);
 
     expect(
       ActionCardSchema.safeParse({
         ...validBaseCard,
-        headline: "a".repeat(ACTION_CARD_LIMITS.headlineMax + 1),
+        headline: "a".repeat(ACTION_CARD_READ_LIMITS.headlineMax + 1),
       }).success,
     ).toBe(false);
 
     expect(
       ActionCardSchema.safeParse({
         ...validBaseCard,
-        summary: "b".repeat(ACTION_CARD_LIMITS.summaryMax),
+        summary: "b".repeat(ACTION_CARD_READ_LIMITS.summaryMax),
       }).success,
     ).toBe(true);
 
     expect(
       ActionCardSchema.safeParse({
         ...validBaseCard,
-        summary: "b".repeat(ACTION_CARD_LIMITS.summaryMax + 1),
+        summary: "b".repeat(ACTION_CARD_READ_LIMITS.summaryMax + 1),
+      }).success,
+    ).toBe(false);
+
+    // Input schema enforces stricter authoring limits (72 / 220)
+    expect(
+      ProposeActionCardInputSchema.safeParse({
+        kind: "briefing",
+        headline: "a".repeat(ACTION_CARD_LIMITS.headlineMax + 1),
+        summary: "Short summary.",
       }).success,
     ).toBe(false);
   });

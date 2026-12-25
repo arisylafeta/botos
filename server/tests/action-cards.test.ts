@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import type { ActionCard } from "@openbot/shared/action-card";
+import {
+  type ActionCard,
+  ActionCardAnswersSchema,
+  resolveCardArchetype,
+} from "@openbot/shared/action-card";
 import { Hono } from "hono";
 import {
   ACTION_CARD_PROMPT_GUIDANCE,
+  ActionCardConflictError,
   type ActionCardEvent,
   ActionCardNotFoundError,
   ActionCardValidationError,
@@ -1166,5 +1171,304 @@ describe("presence-aware Action Cards, push deep-link, and prompt guidance", () 
     expect(ACTION_CARD_PROMPT_GUIDANCE).toContain("propose_action_card");
     expect(ACTION_CARD_PROMPT_GUIDANCE).toContain("When NOT to call");
     expect(ACTION_CARD_PROMPT_GUIDANCE).toContain("table");
+  });
+});
+
+describe("Wave 2 PE fixes (B2, B6, M1, M3)", () => {
+  test("B2: resolveCardArchetype maps BGA steps/artifact and needs_you approval cards to approval", () => {
+    expect(
+      resolveCardArchetype({
+        kind: "steps",
+        sourceKind: "background_agent",
+        status: "needs_you",
+      }),
+    ).toBe("approval");
+    expect(
+      resolveCardArchetype({
+        kind: "artifact",
+        sourceKind: "background_agent",
+        status: "needs_you",
+      }),
+    ).toBe("approval");
+    expect(
+      resolveCardArchetype({
+        kind: "steps",
+        sourceKind: "background_agent",
+        status: "ready",
+      }),
+    ).toBe("approval");
+    expect(
+      resolveCardArchetype({
+        kind: "artifact",
+        sourceKind: "background_agent",
+        status: "ready",
+      }),
+    ).toBe("approval");
+    expect(
+      resolveCardArchetype({
+        kind: "briefing",
+        sourceKind: "approval",
+        status: "needs_you",
+      }),
+    ).toBe("approval");
+    expect(
+      resolveCardArchetype({
+        kind: "briefing",
+        sourceKind: "background_agent",
+        status: "needs_you",
+      }),
+    ).toBe("approval");
+    // Decision, choice, and questions cards keep their own archetypes even on needs_you
+    expect(
+      resolveCardArchetype({
+        kind: "decision",
+        sourceKind: "background_agent",
+        status: "needs_you",
+      }),
+    ).toBe("decision");
+    expect(
+      resolveCardArchetype({
+        kind: "choice",
+        sourceKind: "background_agent",
+        status: "needs_you",
+      }),
+    ).toBe("decision");
+    expect(
+      resolveCardArchetype({
+        kind: "questions",
+        sourceKind: "background_agent",
+        status: "needs_you",
+      }),
+    ).toBe("questions");
+    // Non-BGA, non-approval steps/artifact cards remain briefing
+    expect(
+      resolveCardArchetype({
+        kind: "steps",
+        sourceKind: "routine",
+        status: "ready",
+      }),
+    ).toBe("briefing");
+  });
+
+  test("M1: redacts secrets in command preview before persistence and validates answer keys", async () => {
+    const store = createInMemoryActionCardStore();
+    const { card: cmdCard } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "approval",
+      preview: {
+        type: "command",
+        command:
+          "curl -H 'Authorization: Bearer sk-proj-supersecretkey1234567890'",
+        target: "prod-api Bearer sk-proj-targetsecret9876543210",
+        impact: "Rotates token sk-proj-impactsecret5555555555",
+      },
+    });
+    expect(cmdCard.preview?.type).toBe("command");
+    if (cmdCard.preview?.type === "command") {
+      expect(cmdCard.preview.command).not.toContain("sk-proj-supersecretkey");
+      expect(cmdCard.preview.command).toContain("[REDACTED]");
+      expect(cmdCard.preview.target).not.toContain("sk-proj-targetsecret");
+      expect(cmdCard.preview.target).toContain("[REDACTED]");
+      expect(cmdCard.preview.impact).not.toContain("sk-proj-impactsecret");
+      expect(cmdCard.preview.impact).toContain("[REDACTED]");
+    }
+
+    // Schema bounds on ActionCardAnswersSchema
+    expect(
+      ActionCardAnswersSchema.safeParse(JSON.parse('{"__proto__":"evil"}'))
+        .success,
+    ).toBe(false);
+    expect(
+      ActionCardAnswersSchema.safeParse({ constructor: "evil" }).success,
+    ).toBe(false);
+    expect(
+      ActionCardAnswersSchema.safeParse({ prototype: "evil" }).success,
+    ).toBe(false);
+    expect(
+      ActionCardAnswersSchema.safeParse({ ["k".repeat(65)]: "val" }).success,
+    ).toBe(false);
+    expect(
+      ActionCardAnswersSchema.safeParse(
+        Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`q${i}`, "v"])),
+      ).success,
+    ).toBe(false);
+
+    // Store validates answer keys against card.preview.items
+    const { card: qCard } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "questions",
+      preview: {
+        type: "questions",
+        items: [
+          { id: "env", prompt: "Target environment?" },
+          { id: "window", prompt: "Deploy window?" },
+        ],
+      },
+    });
+
+    await expect(
+      store.resolveCard("user_a", qCard.id, {
+        outcome: "approved",
+        answers: { unknown_key: "staging" },
+      }),
+    ).rejects.toThrow(ActionCardValidationError);
+
+    const resolvedQ = await store.resolveCard("user_a", qCard.id, {
+      outcome: "approved",
+      answers: { env: "staging", window: "tonight" },
+    });
+    expect(resolvedQ.resolution?.answers).toEqual({
+      env: "staging",
+      window: "tonight",
+    });
+  });
+
+  test("B6: wiring forwards formatted resolution.answers to the Bot on questions resolve", async () => {
+    const store = createInMemoryActionCardStore();
+    const events = createActionCardEventHub();
+    const steerInstructions: string[] = [];
+
+    const wiring = createActionCardWiring({
+      store,
+      events,
+      approvals: {
+        get: async () => null,
+        decide: async () => {
+          throw new Error("unused");
+        },
+      },
+      resolveSteerThread: async () => "thread_q",
+      runSteerTurn: async (input) => {
+        steerInstructions.push(input.instruction);
+        return { replyText: "Got it, deploying to staging." };
+      },
+    });
+
+    const app = buildTestApp({
+      store,
+      events,
+      onResolve: wiring.onResolve,
+    });
+
+    const { card: qCard } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "questions",
+      preview: {
+        type: "questions",
+        items: [
+          { id: "env", prompt: "Which environment?" },
+          { id: "notify", prompt: "Notify Slack?" },
+        ],
+      },
+    });
+
+    const res = await app.request(`/api/action-cards/${qCard.id}/resolve`, {
+      method: "POST",
+      headers: {
+        "x-test-user": "user_a",
+        [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        outcome: "approved",
+        answers: { env: "staging", notify: "yes" },
+      }),
+    });
+    expect(res.status).toBe(200);
+    await Bun.sleep(20);
+    expect(steerInstructions.length).toBe(1);
+    expect(steerInstructions[0]).toContain("Which environment?: staging");
+    expect(steerInstructions[0]).toContain("Notify Slack?: yes");
+  });
+
+  test("M3: rejects non-undo resolve on already-done card before onResolve side effects run", async () => {
+    const store = createInMemoryActionCardStore();
+    const events = createActionCardEventHub();
+    let decideCalls = 0;
+
+    const wiring = createActionCardWiring({
+      store,
+      events,
+      approvals: {
+        get: async () =>
+          ({
+            id: "apr_once",
+            ownerUserId: "user_a",
+            status: "pending",
+            action: {
+              actorId: "user_a",
+              botId: "bot_1",
+              toolRef: "github:merge_pr",
+              effect: "write",
+              scope: "external",
+              target: {},
+              args: {},
+            },
+          }) as unknown as ApprovalRecord,
+        decide: async () => {
+          decideCalls += 1;
+          return {
+            id: "apr_once",
+            ownerUserId: "user_a",
+            status: "approved",
+          } as unknown as ApprovalRecord;
+        },
+      },
+      resolveSteerThread: async () => "thread_1",
+      runSteerTurn: async () => ({ replyText: "ok" }),
+    });
+
+    const app = buildTestApp({
+      store,
+      events,
+      onResolve: wiring.onResolve,
+    });
+
+    const { card } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "approval",
+      sourceRef: "apr_once",
+    });
+
+    const first = await app.request(`/api/action-cards/${card.id}/resolve`, {
+      method: "POST",
+      headers: {
+        "x-test-user": "user_a",
+        [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ outcome: "approved" }),
+    });
+    expect(first.status).toBe(200);
+    expect(decideCalls).toBe(1);
+
+    // Second resolve on already-done card returns 409 without invoking approvals.decide again
+    const second = await app.request(`/api/action-cards/${card.id}/resolve`, {
+      method: "POST",
+      headers: {
+        "x-test-user": "user_a",
+        [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ outcome: "approved" }),
+    });
+    expect(second.status).toBe(409);
+    expect(decideCalls).toBe(1);
+
+    // Direct store resolveCard also rejects double-resolve with ActionCardConflictError
+    await expect(
+      store.resolveCard("user_a", card.id, { outcome: "rejected" }),
+    ).rejects.toThrow(ActionCardConflictError);
   });
 });

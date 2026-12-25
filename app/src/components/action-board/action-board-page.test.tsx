@@ -14,7 +14,6 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import type { AgentProfile } from "@/lib/agents/queries";
-import type { ArtifactSummary } from "@/lib/artifacts";
 import { parseBoardSearch } from "@/routes/_authed/_app/board";
 import { ActionBoardView, formatHomeGreeting } from "./action-board-page";
 import {
@@ -72,31 +71,6 @@ function makeCard(overrides: Partial<ActionCardModel> = {}): ActionCardModel {
     updatedAt: "2026-12-25T18:00:00.000Z",
     ...overrides,
   } as ActionCardModel;
-}
-
-function makeArtifact(
-  id: string,
-  title: string,
-  kind: ArtifactSummary["kind"] = "widget",
-  latestVersion = 2,
-): ArtifactSummary {
-  return {
-    id,
-    organizationId: "org-1",
-    ownerUserId: "user-1",
-    originChannelId: null,
-    originBotId: null,
-    kind,
-    title,
-    icon: null,
-    visibility: "workspace",
-    latestVersion,
-    stateRevision: 1,
-    errorCount: 0,
-    archivedAt: null,
-    createdAt: "2026-12-25T18:00:00.000Z",
-    updatedAt: "2026-12-25T18:00:00.000Z",
-  };
 }
 
 function renderWithQuery(ui: ReactNode) {
@@ -183,26 +157,22 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     makeBot("bot-2", "Nova", "Engineering"),
   ];
 
-  test("renders greeting hero with user name & date, clean empty canvas with no All clear card, Open Pages quick tile, and Live Bots widget without fake green dots", () => {
-    const onTogglePages = mock(() => {});
+  test("renders greeting hero with user name & date, clean empty canvas with no All clear card, no Pages chrome, and Live Bots widget without fake green dots", () => {
     const onOpenBotChat = mock((_botId: string) => {});
     const onOpenVoice = mock(() => {});
 
-    const { queryByText, queryByLabelText, getByRole, getByText } =
+    const { queryByText, queryByLabelText, queryByRole, getByRole, getByText } =
       renderWithQuery(
         <ActionBoardView
-          artifacts={[]}
           bots={bots}
           botsById={{}}
           cards={[]}
-          isPagesOpen={false}
           liveSteers={{}}
           now={new Date(2026, 11, 25, 12, 0, 0)}
           onOpenBotChat={onOpenBotChat}
           onOpenVoice={onOpenVoice}
           onResolve={() => {}}
           onSteer={() => {}}
-          onTogglePages={onTogglePages}
           userName="Ari Chen"
         />,
       );
@@ -224,19 +194,11 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     // Flat micro-filter tabs are present.
     expect(getByRole("tablist", { name: "Filter action cards" })).toBeTruthy();
 
-    // Recent Pages heading is used instead of Pinned Pages.
-    expect(getByText("Recent Pages")).toBeTruthy();
+    // Pages toggle and Recent Pages widget are removed from Home.
+    expect(queryByText("Recent Pages")).toBeNull();
     expect(queryByText("Pinned Pages")).toBeNull();
-
-    // Pages toggle is present and interactive.
-    const pagesButton = getByRole("button", { name: "Open Pages" });
-    expect(pagesButton.textContent).toContain("Pages");
-    fireEvent.click(pagesButton);
-    expect(onTogglePages).toHaveBeenCalledTimes(1);
-
-    // Empty Recent Pages shows clean "Open Pages" quick tile.
-    fireEvent.click(getByText("Open Pages"));
-    expect(onTogglePages).toHaveBeenCalledTimes(2);
+    expect(queryByText("Open Pages")).toBeNull();
+    expect(queryByRole("button", { name: "Open Pages" })).toBeNull();
 
     // Live Bots widget lists workspace Bots without fake running indicators.
     expect(queryByLabelText("Running")).toBeNull();
@@ -293,12 +255,10 @@ describe("ActionBoardView Spatial OS Home layout", () => {
 
   test("renders shimmer skeletons while loading and role=alert with Retry on error", () => {
     const onRetryBots = mock(() => {});
-    const onRetryArtifacts = mock(() => {});
+    const onRetryCards = mock(() => {});
 
     const loadingRender = renderWithQuery(
       <ActionBoardView
-        artifacts={[]}
-        artifactsLoading
         bots={[]}
         botsById={{}}
         botsLoading
@@ -309,18 +269,14 @@ describe("ActionBoardView Spatial OS Home layout", () => {
       />,
     );
 
-    expect(loadingRender.getByLabelText("Loading recent pages")).toBeTruthy();
     expect(loadingRender.getByLabelText("Loading Bots")).toBeTruthy();
     expect(
       loadingRender.queryByText("No Bots in this workspace yet."),
     ).toBeNull();
-    expect(loadingRender.queryByText("Open Pages")).toBeNull();
     loadingRender.unmount();
 
     const errorRender = renderWithQuery(
       <ActionBoardView
-        artifacts={[]}
-        artifactsError="Pages offline"
         bots={[]}
         botsById={{}}
         botsError="Bots offline"
@@ -328,59 +284,23 @@ describe("ActionBoardView Spatial OS Home layout", () => {
         errorMessage="Cards offline"
         liveSteers={{}}
         onResolve={() => {}}
-        onRetryArtifacts={onRetryArtifacts}
         onRetryBots={onRetryBots}
+        onRetryCards={onRetryCards}
         onSteer={() => {}}
       />,
     );
 
     const alerts = errorRender.getAllByRole("alert");
-    expect(alerts).toHaveLength(3);
+    expect(alerts).toHaveLength(2);
     const retryButtons = errorRender.getAllByRole("button", { name: "Retry" });
     expect(retryButtons).toHaveLength(2);
     fireEvent.click(retryButtons[0]!);
     fireEvent.click(retryButtons[1]!);
-    expect(onRetryArtifacts).toHaveBeenCalledTimes(1);
+    expect(onRetryCards).toHaveBeenCalledTimes(1);
     expect(onRetryBots).toHaveBeenCalledTimes(1);
   });
 
-  test("renders 2x2 Recent Pages tiles and opens artifact directly on click", () => {
-    const onOpenArtifact = mock((_id: string) => {});
-    const artifacts = [
-      makeArtifact("art-1", "Q2 Revenue", "sheet", 3),
-      makeArtifact("art-2", "Release Brief", "doc", 1),
-      makeArtifact("art-3", "Deploy Status", "widget", 5),
-      makeArtifact("art-4", "Sprint Board", "widget", 2),
-      makeArtifact("art-5", "Extra Hidden", "doc", 1),
-    ];
-
-    const { getByText, queryByText } = renderWithQuery(
-      <ActionBoardView
-        artifacts={artifacts}
-        bots={bots}
-        botsById={{}}
-        cards={[]}
-        liveSteers={{}}
-        onOpenArtifact={onOpenArtifact}
-        onResolve={() => {}}
-        onSteer={() => {}}
-      />,
-    );
-
-    // Shows top 4 artifacts only.
-    expect(getByText("Q2 Revenue")).toBeTruthy();
-    expect(getByText("Sheet · v3")).toBeTruthy();
-    expect(getByText("Release Brief")).toBeTruthy();
-    expect(getByText("Deploy Status")).toBeTruthy();
-    expect(getByText("Sprint Board")).toBeTruthy();
-    expect(queryByText("Extra Hidden")).toBeNull();
-
-    // Clicking a tile opens that artifact directly in the Pages pane.
-    fireEvent.click(getByText("Q2 Revenue"));
-    expect(onOpenArtifact).toHaveBeenCalledWith("art-1");
-  });
-
-  test("renders filter tabs and compact action cards when cards exist", () => {
+  test("renders filter tabs and compact action cards in a container-query grid when cards exist", () => {
     const card = makeCard();
     const { getByRole, getByText } = renderWithQuery(
       <ActionBoardView
@@ -396,8 +316,11 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     );
 
     expect(getByRole("tablist", { name: "Filter action cards" })).toBeTruthy();
-    expect(getByRole("region", { name: "Action cards" })).toBeTruthy();
-    expect(getByText("ACT-1")).toBeTruthy();
+    const cardsSection = getByRole("region", { name: "Action cards" });
+    expect(cardsSection).toBeTruthy();
+    expect(cardsSection.className).toContain("@[560px]:grid-cols-2");
+    expect(cardsSection.className).toContain("@[880px]:grid-cols-3");
+    expect(cardsSection.parentElement?.className).toContain("@container");
     expect(getByText("Review Q2 pricing sheet")).toBeTruthy();
     expect(getByText("Updated margins for enterprise plans.")).toBeTruthy();
   });

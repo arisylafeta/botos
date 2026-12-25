@@ -1,0 +1,211 @@
+import { IconCheck, IconX } from "@tabler/icons-react";
+import {
+  animate,
+  motion,
+  type PanInfo,
+  useDragControls,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+} from "motion/react";
+import {
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  useRef,
+} from "react";
+import { cn } from "@/lib/utils";
+
+const SWIPE_OFFSET_THRESHOLD = 96;
+const SWIPE_VELOCITY_THRESHOLD = 500;
+const SWIPE_VELOCITY_MIN_OFFSET = 48;
+const INTERACTIVE_DRAG_IGNORE_SELECTOR =
+  "input, textarea, button, a, pre, code, table";
+const SNAP_BACK_SPRING = {
+  type: "spring" as const,
+  stiffness: 520,
+  damping: 36,
+};
+
+export interface SwipeableActionCardProps {
+  children: ReactNode;
+  canApprove?: boolean;
+  disabled?: boolean;
+  approveLabel?: string;
+  rejectLabel?: string;
+  onApprove?: () => void;
+  onReject?: () => void;
+  className?: string;
+}
+
+export function SwipeableActionCard({
+  children,
+  canApprove = false,
+  disabled = false,
+  approveLabel = "Approve",
+  rejectLabel,
+  onApprove,
+  onReject,
+  className,
+}: SwipeableActionCardProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const dragEnabled = !disabled && !prefersReducedMotion;
+  const resolvedRejectLabel =
+    rejectLabel ?? (canApprove ? "Reject" : "Dismiss");
+
+  const dragControls = useDragControls();
+  const suppressClickUntilRef = useRef(0);
+  const x = useMotionValue(0);
+
+  const rejectTintOpacity = useTransform(
+    x,
+    [-SWIPE_OFFSET_THRESHOLD, 0],
+    [0.2, 0],
+  );
+  const approveTintOpacity = useTransform(
+    x,
+    [0, SWIPE_OFFSET_THRESHOLD],
+    [0, 0.2],
+  );
+
+  const rejectBadgeOpacity = useTransform(
+    x,
+    [-SWIPE_OFFSET_THRESHOLD, -24, 0],
+    [1, 0.55, 0],
+  );
+  const rejectBadgeScale = useTransform(
+    x,
+    [-SWIPE_OFFSET_THRESHOLD, -24, 0],
+    [1, 0.92, 0.85],
+  );
+
+  const approveBadgeOpacity = useTransform(
+    x,
+    [0, 24, SWIPE_OFFSET_THRESHOLD],
+    [0, 0.55, 1],
+  );
+  const approveBadgeScale = useTransform(
+    x,
+    [0, 24, SWIPE_OFFSET_THRESHOLD],
+    [0.85, 0.92, 1],
+  );
+
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (!dragEnabled || event.pointerType === "mouse") return;
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest(INTERACTIVE_DRAG_IGNORE_SELECTOR)
+    ) {
+      return;
+    }
+    dragControls.start(event);
+  };
+
+  const handleClickCapture = (event: MouseEvent<HTMLDivElement>) => {
+    if (Date.now() < suppressClickUntilRef.current) {
+      suppressClickUntilRef.current = 0;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
+  const handleDragEnd = (
+    _event: globalThis.MouseEvent | TouchEvent | globalThis.PointerEvent,
+    info: PanInfo,
+  ) => {
+    if (Math.abs(info.offset.x) > 4 || Math.abs(info.offset.y) > 4) {
+      suppressClickUntilRef.current = Date.now() + 300;
+    }
+
+    if (!dragEnabled) return;
+
+    const isHorizontal = Math.abs(info.offset.x) > Math.abs(info.offset.y);
+    const shouldReject =
+      isHorizontal &&
+      (info.offset.x <= -SWIPE_OFFSET_THRESHOLD ||
+        (info.offset.x <= -SWIPE_VELOCITY_MIN_OFFSET &&
+          info.velocity.x <= -SWIPE_VELOCITY_THRESHOLD));
+    const shouldApprove =
+      canApprove &&
+      isHorizontal &&
+      (info.offset.x >= SWIPE_OFFSET_THRESHOLD ||
+        (info.offset.x >= SWIPE_VELOCITY_MIN_OFFSET &&
+          info.velocity.x >= SWIPE_VELOCITY_THRESHOLD));
+
+    if (shouldReject) {
+      onReject?.();
+    } else if (shouldApprove) {
+      onApprove?.();
+    }
+
+    animate(x, 0, SNAP_BACK_SPRING);
+  };
+
+  return (
+    <div
+      className={cn("relative overflow-hidden rounded-[16px]", className)}
+      data-slot="swipeable-action-card"
+    >
+      {/* Underlay swipe badges */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 flex items-center justify-between px-4"
+      >
+        {canApprove ? (
+          <motion.div
+            className="inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-700 dark:text-emerald-400"
+            style={{ opacity: approveBadgeOpacity, scale: approveBadgeScale }}
+          >
+            <IconCheck className="size-4 shrink-0" stroke={2.2} />
+            <span>{approveLabel}</span>
+          </motion.div>
+        ) : (
+          <span />
+        )}
+
+        <motion.div
+          className="inline-flex items-center gap-1.5 text-[12px] font-medium text-destructive"
+          style={{ opacity: rejectBadgeOpacity, scale: rejectBadgeScale }}
+        >
+          <span>{resolvedRejectLabel}</span>
+          <IconX className="size-4 shrink-0" stroke={2.2} />
+        </motion.div>
+      </div>
+
+      {/* Draggable foreground card with progressive tint overlays */}
+      <motion.div
+        className="relative touch-pan-y"
+        drag={dragEnabled ? "x" : false}
+        dragConstraints={{ left: 0, right: 0 }}
+        dragControls={dragControls}
+        dragDirectionLock
+        dragElastic={{ left: 0.45, right: canApprove ? 0.45 : 0.08 }}
+        dragListener={false}
+        dragTransition={{ bounceStiffness: 520, bounceDamping: 36 }}
+        onClickCapture={handleClickCapture}
+        onDragEnd={handleDragEnd}
+        onPointerDown={handlePointerDown}
+        style={{ x }}
+      >
+        {children}
+
+        {/* Progressive red tint overlay on left drag */}
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-[16px] bg-destructive"
+          style={{ opacity: rejectTintOpacity }}
+        />
+
+        {/* Progressive green tint overlay on right drag (approval cards only) */}
+        {canApprove ? (
+          <motion.div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-[16px] bg-emerald-500"
+            style={{ opacity: approveTintOpacity }}
+          />
+        ) : null}
+      </motion.div>
+    </div>
+  );
+}

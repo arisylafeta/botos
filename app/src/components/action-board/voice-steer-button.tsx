@@ -3,9 +3,9 @@ import { cn } from "@/lib/utils";
 export type VoiceButtonState = "idle" | "listening" | "responding";
 
 /**
- * Clean 32px white circle Voice button:
- * Crisp `#FFFFFF` solid circle with 3 dark `#14151D` rounded vertical waveform bars
- * (medium-left, tall-center, short-right) + dark 4-point sparkle in the top-right.
+ * Theme-matched 32px circular Voice steering button:
+ * Active/listening uses primary fill; idle uses subtle theme-matched secondary fill
+ * with 3 rounded vertical waveform bars + 4-point sparkle in currentColor.
  */
 export function VoiceSteerButton({
   state,
@@ -25,9 +25,11 @@ export function VoiceSteerButton({
       aria-label={ariaLabel}
       aria-pressed={isActive}
       className={cn(
-        "ab-voice-btn relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-[#14151D] transition-transform duration-fast ease-out",
-        "border border-black/10 shadow-[0_1px_4px_rgb(0_0_0/0.14)] dark:border-white/15 dark:shadow-[0_1px_6px_rgb(0_0_0/0.35)]",
-        "hover:scale-[1.05] active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "ab-voice-btn relative inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[transform,background-color,color] duration-fast ease-out before:pointer-events-auto before:absolute before:-inset-1.5 before:rounded-full before:content-[''] md:before:hidden",
+        isActive
+          ? "bg-primary text-primary-foreground shadow-xs"
+          : "bg-foreground/[0.07] text-foreground hover:bg-foreground/[0.12]",
+        "hover:scale-[1.05] active:scale-[0.95] motion-reduce:scale-100! focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         className,
       )}
       data-voice-state={state}
@@ -43,7 +45,7 @@ export function VoiceSteerButton({
       >
         <rect
           className="ab-voice-bar ab-voice-bar-1"
-          fill="#14151D"
+          fill="currentColor"
           height="7.5"
           rx="1.25"
           width="2.3"
@@ -52,7 +54,7 @@ export function VoiceSteerButton({
         />
         <rect
           className="ab-voice-bar ab-voice-bar-2"
-          fill="#14151D"
+          fill="currentColor"
           height="11.2"
           rx="1.25"
           width="2.3"
@@ -61,7 +63,7 @@ export function VoiceSteerButton({
         />
         <rect
           className="ab-voice-bar ab-voice-bar-3"
-          fill="#14151D"
+          fill="currentColor"
           height="5.2"
           rx="1.25"
           width="2.3"
@@ -70,7 +72,7 @@ export function VoiceSteerButton({
         />
         <path
           d="M17.4 4.1C17.65 6.05 18.45 6.85 20.4 7.1C18.45 7.35 17.65 8.15 17.4 10.1C17.15 8.15 16.35 7.35 14.4 7.1C16.35 6.85 17.15 6.05 17.4 4.1Z"
-          fill="#14151D"
+          fill="currentColor"
         />
       </svg>
     </button>

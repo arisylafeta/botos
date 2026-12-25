@@ -5,12 +5,12 @@ export const ACTION_CARD_LIMITS = {
   topicMax: 48,
   stageLabelMax: 48,
   stageMaxTotal: 5,
-  headlineMax: 120,
-  summaryMax: 500,
+  headlineMax: 72,
+  summaryMax: 220,
   recommendationMax: 240,
   verificationSummaryMax: 200,
   iconsMax: 3,
-  rowsMax: 8,
+  rowsMax: 4,
   rowKeyMax: 40,
   rowLeadMax: 180,
   rowDetailsMax: 12,
@@ -26,6 +26,20 @@ export const ACTION_CARD_LIMITS = {
   steerPromptMax: 2000,
   sourceRefMax: 160,
 } as const;
+
+/** Permissive read limits for historical DB rows in `ActionCardSchema`. */
+export const ACTION_CARD_READ_LIMITS = {
+  headlineMax: 120,
+  summaryMax: 500,
+  rowsMax: 8,
+} as const;
+
+const HEADLINE_MAX_ERROR =
+  "Headline too long (max 72 chars); rewrite as a 4–8 word action title.";
+const SUMMARY_MAX_ERROR =
+  "Summary too long (max 220 chars); use 1–2 plain sentences without markdown tables.";
+const ROWS_MAX_ERROR =
+  "Too many rows (max 4); keep only the highest-signal facts.";
 
 export const ACTION_CARD_STATUSES = [
   "working",
@@ -44,7 +58,18 @@ export const ACTION_CARD_STOP_REASONS = [
   "done",
 ] as const;
 
+export const ACTION_CARD_ARCHETYPES = [
+  "approval",
+  "decision",
+  "questions",
+  "briefing",
+] as const;
+
 export const ACTION_CARD_KINDS = [
+  "approval",
+  "decision",
+  "questions",
+  "briefing",
   "draft",
   "steps",
   "choice",
@@ -83,6 +108,9 @@ export type ActionCardStatus = z.infer<typeof ActionCardStatusSchema>;
 
 export const ActionCardStopReasonSchema = z.enum(ACTION_CARD_STOP_REASONS);
 export type ActionCardStopReason = z.infer<typeof ActionCardStopReasonSchema>;
+
+export const ActionCardArchetypeSchema = z.enum(ACTION_CARD_ARCHETYPES);
+export type ActionCardArchetype = z.infer<typeof ActionCardArchetypeSchema>;
 
 export const ActionCardKindSchema = z.enum(ACTION_CARD_KINDS);
 export type ActionCardKind = z.infer<typeof ActionCardKindSchema>;
@@ -191,18 +219,23 @@ export const ActionCardPreviewStepsSchema = z.object({
     .max(10),
 });
 
+const ActionCardChoiceOptionSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  title: z.string().trim().min(1).max(120),
+  meta: z.string().trim().max(160),
+});
+
 export const ActionCardPreviewChoicesSchema = z.object({
   type: z.literal("choices"),
+  options: z.array(ActionCardChoiceOptionSchema).min(1).max(6),
+});
+
+const ActionCardPreviewChoicesInputSchema = z.object({
+  type: z.literal("choices"),
   options: z
-    .array(
-      z.object({
-        id: z.string().trim().min(1).max(64),
-        title: z.string().trim().min(1).max(120),
-        meta: z.string().trim().max(160),
-      }),
-    )
-    .min(1)
-    .max(6),
+    .array(ActionCardChoiceOptionSchema)
+    .min(2, "Choices preview requires at least 2 options.")
+    .max(4, "Choices preview allows at most 4 options."),
 });
 
 export const ActionCardPreviewArtifactSchema = z.object({
@@ -219,19 +252,128 @@ export const ActionCardPreviewErrorSchema = z.object({
   retryable: z.boolean(),
 });
 
+export const ActionCardPreviewCommandSchema = z.object({
+  type: z.literal("command"),
+  command: z.string().trim().min(1).max(500),
+  target: z.string().trim().min(1).max(160).optional(),
+  impact: z.string().trim().min(1).max(240),
+});
+
+export const ActionCardPreviewQuestionItemSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  prompt: z.string().trim().min(1).max(200),
+  options: z.array(z.string().trim().min(1).max(80)).min(1).max(6).optional(),
+  placeholder: z.string().trim().min(1).max(120).optional(),
+});
+
+export const ActionCardPreviewQuestionsSchema = z.object({
+  type: z.literal("questions"),
+  items: z
+    .array(ActionCardPreviewQuestionItemSchema)
+    .min(1, "Questions preview requires at least 1 item.")
+    .max(4, "Questions preview allows at most 4 items."),
+});
+
 export const ActionCardPreviewSchema = z.discriminatedUnion("type", [
   ActionCardPreviewDraftSchema,
   ActionCardPreviewStepsSchema,
   ActionCardPreviewChoicesSchema,
   ActionCardPreviewArtifactSchema,
   ActionCardPreviewErrorSchema,
+  ActionCardPreviewCommandSchema,
+  ActionCardPreviewQuestionsSchema,
 ]);
 export type ActionCardPreview = z.infer<typeof ActionCardPreviewSchema>;
+
+const ActionCardPreviewInputSchema = z.discriminatedUnion("type", [
+  ActionCardPreviewDraftSchema,
+  ActionCardPreviewStepsSchema,
+  ActionCardPreviewChoicesInputSchema,
+  ActionCardPreviewArtifactSchema,
+  ActionCardPreviewErrorSchema,
+  ActionCardPreviewCommandSchema,
+  ActionCardPreviewQuestionsSchema,
+]);
+
+export function resolveCardArchetype(card: {
+  kind: ActionCardKind;
+  preview?: ActionCardPreview | null;
+  sourceKind?: ActionCardSourceKind;
+  status?: ActionCardStatus;
+}): ActionCardArchetype {
+  switch (card.kind) {
+    case "approval":
+    case "draft":
+      return "approval";
+    case "decision":
+    case "choice":
+      return "decision";
+    case "questions":
+      return "questions";
+    case "briefing":
+    case "steps":
+    case "artifact":
+    case "error":
+      if (
+        (card.sourceKind === "approval" ||
+          card.sourceKind === "background_agent") &&
+        card.status === "needs_you"
+      ) {
+        return "approval";
+      }
+      if (
+        card.sourceKind === "background_agent" &&
+        (card.kind === "steps" || card.kind === "artifact")
+      ) {
+        return "approval";
+      }
+      return "briefing";
+  }
+}
+
+const FORBIDDEN_ANSWER_KEYS = new Set([
+  "__proto__",
+  "constructor",
+  "prototype",
+]);
+
+export const ActionCardAnswerKeySchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine((key) => !FORBIDDEN_ANSWER_KEYS.has(key), {
+    message: "Invalid answer key.",
+  });
+
+export const ActionCardAnswersSchema = z
+  .unknown()
+  .superRefine((raw, ctx) => {
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      for (const key of Object.keys(raw)) {
+        if (FORBIDDEN_ANSWER_KEYS.has(key)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: "Invalid answer key.",
+          });
+        }
+      }
+    }
+  })
+  .pipe(
+    z
+      .record(ActionCardAnswerKeySchema, z.string().trim().min(1).max(400))
+      .refine((answers) => Object.keys(answers).length <= 8, {
+        message: "Too many answers (max 8).",
+      }),
+  );
 
 export const ActionCardResolutionSchema = z.object({
   outcome: z.enum(["approved", "rejected"]),
   verb: z.string().trim().min(1).max(64),
   choiceId: z.string().trim().min(1).max(64).optional(),
+  answers: ActionCardAnswersSchema.optional(),
 });
 export type ActionCardResolution = z.infer<typeof ActionCardResolutionSchema>;
 
@@ -256,8 +398,8 @@ export const ActionCardSchema = z
       .array(ActionCardIconSchema)
       .max(ACTION_CARD_LIMITS.iconsMax)
       .optional(),
-    headline: z.string().trim().min(1).max(ACTION_CARD_LIMITS.headlineMax),
-    summary: z.string().trim().min(1).max(ACTION_CARD_LIMITS.summaryMax),
+    headline: z.string().trim().min(1).max(ACTION_CARD_READ_LIMITS.headlineMax),
+    summary: z.string().trim().min(1).max(ACTION_CARD_READ_LIMITS.summaryMax),
     recommendation: z
       .string()
       .trim()
@@ -265,7 +407,7 @@ export const ActionCardSchema = z
       .max(ACTION_CARD_LIMITS.recommendationMax)
       .optional(),
     verification: ActionCardVerificationSchema.optional(),
-    rows: z.array(ActionCardDataRowSchema).max(ACTION_CARD_LIMITS.rowsMax),
+    rows: z.array(ActionCardDataRowSchema).max(ACTION_CARD_READ_LIMITS.rowsMax),
     preview: ActionCardPreviewSchema.optional(),
     ctaLabel: z.string().trim().min(1).max(ACTION_CARD_LIMITS.ctaLabelMax),
     safetyFloor: z
@@ -312,8 +454,16 @@ export const ProposeActionCardInputSchema = z
       .array(ActionCardIconSchema)
       .max(ACTION_CARD_LIMITS.iconsMax)
       .optional(),
-    headline: z.string().trim().min(1).max(ACTION_CARD_LIMITS.headlineMax),
-    summary: z.string().trim().min(1).max(ACTION_CARD_LIMITS.summaryMax),
+    headline: z
+      .string()
+      .trim()
+      .min(1)
+      .max(ACTION_CARD_LIMITS.headlineMax, HEADLINE_MAX_ERROR),
+    summary: z
+      .string()
+      .trim()
+      .min(1)
+      .max(ACTION_CARD_LIMITS.summaryMax, SUMMARY_MAX_ERROR),
     recommendation: z
       .string()
       .trim()
@@ -323,9 +473,9 @@ export const ProposeActionCardInputSchema = z
     verification: ActionCardVerificationSchema.optional(),
     rows: z
       .array(ActionCardDataRowSchema)
-      .max(ACTION_CARD_LIMITS.rowsMax)
+      .max(ACTION_CARD_LIMITS.rowsMax, ROWS_MAX_ERROR)
       .default([]),
-    preview: ActionCardPreviewSchema.optional(),
+    preview: ActionCardPreviewInputSchema.optional(),
     ctaLabel: z
       .string()
       .trim()
@@ -345,13 +495,40 @@ export const ProposeActionCardInputSchema = z
       .max(ACTION_CARD_LIMITS.recipientLabelMax)
       .optional(),
   })
-  .refine(
-    (card) => card.kind !== "choice" || card.preview?.type === "choices",
-    {
-      message: 'Choice cards require preview.type === "choices"',
-      path: ["preview"],
-    },
-  );
+  .superRefine((card, ctx) => {
+    if (
+      (card.kind === "decision" || card.kind === "choice") &&
+      card.preview?.type !== "choices"
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["preview"],
+        message:
+          'Decision/choice cards require preview.type === "choices" with 2–4 options.',
+      });
+    } else if (
+      card.kind === "questions" &&
+      card.preview?.type !== "questions"
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["preview"],
+        message:
+          'Questions cards require preview.type === "questions" with 1–4 items.',
+      });
+    } else if (
+      card.kind === "approval" &&
+      card.preview?.type !== "draft" &&
+      card.preview?.type !== "command"
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["preview"],
+        message:
+          'Approval cards require preview.type === "draft" or "command".',
+      });
+    }
+  });
 export type ProposeActionCardInput = z.infer<
   typeof ProposeActionCardInputSchema
 >;
@@ -379,13 +556,13 @@ export const UpdateActionCardInputSchema = z
       .string()
       .trim()
       .min(1)
-      .max(ACTION_CARD_LIMITS.headlineMax)
+      .max(ACTION_CARD_LIMITS.headlineMax, HEADLINE_MAX_ERROR)
       .optional(),
     summary: z
       .string()
       .trim()
       .min(1)
-      .max(ACTION_CARD_LIMITS.summaryMax)
+      .max(ACTION_CARD_LIMITS.summaryMax, SUMMARY_MAX_ERROR)
       .optional(),
     recommendation: z
       .string()
@@ -397,9 +574,9 @@ export const UpdateActionCardInputSchema = z
     verification: ActionCardVerificationSchema.nullable().optional(),
     rows: z
       .array(ActionCardDataRowSchema)
-      .max(ACTION_CARD_LIMITS.rowsMax)
+      .max(ACTION_CARD_LIMITS.rowsMax, ROWS_MAX_ERROR)
       .optional(),
-    preview: ActionCardPreviewSchema.nullable().optional(),
+    preview: ActionCardPreviewInputSchema.nullable().optional(),
     ctaLabel: z
       .string()
       .trim()
@@ -433,6 +610,7 @@ export type UpdateActionCardInput = z.infer<typeof UpdateActionCardInputSchema>;
 export const ResolveActionCardInputSchema = z.object({
   outcome: z.enum(["approved", "rejected", "undo"]),
   choiceId: z.string().trim().min(1).max(64).optional(),
+  answers: ActionCardAnswersSchema.optional(),
 });
 export type ResolveActionCardInput = z.infer<
   typeof ResolveActionCardInputSchema

@@ -80,11 +80,19 @@ export type ActionCardWiringDeps = {
     card: ActionCard,
   ) => Promise<{ replyText: string }>;
   generateId?: () => string;
-  logError?: (event: {
-    type: "action-card-approval-sync-failed";
-    approvalId: string;
-    error: string;
-  }) => void;
+  logError?: (
+    event:
+      | {
+          type: "action-card-approval-sync-failed";
+          approvalId: string;
+          error: string;
+        }
+      | {
+          type: "action-card-answer-forward-failed";
+          cardId: string;
+          error: string;
+        },
+  ) => void;
 };
 
 function outcomeFromApprovalStatus(
@@ -96,6 +104,36 @@ function outcomeFromApprovalStatus(
   return null;
 }
 
+function formatResolutionAnswers(
+  card: ActionCard,
+  answers: Record<string, string>,
+): string {
+  const promptById = new Map<string, string>();
+  if (card.preview?.type === "questions") {
+    for (const item of card.preview.items) {
+      promptById.set(item.id, item.prompt);
+    }
+  }
+  return Object.entries(answers)
+    .map(([id, value]) => {
+      const label = promptById.get(id) ?? id;
+      return `- ${label}: ${value}`;
+    })
+    .join("\n");
+}
+
+function buildAnswerDecisionNote(
+  card: ActionCard,
+  formattedAnswers: string,
+): string {
+  return [
+    `Human answered Action Card ${card.ref} (cardId: ${card.id}, headline: "${card.headline}").`,
+    "Submitted answers:",
+    formattedAnswers,
+    "Continue with these answers and call `update_action_card` if further updates are needed.",
+  ].join("\n");
+}
+
 export function createActionCardWiring(deps: ActionCardWiringDeps) {
   const generateId = deps.generateId ?? randomUUID;
   const logError =
@@ -103,6 +141,59 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
     ((event) => {
       console.error(JSON.stringify(event));
     });
+
+  async function resolveCardIdempotent(
+    ownerUserId: string,
+    cardId: string,
+    outcome: "approved" | "rejected",
+  ): Promise<ActionCard> {
+    try {
+      return await deps.store.resolveCard(ownerUserId, cardId, { outcome });
+    } catch (error) {
+      if (error instanceof ActionCardConflictError) {
+        const latest = await deps.store.getForOwner(ownerUserId, cardId);
+        if (
+          latest &&
+          latest.status === "done" &&
+          latest.resolution?.outcome === outcome
+        ) {
+          return latest;
+        }
+      }
+      throw error;
+    }
+  }
+
+  async function reopenCardAfterForwardFailure(
+    ownerUserId: string,
+    cardId: string,
+    error: unknown,
+  ): Promise<void> {
+    logError({
+      type: "action-card-answer-forward-failed",
+      cardId,
+      error: sanitizeRunError(
+        error instanceof Error ? error.message : String(error),
+      ),
+    });
+    try {
+      const reopened = await deps.store.resolveCard(ownerUserId, cardId, {
+        outcome: "undo",
+      });
+      deps.events.publish(ownerUserId, {
+        type: "card.updated",
+        card: reopened,
+      });
+    } catch (reopenErr) {
+      logError({
+        type: "action-card-answer-forward-failed",
+        cardId,
+        error: `reopen failed: ${sanitizeRunError(
+          reopenErr instanceof Error ? reopenErr.message : String(reopenErr),
+        )}`,
+      });
+    }
+  }
 
   async function reconcileCardFromApproval(
     ownerUserId: string,
@@ -115,7 +206,7 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
     if (card.status === "done" && card.resolution?.outcome === outcome) {
       return card;
     }
-    return deps.store.resolveCard(ownerUserId, card.id, { outcome });
+    return resolveCardIdempotent(ownerUserId, card.id, outcome);
   }
 
   const onResolve: ActionCardResolveHook = async ({
@@ -123,6 +214,19 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
     card,
     resolution,
   }) => {
+    if (resolution.outcome !== "undo" && card.status === "done") {
+      throw new ActionCardConflictError(
+        `Action card ${card.id} is already resolved.`,
+      );
+    }
+
+    const formattedAnswers =
+      resolution.outcome === "approved" &&
+      resolution.answers &&
+      Object.keys(resolution.answers).length > 0
+        ? formatResolutionAnswers(card, resolution.answers)
+        : null;
+
     if (
       deps.backgroundAgents &&
       (card.sourceKind === "background_agent" || card.sourceKind === "tool")
@@ -145,6 +249,9 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
           );
         }
         if (resolution.outcome !== "undo") {
+          const resolvedCard = formattedAnswers
+            ? await deps.store.resolveCard(ownerUserId, card.id, resolution)
+            : null;
           await deps.backgroundAgents.resolveCardAction({
             ownerUserId,
             botId: card.botId,
@@ -155,12 +262,65 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
               ? { permissionRequestId: matched.permissionRequestId }
               : {}),
           });
+          if (formattedAnswers && resolvedCard) {
+            const decisionNote = buildAnswerDecisionNote(
+              card,
+              formattedAnswers,
+            );
+            await deps.backgroundAgents
+              .steerRunningSession({
+                ownerUserId,
+                botId: card.botId,
+                sessionId: matched.sessionId,
+                prompt: decisionNote,
+              })
+              .catch((error: unknown) =>
+                reopenCardAfterForwardFailure(ownerUserId, card.id, error),
+              );
+            return { card: resolvedCard };
+          }
         }
         return;
       }
     }
 
-    if (card.sourceKind !== "approval") return;
+    if (card.sourceKind !== "approval") {
+      if (formattedAnswers) {
+        const resolvedCard = await deps.store.resolveCard(
+          ownerUserId,
+          card.id,
+          resolution,
+        );
+        const decisionNote = buildAnswerDecisionNote(card, formattedAnswers);
+        void (async () => {
+          const threadId = await deps.resolveSteerThread(ownerUserId, card);
+          await deps.runSteerTurn(
+            {
+              ownerUserId,
+              routineId: `action-card:${card.id}`,
+              agentId: card.botId,
+              threadId,
+              instruction: decisionNote,
+              initiator: PERSON_INITIATOR,
+              userMessage: {
+                id: generateId(),
+                role: "user",
+                content: decisionNote,
+              },
+              telemetry: {
+                trigger: "human",
+                surface: "web",
+              },
+            },
+            card,
+          );
+        })().catch((error: unknown) =>
+          reopenCardAfterForwardFailure(ownerUserId, card.id, error),
+        );
+        return { card: resolvedCard };
+      }
+      return;
+    }
 
     if (resolution.outcome === "undo") {
       throw new ActionCardConflictError(
@@ -195,6 +355,12 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
 
     try {
       await deps.approvals.decide(ownerUserId, approvalId, decision);
+      const settled = await resolveCardIdempotent(
+        ownerUserId,
+        card.id,
+        resolution.outcome,
+      );
+      return { card: settled };
     } catch (error) {
       if (error instanceof ApprovalNotFoundError) {
         throw new ActionCardNotFoundError(card.id);
@@ -318,10 +484,10 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
       if (card.status === "done" && card.resolution?.outcome === outcome) {
         return;
       }
-      const resolved = await deps.store.resolveCard(
+      const resolved = await resolveCardIdempotent(
         input.ownerUserId,
         card.id,
-        { outcome },
+        outcome,
       );
       deps.events.publish(input.ownerUserId, {
         type: "card.resolved",

@@ -1,15 +1,13 @@
 import type { ResolveActionCardInput } from "@openbot/shared/action-card";
-import { IconCheck, IconChevronRight, IconStack2 } from "@tabler/icons-react";
+import { IconCheck } from "@tabler/icons-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { ArtifactIcon } from "@/components/artifacts/artifact-icon";
 import { ChannelAvatar } from "@/components/channels/avatar";
 import {
   SidebarToggle,
   useSidebarToggleVisible,
 } from "@/components/layout/sidebar-toggle";
-import { SecondaryGlassButton } from "@/components/liquid";
 import {
   actionCardsQueryOptions,
   type LiveSteerState,
@@ -18,11 +16,6 @@ import {
   useSteerActionCard,
 } from "@/lib/action-cards";
 import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
-import {
-  type ArtifactSummary,
-  workspaceArtifactsQueryOptions,
-} from "@/lib/artifacts";
-import { artifactKindLabel } from "@/lib/artifacts/kind-label";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { channelListQueryOptions } from "@/lib/channels/queries";
 import { cn } from "@/lib/utils";
@@ -109,20 +102,14 @@ export interface ActionBoardViewProps {
   botsError?: string | null;
   onRetryBots?: () => void;
   busyBotIds?: ReadonlySet<string>;
-  artifacts?: readonly ArtifactSummary[];
-  artifactsLoading?: boolean;
-  artifactsError?: string | null;
-  onRetryArtifacts?: () => void;
   liveSteers: Record<string, LiveSteerState>;
   initialCardId?: string;
   isLoading?: boolean;
   errorMessage?: string | null;
   onRetryCards?: () => void;
   resolvingCardId?: string | null;
+  resolvingCardIds?: ReadonlySet<string>;
   showSidebarToggle?: boolean;
-  isPagesOpen?: boolean;
-  onTogglePages?: () => void;
-  onOpenArtifact?: (artifactId: string) => void;
   onResolve: (cardId: string, input: ResolveActionCardInput) => void;
   onSteer: (cardId: string, prompt: string) => void;
   onOpenChat?: (channelId: string) => void;
@@ -143,20 +130,14 @@ export function ActionBoardView({
   botsError = null,
   onRetryBots,
   busyBotIds,
-  artifacts = [],
-  artifactsLoading = false,
-  artifactsError = null,
-  onRetryArtifacts,
   liveSteers,
   initialCardId,
   isLoading = false,
   errorMessage = null,
   onRetryCards,
   resolvingCardId = null,
+  resolvingCardIds,
   showSidebarToggle = false,
-  isPagesOpen = false,
-  onTogglePages,
-  onOpenArtifact,
   onResolve,
   onSteer,
   onOpenChat,
@@ -219,7 +200,6 @@ export function ActionBoardView({
     [cards, filter],
   );
 
-  const recentArtifacts = useMemo(() => artifacts.slice(0, 4), [artifacts]);
   const liveBots = useMemo(() => (bots ?? []).slice(0, 4), [bots]);
   const effectiveNow = useMemo(() => now ?? new Date(), [now]);
   const heroDateLabel = useMemo(
@@ -246,26 +226,11 @@ export function ActionBoardView({
         <div className="flex min-w-0 items-center gap-2">
           {showSidebarToggle ? <SidebarToggle /> : null}
         </div>
-
-        {onTogglePages ? (
-          <SecondaryGlassButton
-            aria-label={isPagesOpen ? "Close Pages" : "Open Pages"}
-            aria-pressed={isPagesOpen}
-            className="h-8 gap-1.5 rounded-full px-3 text-xs"
-            onClick={onTogglePages}
-            size="sm"
-          >
-            <IconStack2 aria-hidden="true" className="size-3.5" stroke={1.75} />
-            <span>Pages</span>
-          </SecondaryGlassButton>
-        ) : (
-          <div />
-        )}
       </header>
 
       {/* Spatial OS Desktop Grid */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[1160px] px-4 pb-6 sm:px-6">
+        <div className="mx-auto w-full max-w-[1380px] px-4 pb-6 sm:px-6">
           {/* Home Greeting + Date Hero */}
           <div className="pt-4 pb-2 md:pt-8 md:pb-3">
             <p className="m-0 text-[12.5px] font-medium text-muted-foreground">
@@ -276,7 +241,7 @@ export function ActionBoardView({
             </h1>
           </div>
 
-          <div className="grid w-full grid-cols-1 items-start gap-5 pt-2 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.75fr)] lg:gap-6">
+          <div className="grid w-full grid-cols-1 items-start gap-5 pt-2 xl:grid-cols-[minmax(0,1fr)_280px] xl:gap-6">
             {/* Left Column — Action Deck */}
             <div className="flex min-w-0 flex-col gap-2.5">
               <div
@@ -329,13 +294,15 @@ export function ActionBoardView({
                   ) : null}
                 </div>
               ) : isLoading ? (
-                <div className="flex flex-col gap-2">
-                  {[1, 2, 3].map((n) => (
-                    <div
-                      className="ab-action-card h-[88px] animate-pulse rounded-[14px] p-3.5 motion-reduce:animate-none"
-                      key={n}
-                    />
-                  ))}
+                <div className="@container">
+                  <div className="grid grid-cols-1 items-start gap-3 @[560px]:grid-cols-2 @[880px]:grid-cols-3">
+                    {[1, 2, 3].map((n) => (
+                      <div
+                        className="ab-action-card h-[88px] animate-pulse rounded-[14px] p-3.5 motion-reduce:animate-none"
+                        key={n}
+                      />
+                    ))}
+                  </div>
                 </div>
               ) : visibleCards.length === 0 ? (
                 filter !== "all" ? (
@@ -351,7 +318,7 @@ export function ActionBoardView({
                 ) : filterCounts.done > 0 ? (
                   <div className="px-1 pt-0.5">
                     <button
-                      className="cursor-pointer text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
+                      className="cursor-pointer text-[12px] text-muted-foreground tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
                       onClick={() => setFilter("done")}
                       type="button"
                     >
@@ -360,30 +327,35 @@ export function ActionBoardView({
                   </div>
                 ) : null
               ) : (
-                <section
-                  aria-label="Action cards"
-                  className="flex flex-col gap-2"
-                >
-                  {visibleCards.map((card) => (
-                    <ActionCard
-                      bot={botsById[card.botId]}
-                      card={card}
-                      defaultExpanded={Boolean(
-                        initialCardId && card.id === initialCardId,
-                      )}
-                      highlighted={Boolean(
-                        initialCardId && card.id === initialCardId,
-                      )}
-                      key={card.id}
-                      liveSteer={liveSteers[card.id]}
-                      onOpenChat={onOpenChat}
-                      onOpenMissionControl={onOpenMissionControl}
-                      onResolve={onResolve}
-                      onSteer={onSteer}
-                      resolving={resolvingCardId === card.id}
-                    />
-                  ))}
-                </section>
+                <div className="@container">
+                  <section
+                    aria-label="Action cards"
+                    className="grid grid-cols-1 items-start gap-3 @[560px]:grid-cols-2 @[880px]:grid-cols-3"
+                  >
+                    {visibleCards.map((card) => (
+                      <ActionCard
+                        bot={botsById[card.botId]}
+                        card={card}
+                        defaultExpanded={Boolean(
+                          initialCardId && card.id === initialCardId,
+                        )}
+                        highlighted={Boolean(
+                          initialCardId && card.id === initialCardId,
+                        )}
+                        key={card.id}
+                        liveSteer={liveSteers[card.id]}
+                        onOpenChat={onOpenChat}
+                        onOpenMissionControl={onOpenMissionControl}
+                        onResolve={onResolve}
+                        onSteer={onSteer}
+                        resolving={Boolean(
+                          resolvingCardIds?.has(card.id) ||
+                            resolvingCardId === card.id,
+                        )}
+                      />
+                    ))}
+                  </section>
+                </div>
               )}
             </div>
 
@@ -392,122 +364,10 @@ export function ActionBoardView({
               aria-label="Workspace widgets"
               className="flex min-w-0 flex-col gap-4"
             >
-              {/* Recent Pages (2x2 tempered tiles) */}
-              <section
-                aria-label="Recent Pages"
-                className="flex flex-col gap-2"
-              >
-                <div className="flex items-center justify-between px-1">
-                  <h2 className="text-[11px] font-semibold tracking-[0.06em] text-foreground/90 uppercase drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">
-                    Recent Pages
-                  </h2>
-                  {!artifactsLoading &&
-                  !artifactsError &&
-                  recentArtifacts.length > 0 &&
-                  onTogglePages ? (
-                    <button
-                      className="cursor-pointer rounded-md px-1 text-[11.5px] font-medium text-foreground/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)] transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]"
-                      onClick={onTogglePages}
-                      type="button"
-                    >
-                      All
-                    </button>
-                  ) : null}
-                </div>
-
-                {artifactsError ? (
-                  <div
-                    className="liquid-surface flex items-center justify-between gap-3 rounded-[16px] border-destructive/30 px-3.5 py-3 text-[12.5px] text-destructive backdrop-blur-md"
-                    role="alert"
-                  >
-                    <span className="min-w-0 truncate">{artifactsError}</span>
-                    {onRetryArtifacts ? (
-                      <button
-                        className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
-                        onClick={onRetryArtifacts}
-                        type="button"
-                      >
-                        Retry
-                      </button>
-                    ) : null}
-                  </div>
-                ) : artifactsLoading ? (
-                  <div
-                    aria-label="Loading recent pages"
-                    className="grid grid-cols-2 gap-2.5"
-                    role="status"
-                  >
-                    {[1, 2, 3, 4].map((n) => (
-                      <div
-                        className="liquid-surface h-[104px] animate-pulse rounded-[16px] motion-reduce:animate-none"
-                        key={n}
-                      />
-                    ))}
-                  </div>
-                ) : recentArtifacts.length > 0 ? (
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {recentArtifacts.map((artifact) => (
-                      <button
-                        className="liquid-card liquid-card-interactive flex min-h-[104px] cursor-pointer flex-col items-start justify-between gap-2.5 rounded-[16px] p-3.5 text-left backdrop-blur-md"
-                        key={artifact.id}
-                        onClick={() => onOpenArtifact?.(artifact.id)}
-                        type="button"
-                      >
-                        <span className="inline-flex size-8 items-center justify-center rounded-[10px] bg-foreground/[0.06] text-foreground/85">
-                          <ArtifactIcon
-                            className="size-4"
-                            icon={artifact.icon}
-                            kind={artifact.kind}
-                          />
-                        </span>
-                        <div className="w-full min-w-0">
-                          <div className="truncate text-[13px] font-medium text-foreground leading-snug">
-                            {artifact.title}
-                          </div>
-                          <div className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
-                            {artifactKindLabel(artifact.kind)} · v
-                            {artifact.latestVersion}
-                          </div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <button
-                    className="liquid-card liquid-card-interactive flex w-full cursor-pointer items-center justify-between gap-3 rounded-[16px] px-3.5 py-3 text-left backdrop-blur-md"
-                    onClick={onTogglePages}
-                    type="button"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-foreground/[0.06] text-foreground/85">
-                        <IconStack2
-                          aria-hidden="true"
-                          className="size-4"
-                          stroke={1.75}
-                        />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-[13px] font-medium text-foreground leading-tight">
-                          Open Pages
-                        </div>
-                        <div className="truncate text-[11.5px] text-muted-foreground leading-snug">
-                          Widgets, docs & sheets
-                        </div>
-                      </div>
-                    </div>
-                    <IconChevronRight
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-muted-foreground/70"
-                      stroke={1.75}
-                    />
-                  </button>
-                )}
-              </section>
-
               {/* Live Bots Widget */}
               <section aria-label="Live Bots" className="flex flex-col gap-2">
                 <div className="flex items-center justify-between px-1">
-                  <h2 className="text-[11px] font-semibold tracking-[0.06em] text-foreground/90 uppercase drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">
+                  <h2 className="text-[12px] font-semibold text-foreground/90 drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)] dark:drop-shadow-[0_1px_3px_rgba(0,0,0,0.65)]">
                     Bots
                   </h2>
                   {!botsLoading && !botsError && bots && bots.length > 0 ? (
@@ -541,13 +401,13 @@ export function ActionBoardView({
                   >
                     {[1, 2, 3].map((n) => (
                       <div
-                        className="h-11 animate-pulse rounded-[12px] bg-foreground/[0.06] motion-reduce:animate-none"
+                        className="h-11 animate-pulse rounded-[8px] bg-foreground/[0.06] motion-reduce:animate-none"
                         key={n}
                       />
                     ))}
                   </div>
                 ) : (
-                  <div className="liquid-surface rounded-[16px] p-1.5 backdrop-blur-md">
+                  <div className="liquid-surface rounded-[16px] p-2 backdrop-blur-md">
                     {liveBots.length === 0 ? (
                       <div className="px-3 py-2.5 text-[12px] text-muted-foreground">
                         No Bots in this workspace yet.
@@ -558,7 +418,7 @@ export function ActionBoardView({
                           const isBusy = Boolean(busyBotIds?.has(bot.id));
                           return (
                             <button
-                              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-left transition-colors duration-fast hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
+                              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors duration-fast hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
                               key={bot.id}
                               onClick={() => onOpenBotChat?.(bot.id)}
                               type="button"
@@ -619,26 +479,23 @@ export function ActionBoardView({
 
 export function ActionBoardPage({
   initialCardId,
-  isPagesOpen = false,
-  onOpenArtifact,
-  onTogglePages,
 }: {
   initialCardId?: string;
-  isPagesOpen?: boolean;
-  onOpenArtifact?: (artifactId: string) => void;
-  onTogglePages?: () => void;
 } = {}) {
   const navigate = useNavigate();
   const showSidebarToggle = useSidebarToggleVisible();
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const [resolvingCardIds, setResolvingCardIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const resolvingCardIdsRef = useRef<Set<string>>(new Set());
 
   const currentUserQuery = useQuery(currentUserQueryOptions());
   const cardsQuery = useQuery(
     actionCardsQueryOptions({ includeResolved: true }),
   );
   const agentsQuery = useQuery(agentListQueryOptions());
-  const artifactsQuery = useQuery(workspaceArtifactsQueryOptions());
   const channelsQuery = useInfiniteQuery(channelListQueryOptions());
   const { liveSteers, setOptimisticSteer } = useActionCardStream(true);
   const resolveMutation = useResolveActionCard();
@@ -682,6 +539,10 @@ export function ActionBoardPage({
   }, [channelsQuery.data]);
 
   const handleResolve = (cardId: string, input: ResolveActionCardInput) => {
+    if (resolvingCardIdsRef.current.has(cardId)) return;
+    resolvingCardIdsRef.current.add(cardId);
+    setResolvingCardIds(new Set(resolvingCardIdsRef.current));
+
     resolveMutation.mutate(
       { cardId, input },
       {
@@ -696,6 +557,10 @@ export function ActionBoardPage({
         },
         onError: (err) => {
           notify(err instanceof Error ? err.message : "Could not update card");
+        },
+        onSettled: () => {
+          resolvingCardIdsRef.current.delete(cardId);
+          setResolvingCardIds(new Set(resolvingCardIdsRef.current));
         },
       },
     );
@@ -739,15 +604,6 @@ export function ActionBoardPage({
   };
   return (
     <ActionBoardView
-      artifacts={artifactsQuery.data ?? []}
-      artifactsError={
-        artifactsQuery.isError && artifactsQuery.data === undefined
-          ? artifactsQuery.error instanceof Error
-            ? artifactsQuery.error.message
-            : "Couldn't load recent pages."
-          : null
-      }
-      artifactsLoading={artifactsQuery.isPending}
       bots={agentsQuery.data}
       botsById={botsById}
       botsError={
@@ -767,26 +623,18 @@ export function ActionBoardPage({
             : "Couldn't load your Action Board."
           : null
       }
-      onRetryCards={() => void cardsQuery.refetch()}
       initialCardId={initialCardId}
       isLoading={cardsQuery.isPending}
-      isPagesOpen={isPagesOpen}
       liveSteers={liveSteers}
-      onOpenArtifact={onOpenArtifact}
       onOpenBotChat={handleOpenBotChat}
       onOpenChat={handleOpenChat}
       onOpenMissionControl={handleOpenMissionControl}
       onOpenVoice={handleOpenVoice}
       onResolve={handleResolve}
-      onRetryArtifacts={() => void artifactsQuery.refetch()}
       onRetryBots={() => void agentsQuery.refetch()}
+      onRetryCards={() => void cardsQuery.refetch()}
       onSteer={handleSteer}
-      onTogglePages={onTogglePages}
-      resolvingCardId={
-        resolveMutation.isPending
-          ? (resolveMutation.variables?.cardId ?? null)
-          : null
-      }
+      resolvingCardIds={resolvingCardIds}
       showSidebarToggle={showSidebarToggle}
       toast={toast}
       userName={currentUserQuery.data?.name ?? undefined}

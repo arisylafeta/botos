@@ -17,9 +17,14 @@ export type ActionCardPushNotifier = (
 
 export const ACTION_CARD_PROMPT_GUIDANCE = [
   "## Action Board (`propose_action_card` & `update_action_card`)",
-  '- **Cards are tool-authored only:** Chat replies are never auto-scraped onto `/board`. Call `propose_action_card` yourself whenever you finish a substantial deliverable, research brief, multi-step plan, or need an explicit decision (`kind: "choice"` with `preview.type: "choices"`) or approval.',
-  "- **When NOT to call `propose_action_card`:** Quick back-and-forth small talk, clarifying questions, or trivial acknowledgements in live chat.",
-  "- **Write crisp, scannable cards:** Use a clean 5–8 word plain-English `headline` and 1–2 sentence `summary` (never paste raw markdown tables or pre-tool narration). Structure `rows` (up to 8) with the cleanest payload per row — `details` (2-column KV grid) for metrics/metadata, `body` (concise prose/bullets) for narrative/tradeoffs, or `table` (<= 6 cols × 10 rows) for comparisons. Omit `ref`, `topic`, and `stage` unless genuinely helpful.",
+  "- **Cards are tool-authored only:** Chat replies are never auto-scraped onto `/board`. Call `propose_action_card` yourself whenever you finish a substantial deliverable, research brief, multi-step plan, or need an explicit approval, decision, or set of structured answers.",
+  "- **When NOT to call `propose_action_card`:** Quick back-and-forth small talk, single inline clarifying questions, or trivial acknowledgements in live chat.",
+  "- **Pick the right archetype (`kind` + matching `preview.type`):**",
+  '  - `kind: "approval"` — outbound message/email or side-effecting command awaiting confirmation. MUST include `preview.type: "draft"` or `preview.type: "command"` (`command`, `target?`, `impact`).',
+  '  - `kind: "decision"` — owner must pick between 2–4 concrete options. MUST include `preview.type: "choices"` with 2–4 `options`; never dump choices into prose `rows`.',
+  '  - `kind: "questions"` — blocked on 1–4 structured inputs from the owner. MUST include `preview.type: "questions"` with 1–4 `items`; never dump questions into prose `rows`.',
+  '  - `kind: "briefing"` — completed deliverable, research summary, or status report (optional `preview` such as `steps`, `artifact`, or `error`).',
+  "- **Keep cards tight and scannable:** `headline` <= 72 chars (4–8 word action title), `summary` <= 220 chars (1–2 plain sentences; never paste raw markdown tables or pre-tool narration). Keep `rows` <= 4 with the cleanest payload per row — `details` (2-column KV grid) for metrics/metadata, `body` (short prose/bullets) for narrative/tradeoffs, or `table` (<= 6 cols × 10 rows) for comparisons. Omit `ref`, `topic`, and `stage` unless genuinely helpful.",
   "- **Updating in place:** Pass a stable `sourceRef` on `propose_action_card` or call `update_action_card` with `cardId` to refine an existing card instead of creating duplicates.",
 ].join("\n");
 
@@ -41,6 +46,19 @@ function formatToolError(error: unknown): { ok: false; error: string } {
   };
 }
 
+function formatZodValidationError(
+  prefix: string,
+  issues: ReadonlyArray<{ path: PropertyKey[]; message: string }>,
+): string {
+  const details = issues
+    .map((issue) => {
+      const path = issue.path.length > 0 ? issue.path.join(".") : "input";
+      return `${path}: ${issue.message}`;
+    })
+    .join("; ");
+  return `${prefix}: ${details || "validation failed"}`;
+}
+
 export function createActionCardTools(
   deps: ActionCardToolsDeps,
 ): HeadlessTool[] {
@@ -52,18 +70,19 @@ export function createActionCardTools(
       definition: {
         name: "propose_action_card",
         description:
-          "Emit a structured, scannable Action Card onto the owner's /board for deliverables, approvals, multi-step plans, choices, or completed async work. Do NOT use for quick back-and-forth small talk in live chat. Use `rows` with `details` (KV), `body` (short prose), or `table` (comparisons); provide `sourceRef` to idempotently update the same logical card.",
+          'Emit a crisp, scannable Action Card onto the owner\'s /board. Pick one of 4 archetypes: "approval" (requires preview.type "draft" or "command"), "decision" (requires preview.type "choices" with 2–4 options), "questions" (requires preview.type "questions" with 1–4 items), or "briefing" (completed deliverable/report). Keep headline <= 72 chars (4–8 word action title), summary <= 220 chars (1–2 plain sentences), and rows <= 4 (never dump options or questions into prose rows). Do NOT use for quick back-and-forth small talk in live chat; pass sourceRef to idempotently update the same logical card.',
         parameters: z.toJSONSchema(ProposeActionCardInputSchema),
       },
       execute: async (rawArgs) => {
         try {
           const parsed = ProposeActionCardInputSchema.safeParse(rawArgs);
           if (!parsed.success) {
-            const issue = parsed.error.issues[0];
             return {
               ok: false,
-              error:
-                `Invalid action card payload: ${issue?.path.join(".") || "input"} ${issue?.message ?? "validation failed"}`.trim(),
+              error: formatZodValidationError(
+                "Invalid action card payload",
+                parsed.error.issues,
+              ),
             };
           }
           const { card, created } = await store.upsertCard({
@@ -104,11 +123,12 @@ export function createActionCardTools(
         try {
           const parsed = UpdateActionCardInputSchema.safeParse(rawArgs);
           if (!parsed.success) {
-            const issue = parsed.error.issues[0];
             return {
               ok: false,
-              error:
-                `Invalid action card update: ${issue?.path.join(".") || "input"} ${issue?.message ?? "validation failed"}`.trim(),
+              error: formatZodValidationError(
+                "Invalid action card update",
+                parsed.error.issues,
+              ),
             };
           }
           const card = await store.updateCard(ownerUserId, parsed.data, {
