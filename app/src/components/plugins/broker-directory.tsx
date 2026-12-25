@@ -264,7 +264,7 @@ export function BrokerDirectory({ provider }: { provider: PluginsProvider }) {
     : null;
 
   const activeErrorEntryId = directoryAdd.error
-    ? (directoryAdd.signingIn ?? errorEntryId)
+    ? (errorEntryId ?? directoryAdd.signingIn)
     : null;
 
   return (
