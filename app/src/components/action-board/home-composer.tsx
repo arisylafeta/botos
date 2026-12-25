@@ -24,7 +24,7 @@ import {
 import { isComposing } from "@/lib/composing";
 import { cn } from "@/lib/utils";
 
-const TEXTAREA_MIN_HEIGHT = 48;
+const TEXTAREA_MIN_HEIGHT = 24;
 const TEXTAREA_MAX_HEIGHT = 180;
 
 export type MentionTrigger = {
@@ -428,14 +428,14 @@ export function HomeComposer({
         className="chat-glass chat-glass-focus rounded-[22px] border border-hairline shadow-lg"
         onSubmit={handleFormSubmit}
       >
-        <div className="px-4 pt-3.5 pb-1.5">
+        <div className="px-3.5 pt-2.5 pb-1">
           <textarea
             aria-activedescendant={activeOptionId}
             aria-autocomplete="list"
             aria-controls={isMenuOpen ? listboxId : undefined}
             aria-expanded={isMenuOpen}
             aria-label="Ask anything, @ to invoke a Bot"
-            className="block max-h-[180px] min-h-[48px] w-full resize-none bg-transparent text-[15px] text-foreground leading-[1.45] placeholder:text-muted-foreground/75 focus:outline-none disabled:opacity-60 max-md:text-base"
+            className="block max-h-[180px] min-h-[24px] w-full resize-none bg-transparent text-[15px] text-foreground leading-[1.45] placeholder:text-muted-foreground/75 focus:outline-none disabled:opacity-60 max-md:text-base"
             disabled={sending}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
@@ -447,7 +447,7 @@ export function HomeComposer({
           />
         </div>
 
-        <div className="flex items-center justify-between gap-2 px-3 pt-1 pb-2.5">
+        <div className="flex items-center justify-between gap-2 px-2.5 pt-0.5 pb-2">
           <div className="flex min-w-0 items-center gap-1.5">
             <button
               aria-controls={isMenuOpen ? listboxId : undefined}

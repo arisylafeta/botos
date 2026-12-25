@@ -23,6 +23,7 @@ import {
   workspaceArtifactsQueryOptions,
 } from "@/lib/artifacts";
 import { artifactKindLabel } from "@/lib/artifacts/kind-label";
+import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { channelListQueryOptions } from "@/lib/channels/queries";
 import { cn } from "@/lib/utils";
 import {
@@ -72,16 +73,32 @@ export function matchesBoardFilter(
   }
 }
 
-function formatStatusDate(date: Date): string {
+function formatHeroDate(date: Date): string {
   try {
     return new Intl.DateTimeFormat("en-US", {
-      weekday: "short",
-      month: "short",
+      weekday: "long",
+      month: "long",
       day: "numeric",
     }).format(date);
   } catch {
     return date.toDateString();
   }
+}
+
+export function formatHomeGreeting(date: Date, userName?: string): string {
+  const hour = date.getHours();
+  const firstName = userName?.trim().split(/\s+/)[0] ?? "";
+  let base: string;
+  if (hour >= 5 && hour <= 11) {
+    base = "Let's get cooking";
+  } else if (hour >= 12 && hour <= 17) {
+    base = "What's up";
+  } else if (hour >= 18 && hour <= 22) {
+    base = "Let's get to work";
+  } else {
+    base = "Late night session";
+  }
+  return firstName ? `${base}, ${firstName}` : base;
 }
 
 export interface ActionBoardViewProps {
@@ -114,6 +131,7 @@ export interface ActionBoardViewProps {
   onOpenVoice?: () => void;
   composerSlot?: ReactNode;
   toast?: string | null;
+  userName?: string;
   now?: Date;
 }
 
@@ -147,6 +165,7 @@ export function ActionBoardView({
   onOpenVoice,
   composerSlot,
   toast = null,
+  userName,
   now,
 }: ActionBoardViewProps) {
   const [filter, setFilter] = useState<BoardFilter>("all");
@@ -202,11 +221,15 @@ export function ActionBoardView({
 
   const recentArtifacts = useMemo(() => artifacts.slice(0, 4), [artifacts]);
   const liveBots = useMemo(() => (bots ?? []).slice(0, 4), [bots]);
-  const dateLabel = useMemo(() => formatStatusDate(now ?? new Date()), [now]);
-  const botCountLabel =
-    botsLoading || botsError || bots === undefined
-      ? null
-      : `${bots.length} ${bots.length === 1 ? "Bot" : "Bots"}`;
+  const effectiveNow = useMemo(() => now ?? new Date(), [now]);
+  const heroDateLabel = useMemo(
+    () => formatHeroDate(effectiveNow),
+    [effectiveNow],
+  );
+  const greetingLabel = useMemo(
+    () => formatHomeGreeting(effectiveNow, userName),
+    [effectiveNow, userName],
+  );
 
   const composer = composerSlot ?? (
     <HomeComposer
@@ -218,23 +241,10 @@ export function ActionBoardView({
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      {/* Quiet Top OS Status Strip */}
+      {/* Minimal Top Bar */}
       <header className="flex shrink-0 items-center justify-between gap-3 px-4 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] md:px-6 md:pt-4">
         <div className="flex min-w-0 items-center gap-2">
           {showSidebarToggle ? <SidebarToggle /> : null}
-          <div className="liquid-surface inline-flex h-8 max-w-full items-center gap-2 rounded-full px-3 text-[12px] font-medium text-foreground/85 backdrop-blur-md">
-            <span className="truncate">{dateLabel}</span>
-            {botCountLabel ? (
-              <>
-                <span aria-hidden="true" className="opacity-40">
-                  ·
-                </span>
-                <span className="shrink-0 text-muted-foreground tabular-nums">
-                  {botCountLabel}
-                </span>
-              </>
-            ) : null}
-          </div>
         </div>
 
         {onTogglePages ? (
@@ -255,338 +265,335 @@ export function ActionBoardView({
 
       {/* Spatial OS Desktop Grid */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-start gap-5 px-4 pt-4 pb-6 sm:px-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.75fr)] lg:gap-6">
-          {/* Left Column — Action Deck */}
-          <div className="flex min-w-0 flex-col gap-3">
-            <div
-              aria-label="Filter action cards"
-              className="flex flex-wrap items-center gap-1"
-              role="tablist"
-            >
-              {FILTER_TABS.map((tab) => {
-                const active = filter === tab.id;
-                const count = filterCounts[tab.id];
-                return (
-                  <button
-                    aria-selected={active}
-                    className={cn(
-                      "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11",
-                      active
-                        ? "liquid-surface text-foreground backdrop-blur-md"
-                        : "text-foreground/70 hover:bg-foreground/[0.06] hover:text-foreground",
-                    )}
-                    key={tab.id}
-                    onClick={() => setFilter(tab.id)}
-                    role="tab"
-                    type="button"
-                  >
-                    <span>{tab.label}</span>
-                    {count > 0 ? (
-                      <span className="font-mono text-[10.5px] tabular-nums opacity-65">
-                        {count}
-                      </span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-
-            {errorMessage ? (
-              <div
-                className="liquid-surface flex items-center justify-between gap-3 rounded-[16px] border-destructive/30 px-4 py-3.5 text-[13px] text-destructive backdrop-blur-md"
-                role="alert"
-              >
-                <span className="min-w-0">{errorMessage}</span>
-                {onRetryCards ? (
-                  <button
-                    className="shrink-0 cursor-pointer rounded-full border border-destructive/30 px-3 py-1 font-medium text-[12px] text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)"
-                    onClick={onRetryCards}
-                    type="button"
-                  >
-                    Retry
-                  </button>
-                ) : null}
-              </div>
-            ) : isLoading ? (
-              <div className="flex flex-col gap-3">
-                {[1, 2].map((n) => (
-                  <div
-                    className="ab-action-card h-[132px] animate-pulse rounded-[16px] p-4 motion-reduce:animate-none"
-                    key={n}
-                  />
-                ))}
-              </div>
-            ) : visibleCards.length === 0 ? (
-              <div className="liquid-surface flex items-center justify-between gap-3 rounded-[16px] px-4 py-3 backdrop-blur-md">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-500">
-                    <IconCheck
-                      aria-hidden="true"
-                      className="size-3.5"
-                      stroke={2.4}
-                    />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-medium text-foreground leading-tight">
-                      All clear
-                    </div>
-                    <div className="truncate text-[11.5px] text-muted-foreground leading-snug">
-                      {filter === "all"
-                        ? "Nothing waiting on you right now."
-                        : "No cards in this filter."}
-                    </div>
-                  </div>
-                </div>
-
-                {filter !== "all" ? (
-                  <button
-                    className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
-                    onClick={() => setFilter("all")}
-                    type="button"
-                  >
-                    Show all
-                  </button>
-                ) : filterCounts.done > 0 ? (
-                  <button
-                    className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
-                    onClick={() => setFilter("done")}
-                    type="button"
-                  >
-                    View {filterCounts.done} done
-                  </button>
-                ) : null}
-              </div>
-            ) : (
-              <section
-                aria-label="Action cards"
-                className="flex flex-col gap-3.5"
-              >
-                {visibleCards.map((card) => (
-                  <ActionCard
-                    bot={botsById[card.botId]}
-                    card={card}
-                    defaultExpanded={Boolean(
-                      initialCardId && card.id === initialCardId,
-                    )}
-                    highlighted={Boolean(
-                      initialCardId && card.id === initialCardId,
-                    )}
-                    key={card.id}
-                    liveSteer={liveSteers[card.id]}
-                    onOpenChat={onOpenChat}
-                    onOpenMissionControl={onOpenMissionControl}
-                    onResolve={onResolve}
-                    onSteer={onSteer}
-                    resolving={resolvingCardId === card.id}
-                  />
-                ))}
-              </section>
-            )}
+        <div className="mx-auto w-full max-w-[1160px] px-4 pb-6 sm:px-6">
+          {/* Home Greeting + Date Hero */}
+          <div className="pt-4 pb-2 md:pt-8 md:pb-3">
+            <p className="m-0 text-[12.5px] font-medium text-muted-foreground">
+              {heroDateLabel}
+            </p>
+            <h1 className="m-0 mt-0.5 text-[26px] leading-tight font-semibold tracking-[-0.025em] text-foreground md:text-[30px]">
+              {greetingLabel}
+            </h1>
           </div>
 
-          {/* Right Column — OS Home Widgets */}
-          <aside
-            aria-label="Workspace widgets"
-            className="flex min-w-0 flex-col gap-4"
-          >
-            {/* Recent Pages (2x2 tempered tiles) */}
-            <section aria-label="Recent Pages" className="flex flex-col gap-2">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="text-[11px] font-semibold tracking-[0.06em] text-foreground/65 uppercase">
-                  Recent Pages
-                </h2>
-                {!artifactsLoading &&
-                !artifactsError &&
-                recentArtifacts.length > 0 &&
-                onTogglePages ? (
+          <div className="grid w-full grid-cols-1 items-start gap-5 pt-2 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.75fr)] lg:gap-6">
+            {/* Left Column — Action Deck */}
+            <div className="flex min-w-0 flex-col gap-2.5">
+              <div
+                aria-label="Filter action cards"
+                className="flex flex-wrap items-center gap-1"
+                role="tablist"
+              >
+                {FILTER_TABS.map((tab) => {
+                  const active = filter === tab.id;
+                  const count = filterCounts[tab.id];
+                  return (
+                    <button
+                      aria-selected={active}
+                      className={cn(
+                        "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11",
+                        active
+                          ? "liquid-surface text-foreground backdrop-blur-md"
+                          : "text-foreground/70 hover:bg-foreground/[0.06] hover:text-foreground",
+                      )}
+                      key={tab.id}
+                      onClick={() => setFilter(tab.id)}
+                      role="tab"
+                      type="button"
+                    >
+                      <span>{tab.label}</span>
+                      {count > 0 ? (
+                        <span className="font-mono text-[10.5px] tabular-nums opacity-65">
+                          {count}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {errorMessage ? (
+                <div
+                  className="liquid-surface flex items-center justify-between gap-3 rounded-[16px] border-destructive/30 px-4 py-3.5 text-[13px] text-destructive backdrop-blur-md"
+                  role="alert"
+                >
+                  <span className="min-w-0">{errorMessage}</span>
+                  {onRetryCards ? (
+                    <button
+                      className="shrink-0 cursor-pointer rounded-full border border-destructive/30 px-3 py-1 font-medium text-[12px] text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)"
+                      onClick={onRetryCards}
+                      type="button"
+                    >
+                      Retry
+                    </button>
+                  ) : null}
+                </div>
+              ) : isLoading ? (
+                <div className="flex flex-col gap-2">
+                  {[1, 2, 3].map((n) => (
+                    <div
+                      className="ab-action-card h-[88px] animate-pulse rounded-[14px] p-3.5 motion-reduce:animate-none"
+                      key={n}
+                    />
+                  ))}
+                </div>
+              ) : visibleCards.length === 0 ? (
+                filter !== "all" ? (
+                  <div className="px-1 pt-0.5">
+                    <button
+                      className="cursor-pointer text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
+                      onClick={() => setFilter("all")}
+                      type="button"
+                    >
+                      Show all
+                    </button>
+                  </div>
+                ) : filterCounts.done > 0 ? (
+                  <div className="px-1 pt-0.5">
+                    <button
+                      className="cursor-pointer text-[12px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
+                      onClick={() => setFilter("done")}
+                      type="button"
+                    >
+                      View {filterCounts.done} done
+                    </button>
+                  </div>
+                ) : null
+              ) : (
+                <section
+                  aria-label="Action cards"
+                  className="flex flex-col gap-2"
+                >
+                  {visibleCards.map((card) => (
+                    <ActionCard
+                      bot={botsById[card.botId]}
+                      card={card}
+                      defaultExpanded={Boolean(
+                        initialCardId && card.id === initialCardId,
+                      )}
+                      highlighted={Boolean(
+                        initialCardId && card.id === initialCardId,
+                      )}
+                      key={card.id}
+                      liveSteer={liveSteers[card.id]}
+                      onOpenChat={onOpenChat}
+                      onOpenMissionControl={onOpenMissionControl}
+                      onResolve={onResolve}
+                      onSteer={onSteer}
+                      resolving={resolvingCardId === card.id}
+                    />
+                  ))}
+                </section>
+              )}
+            </div>
+
+            {/* Right Column — OS Home Widgets */}
+            <aside
+              aria-label="Workspace widgets"
+              className="flex min-w-0 flex-col gap-4"
+            >
+              {/* Recent Pages (2x2 tempered tiles) */}
+              <section
+                aria-label="Recent Pages"
+                className="flex flex-col gap-2"
+              >
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="text-[11px] font-semibold tracking-[0.06em] text-foreground/65 uppercase">
+                    Recent Pages
+                  </h2>
+                  {!artifactsLoading &&
+                  !artifactsError &&
+                  recentArtifacts.length > 0 &&
+                  onTogglePages ? (
+                    <button
+                      className="cursor-pointer rounded-md px-1 text-[11.5px] font-medium text-foreground/65 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)"
+                      onClick={onTogglePages}
+                      type="button"
+                    >
+                      All
+                    </button>
+                  ) : null}
+                </div>
+
+                {artifactsError ? (
+                  <div
+                    className="liquid-surface flex items-center justify-between gap-3 rounded-[16px] border-destructive/30 px-3.5 py-3 text-[12.5px] text-destructive backdrop-blur-md"
+                    role="alert"
+                  >
+                    <span className="min-w-0 truncate">{artifactsError}</span>
+                    {onRetryArtifacts ? (
+                      <button
+                        className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
+                        onClick={onRetryArtifacts}
+                        type="button"
+                      >
+                        Retry
+                      </button>
+                    ) : null}
+                  </div>
+                ) : artifactsLoading ? (
+                  <div
+                    aria-label="Loading recent pages"
+                    className="grid grid-cols-2 gap-2.5"
+                    role="status"
+                  >
+                    {[1, 2, 3, 4].map((n) => (
+                      <div
+                        className="liquid-surface h-[104px] animate-pulse rounded-[16px] motion-reduce:animate-none"
+                        key={n}
+                      />
+                    ))}
+                  </div>
+                ) : recentArtifacts.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {recentArtifacts.map((artifact) => (
+                      <button
+                        className="liquid-card liquid-card-interactive flex min-h-[104px] cursor-pointer flex-col items-start justify-between gap-2.5 rounded-[16px] p-3.5 text-left backdrop-blur-md"
+                        key={artifact.id}
+                        onClick={() => onOpenArtifact?.(artifact.id)}
+                        type="button"
+                      >
+                        <span className="inline-flex size-8 items-center justify-center rounded-[10px] bg-foreground/[0.06] text-foreground/85">
+                          <ArtifactIcon
+                            className="size-4"
+                            icon={artifact.icon}
+                            kind={artifact.kind}
+                          />
+                        </span>
+                        <div className="w-full min-w-0">
+                          <div className="truncate text-[13px] font-medium text-foreground leading-snug">
+                            {artifact.title}
+                          </div>
+                          <div className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
+                            {artifactKindLabel(artifact.kind)} · v
+                            {artifact.latestVersion}
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
                   <button
-                    className="cursor-pointer rounded-md px-1 text-[11.5px] font-medium text-foreground/65 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)"
+                    className="liquid-card liquid-card-interactive flex w-full cursor-pointer items-center justify-between gap-3 rounded-[16px] px-3.5 py-3 text-left backdrop-blur-md"
                     onClick={onTogglePages}
                     type="button"
                   >
-                    All
-                  </button>
-                ) : null}
-              </div>
-
-              {artifactsError ? (
-                <div
-                  className="liquid-surface flex items-center justify-between gap-3 rounded-[16px] border-destructive/30 px-3.5 py-3 text-[12.5px] text-destructive backdrop-blur-md"
-                  role="alert"
-                >
-                  <span className="min-w-0 truncate">{artifactsError}</span>
-                  {onRetryArtifacts ? (
-                    <button
-                      className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
-                      onClick={onRetryArtifacts}
-                      type="button"
-                    >
-                      Retry
-                    </button>
-                  ) : null}
-                </div>
-              ) : artifactsLoading ? (
-                <div
-                  aria-label="Loading recent pages"
-                  className="grid grid-cols-2 gap-2.5"
-                  role="status"
-                >
-                  {[1, 2, 3, 4].map((n) => (
-                    <div
-                      className="liquid-surface h-[104px] animate-pulse rounded-[16px] motion-reduce:animate-none"
-                      key={n}
-                    />
-                  ))}
-                </div>
-              ) : recentArtifacts.length > 0 ? (
-                <div className="grid grid-cols-2 gap-2.5">
-                  {recentArtifacts.map((artifact) => (
-                    <button
-                      className="liquid-card liquid-card-interactive flex min-h-[104px] cursor-pointer flex-col items-start justify-between gap-2.5 rounded-[16px] p-3.5 text-left backdrop-blur-md"
-                      key={artifact.id}
-                      onClick={() => onOpenArtifact?.(artifact.id)}
-                      type="button"
-                    >
-                      <span className="inline-flex size-8 items-center justify-center rounded-[10px] bg-foreground/[0.06] text-foreground/85">
-                        <ArtifactIcon
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-foreground/[0.06] text-foreground/85">
+                        <IconStack2
+                          aria-hidden="true"
                           className="size-4"
-                          icon={artifact.icon}
-                          kind={artifact.kind}
+                          stroke={1.75}
                         />
                       </span>
-                      <div className="w-full min-w-0">
-                        <div className="truncate text-[13px] font-medium text-foreground leading-snug">
-                          {artifact.title}
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-medium text-foreground leading-tight">
+                          Open Pages
                         </div>
-                        <div className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
-                          {artifactKindLabel(artifact.kind)} · v
-                          {artifact.latestVersion}
+                        <div className="truncate text-[11.5px] text-muted-foreground leading-snug">
+                          Widgets, docs & sheets
                         </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <button
-                  className="liquid-card liquid-card-interactive flex w-full cursor-pointer items-center justify-between gap-3 rounded-[16px] px-3.5 py-3 text-left backdrop-blur-md"
-                  onClick={onTogglePages}
-                  type="button"
-                >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-foreground/[0.06] text-foreground/85">
-                      <IconStack2
-                        aria-hidden="true"
-                        className="size-4"
-                        stroke={1.75}
-                      />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-medium text-foreground leading-tight">
-                        Open Pages
-                      </div>
-                      <div className="truncate text-[11.5px] text-muted-foreground leading-snug">
-                        Widgets, docs & sheets
                       </div>
                     </div>
-                  </div>
-                  <IconChevronRight
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground/70"
-                    stroke={1.75}
-                  />
-                </button>
-              )}
-            </section>
+                    <IconChevronRight
+                      aria-hidden="true"
+                      className="size-4 shrink-0 text-muted-foreground/70"
+                      stroke={1.75}
+                    />
+                  </button>
+                )}
+              </section>
 
-            {/* Live Bots Widget */}
-            <section aria-label="Live Bots" className="flex flex-col gap-2">
-              <div className="flex items-center justify-between px-1">
-                <h2 className="text-[11px] font-semibold tracking-[0.06em] text-foreground/65 uppercase">
-                  Bots
-                </h2>
-                {!botsLoading && !botsError && bots && bots.length > 0 ? (
-                  <span className="font-mono text-[11px] text-foreground/55 tabular-nums">
-                    {bots.length}
-                  </span>
-                ) : null}
-              </div>
-
-              {botsError ? (
-                <div
-                  className="liquid-surface flex items-center justify-between gap-3 rounded-[16px] border-destructive/30 px-3.5 py-3 text-[12.5px] text-destructive backdrop-blur-md"
-                  role="alert"
-                >
-                  <span className="min-w-0 truncate">{botsError}</span>
-                  {onRetryBots ? (
-                    <button
-                      className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
-                      onClick={onRetryBots}
-                      type="button"
-                    >
-                      Retry
-                    </button>
+              {/* Live Bots Widget */}
+              <section aria-label="Live Bots" className="flex flex-col gap-2">
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="text-[11px] font-semibold tracking-[0.06em] text-foreground/65 uppercase">
+                    Bots
+                  </h2>
+                  {!botsLoading && !botsError && bots && bots.length > 0 ? (
+                    <span className="font-mono text-[11px] text-foreground/55 tabular-nums">
+                      {bots.length}
+                    </span>
                   ) : null}
                 </div>
-              ) : botsLoading ? (
-                <div
-                  aria-label="Loading Bots"
-                  className="liquid-surface flex flex-col gap-1.5 rounded-[16px] p-2 backdrop-blur-md"
-                  role="status"
-                >
-                  {[1, 2, 3].map((n) => (
-                    <div
-                      className="h-11 animate-pulse rounded-[12px] bg-foreground/[0.06] motion-reduce:animate-none"
-                      key={n}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="liquid-surface rounded-[16px] p-1.5 backdrop-blur-md">
-                  {liveBots.length === 0 ? (
-                    <div className="px-3 py-2.5 text-[12px] text-muted-foreground">
-                      No Bots in this workspace yet.
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-0.5">
-                      {liveBots.map((bot) => {
-                        const isBusy = Boolean(busyBotIds?.has(bot.id));
-                        return (
-                          <button
-                            className="flex w-full cursor-pointer items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-left transition-colors duration-fast hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
-                            key={bot.id}
-                            onClick={() => onOpenBotChat?.(bot.id)}
-                            type="button"
-                          >
-                            <ChannelAvatar
-                              participantIds={[bot.id]}
-                              size={28}
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate text-[13px] font-medium text-foreground leading-tight">
-                                {bot.name}
-                              </div>
-                              <div className="truncate text-[11px] text-muted-foreground leading-snug">
-                                {bot.title?.trim() ||
-                                  bot.roleDescription?.trim() ||
-                                  "Ready"}
-                              </div>
-                            </div>
-                            {isBusy ? (
-                              <span
-                                aria-label="Running"
-                                className="size-1.5 shrink-0 rounded-full bg-emerald-500"
-                                role="status"
+
+                {botsError ? (
+                  <div
+                    className="liquid-surface flex items-center justify-between gap-3 rounded-[16px] border-destructive/30 px-3.5 py-3 text-[12.5px] text-destructive backdrop-blur-md"
+                    role="alert"
+                  >
+                    <span className="min-w-0 truncate">{botsError}</span>
+                    {onRetryBots ? (
+                      <button
+                        className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground transition-colors hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
+                        onClick={onRetryBots}
+                        type="button"
+                      >
+                        Retry
+                      </button>
+                    ) : null}
+                  </div>
+                ) : botsLoading ? (
+                  <div
+                    aria-label="Loading Bots"
+                    className="liquid-surface flex flex-col gap-1.5 rounded-[16px] p-2 backdrop-blur-md"
+                    role="status"
+                  >
+                    {[1, 2, 3].map((n) => (
+                      <div
+                        className="h-11 animate-pulse rounded-[12px] bg-foreground/[0.06] motion-reduce:animate-none"
+                        key={n}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="liquid-surface rounded-[16px] p-1.5 backdrop-blur-md">
+                    {liveBots.length === 0 ? (
+                      <div className="px-3 py-2.5 text-[12px] text-muted-foreground">
+                        No Bots in this workspace yet.
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-0.5">
+                        {liveBots.map((bot) => {
+                          const isBusy = Boolean(busyBotIds?.has(bot.id));
+                          return (
+                            <button
+                              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-left transition-colors duration-fast hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
+                              key={bot.id}
+                              onClick={() => onOpenBotChat?.(bot.id)}
+                              type="button"
+                            >
+                              <ChannelAvatar
+                                participantIds={[bot.id]}
+                                size={28}
                               />
-                            ) : null}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
-          </aside>
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-[13px] font-medium text-foreground leading-tight">
+                                  {bot.name}
+                                </div>
+                                <div className="truncate text-[11px] text-muted-foreground leading-snug">
+                                  {bot.title?.trim() ||
+                                    bot.roleDescription?.trim() ||
+                                    "Ready"}
+                                </div>
+                              </div>
+                              {isBusy ? (
+                                <span
+                                  aria-label="Running"
+                                  className="size-1.5 shrink-0 rounded-full bg-emerald-500"
+                                  role="status"
+                                />
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </section>
+            </aside>
+          </div>
         </div>
       </div>
 
@@ -626,6 +633,7 @@ export function ActionBoardPage({
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
+  const currentUserQuery = useQuery(currentUserQueryOptions());
   const cardsQuery = useQuery(
     actionCardsQueryOptions({ includeResolved: true }),
   );
@@ -781,6 +789,7 @@ export function ActionBoardPage({
       }
       showSidebarToggle={showSidebarToggle}
       toast={toast}
+      userName={currentUserQuery.data?.name ?? undefined}
     />
   );
 }

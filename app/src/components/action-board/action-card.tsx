@@ -1,29 +1,17 @@
 import type {
   ActionCardDataRow,
-  ActionCardIcon,
   ActionCard as ActionCardModel,
   ActionCardPreview,
   ResolveActionCardInput,
 } from "@openbot/shared/action-card";
 import {
-  IconAlertCircle,
   IconAlertTriangle,
-  IconCalendar,
   IconCheck,
   IconChevronDown,
-  IconCode,
-  IconCreditCard,
-  IconDatabase,
   IconFileText,
-  IconGitPullRequest,
   IconLock,
-  IconMail,
-  IconMessage,
   IconMessageCircle,
-  IconRobot,
   IconRotate2,
-  IconSearch,
-  IconShieldCheck,
   IconTerminal2,
 } from "@tabler/icons-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -80,95 +68,25 @@ function formatRelativeAge(isoDate: string): string {
   return `${diffDay}d`;
 }
 
-function StepIcon({ kind }: { kind: ActionCardIcon }) {
-  const map: Record<
-    ActionCardIcon,
-    { bg: string; fg: string; icon: React.ReactNode }
-  > = {
-    email: {
-      bg: "bg-foreground/8",
-      fg: "text-foreground",
-      icon: <IconMail className="size-3.5" stroke={2} />,
-    },
-    message: {
-      bg: "bg-teal-500/14",
-      fg: "text-teal-600 dark:text-teal-400",
-      icon: <IconMessage className="size-3.5" stroke={2} />,
-    },
-    code: {
-      bg: "bg-sky-500/14",
-      fg: "text-sky-600 dark:text-sky-400",
-      icon: <IconCode className="size-3.5" stroke={2} />,
-    },
-    pr: {
-      bg: "bg-sky-500/14",
-      fg: "text-sky-600 dark:text-sky-400",
-      icon: <IconGitPullRequest className="size-3.5" stroke={2} />,
-    },
-    terminal: {
-      bg: "bg-foreground/8",
-      fg: "text-foreground",
-      icon: <IconTerminal2 className="size-3.5" stroke={2} />,
-    },
-    artifact: {
-      bg: "bg-indigo-500/14",
-      fg: "text-indigo-600 dark:text-indigo-400",
-      icon: <IconFileText className="size-3.5" stroke={2} />,
-    },
-    approval: {
-      bg: "bg-emerald-500/14",
-      fg: "text-emerald-600 dark:text-emerald-400",
-      icon: <IconShieldCheck className="size-3.5" stroke={2} />,
-    },
-    database: {
-      bg: "bg-violet-500/14",
-      fg: "text-violet-600 dark:text-violet-400",
-      icon: <IconDatabase className="size-3.5" stroke={2} />,
-    },
-    search: {
-      bg: "bg-sky-500/14",
-      fg: "text-sky-600 dark:text-sky-400",
-      icon: <IconSearch className="size-3.5" stroke={2} />,
-    },
-    calendar: {
-      bg: "bg-teal-500/14",
-      fg: "text-teal-600 dark:text-teal-400",
-      icon: <IconCalendar className="size-3.5" stroke={2} />,
-    },
-    payment: {
-      bg: "bg-emerald-500/14",
-      fg: "text-emerald-600 dark:text-emerald-400",
-      icon: <IconCreditCard className="size-3.5" stroke={2} />,
-    },
-    warning: {
-      bg: "bg-amber-500/15",
-      fg: "text-amber-600 dark:text-amber-400",
-      icon: <IconAlertTriangle className="size-3.5" stroke={2} />,
-    },
-    error: {
-      bg: "bg-destructive/15",
-      fg: "text-destructive",
-      icon: <IconAlertCircle className="size-3.5" stroke={2} />,
-    },
-    bot: {
-      bg: "bg-[var(--ring)]/14",
-      fg: "text-[var(--ring)]",
-      icon: <IconRobot className="size-3.5" stroke={2} />,
-    },
-  };
-
-  const spec = map[kind];
-  return (
-    <span
-      className={cn(
-        "relative grid size-[26px] shrink-0 place-items-center rounded-full ring-2 ring-background dark:ring-card",
-        spec.bg,
-        spec.fg,
-      )}
-    >
-      {spec.icon}
-    </span>
-  );
+function cardStatusBadge(
+  card: Pick<ActionCardWithBackgroundAgent, "status" | "stopReason">,
+): { label: string; tone: "danger" | "warn" | "info" } | null {
+  if (card.status === "failed" || card.stopReason === "failed") {
+    return { label: "Failed", tone: "danger" };
+  }
+  if (card.stopReason === "blocked" || card.stopReason === "stalled") {
+    return { label: "Blocked", tone: "danger" };
+  }
+  if (card.stopReason === "review") {
+    return { label: "Review", tone: "warn" };
+  }
+  if (card.status === "needs_you") {
+    return { label: "Needs you", tone: "warn" };
+  }
+  if (card.status === "working") {
+    return { label: "Working", tone: "info" };
+  }
+  return null;
 }
 
 function rowExpandCount(row: ActionCardDataRow): number | null {
@@ -482,7 +400,7 @@ function PreviewBlock({
         </div>
         {channelId && onOpenChat ? (
           <button
-            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--glass-hairline)] bg-background/80 px-3 text-[12px] font-medium text-foreground transition-colors hover:bg-secondary"
+            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--glass-hairline)] bg-background/80 px-2.5 text-[12px] font-medium text-foreground transition-colors hover:bg-secondary"
             onClick={() => onOpenChat(channelId)}
             type="button"
           >
@@ -721,12 +639,12 @@ export function ActionCard({
     const isRejected = card.resolution?.outcome === "rejected";
     return (
       <article
-        className="ab-action-card rounded-[16px] px-[18px] py-[13px]"
+        className="ab-action-card rounded-[14px] px-3.5 py-2"
         data-card-id={card.id}
         data-resolved="true"
       >
-        <div className="flex items-center justify-between gap-3 text-[12.5px]">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="flex items-center justify-between gap-2.5 text-[12px]">
+          <div className="flex min-w-0 items-center gap-2">
             <span
               className={cn(
                 "inline-flex shrink-0 items-center gap-1 font-medium",
@@ -738,7 +656,7 @@ export function ActionCard({
               <IconCheck className="size-3.5" stroke={2.4} />
               {card.resolution?.verb ?? (isRejected ? "Dismissed" : "Done")}
             </span>
-            <span className="shrink-0 font-mono text-[11.5px] text-muted-foreground">
+            <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
               {card.ref}
             </span>
             <span className="truncate text-muted-foreground">
@@ -747,7 +665,7 @@ export function ActionCard({
           </div>
           {!isNonUndoableActionCard(card) ? (
             <button
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
+              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
               disabled={resolving}
               onClick={() => onResolve(card.id, { outcome: "undo" })}
               type="button"
@@ -769,166 +687,143 @@ export function ActionCard({
       : card.status === "needs_you"
         ? "warn"
         : undefined;
+  const statusBadge = cardStatusBadge(card);
 
   return (
     <article
       className={cn(
-        "ab-action-card flex min-w-0 flex-col rounded-[16px] px-[20px] pt-[18px] pb-[14px] sm:px-[22px]",
+        "ab-action-card flex min-w-0 flex-col gap-1.5 rounded-[14px] px-3.5 py-2.5",
         highlighted && "ring-2 ring-[var(--focus-ring)]",
       )}
       data-card-id={card.id}
       data-expanded={expanded}
     >
-      {/* Band 1: Borderless Top Meta Band */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3.5">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <div className="relative shrink-0">
-            <BotOSAvatar
-              avatarDesign={bot?.avatarDesign}
-              botId={card.botId}
-              danceOnly
-              name={botName}
-              seed={botSeed}
-              size={34}
-              working={isDancing}
+      {/* Ultra-tight single-row Header: 22px Bot avatar + 1-line bold title + compact status badge + ref + relative time */}
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="relative shrink-0">
+          <BotOSAvatar
+            avatarDesign={bot?.avatarDesign}
+            botId={card.botId}
+            danceOnly
+            name={botName}
+            seed={botSeed}
+            size={22}
+            working={isDancing}
+          />
+          {attentionTone ? (
+            <span
+              aria-hidden="true"
+              className={cn(
+                "absolute -top-0.5 -right-0.5 size-[7px] rounded-full ring-2 ring-background dark:ring-card",
+                attentionTone === "danger" ? "bg-destructive" : "bg-amber-500",
+              )}
             />
-            {attentionTone ? (
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "absolute -top-0.5 -right-0.5 size-[9px] rounded-full ring-2 ring-background dark:ring-card",
-                  attentionTone === "danger"
-                    ? "bg-destructive"
-                    : "bg-amber-500",
-                )}
-              />
-            ) : null}
-          </div>
-
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <span className="shrink-0 font-mono text-[11.5px] font-medium tracking-[-0.01em] text-foreground">
-              {card.ref}
-            </span>
-            {isBackgroundAgentCard(card) ? (
-              <span
-                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_oklab,var(--ring)_14%,transparent)] px-2 py-0.5 font-medium text-[11px] text-[color-mix(in_oklab,var(--ring)_76%,var(--foreground))] dark:bg-[color-mix(in_oklab,var(--ring)_18%,transparent)] dark:text-[color-mix(in_oklab,var(--ring)_78%,white)]"
-                data-slot="action-card-bga-badge"
-              >
-                <IconTerminal2 className="size-3" stroke={2} />
-                Background agent
-              </span>
-            ) : null}
-            {card.topic ? (
-              <span className="max-w-[165px] truncate rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-2 py-0.5 text-[11.5px] font-medium text-muted-foreground">
-                {card.topic}
-              </span>
-            ) : null}
-          </div>
+          ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2.5">
-          {card.stage ? (
-            <div
-              aria-label={`Stage ${card.stage.step} of ${card.stage.total}: ${card.stage.label}`}
-              aria-valuemax={card.stage.total}
-              aria-valuemin={1}
-              aria-valuenow={card.stage.step}
-              className="inline-flex items-center gap-1.5"
-              role="progressbar"
-            >
-              <div className="inline-flex items-center gap-[3px]">
-                {Array.from({ length: card.stage.total }, (_, n) => n + 1).map(
-                  (stepNum) => (
-                    <span
-                      className={cn(
-                        "h-[3.5px] w-[10px] rounded-full transition-colors duration-200",
-                        stepNum <= (card.stage?.step ?? 0)
-                          ? "bg-[var(--ring)]"
-                          : "bg-foreground/12",
-                      )}
-                      key={`${card.id}-seg-${stepNum}`}
-                    />
-                  ),
-                )}
-              </div>
-              <span className="hidden text-[11.5px] font-medium text-muted-foreground sm:inline">
-                {card.stage.label}
-              </span>
-            </div>
-          ) : null}
+        <h3 className="m-0 min-w-0 flex-1 truncate text-[13.5px] leading-snug font-semibold tracking-[-0.01em] text-foreground">
+          {card.headline}
+        </h3>
 
-          <span className="font-mono text-[11.5px] tabular-nums text-muted-foreground">
+        <div className="flex shrink-0 items-center gap-1.5">
+          {statusBadge ? (
+            <span
+              className={cn(
+                "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10.5px] leading-none font-medium",
+                statusBadge.tone === "danger" &&
+                  "bg-destructive/12 text-destructive",
+                statusBadge.tone === "warn" &&
+                  "bg-amber-500/14 text-amber-600 dark:text-amber-400",
+                statusBadge.tone === "info" &&
+                  "bg-[var(--ring)]/14 text-[var(--ring)]",
+              )}
+            >
+              {statusBadge.label}
+            </span>
+          ) : null}
+          {isBackgroundAgentCard(card) ? (
+            <span
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_oklab,var(--ring)_14%,transparent)] px-1.5 py-0.5 text-[10.5px] leading-none font-medium text-[color-mix(in_oklab,var(--ring)_76%,var(--foreground))] dark:bg-[color-mix(in_oklab,var(--ring)_18%,transparent)] dark:text-[color-mix(in_oklab,var(--ring)_78%,white)]"
+              data-slot="action-card-bga-badge"
+            >
+              <IconTerminal2 className="size-2.5" stroke={2} />
+              <span>BGA</span>
+            </span>
+          ) : null}
+          <span className="shrink-0 font-mono text-[10.5px] text-muted-foreground">
+            {card.ref}
+          </span>
+          <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
             {formatRelativeAge(card.updatedAt)}
           </span>
         </div>
       </div>
 
-      {/* Band 2: Headline Band + Summary + Optional Recommendation & Verification */}
-      <div className="flex min-w-0 flex-col gap-1.5 pb-3.5">
-        <div className="flex min-w-0 items-start gap-2.5">
-          {card.icons && card.icons.length > 0 ? (
-            <div className="inline-flex shrink-0 items-center pt-0.5 [&>span+span]:-ml-1.5">
-              {Array.from(new Set(card.icons)).map((iconKind) => (
-                <StepIcon key={`${card.id}-ic-${iconKind}`} kind={iconKind} />
-              ))}
-            </div>
+      {/* Compact 1-2 line summary preview (click to expand/collapse) */}
+      {card.summary ? (
+        <button
+          aria-expanded={expanded}
+          className="block w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-[6px]"
+          onClick={() => setExpanded((prev) => !prev)}
+          type="button"
+        >
+          <p
+            className={cn(
+              "m-0 text-[12.5px] leading-[1.4] text-muted-foreground",
+              !expanded && "line-clamp-2",
+            )}
+          >
+            {card.summary}
+          </p>
+        </button>
+      ) : null}
+
+      {card.recommendation || card.verification ? (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+          {card.verification ? (
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 font-medium",
+                card.verification.passed
+                  ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                  : "bg-amber-500/12 text-amber-600 dark:text-amber-400",
+              )}
+            >
+              {card.verification.passed ? (
+                <IconCheck className="size-3" stroke={2.4} />
+              ) : (
+                <IconAlertTriangle className="size-3" stroke={2.1} />
+              )}
+              <span>{card.verification.summary}</span>
+            </span>
           ) : null}
-          <h3 className="m-0 min-w-0 text-[15.5px] leading-[1.32] font-medium tracking-[-0.015em] text-foreground">
-            {card.headline}
-          </h3>
-        </div>
-        <p className="m-0 line-clamp-2 text-[12.75px] leading-[1.45] text-muted-foreground">
-          {card.summary}
-        </p>
-
-        {card.recommendation || card.verification ? (
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px]">
-            {card.verification ? (
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium",
-                  card.verification.passed
-                    ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                    : "bg-amber-500/12 text-amber-600 dark:text-amber-400",
-                )}
-              >
-                {card.verification.passed ? (
-                  <IconCheck className="size-3" stroke={2.4} />
-                ) : (
-                  <IconAlertTriangle className="size-3" stroke={2.1} />
-                )}
-                <span>{card.verification.summary}</span>
-              </span>
-            ) : null}
-            {card.recommendation ? (
-              <span className="min-w-0 truncate text-muted-foreground">
-                {card.recommendation}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
-      {/* Band 3: Flexible Tonal Data Band (up to 8 rows with kv / body / table accordions) */}
-      {card.rows.length > 0 ? (
-        <div className="mb-3 flex flex-col gap-0.5 rounded-[12px] border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] p-1.5">
-          {card.rows.map((row) => (
-            <DataRowItem
-              isOpen={Boolean(openRows[row.key])}
-              key={`${card.id}-row-${row.key}`}
-              onToggle={() => toggleRow(row.key)}
-              row={row}
-            />
-          ))}
+          {card.recommendation ? (
+            <span className="min-w-0 truncate text-muted-foreground">
+              {card.recommendation}
+            </span>
+          ) : null}
         </div>
       ) : null}
 
-      {/* Full-Card Smooth 0fr -> 1fr Accordion ("Open for details") */}
+      {/* Full-Card Smooth 0fr -> 1fr Accordion (rows, safety floor, preview, & actions) */}
       <div className="ab-accordion" data-open={expanded}>
         <div className="ab-accordion-inner">
-          <div className="flex flex-col gap-3 pt-0.5 pb-3">
+          <div className="flex flex-col gap-2.5 pt-1 pb-1.5">
+            {card.rows.length > 0 ? (
+              <div className="flex flex-col gap-0.5 rounded-[10px] border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] p-1.5">
+                {card.rows.map((row) => (
+                  <DataRowItem
+                    isOpen={Boolean(openRows[row.key])}
+                    key={`${card.id}-row-${row.key}`}
+                    onToggle={() => toggleRow(row.key)}
+                    row={row}
+                  />
+                ))}
+              </div>
+            ) : null}
+
             {card.safetyFloor ? (
-              <div className="flex items-start gap-2 rounded-[10px] border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[12px] leading-[1.45] text-amber-700 dark:text-amber-300">
+              <div className="flex items-start gap-2 rounded-[10px] border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-[12px] leading-[1.4] text-amber-700 dark:text-amber-300">
                 <IconLock className="mt-0.5 size-3.5 shrink-0" />
                 <span>{card.safetyFloor}</span>
               </div>
@@ -944,7 +839,7 @@ export function ActionCard({
               />
             ) : null}
 
-            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               <SlideToConfirm
                 disabled={resolving}
                 label={card.ctaLabel}
@@ -958,7 +853,7 @@ export function ActionCard({
                 }
               />
               <button
-                className="inline-flex h-10 cursor-pointer items-center justify-center rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-4 text-[12.5px] font-medium text-muted-foreground transition-colors hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
+                className="inline-flex h-7 cursor-pointer items-center justify-center rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:border-destructive/30 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
                 disabled={resolving}
                 onClick={() => onResolve(card.id, { outcome: "rejected" })}
                 type="button"
@@ -967,23 +862,23 @@ export function ActionCard({
               </button>
               {isBackgroundAgentCard(card) && onOpenMissionControl ? (
                 <button
-                  className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-3.5 text-[12.5px] font-medium text-muted-foreground transition-colors hover:border-foreground/20 hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                  className="inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:border-foreground/20 hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                   onClick={onOpenMissionControl}
                   type="button"
                 >
-                  <IconTerminal2 className="size-3.5" />
+                  <IconTerminal2 className="size-3" />
                   <span>Mission Control</span>
                 </button>
               ) : null}
               {card.channelId && onOpenChat ? (
                 <button
-                  className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-3.5 text-[12.5px] font-medium text-muted-foreground transition-colors hover:border-foreground/20 hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                  className="inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:border-foreground/20 hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                   onClick={() => {
                     if (card.channelId) onOpenChat(card.channelId);
                   }}
                   type="button"
                 >
-                  <IconMessageCircle className="size-3.5" />
+                  <IconMessageCircle className="size-3" />
                   <span>Open chat</span>
                 </button>
               ) : null}
@@ -997,7 +892,7 @@ export function ActionCard({
         <div className="ab-accordion-inner">
           {showTextFallback ? (
             <form
-              className="mb-1.5 flex items-center gap-2 px-0.5"
+              className="mb-1 flex items-center gap-2 px-0.5"
               onSubmit={(event) => {
                 event.preventDefault();
                 dispatchPrompt(draftPrompt);
@@ -1023,10 +918,10 @@ export function ActionCard({
           ) : (
             <div
               aria-live="polite"
-              className="ab-rolling-viewport mb-1.5 px-0.5 text-sm leading-[1.45] text-muted-foreground"
+              className="ab-rolling-viewport mb-1 px-0.5 text-sm leading-[1.45] text-muted-foreground"
               ref={rollingRef}
             >
-              <div className="py-1.5">
+              <div className="py-1">
                 {listening && !interimSpeech ? (
                   <span className="chat-shimmer-label">Listening…</span>
                 ) : null}
@@ -1057,26 +952,60 @@ export function ActionCard({
         </div>
       </div>
 
-      {/* Band 4: Quiet Footer + Clean 32px White Circle Voice Button */}
-      <div className="mt-auto flex items-center justify-between gap-2.5 pt-1">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[12px] text-muted-foreground">
+      {/* Compact Footer Row */}
+      <div className="mt-auto flex items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[11.5px] text-muted-foreground">
           {card.safetyFloor ? (
-            <IconLock className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <IconLock className="size-3 shrink-0 text-amber-600 dark:text-amber-400" />
           ) : null}
           <span className="truncate">{card.recipientLabel ?? botName}</span>
+          {card.topic ? (
+            <span className="max-w-[130px] truncate rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] px-1.5 py-0.5 text-[10.5px] leading-none text-muted-foreground">
+              {card.topic}
+            </span>
+          ) : null}
+          {card.stage ? (
+            <div
+              aria-label={`Stage ${card.stage.step} of ${card.stage.total}: ${card.stage.label}`}
+              aria-valuemax={card.stage.total}
+              aria-valuemin={1}
+              aria-valuenow={card.stage.step}
+              className="hidden items-center gap-1 sm:inline-flex"
+              role="progressbar"
+            >
+              <div className="inline-flex items-center gap-[2px]">
+                {Array.from({ length: card.stage.total }, (_, n) => n + 1).map(
+                  (stepNum) => (
+                    <span
+                      className={cn(
+                        "h-[3px] w-[8px] rounded-full transition-colors duration-200",
+                        stepNum <= (card.stage?.step ?? 0)
+                          ? "bg-[var(--ring)]"
+                          : "bg-foreground/12",
+                      )}
+                      key={`${card.id}-seg-${stepNum}`}
+                    />
+                  ),
+                )}
+              </div>
+              <span className="text-[10.5px] font-medium text-muted-foreground">
+                {card.stage.label}
+              </span>
+            </div>
+          ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             aria-expanded={expanded}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
             onClick={() => setExpanded((prev) => !prev)}
             type="button"
           >
-            <span>{expanded ? "Hide details" : "Open for details"}</span>
+            <span>{expanded ? "Hide" : "Details"}</span>
             <IconChevronDown
               className={cn(
-                "size-3.5 transition-transform duration-200 ease-out",
+                "size-3 transition-transform duration-200 ease-out",
                 expanded && "rotate-180",
               )}
               stroke={2}
