@@ -160,6 +160,9 @@ describe("curated flat artifact icon registry", () => {
     const addTabButton = view.getByRole("button", { name: "Open tab" });
 
     // Active tab gets soft full-rounded pill; inactive tabs stay bare with no resting background fill.
+    const browserTabPill = browserTab.closest(
+      '[data-slot="computer-tab-pill"]',
+    );
     const activeTabPill = activeTab.closest('[data-slot="artifact-tab-pill"]');
     const legacyTabPill = legacyTab.closest('[data-slot="artifact-tab-pill"]');
     expect(activeTab.getAttribute("aria-selected")).toBe("true");
@@ -168,7 +171,8 @@ describe("curated flat artifact icon registry", () => {
 
     expect(browserTab.getAttribute("aria-selected")).toBe("false");
     expect(browserTab.className).not.toContain("bg-foreground/");
-    expect(browserTab.className).toContain("text-muted-foreground");
+    expect(browserTabPill?.className).not.toContain("bg-foreground/[0.11]");
+    expect(browserTabPill?.className).toContain("text-muted-foreground");
 
     expect(legacyTab.getAttribute("aria-selected")).toBe("false");
     expect(legacyTab.className).not.toContain("bg-foreground/");

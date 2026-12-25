@@ -263,12 +263,14 @@ function StatefulPaneHarness({
   initialPinned,
   initialActiveTab,
   agentId,
+  enableLauncherFallback = false,
   onClose = () => {},
 }: {
   initialChannelId?: string;
   initialPinned: ArtifactSummary[];
   initialActiveTab: ArtifactPaneActiveTab;
   agentId?: string;
+  enableLauncherFallback?: boolean;
   onClose?: () => void;
 }) {
   const [channelId, setChannelId] = useState(initialChannelId);
@@ -300,6 +302,11 @@ function StatefulPaneHarness({
           setActiveTab({ kind: "artifact", artifactId: id })
         }
         onSelectBrowser={() => setActiveTab({ kind: "browser" })}
+        onSelectLauncher={
+          enableLauncherFallback
+            ? () => setActiveTab({ kind: "launcher" })
+            : undefined
+        }
         onSelectTerminal={() => setActiveTab({ kind: "terminal" })}
         pinnedArtifacts={pinned}
       />
@@ -1048,5 +1055,143 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     });
     expect(host.textContent).toContain("Decoded Title");
     expect(host.textContent).not.toContain("data:text/markdown;base64,");
+  });
+
+  test("hover close button on Browser and Terminal tabs hides them cleanly, switches to next tab or launcher, and + picker restores them", async () => {
+    const artA = makeSummary({ id: "art_a", title: "Widget A" });
+    installMockApi({ artifacts: [artA] });
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        initialActiveTab={{ kind: "browser" }}
+        initialPinned={[artA]}
+      />,
+    );
+
+    const closeBrowser = view.getByRole("button", { name: "Close Browser" });
+    // Close button is a sibling inside the pill wrapper, never nested inside the tab button.
+    expect(closeBrowser.closest('[role="tab"]')).toBeNull();
+    expect(closeBrowser.className).toContain("[@media(hover:none)]:opacity-70");
+    expect(closeBrowser.className).toContain("max-md:after:-inset-2.5");
+
+    // Clicking Close Browser hides the Browser tab and switches cleanly to the next pinned artifact.
+    fireEvent.click(closeBrowser);
+    await waitFor(() => {
+      expect(view.queryByRole("tab", { name: "Browser" })).toBeNull();
+      expect(
+        document
+          .querySelector('[data-artifact-instance="art_a"]')
+          ?.getAttribute("aria-hidden"),
+      ).toBe("false");
+    });
+
+    // Selecting Browser from `+` restores the Browser tab and makes it active again.
+    fireEvent.click(view.getByRole("button", { name: "Open tab" }));
+    const browserOption = await view.findByRole("menuitem", {
+      name: "Browser",
+    });
+    fireEvent.click(browserOption);
+    await waitFor(() => {
+      const restoredBrowser = view.getByRole("tab", { name: "Browser" });
+      expect(restoredBrowser.getAttribute("aria-selected")).toBe("true");
+    });
+
+    // Opening Terminal via `+` shows a closable Terminal tab; closing it hides Terminal and returns to Browser.
+    fireEvent.click(view.getByRole("button", { name: "Open tab" }));
+    const terminalOption = await view.findByRole("menuitem", {
+      name: "Terminal",
+    });
+    fireEvent.click(terminalOption);
+    const closeTerminal = await waitFor(() =>
+      view.getByRole("button", { name: "Close Terminal" }),
+    );
+    expect(closeTerminal.closest('[role="tab"]')).toBeNull();
+    // Unselected Browser tab hides its close button on hover:none touch devices.
+    expect(
+      view.getByRole("button", { name: "Close Browser" }).className,
+    ).toContain("[@media(hover:none)]:hidden");
+
+    fireEvent.click(closeTerminal);
+    await waitFor(() => {
+      expect(view.queryByRole("tab", { name: "Terminal" })).toBeNull();
+      expect(
+        view
+          .getByRole("tab", { name: "Browser" })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+    });
+
+    view.unmount();
+
+    // When no pinned artifacts exist, closing active Browser falls back to Empty Launcher if provided.
+    const launcherView = renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        enableLauncherFallback
+        initialActiveTab={{ kind: "browser" }}
+        initialPinned={[]}
+      />,
+    );
+    fireEvent.click(
+      launcherView.getByRole("button", { name: "Close Browser" }),
+    );
+    await waitFor(() => {
+      expect(launcherView.queryByRole("tab", { name: "Browser" })).toBeNull();
+      expect(
+        document.querySelector('[data-slot="artifact-pane-launcher"]'),
+      ).not.toBeNull();
+    });
+    launcherView.unmount();
+
+    // Without onSelectLauncher and with no pinned artifacts, closing active Browser calls onClose.
+    let closedCount = 0;
+    const closeFallbackView = renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        initialActiveTab={{ kind: "browser" }}
+        initialPinned={[]}
+        onClose={() => {
+          closedCount += 1;
+        }}
+      />,
+    );
+    fireEvent.click(
+      closeFallbackView.getByRole("button", { name: "Close Browser" }),
+    );
+    expect(closedCount).toBe(1);
+    closeFallbackView.unmount();
+  });
+
+  test("renders docked Activity tray with crisp Activity icon and reduced-motion chevron", async () => {
+    installMockApi({ artifacts: [] });
+
+    renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        initialActiveTab={{ kind: "browser" }}
+        initialPinned={[]}
+      />,
+    );
+
+    const tray = await waitFor(() => {
+      const el = document.querySelector('[data-slot="activity-tray"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+
+    const toggleButton = tray.querySelector("button");
+    expect(toggleButton).not.toBeNull();
+    expect(toggleButton?.textContent).toContain("Activity");
+
+    const activityIcon = tray.querySelector('[data-slot="activity-tray-icon"]');
+    expect(activityIcon).not.toBeNull();
+    expect(activityIcon?.tagName.toLowerCase()).toBe("svg");
+
+    const svgs = tray.querySelectorAll("button > svg");
+    expect(svgs.length).toBe(2);
+    expect(svgs[0]?.getAttribute("class")).toContain(
+      "motion-reduce:transition-none",
+    );
   });
 });

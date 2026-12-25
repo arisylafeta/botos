@@ -1,8 +1,4 @@
-import {
-  IconAlertCircle,
-  IconLayoutSidebarRightExpand,
-} from "@tabler/icons-react";
-import { SecondaryGlassButton } from "@/components/liquid";
+import { IconAlertCircle } from "@tabler/icons-react";
 import type { ArtifactKind } from "@/lib/artifacts";
 import { ArtifactIcon } from "./artifact-icon";
 
@@ -171,8 +167,8 @@ export function editedArtifactFromToolPart(part: {
 }
 
 /**
- * Crisp inline chat card for `tool-artifact_create`: displays title, kind (`Widget` / `Doc` / `Sheet`),
- * tabular version badge, and a 1-click "Open in Artifact Pane" button.
+ * Sleek single-line inline pill for `tool-artifact_create`: displays icon, truncated title,
+ * tabular version badge, and a compact 1-click "Open" button.
  */
 export function ArtifactCreateCard({
   part,
@@ -211,73 +207,62 @@ export function ArtifactCreateCard({
 
   return (
     <div
-      className="liquid-card my-2 flex w-full max-w-2xl items-center justify-between gap-3 rounded-card px-3.5 py-3"
+      className="my-1.5 flex flex-col items-start gap-1"
       data-artifact-id={artifactId || undefined}
       data-slot="artifact-create-card"
     >
-      <div className="flex min-w-0 items-center gap-3">
-        <div
-          className={`flex size-9 shrink-0 items-center justify-center rounded-full ${
-            failed
-              ? "bg-destructive/10 text-destructive"
-              : "bg-foreground/[0.06] text-foreground"
-          }`}
-        >
-          {failed ? (
-            <IconAlertCircle aria-hidden="true" className="size-4" />
-          ) : (
-            <ArtifactIcon
-              className="size-4"
-              icon={icon}
-              kind={kind}
-              stroke={1.75}
-            />
-          )}
-        </div>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="truncate font-medium text-foreground text-sm">
-              {title}
-            </span>
-            <span className="inline-flex items-center rounded-full bg-foreground/[0.06] px-2 py-0.5 font-medium text-[11px] text-muted-foreground">
-              {artifactKindLabel(kind)}
-            </span>
-            {!running && !failed ? (
-              <span className="inline-flex items-center rounded-full bg-foreground/[0.06] px-2 py-0.5 font-medium text-[11px] text-muted-foreground tabular-nums">
-                v{version}
-              </span>
-            ) : null}
-          </div>
-          {running ? (
-            <p className="tool-line-running mt-0.5 text-muted-foreground text-xs">
-              Creating {artifactKindLabel(kind).toLowerCase()}…
-            </p>
-          ) : failed ? (
-            <p className="mt-0.5 text-destructive text-xs" role="alert">
-              {errorMessage}
-            </p>
-          ) : collectionsCount > 0 ? (
-            <p className="mt-0.5 text-muted-foreground text-xs tabular-nums">
-              {collectionsCount} {collectionsCount === 1 ? "table" : "tables"}{" "}
-              ready
-            </p>
-          ) : null}
-        </div>
-      </div>
-
-      {!running && !failed && artifactId && onOpenArtifact ? (
-        <SecondaryGlassButton
-          className="shrink-0"
-          onClick={() => onOpenArtifact(artifactId)}
-          size="sm"
-        >
-          <IconLayoutSidebarRightExpand
+      <div
+        className={`inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1 text-xs leading-4 ${
+          failed
+            ? "border-destructive/40 bg-destructive/5 text-destructive"
+            : "border-hairline bg-muted/40 text-muted-foreground"
+        }`}
+      >
+        {failed ? (
+          <IconAlertCircle
             aria-hidden="true"
-            className="size-3.5"
+            className="size-3.5 shrink-0"
             stroke={1.75}
           />
-          Open in Artifact Pane
-        </SecondaryGlassButton>
+        ) : (
+          <ArtifactIcon
+            className="size-3.5 shrink-0"
+            icon={icon}
+            kind={kind}
+            stroke={1.75}
+          />
+        )}
+        <span className="min-w-0 truncate font-medium text-foreground">
+          {title}
+        </span>
+        {!running && !failed ? (
+          <span className="shrink-0 rounded-full bg-foreground/[0.06] px-1.5 py-0.5 text-[11px] text-muted-foreground tabular-nums">
+            v{version}
+          </span>
+        ) : null}
+        {running ? (
+          <span className="tool-line-running shrink-0 text-[11px] text-muted-foreground">
+            Creating…
+          </span>
+        ) : !failed && collectionsCount > 0 ? (
+          <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+            {collectionsCount} {collectionsCount === 1 ? "table" : "tables"}
+          </span>
+        ) : null}
+        {!running && !failed && artifactId && onOpenArtifact ? (
+          <button
+            className="relative ml-0.5 inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-foreground/[0.08] px-2.5 py-0.5 font-medium text-[11px] text-foreground transition-colors hover:bg-foreground/[0.14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-3 max-md:after:content-['']"
+            onClick={() => onOpenArtifact(artifactId)}
+            type="button"
+          >
+            Open
+          </button>
+        ) : null}
+      </div>
+      {failed ? (
+        <p className="pl-2 text-destructive text-xs" role="alert">
+          {errorMessage}
+        </p>
       ) : null}
     </div>
   );
@@ -362,7 +347,7 @@ export function ArtifactEditCard({
         ) : null}
         {!running && !failed && artifactId && onOpenArtifact ? (
           <button
-            className="ml-0.5 inline-flex cursor-pointer items-center gap-1 rounded-full bg-foreground/[0.08] px-2 py-0.5 font-medium text-[11px] text-foreground transition-colors hover:bg-foreground/[0.14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)"
+            className="relative ml-0.5 inline-flex cursor-pointer items-center gap-1 rounded-full bg-foreground/[0.08] px-2 py-0.5 font-medium text-[11px] text-foreground transition-colors hover:bg-foreground/[0.14] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-3 max-md:after:content-['']"
             onClick={() => onOpenArtifact(artifactId)}
             type="button"
           >
