@@ -6,6 +6,128 @@ import type { BotOSThemePack, ThemeTokenSet } from "./schema";
  * holds each to the schema and to WCAG AA (>= 4.5:1) for body text, muted text and primary buttons.
  */
 
+export const alpineDither: BotOSThemePack = {
+  $schema: "botos-theme/v1",
+  id: "alpine-dither",
+  name: "Alpine Dither",
+  author: "Supabots",
+  description: "Halftone alpine peak over misty slate blue and frosted glass.",
+  tokens: {
+    dark: {
+      background: "#12171e",
+      sidebar: "#0d1218",
+      card: "#1b222c",
+      foreground: "#eef3f8",
+      mutedForeground: "#9aa9ba",
+      primary: "#93c5fd",
+      primaryForeground: "#0c141d",
+      ring: "#93c5fd",
+      border: "rgb(190 215 240 / 10%)",
+      sidebarAccent: "#212b38",
+    },
+    light: {
+      background: "#eef2f6",
+      sidebar: "#e3e9f0",
+      card: "#e5ebf2",
+      foreground: "#131b24",
+      mutedForeground: "#475769",
+      primary: "#2563eb",
+      primaryForeground: "#ffffff",
+      ring: "#2563eb",
+      border: "rgb(30 55 85 / 12%)",
+      sidebarAccent: "#d3dde8",
+    },
+  },
+  backdrop: { engine: "alpine-dither", intensity: 0.45, speed: 0.5 },
+  chrome: { composer: "none", agentAccessory: "none" },
+};
+
+export const iosFrost: BotOSThemePack = {
+  $schema: "botos-theme/v1",
+  id: "ios-frost",
+  name: "iOS Frost",
+  author: "Supabots",
+  description:
+    "Serene iOS-inspired glacial atmosphere over crisp tempered glass.",
+  tokens: {
+    dark: {
+      background: "#0d131c",
+      sidebar: "#090e16",
+      card: "#151e2b",
+      foreground: "#f0f5fb",
+      mutedForeground: "#9fb0c5",
+      primary: "#60a5fa",
+      primaryForeground: "#071324",
+      ring: "#60a5fa",
+      border: "rgb(200 225 255 / 11%)",
+      sidebarAccent: "#1b2636",
+    },
+    light: {
+      background: "#f2f6fb",
+      sidebar: "#e7eef7",
+      card: "#eaf0f8",
+      foreground: "#0f172a",
+      mutedForeground: "#435368",
+      primary: "#0066cc",
+      primaryForeground: "#ffffff",
+      ring: "#0066cc",
+      border: "rgb(20 50 90 / 11%)",
+      sidebarAccent: "#d7e2f0",
+    },
+  },
+  backdrop: {
+    engine: "ios-frost",
+    intensity: 0.45,
+    speed: 0.45,
+    accentHex: "#7dd3fc",
+    accentHexLight: "#38bdf8",
+  },
+  chrome: { composer: "none", agentAccessory: "none" },
+};
+
+export const pixelRidge: BotOSThemePack = {
+  $schema: "botos-theme/v1",
+  id: "pixel-ridge",
+  name: "Pixel Ridge",
+  author: "Supabots",
+  description:
+    "Crisp 8-bit dithered mountain skyline under subtle pixel stars.",
+  tokens: {
+    dark: {
+      background: "#101422",
+      sidebar: "#0b0e1a",
+      card: "#181e30",
+      foreground: "#edf2fc",
+      mutedForeground: "#9ca8c8",
+      primary: "#7dd3fc",
+      primaryForeground: "#091522",
+      ring: "#7dd3fc",
+      border: "rgb(180 205 255 / 11%)",
+      sidebarAccent: "#202840",
+    },
+    light: {
+      background: "#eef3fa",
+      sidebar: "#e2eaf5",
+      card: "#e5edf7",
+      foreground: "#141a2b",
+      mutedForeground: "#46516d",
+      primary: "#1d4ed8",
+      primaryForeground: "#ffffff",
+      ring: "#1d4ed8",
+      border: "rgb(30 45 95 / 12%)",
+      sidebarAccent: "#d3ddf0",
+    },
+  },
+  backdrop: {
+    engine: "pixel-ridge",
+    intensity: 0.48,
+    speed: 0.5,
+    accentHex: "#a5b4fc",
+    accentHexLight: "#6366f1",
+  },
+  chrome: { composer: "none", agentAccessory: "none" },
+};
+
 export const dither: BotOSThemePack = {
   $schema: "botos-theme/v1",
   id: "dither",
@@ -280,6 +402,9 @@ export const winterSnowfall: BotOSThemePack = {
 };
 
 export const BUILT_IN_THEME_PACKS: readonly BotOSThemePack[] = [
+  alpineDither,
+  iosFrost,
+  pixelRidge,
   dither,
   faultyTerminal,
   darkVeil,

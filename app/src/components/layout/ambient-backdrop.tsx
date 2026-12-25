@@ -1,3 +1,4 @@
+import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import {
   type AnyBackdropScene,
@@ -7,9 +8,22 @@ import {
 import {
   MOTION_SCALE,
   useActiveThemePack,
+  useCalmChatBackdrop,
   useMotionLevel,
 } from "@/lib/themes/store";
 import "./ambient-backdrop.css";
+
+/** True when `pathname` is a chat conversation where a heavy wallpaper would compete with reading. */
+export function isChatRoute(pathname: string): boolean {
+  return (
+    pathname.startsWith("/channel/") ||
+    pathname === "/channel" ||
+    pathname === "/bot" ||
+    pathname.startsWith("/bot/") ||
+    pathname.startsWith("/group/") ||
+    pathname === "/group"
+  );
+}
 
 /**
  * The ambient backdrop behind the content panel, under the glass. Mount it as the first child of an
@@ -19,14 +33,36 @@ import "./ambient-backdrop.css";
  * backdrop pick still applies. Motion "Off" or an engine of "none" renders nothing: no element, no
  * animation frame, no observer.
  *
- * Every engine is a texture, not a picture: low alpha, capped at 30fps and 1.5× DPR, faded nearly
- * away behind the reading column by the CSS mask, so a chat on top never has to compete with it.
+ * When `calmChatBackdrop` is enabled (opt-in; defaults to `false`), chat conversation routes
+ * (`/channel/`, `/bot`, `/group/`) omit the wallpaper altogether for distraction-free reading while
+ * Home `/board` and other pages keep the full scenic backdrop.
  */
 export function AmbientBackdrop() {
+  const router = useRouter({ warn: false });
+  if (!router) {
+    return (
+      <AmbientBackdropContent
+        pathname={typeof window !== "undefined" ? window.location.pathname : ""}
+      />
+    );
+  }
+  return <RouterAmbientBackdrop />;
+}
+
+function RouterAmbientBackdrop() {
+  const pathname = useRouterState({
+    select: (state) => state.location.pathname,
+  });
+  return <AmbientBackdropContent pathname={pathname} />;
+}
+
+function AmbientBackdropContent({ pathname }: { pathname: string }) {
   const legacy = useBackdrop();
   const pack = useActiveThemePack();
   const motion = useMotionLevel();
+  const calmChatBackdrop = useCalmChatBackdrop();
   if (motion === "off") return null;
+  if (calmChatBackdrop && isChatRoute(pathname)) return null;
   const scene: AnyBackdropScene = pack
     ? pack.backdrop.engine
     : BACKDROPS[legacy].backdrop;
@@ -99,6 +135,12 @@ const MONO =
 
 function createScene(kind: Exclude<AnyBackdropScene, "none">): Scene {
   switch (kind) {
+    case "alpine-dither":
+      return alpineDitherScene();
+    case "ios-frost":
+      return iosFrostScene();
+    case "pixel-ridge":
+      return pixelRidgeScene();
     case "ascii-wave":
       return waveScene();
     case "ascii-rain":
@@ -458,6 +500,582 @@ function createGlyphAtlas(cellW: number, cellH: number, font: number) {
         cellW,
         cellH,
       );
+    },
+  };
+}
+
+/**
+ * Alpine Dither: a Capy-inspired halftone alpine mountain peak quantised through a 4×4 ordered
+ * Bayer matrix. Upper 60%: misty slate-blue sky with slowly drifting cloud bands. Lower 45%: a
+ * crisp snow-capped alpine summit with a lit snow face on the left/upper ridge and a deep
+ * slate-blue shadow face on the right ridge, backed by a soft distant ridge. Bottom 15%: delicate
+ * silhouetted foreground twigs rising softly from the lower edge.
+ */
+function alpineDitherScene(): Scene {
+  const field = createField(3, false);
+  let mainRidge = new Float32Array(0);
+  let backRidge = new Float32Array(0);
+  let spineX = new Float32Array(0);
+  let twigMask = new Uint8Array(0);
+
+  /** Crisp ridged wave in [0, 1] for alpine crags rather than soft sine hills. */
+  const crag = (x: number) => 1 - Math.abs(Math.sin(x));
+
+  /** Rasterise a delicate tapered twig segment into `twigMask`. */
+  const drawBranch = (
+    mask: Uint8Array,
+    cols: number,
+    rows: number,
+    x0: number,
+    y0: number,
+    angle: number,
+    length: number,
+    depth: number,
+    seed: number,
+  ) => {
+    const steps = Math.max(2, Math.ceil(length));
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    let x = x0;
+    let y = y0;
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const ix = Math.round(x);
+      const iy = Math.round(y);
+      if (ix >= 0 && ix < cols && iy >= 0 && iy < rows) {
+        mask[iy * cols + ix] = 255;
+        if (depth === 0 && t < 0.45 && ix + 1 < cols) {
+          mask[iy * cols + ix + 1] = 220;
+        }
+      }
+      x += dx;
+      y += dy;
+    }
+    if (depth >= 2 || length < 5) return;
+    const h1 = hash(seed * 31 + depth * 17);
+    const h2 = hash(seed * 73 + depth * 29);
+    const splitT = 0.42 + ((h1 & 255) / 255) * 0.28;
+    const sx = x0 + dx * length * splitT;
+    const sy = y0 + dy * length * splitT;
+    const spread = 0.34 + ((h2 & 255) / 255) * 0.26;
+    const side = h1 & 1 ? 1 : -1;
+    drawBranch(
+      mask,
+      cols,
+      rows,
+      sx,
+      sy,
+      angle + side * spread,
+      length * 0.56,
+      depth + 1,
+      seed + 13,
+    );
+    if (depth === 0) {
+      const sx2 = x0 + dx * length * 0.68;
+      const sy2 = y0 + dy * length * 0.68;
+      drawBranch(
+        mask,
+        cols,
+        rows,
+        sx2,
+        sy2,
+        angle - side * (spread * 0.85),
+        length * 0.46,
+        depth + 1,
+        seed + 37,
+      );
+    }
+  };
+
+  return {
+    resize(w, h) {
+      field.resize(w, h);
+      const { cols, rows } = field;
+      mainRidge = new Float32Array(cols);
+      backRidge = new Float32Array(cols);
+      spineX = new Float32Array(rows);
+      twigMask = new Uint8Array(cols * rows);
+
+      const peakU = 0.5;
+      const peakY = rows * 0.36;
+
+      for (let x = 0; x < cols; x++) {
+        const u = x / Math.max(1, cols - 1);
+        const sym = Math.abs(u - peakU);
+        // Symmetric central alpine massif with crisp flanking shoulders.
+        const mainH = Math.max(0, 1 - sym * 2.45) ** 1.32;
+        const innerShoulder = Math.exp(-(((sym - 0.26) / 0.16) ** 2)) * 0.46;
+        const outerShoulder = Math.exp(-(((sym - 0.44) / 0.14) ** 2)) * 0.24;
+        const rock =
+          (crag(sym * 16 + 0.5) * 0.016 + crag(sym * 34 - 0.9) * 0.008) *
+          (0.4 + mainH * 0.6);
+        const elevation = Math.min(
+          1,
+          Math.max(mainH, innerShoulder, outerShoulder) + rock,
+        );
+        // Base sits around 0.86 of height, summit rises cleanly to ~0.36.
+        mainRidge[x] = rows * (0.86 - elevation * 0.5);
+
+        // Symmetric distant atmospheric ridge peeking behind the flanks.
+        const backMid = Math.exp(-(((sym - 0.17) / 0.17) ** 2)) * 0.32;
+        const backOuter = Math.exp(-(((sym - 0.36) / 0.2) ** 2)) * 0.36;
+        const backRock = crag(sym * 14 + 1.8) * 0.014;
+        const backElev = Math.max(backMid, backOuter) + backRock;
+        backRidge[x] = rows * (0.82 - backElev * 0.35);
+      }
+
+      // Main arête spine descending from the summit, separating sunlit snow from shadow face.
+      for (let y = 0; y < rows; y++) {
+        const down = Math.max(0, (y - peakY) / Math.max(1, rows - peakY));
+        const meander =
+          Math.sin(down * 4.8) * 0.014 + Math.sin(down * 10.5 + 0.7) * 0.005;
+        spineX[y] = (peakU + down * 0.045 + meander) * cols;
+      }
+
+      // Bottom ~14%: delicate silhouetted alpine twigs rising softly from the lower edge.
+      const twigCount = Math.max(10, Math.round(cols / 28));
+      for (let i = 0; i < twigCount; i++) {
+        const r = hash(i * 4999 + 19);
+        const u = (i + 0.15 + ((r & 255) / 255) * 0.7) / twigCount;
+        // Denser and slightly taller toward the outer corners, gentler in the middle.
+        const edgeWeight = 0.52 + Math.abs(u - 0.5) * 0.95;
+        const len =
+          rows *
+          (0.05 + (((r >>> 8) & 255) / 255) * 0.08) *
+          Math.min(1.15, edgeWeight);
+        const lean = (((r >>> 16) & 255) / 255 - 0.5) * 0.42;
+        const angle = -Math.PI / 2 + lean;
+        drawBranch(
+          twigMask,
+          cols,
+          rows,
+          u * cols,
+          rows - 1,
+          angle,
+          len,
+          0,
+          i + 1,
+        );
+      }
+    },
+    draw(ctx, t, _dt, p) {
+      const { cols, rows } = field;
+      const gain = Math.max(0.05, p.gain) ** 0.45;
+      const peakAlpha = Math.min(0.94, (p.dark ? 0.84 : 0.74) * gain);
+      const skyAlpha = Math.min(0.78, (p.dark ? 0.5 : 0.46) * gain);
+
+      // 5 ordered halftone tones from deep alpine shadow up to crisp sunlit snow.
+      const tones: readonly Rgb[] = p.dark
+        ? [
+            mix(p.bg, [11, 18, 28], 0.82),
+            mix(p.bg, [36, 54, 76], 0.84),
+            mix(p.muted, p.accent, 0.25),
+            mix(p.muted, p.accent, 0.58),
+            mix(p.accent, [240, 248, 255], 0.74),
+          ]
+        : [
+            [70, 90, 114],
+            [108, 130, 156],
+            [152, 174, 198],
+            [198, 214, 230],
+            [248, 251, 255],
+          ];
+      const twigColor: Rgb = p.dark ? [8, 12, 18] : [42, 56, 74];
+      const twigAlpha = Math.min(0.92, (p.dark ? 0.88 : 0.56) * gain);
+
+      const invCols = 1 / Math.max(1, cols - 1);
+      const invRows = 1 / Math.max(1, rows - 1);
+
+      field.paint(ctx, (data) => {
+        for (let y = 0; y < rows; y++) {
+          const v = y * invRows;
+          const by = (y & 3) * 4;
+          const spine = spineX[y];
+          const rowOffset = y * cols;
+          // Slow, smooth cloud veil in the upper sky (no high-frequency horizontal stripes).
+          const cloudBand =
+            Math.exp(-(((v - 0.24) / 0.16) ** 2)) * 0.2 +
+            Math.exp(-(((v - 0.44) / 0.15) ** 2)) * 0.14;
+
+          for (let x = 0; x < cols; x++) {
+            const idx = rowOffset + x;
+            // Foreground twigs silhouette over the bottom edge.
+            if (twigMask[idx] > 0) {
+              const b = BAYER_4[by + (x & 3)];
+              if (twigMask[idx] / 255 > b * 0.65) {
+                put(data, idx, twigColor, twigAlpha);
+                continue;
+              }
+            }
+
+            const u = x * invCols;
+            const mr = mainRidge[x];
+            const br = backRidge[x];
+            const threshold = BAYER_4[by + (x & 3)];
+
+            let tone: number;
+            let alpha: number;
+
+            if (y < mr && y < br) {
+              // Upper sky: smooth misty slate-blue gradient + gentle drifting clouds.
+              const horizonMist = smoothstep(0.04, 0.66, v) * 0.46;
+              const cloudWave =
+                0.5 +
+                0.5 *
+                  (fsin(u * 3.8 + t * 0.04 + v * 1.2) * 0.65 +
+                    fsin(u * 7.4 - t * 0.025 - v * 1.8 + 1.1) * 0.35);
+              const clouds = smoothstep(0.34, 0.9, cloudWave) * cloudBand;
+              tone = 0.18 + horizonMist + clouds;
+              alpha = skyAlpha * (0.45 + 0.55 * smoothstep(0, 0.55, v));
+            } else if (y < mr) {
+              // Distant misty back ridge.
+              const depth = (y - br) / Math.max(1, rows * 0.28);
+              tone = p.dark
+                ? 0.26 + 0.22 * Math.exp(-depth * 2.1)
+                : 0.36 + 0.24 * Math.exp(-depth * 1.8);
+              alpha = peakAlpha * 0.66;
+            } else {
+              // Main snow-capped alpine peak — smooth facet shading with zero vertical banding.
+              const depth = (y - mr) / Math.max(1, rows * 0.46);
+              const dxSpine = (x - spine) * invCols;
+              // Crisp sunlit snow face on the left/upper ridge; deep slate shadow on the right.
+              const sunlit = 1 - smoothstep(-0.008, 0.016, dxSpine);
+              const snowCap = Math.exp(-depth * 3.1);
+              // Gentle diagonal glacial relief (coupled to depth, not vertical columns).
+              const facet =
+                0.5 +
+                0.5 *
+                  fsin(dxSpine * 11 + depth * 9.5 + Math.abs(dxSpine) * 4.5);
+              const litTone =
+                0.54 +
+                snowCap * 0.42 +
+                (facet - 0.5) * 0.1 * (1 - snowCap * 0.6);
+              const rimSnow = Math.exp(-depth * 9.0) * 0.3;
+              const shadowFacet = smoothstep(0.58, 0.92, facet) * 0.12;
+              const shadowTone =
+                0.07 + rimSnow + shadowFacet + (1 - depth) * 0.08;
+              tone = shadowTone + (litTone - shadowTone) * sunlit;
+
+              // Gentle mist near the valley floor so the mountain melts into the bottom edge.
+              const valleyMist = smoothstep(0.76, 1.0, v) * 0.15;
+              tone = Math.max(
+                0.03,
+                Math.min(0.99, tone - valleyMist * (sunlit * 0.9 - 0.45)),
+              );
+              alpha = peakAlpha;
+            }
+
+            // Uniform 5-tone ordered Bayer dithering with zero flat-band quantization artifacts.
+            const q = Math.min(3.999, Math.max(0, tone * 4));
+            const lo = Math.floor(q);
+            const toneIdx = Math.min(4, lo + (q - lo > threshold ? 1 : 0));
+            put(data, idx, tones[toneIdx], alpha);
+          }
+        }
+      });
+    },
+  };
+}
+
+/**
+ * iOS Frost: a serene iOS-inspired glacial atmosphere rendered as a silky layered colour mesh.
+ * Slowly drifting arctic-blue, ice-cyan, and pearl-mist light pools breathe softly behind
+ * tempered glass with zero harsh edges or banding.
+ */
+function iosFrostScene(): Scene {
+  const field = createField(8, true);
+
+  return {
+    resize(w, h) {
+      field.resize(w, h);
+    },
+    draw(ctx, t, _dt, p) {
+      const { cols, rows } = field;
+      const gain = Math.max(0.05, p.gain) ** 0.5;
+      const baseAlpha = Math.min(0.92, (p.dark ? 0.78 : 0.72) * gain);
+
+      // Four serene glacial mesh pigments tuned per mode.
+      const deepSky: Rgb = p.dark
+        ? mix(p.bg, [14, 28, 52], 0.75)
+        : [224, 236, 250];
+      const glacialBlue: Rgb = p.dark
+        ? mix(p.accent, [56, 120, 210], 0.45)
+        : mix(p.accent, [140, 194, 248], 0.65);
+      const iceCyan: Rgb = p.dark
+        ? mix(p.secondary, [100, 198, 245], 0.5)
+        : mix(p.secondary, [174, 224, 252], 0.65);
+      const pearlMist: Rgb = p.dark
+        ? mix(p.muted, [196, 220, 248], 0.45)
+        : [246, 250, 255];
+
+      // Slowly orbiting mesh nodes (iOS glacial wallpaper drift).
+      const n1x = 0.24 + Math.sin(t * 0.14) * 0.08;
+      const n1y = 0.26 + Math.cos(t * 0.11) * 0.06;
+      const n2x = 0.78 + Math.cos(t * 0.12 + 1.1) * 0.08;
+      const n2y = 0.34 + Math.sin(t * 0.15 + 0.5) * 0.07;
+      const n3x = 0.5 + Math.sin(t * 0.1 + 2.2) * 0.11;
+      const n3y = 0.72 + Math.cos(t * 0.13 + 1.4) * 0.06;
+
+      const invCols = 1 / Math.max(1, cols - 1);
+      const invRows = 1 / Math.max(1, rows - 1);
+
+      field.paint(ctx, (data) => {
+        for (let y = 0; y < rows; y++) {
+          const v = y * invRows;
+          const rowOffset = y * cols;
+          // Soft translucent frost horizon band across the lower third.
+          const horizonWave =
+            Math.exp(
+              -(((v - (0.68 + Math.sin(t * 0.18) * 0.02)) / 0.22) ** 2),
+            ) * 0.35;
+
+          for (let x = 0; x < cols; x++) {
+            const u = x * invCols;
+            const d1 = (u - n1x) ** 2 * 1.1 + (v - n1y) ** 2 * 1.5;
+            const d2 = (u - n2x) ** 2 * 1.1 + (v - n2y) ** 2 * 1.5;
+            const d3 = (u - n3x) ** 2 * 0.9 + (v - n3y) ** 2 * 1.8;
+
+            const w1 = Math.exp(-d1 * 4.2);
+            const w2 = Math.exp(-d2 * 4.0);
+            const w3 =
+              Math.exp(-d3 * 3.8) +
+              horizonWave * (0.6 + 0.4 * fsin(u * 3.2 + t * 0.12));
+
+            let color = mix(deepSky, glacialBlue, Math.min(1, w1 * 0.85));
+            color = mix(color, iceCyan, Math.min(1, w2 * 0.75));
+            color = mix(
+              color,
+              pearlMist,
+              Math.min(1, w3 * (p.dark ? 0.38 : 0.62)),
+            );
+
+            const alpha =
+              baseAlpha * (0.55 + 0.45 * Math.min(1, w1 + w2 + w3 * 0.7));
+            put(data, rowOffset + x, color, alpha);
+          }
+        }
+      });
+    },
+  };
+}
+
+/**
+ * Pixel Ridge: a crisp 8-bit dithered mountain skyline under subtle twinkling pixel stars and
+ * drifting flat-bottomed pixel clouds. Quantised on a 4px pixel grid with nearest-neighbour
+ * scaling so every ridge step and star stays razor-sharp.
+ */
+function pixelRidgeScene(): Scene {
+  const field = createField(4, false);
+  let farRidge = new Int16Array(0);
+  let midRidge = new Int16Array(0);
+  let nearRidge = new Int16Array(0);
+  let stars: Array<{ x: number; y: number; phase: number; bright: number }> =
+    [];
+
+  /** Stepped triangular 8-bit ridge height in [0, 1]. */
+  const triPeak = (u: number, center: number, width: number, height: number) =>
+    Math.max(0, 1 - Math.abs(u - center) / width) * height;
+
+  return {
+    resize(w, h) {
+      field.resize(w, h);
+      const { cols, rows } = field;
+      farRidge = new Int16Array(cols);
+      midRidge = new Int16Array(cols);
+      nearRidge = new Int16Array(cols);
+
+      for (let x = 0; x < cols; x++) {
+        const u = x / Math.max(1, cols - 1);
+        // Far twilight range (gentle stepped peaks).
+        const farH = Math.max(
+          triPeak(u, 0.14, 0.24, 0.34),
+          triPeak(u, 0.42, 0.28, 0.42),
+          triPeak(u, 0.74, 0.26, 0.38),
+          triPeak(u, 0.96, 0.18, 0.28),
+        );
+        farRidge[x] = Math.round((rows * (0.74 - farH * 0.36)) / 2) * 2;
+
+        // Mid-ground jagged alpine pixel skyline.
+        const midH = Math.max(
+          triPeak(u, 0.2, 0.22, 0.38),
+          triPeak(u, 0.5, 0.24, 0.52),
+          triPeak(u, 0.82, 0.23, 0.42),
+        );
+        const midStep = ((hash(Math.floor(x / 3) * 197 + 7) & 3) - 1) * 0.008;
+        midRidge[x] = Math.round(rows * (0.83 - (midH + midStep) * 0.42));
+
+        // Foreground framing foothills.
+        const nearH = Math.max(
+          triPeak(u, 0.06, 0.22, 0.32),
+          triPeak(u, 0.33, 0.18, 0.2),
+          triPeak(u, 0.68, 0.2, 0.22),
+          triPeak(u, 0.94, 0.22, 0.34),
+        );
+        nearRidge[x] = Math.round(rows * (0.94 - nearH * 0.34));
+      }
+
+      // Deterministic pixel stars in the upper 46% of the sky.
+      stars = [];
+      const maxStarY = Math.max(4, Math.floor(rows * 0.46));
+      const starCount = Math.max(
+        18,
+        Math.min(72, Math.round((cols * maxStarY) / 380)),
+      );
+      for (let i = 0; i < starCount; i++) {
+        const h1 = hash(i * 7919 + 31);
+        const h2 = hash(i * 4211 + 97);
+        const sx = h1 % Math.max(1, cols);
+        const sy = (h2 % Math.max(1, maxStarY - 2)) + 1;
+        stars.push({
+          x: sx,
+          y: sy,
+          phase: (((h1 >>> 12) & 255) / 255) * Math.PI * 2,
+          bright: 0.45 + (((h2 >>> 10) & 255) / 255) * 0.55,
+        });
+      }
+    },
+    draw(ctx, t, _dt, p) {
+      const { cols, rows } = field;
+      const gain = Math.max(0.05, p.gain) ** 0.45;
+      const ridgeAlpha = Math.min(0.94, (p.dark ? 0.86 : 0.76) * gain);
+      const skyAlpha = Math.min(0.8, (p.dark ? 0.54 : 0.48) * gain);
+
+      // 5 crisp 8-bit twilight / dawn palette tones.
+      const skyDark: Rgb = p.dark
+        ? mix(p.bg, [14, 18, 36], 0.8)
+        : [188, 206, 232];
+      const skyHorizon: Rgb = p.dark
+        ? mix(p.secondary, p.accent, 0.4)
+        : [232, 240, 250];
+      const farColor: Rgb = p.dark
+        ? mix(p.bg, p.secondary, 0.32)
+        : [150, 168, 196];
+      const midLit: Rgb = p.dark ? mix(p.bg, p.accent, 0.44) : [120, 142, 176];
+      const midShadow: Rgb = p.dark
+        ? mix(p.bg, [24, 30, 52], 0.85)
+        : [92, 112, 146];
+      const snowTrim: Rgb = p.dark
+        ? mix(p.accent, [238, 246, 255], 0.65)
+        : [246, 250, 255];
+      const nearColor: Rgb = p.dark ? [11, 14, 24] : [64, 78, 108];
+      const cloudColor: Rgb = p.dark
+        ? mix(p.secondary, [210, 224, 250], 0.4)
+        : [246, 250, 255];
+      const starColor: Rgb = p.dark ? [232, 242, 255] : p.accent;
+
+      const invRows = 1 / Math.max(1, rows - 1);
+
+      // 3 slow-drifting flat-bottomed 8-bit clouds (in pixel grid coords).
+      const clouds = [
+        {
+          cx: ((0.18 * cols + t * 0.65) % (cols + 32)) - 16,
+          cy: Math.round(rows * 0.22),
+          w: Math.max(10, Math.round(cols * 0.09)),
+          h: Math.max(3, Math.round(rows * 0.032)),
+        },
+        {
+          cx: ((0.64 * cols + t * 0.42) % (cols + 36)) - 18,
+          cy: Math.round(rows * 0.31),
+          w: Math.max(12, Math.round(cols * 0.11)),
+          h: Math.max(3, Math.round(rows * 0.036)),
+        },
+        {
+          cx: ((0.88 * cols + t * 0.54) % (cols + 28)) - 14,
+          cy: Math.round(rows * 0.16),
+          w: Math.max(8, Math.round(cols * 0.075)),
+          h: Math.max(2, Math.round(rows * 0.026)),
+        },
+      ];
+
+      field.paint(ctx, (data) => {
+        for (let y = 0; y < rows; y++) {
+          const v = y * invRows;
+          const by = (y & 3) * 4;
+          const rowOffset = y * cols;
+          const skyGrad = smoothstep(0.05, 0.72, v);
+
+          for (let x = 0; x < cols; x++) {
+            const idx = rowOffset + x;
+            const nr = nearRidge[x];
+            const mr = midRidge[x];
+            const fr = farRidge[x];
+            const threshold = BAYER_4[by + (x & 3)];
+
+            if (y >= nr) {
+              // Foreground pixel silhouette ridge.
+              const rim = y - nr <= 1 && (x & 1) === 0;
+              put(
+                data,
+                idx,
+                rim ? midShadow : nearColor,
+                ridgeAlpha * (p.dark ? 0.96 : 0.84),
+              );
+            } else if (y >= mr) {
+              // Mid-ground pixel mountain with sunlit left facet & snow crest trim.
+              const dy = y - mr;
+              const isSnow = dy <= 2 || (dy <= 4 && threshold < 0.45);
+              // Compare slope to left/right neighbours for crisp 8-bit facet lighting.
+              const leftH = midRidge[Math.max(0, x - 2)];
+              const rightH = midRidge[Math.min(cols - 1, x + 2)];
+              const lit = rightH <= leftH;
+              const color = isSnow ? snowTrim : lit ? midLit : midShadow;
+              put(data, idx, color, ridgeAlpha * 0.92);
+            } else if (y >= fr) {
+              // Distant stepped twilight ridge.
+              const dy = y - fr;
+              const ditherFade = dy < 3 && threshold > 0.65;
+              put(
+                data,
+                idx,
+                ditherFade ? skyHorizon : farColor,
+                ridgeAlpha * 0.72,
+              );
+            } else {
+              // Crisp 4×4 Bayer-dithered 8-bit sky bands.
+              const band = skyGrad * 3.2;
+              const lo = Math.floor(band);
+              const step =
+                Math.min(3, lo + (band - lo > threshold ? 1 : 0)) / 3;
+              const color = mix(skyDark, skyHorizon, step);
+              put(
+                data,
+                idx,
+                color,
+                skyAlpha * (0.45 + 0.55 * smoothstep(0, 0.55, v)),
+              );
+            }
+          }
+        }
+
+        // Paint subtle pixel stars in the sky above the far ridge.
+        for (const star of stars) {
+          if (star.y >= farRidge[star.x] - 2) continue;
+          const twinkle = 0.5 + 0.5 * Math.sin(t * 1.4 + star.phase);
+          const a =
+            star.bright *
+            (0.35 + 0.65 * twinkle) *
+            (p.dark ? 0.78 : 0.34) *
+            gain;
+          put(data, star.y * cols + star.x, starColor, Math.min(0.95, a));
+        }
+
+        // Paint crisp flat-bottomed 8-bit pixel clouds above the ridges.
+        const cloudAlpha = Math.min(0.75, (p.dark ? 0.28 : 0.52) * gain);
+        for (const cl of clouds) {
+          const xStart = Math.max(0, Math.floor(cl.cx - cl.w));
+          const xEnd = Math.min(cols - 1, Math.ceil(cl.cx + cl.w));
+          for (let dy = 0; dy < cl.h; dy++) {
+            const py = cl.cy - dy;
+            if (py < 0 || py >= rows) continue;
+            // Stepped pyramid top, flat base.
+            const inset = dy === 0 ? 0 : Math.round((dy / cl.h) * cl.w * 0.55);
+            for (let px = xStart + inset; px <= xEnd - inset; px++) {
+              if (py >= farRidge[px] - 1) continue;
+              put(data, py * cols + px, cloudColor, cloudAlpha);
+            }
+          }
+        }
+      });
     },
   };
 }

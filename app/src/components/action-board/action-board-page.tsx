@@ -3,14 +3,17 @@ import type {
   AwaySummaryCounts,
   ResolveActionCardInput,
 } from "@openbot/shared/action-card";
-import { IconCheck, IconLayoutBoard } from "@tabler/icons-react";
+import { IconCheck, IconChevronRight, IconStack2 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ArtifactIcon } from "@/components/artifacts/artifact-icon";
+import { ChannelAvatar } from "@/components/channels/avatar";
 import {
   SidebarToggle,
   useSidebarToggleVisible,
 } from "@/components/layout/sidebar-toggle";
+import { SecondaryGlassButton } from "@/components/liquid";
 import {
   actionCardsQueryOptions,
   type LiveSteerState,
@@ -18,9 +21,15 @@ import {
   useResolveActionCard,
   useSteerActionCard,
 } from "@/lib/action-cards";
-import { agentListQueryOptions } from "@/lib/agents/queries";
+import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
+import {
+  type ArtifactKind,
+  type ArtifactSummary,
+  workspaceArtifactsQueryOptions,
+} from "@/lib/artifacts";
 import { cn } from "@/lib/utils";
 import { ActionCard, type ActionCardBotMeta } from "./action-card";
+import { HomeComposer } from "./home-composer";
 import "./action-board.css";
 
 export type BoardFilter =
@@ -36,7 +45,6 @@ const FILTER_TABS: { id: BoardFilter; label: string }[] = [
   { id: "needs_you", label: "Needs You" },
   { id: "review", label: "Review" },
   { id: "blocked", label: "Blocked" },
-  { id: "failed", label: "Failed" },
   { id: "done", label: "Done" },
 ];
 
@@ -63,36 +71,76 @@ export function matchesBoardFilter(
   }
 }
 
+function formatStatusDate(date: Date): string {
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    }).format(date);
+  } catch {
+    return date.toDateString();
+  }
+}
+
+function formatArtifactKind(kind: ArtifactKind): string {
+  switch (kind) {
+    case "doc":
+      return "Doc";
+    case "sheet":
+      return "Sheet";
+    default:
+      return "Widget";
+  }
+}
+
 export interface ActionBoardViewProps {
   cards: ActionCardModel[];
   summary: AwaySummaryCounts;
+  bots?: readonly AgentProfile[];
   botsById: Record<string, ActionCardBotMeta>;
+  artifacts?: readonly ArtifactSummary[];
   liveSteers: Record<string, LiveSteerState>;
   initialCardId?: string;
   isLoading?: boolean;
   errorMessage?: string | null;
   resolvingCardId?: string | null;
   showSidebarToggle?: boolean;
+  isPagesOpen?: boolean;
+  onTogglePages?: () => void;
+  onOpenArtifact?: (artifactId: string) => void;
   onResolve: (cardId: string, input: ResolveActionCardInput) => void;
   onSteer: (cardId: string, prompt: string) => void;
   onOpenChat?: (channelId: string) => void;
+  onOpenBotChat?: (botId: string) => void;
+  onOpenVoice?: () => void;
+  composerSlot?: ReactNode;
   toast?: string | null;
+  now?: Date;
 }
 
 export function ActionBoardView({
   cards,
-  summary,
+  bots,
   botsById,
+  artifacts = [],
   liveSteers,
   initialCardId,
   isLoading = false,
   errorMessage = null,
   resolvingCardId = null,
   showSidebarToggle = false,
+  isPagesOpen = false,
+  onTogglePages,
+  onOpenArtifact,
   onResolve,
   onSteer,
   onOpenChat,
+  onOpenBotChat,
+  onOpenVoice,
+  composerSlot,
   toast = null,
+  now,
 }: ActionBoardViewProps) {
   const [filter, setFilter] = useState<BoardFilter>("all");
   const scrolledCardRef = useRef<string | null>(null);
@@ -145,146 +193,321 @@ export function ActionBoardView({
     [cards, filter],
   );
 
-  const attentionCount = summary.needsYou + summary.failed;
+  const pinnedArtifacts = useMemo(() => artifacts.slice(0, 4), [artifacts]);
+  const liveBots = useMemo(() => (bots ?? []).slice(0, 4), [bots]);
+  const dateLabel = useMemo(() => formatStatusDate(now ?? new Date()), [now]);
+  const botCountLabel =
+    bots === undefined
+      ? null
+      : `${bots.length} ${bots.length === 1 ? "Bot" : "Bots"}`;
+
+  const composer = composerSlot ?? (
+    <HomeComposer
+      bots={bots}
+      onOpenBotChat={onOpenBotChat}
+      onOpenVoice={onOpenVoice}
+    />
+  );
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-[1220px] flex-col gap-5 px-4 pt-[calc(env(safe-area-inset-top,0px)+1rem)] pb-[calc(var(--safe-bottom-tab-bar)+4.75rem)] max-md:[[data-keyboard-open]_&]:pb-4 sm:px-6 md:pt-6 md:pb-16">
-        {/* Top AwaySummary Calm Strip */}
-        <header className="liquid-surface flex flex-col gap-3 rounded-[16px] px-4 py-3 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-center gap-2.5">
-            {showSidebarToggle ? <SidebarToggle /> : null}
-            <span className="size-2 shrink-0 rounded-full bg-[var(--ring)]" />
-            <p className="m-0 min-w-0 text-[13.5px] leading-[1.4] text-foreground">
-              <span className="font-semibold tracking-[-0.01em]">
-                Action Board
-              </span>
-              <span className="mx-1.5 text-muted-foreground/60">·</span>
-              <span className="tabular-nums text-foreground">
-                {attentionCount} {attentionCount === 1 ? "needs" : "need"} a
-                look
-              </span>
-              {summary.ready > 0 ? (
-                <>
-                  <span className="mx-1.5 text-muted-foreground/60">·</span>
-                  <span className="tabular-nums text-muted-foreground">
-                    {summary.ready} ready
-                  </span>
-                </>
-              ) : null}
-              <span className="mx-1.5 text-muted-foreground/60">·</span>
-              <span className="tabular-nums text-muted-foreground">
-                {summary.working} running
-              </span>
-              {summary.doneToday > 0 ? (
-                <>
-                  <span className="mx-1.5 text-muted-foreground/60">·</span>
-                  <span className="tabular-nums text-muted-foreground">
-                    {summary.doneToday} done today
-                  </span>
-                </>
-              ) : null}
-            </p>
-          </div>
-
-          <div
-            aria-label="Filter action cards"
-            className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] p-[3px]"
-            role="tablist"
-          >
-            {FILTER_TABS.map((tab) => {
-              const active = filter === tab.id;
-              const count = filterCounts[tab.id];
-              return (
-                <button
-                  aria-selected={active}
-                  className={cn(
-                    "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]",
-                    active
-                      ? "bg-background text-foreground shadow-xs dark:bg-white/12"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                  key={tab.id}
-                  onClick={() => setFilter(tab.id)}
-                  role="tab"
-                  type="button"
-                >
-                  <span>{tab.label}</span>
-                  <span className="font-mono text-[10.5px] tabular-nums opacity-70">
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </header>
-
-        {errorMessage ? (
-          <div className="liquid-surface rounded-[16px] border-destructive/30 px-5 py-4 text-[13px] text-destructive">
-            {errorMessage}
-          </div>
-        ) : isLoading ? (
-          <div className="grid grid-cols-1 gap-[18px] lg:grid-cols-2">
-            {[1, 2].map((n) => (
-              <div
-                className="ab-action-card h-[220px] animate-pulse rounded-[16px] p-5"
-                key={n}
-              />
-            ))}
-          </div>
-        ) : visibleCards.length === 0 ? (
-          <div className="liquid-surface flex flex-col items-center justify-center gap-2.5 rounded-[16px] px-6 py-14 text-center">
-            <span className="grid size-10 place-items-center rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] text-muted-foreground">
-              <IconLayoutBoard className="size-5" stroke={1.7} />
-            </span>
-            <p className="m-0 text-[14px] font-medium text-foreground">
-              {filter === "all"
-                ? "Your Action Board is clear."
-                : "Nothing waiting in this filter."}
-            </p>
-            <p className="m-0 max-w-[440px] text-[12.5px] leading-[1.5] text-muted-foreground">
-              {filter === "all"
-                ? "Routines, Approvals, Failed Runs, and Bots using propose_action_card will appear here automatically."
-                : "Switch back to All to see active cards across your Bots."}
-            </p>
-            {filter !== "all" ? (
-              <button
-                className="mt-1 inline-flex h-8 cursor-pointer items-center rounded-full border border-[var(--glass-hairline)] bg-secondary px-3.5 text-[12px] font-medium text-foreground transition-colors hover:opacity-90"
-                onClick={() => setFilter("all")}
-                type="button"
-              >
-                Show all cards
-              </button>
+    <div className="flex h-full min-h-0 flex-1 flex-col">
+      {/* Quiet Top OS Status Strip */}
+      <header className="flex shrink-0 items-center justify-between gap-3 px-4 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] md:px-6 md:pt-4">
+        <div className="flex min-w-0 items-center gap-2">
+          {showSidebarToggle ? <SidebarToggle /> : null}
+          <div className="liquid-surface inline-flex h-8 max-w-full items-center gap-2 rounded-full px-3 text-[12px] font-medium text-foreground/85 backdrop-blur-md">
+            <span
+              aria-hidden="true"
+              className="size-1.5 shrink-0 rounded-full bg-emerald-500/80"
+            />
+            <span className="truncate">{dateLabel}</span>
+            {botCountLabel ? (
+              <>
+                <span aria-hidden="true" className="opacity-40">
+                  ·
+                </span>
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  {botCountLabel}
+                </span>
+              </>
             ) : null}
           </div>
-        ) : (
-          <section
-            aria-label="Action cards"
-            className="grid grid-cols-1 items-start gap-[18px] lg:grid-cols-2"
+        </div>
+
+        {onTogglePages ? (
+          <SecondaryGlassButton
+            aria-label={isPagesOpen ? "Close Pages" : "Open Pages"}
+            aria-pressed={isPagesOpen}
+            className="h-8 gap-1.5 rounded-full px-3 text-xs"
+            onClick={onTogglePages}
+            size="sm"
           >
-            {visibleCards.map((card) => (
-              <ActionCard
-                bot={botsById[card.botId]}
-                card={card}
-                defaultExpanded={Boolean(
-                  initialCardId && card.id === initialCardId,
-                )}
-                highlighted={Boolean(
-                  initialCardId && card.id === initialCardId,
-                )}
-                key={card.id}
-                liveSteer={liveSteers[card.id]}
-                onOpenChat={onOpenChat}
-                onResolve={onResolve}
-                onSteer={onSteer}
-                resolving={resolvingCardId === card.id}
-              />
-            ))}
-          </section>
+            <IconStack2 aria-hidden="true" className="size-3.5" stroke={1.75} />
+            <span>Pages</span>
+          </SecondaryGlassButton>
+        ) : (
+          <div />
         )}
+      </header>
+
+      {/* Spatial OS Desktop Grid */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-start gap-5 px-4 pt-4 pb-6 sm:px-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,0.75fr)] lg:gap-6">
+          {/* Left Column — Action Deck */}
+          <div className="flex min-w-0 flex-col gap-3">
+            <div
+              aria-label="Filter action cards"
+              className="flex flex-wrap items-center gap-1"
+              role="tablist"
+            >
+              {FILTER_TABS.map((tab) => {
+                const active = filter === tab.id;
+                const count = filterCounts[tab.id];
+                return (
+                  <button
+                    aria-selected={active}
+                    className={cn(
+                      "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]",
+                      active
+                        ? "liquid-surface text-foreground backdrop-blur-md"
+                        : "text-foreground/70 hover:bg-foreground/[0.06] hover:text-foreground",
+                    )}
+                    key={tab.id}
+                    onClick={() => setFilter(tab.id)}
+                    role="tab"
+                    type="button"
+                  >
+                    <span>{tab.label}</span>
+                    {count > 0 ? (
+                      <span className="font-mono text-[10.5px] tabular-nums opacity-65">
+                        {count}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+
+            {errorMessage ? (
+              <div className="liquid-surface rounded-[16px] border-destructive/30 px-4 py-3.5 text-[13px] text-destructive backdrop-blur-md">
+                {errorMessage}
+              </div>
+            ) : isLoading ? (
+              <div className="flex flex-col gap-3">
+                {[1, 2].map((n) => (
+                  <div
+                    className="ab-action-card h-[132px] animate-pulse rounded-[16px] p-4"
+                    key={n}
+                  />
+                ))}
+              </div>
+            ) : visibleCards.length === 0 ? (
+              <div className="liquid-surface flex items-center justify-between gap-3 rounded-[16px] px-4 py-3 backdrop-blur-md">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-500">
+                    <IconCheck
+                      aria-hidden="true"
+                      className="size-3.5"
+                      stroke={2.4}
+                    />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[13px] font-medium text-foreground leading-tight">
+                      All clear
+                    </div>
+                    <div className="truncate text-[11.5px] text-muted-foreground leading-snug">
+                      {filter === "all"
+                        ? "Nothing waiting on you right now."
+                        : "No cards in this filter."}
+                    </div>
+                  </div>
+                </div>
+
+                {filter !== "all" ? (
+                  <button
+                    className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
+                    onClick={() => setFilter("all")}
+                    type="button"
+                  >
+                    Show all
+                  </button>
+                ) : filterCounts.done > 0 ? (
+                  <button
+                    className="shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] font-medium text-foreground/80 transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
+                    onClick={() => setFilter("done")}
+                    type="button"
+                  >
+                    View {filterCounts.done} done
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <section
+                aria-label="Action cards"
+                className="flex flex-col gap-3.5"
+              >
+                {visibleCards.map((card) => (
+                  <ActionCard
+                    bot={botsById[card.botId]}
+                    card={card}
+                    defaultExpanded={Boolean(
+                      initialCardId && card.id === initialCardId,
+                    )}
+                    highlighted={Boolean(
+                      initialCardId && card.id === initialCardId,
+                    )}
+                    key={card.id}
+                    liveSteer={liveSteers[card.id]}
+                    onOpenChat={onOpenChat}
+                    onResolve={onResolve}
+                    onSteer={onSteer}
+                    resolving={resolvingCardId === card.id}
+                  />
+                ))}
+              </section>
+            )}
+          </div>
+
+          {/* Right Column — OS Home Widgets */}
+          <aside
+            aria-label="Workspace widgets"
+            className="flex min-w-0 flex-col gap-4"
+          >
+            {/* Pinned Pages (2x2 tempered tiles) */}
+            <section aria-label="Pinned Pages" className="flex flex-col gap-2">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-[11px] font-semibold tracking-[0.06em] text-foreground/65 uppercase">
+                  Pinned Pages
+                </h2>
+                {pinnedArtifacts.length > 0 && onTogglePages ? (
+                  <button
+                    className="cursor-pointer text-[11.5px] font-medium text-foreground/65 transition-colors hover:text-foreground"
+                    onClick={onTogglePages}
+                    type="button"
+                  >
+                    All
+                  </button>
+                ) : null}
+              </div>
+
+              {pinnedArtifacts.length > 0 ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  {pinnedArtifacts.map((artifact) => (
+                    <button
+                      className="liquid-card liquid-card-interactive flex min-h-[104px] cursor-pointer flex-col items-start justify-between gap-2.5 rounded-[16px] p-3.5 text-left backdrop-blur-md"
+                      key={artifact.id}
+                      onClick={() => onOpenArtifact?.(artifact.id)}
+                      type="button"
+                    >
+                      <span className="inline-flex size-8 items-center justify-center rounded-[10px] bg-foreground/[0.06] text-foreground/85">
+                        <ArtifactIcon
+                          className="size-4"
+                          icon={artifact.icon}
+                          kind={artifact.kind}
+                        />
+                      </span>
+                      <div className="w-full min-w-0">
+                        <div className="truncate text-[13px] font-medium text-foreground leading-snug">
+                          {artifact.title}
+                        </div>
+                        <div className="mt-0.5 truncate text-[11px] text-muted-foreground tabular-nums">
+                          {formatArtifactKind(artifact.kind)} · v
+                          {artifact.latestVersion}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <button
+                  className="liquid-card liquid-card-interactive flex w-full cursor-pointer items-center justify-between gap-3 rounded-[16px] px-3.5 py-3 text-left backdrop-blur-md"
+                  onClick={onTogglePages}
+                  type="button"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-foreground/[0.06] text-foreground/85">
+                      <IconStack2
+                        aria-hidden="true"
+                        className="size-4"
+                        stroke={1.75}
+                      />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-medium text-foreground leading-tight">
+                        Open Pages
+                      </div>
+                      <div className="truncate text-[11.5px] text-muted-foreground leading-snug">
+                        Widgets, docs & sheets
+                      </div>
+                    </div>
+                  </div>
+                  <IconChevronRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground/70"
+                    stroke={1.75}
+                  />
+                </button>
+              )}
+            </section>
+
+            {/* Live Bots Widget */}
+            <section aria-label="Live Bots" className="flex flex-col gap-2">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-[11px] font-semibold tracking-[0.06em] text-foreground/65 uppercase">
+                  Bots
+                </h2>
+                {bots && bots.length > 0 ? (
+                  <span className="font-mono text-[11px] text-foreground/55 tabular-nums">
+                    {bots.length}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="liquid-surface rounded-[16px] p-1.5 backdrop-blur-md">
+                {liveBots.length === 0 ? (
+                  <div className="px-3 py-2.5 text-[12px] text-muted-foreground">
+                    No Bots in this workspace yet.
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-0.5">
+                    {liveBots.map((bot) => (
+                      <button
+                        className="flex w-full cursor-pointer items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-left transition-colors duration-fast hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                        key={bot.id}
+                        onClick={() => onOpenBotChat?.(bot.id)}
+                        type="button"
+                      >
+                        <ChannelAvatar participantIds={[bot.id]} size={28} />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-[13px] font-medium text-foreground leading-tight">
+                            {bot.name}
+                          </div>
+                          <div className="truncate text-[11px] text-muted-foreground leading-snug">
+                            {bot.title?.trim() ||
+                              bot.roleDescription?.trim() ||
+                              "Ready"}
+                          </div>
+                        </div>
+                        <span
+                          aria-hidden="true"
+                          className="size-1.5 shrink-0 rounded-full bg-emerald-500/75"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          </aside>
+        </div>
       </div>
 
-      {/* Quiet floating toast */}
+      {/* Bottom Floating Tempered Composer Dock */}
+      <div className="shrink-0 px-4 pt-2 pb-4 max-md:pb-[calc(var(--safe-bottom-tab-bar)+0.75rem)] max-md:[[data-keyboard-open]_&]:pb-3 sm:px-6">
+        {composer}
+      </div>
+
+      {/* Quiet floating toast for card actions */}
       <div
         aria-live="polite"
         className={cn(
@@ -309,8 +532,14 @@ const EMPTY_SUMMARY: AwaySummaryCounts = {
 
 export function ActionBoardPage({
   initialCardId,
+  isPagesOpen = false,
+  onOpenArtifact,
+  onTogglePages,
 }: {
   initialCardId?: string;
+  isPagesOpen?: boolean;
+  onOpenArtifact?: (artifactId: string) => void;
+  onTogglePages?: () => void;
 } = {}) {
   const navigate = useNavigate();
   const showSidebarToggle = useSidebarToggleVisible();
@@ -320,7 +549,8 @@ export function ActionBoardPage({
   const cardsQuery = useQuery(
     actionCardsQueryOptions({ includeResolved: true }),
   );
-  const agentsQuery = useQuery(agentListQueryOptions(true));
+  const agentsQuery = useQuery(agentListQueryOptions());
+  const artifactsQuery = useQuery(workspaceArtifactsQueryOptions());
   const { liveSteers, setOptimisticSteer } = useActionCardStream(true);
   const resolveMutation = useResolveActionCard();
   const steerMutation = useSteerActionCard();
@@ -386,8 +616,21 @@ export function ActionBoardPage({
     });
   };
 
+  const handleOpenBotChat = (botId: string) => {
+    void navigate({
+      to: "/bot",
+      search: { agent: botId },
+    });
+  };
+
+  const handleOpenVoice = () => {
+    void navigate({ to: "/voice-chats" });
+  };
+
   return (
     <ActionBoardView
+      artifacts={artifactsQuery.data ?? []}
+      bots={agentsQuery.data}
       botsById={botsById}
       cards={cardsQuery.data?.cards ?? []}
       errorMessage={
@@ -399,10 +642,15 @@ export function ActionBoardPage({
       }
       initialCardId={initialCardId}
       isLoading={cardsQuery.isPending}
+      isPagesOpen={isPagesOpen}
       liveSteers={liveSteers}
+      onOpenArtifact={onOpenArtifact}
+      onOpenBotChat={handleOpenBotChat}
       onOpenChat={handleOpenChat}
+      onOpenVoice={handleOpenVoice}
       onResolve={handleResolve}
       onSteer={handleSteer}
+      onTogglePages={onTogglePages}
       resolvingCardId={
         resolveMutation.isPending
           ? (resolveMutation.variables?.cardId ?? null)

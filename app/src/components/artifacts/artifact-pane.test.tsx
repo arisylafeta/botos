@@ -9,12 +9,19 @@ import {
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
+import {
   act,
   cleanup,
   fireEvent,
   render,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import type {
   ArtifactSnapshot,
@@ -318,8 +325,15 @@ function renderWithQuery(ui: React.ReactNode) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  const rootRoute = createRootRoute();
+  const router = createRouter({
+    routeTree: rootRoute,
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  });
   return render(
-    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
+    <QueryClientProvider client={queryClient}>
+      <RouterContextProvider router={router}>{ui}</RouterContextProvider>
+    </QueryClientProvider>,
   );
 }
 
@@ -738,7 +752,7 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     });
   });
 
-  test("renders clean Empty Launcher with Browser, Terminal, and Saved Artifacts, and handles empty state", async () => {
+  test("renders Capy-inspired New Tab / Pages launcher with search filtering, quick actions, collapsible Pages & More sections, and empty state", async () => {
     const savedA = makeSummary({
       id: "art_saved_1",
       title: "Q4 Budget",
@@ -746,7 +760,14 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
       icon: "table",
       latestVersion: 2,
     });
-    installMockApi({ artifacts: [savedA] });
+    const savedB = makeSummary({
+      id: "art_saved_2",
+      title: "Launch Plan",
+      kind: "doc",
+      icon: "file-text",
+      latestVersion: 1,
+    });
+    installMockApi({ artifacts: [savedA, savedB] });
 
     const view = renderWithQuery(
       <StatefulPaneHarness
@@ -762,14 +783,105 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
       return el as HTMLElement;
     });
 
-    // Browser, Terminal, and Saved Artifacts are all clickable in the launcher.
-    expect(launcher.textContent).toContain("Browser");
-    expect(launcher.textContent).toContain("Terminal");
-    await waitFor(() => {
-      expect(launcher.textContent).toContain("Q4 Budget");
-    });
+    // Top header shows the sleek `+ New tab` active tab pill.
+    const launcherTabPill = view.container.querySelector(
+      '[data-slot="launcher-tab-pill"]',
+    );
+    expect(launcherTabPill).not.toBeNull();
+    const newTab = view.getByRole("tab", { name: "New tab" });
+    expect(newTab.getAttribute("aria-selected")).toBe("true");
 
-    // Clicking a saved artifact opens it immediately in the pane.
+    // Inline quick-action strip shows Browser, Terminal, Home, Skills, Connections.
+    const quickActions = launcher.querySelector(
+      '[data-slot="launcher-quick-actions"]',
+    );
+    expect(quickActions).not.toBeNull();
+    expect(quickActions?.textContent).toContain("Browser");
+    expect(quickActions?.textContent).toContain("Terminal");
+    expect(quickActions?.textContent).toContain("Home");
+    expect(quickActions?.textContent).toContain("Skills");
+    expect(quickActions?.textContent).toContain("Connections");
+
+    // Pages section shows count + dense rows with kind & version metadata.
+    await waitFor(() => {
+      expect(
+        launcher.querySelector('[data-slot="launcher-pages-count"]')
+          ?.textContent,
+      ).toBe("2");
+    });
+    expect(launcher.textContent).toContain("Q4 Budget");
+    expect(launcher.textContent).toContain("Sheet · v2");
+    expect(launcher.textContent).toContain("Launch Plan");
+    expect(launcher.textContent).toContain("Document · v1");
+
+    // More section shows all workspace destinations as links.
+    const moreSection = launcher.querySelector(
+      '[data-slot="launcher-more-section"]',
+    );
+    expect(moreSection).not.toBeNull();
+    for (const [label, href] of [
+      ["Routines", "/routines"],
+      ["Skills", "/skills"],
+      ["Connections", "/connections"],
+      ["Memory", "/memory"],
+      ["Voice chats", "/voice-chats"],
+    ] as const) {
+      const link = Array.from(moreSection?.querySelectorAll("a") ?? []).find(
+        (anchor) => anchor.textContent?.includes(label),
+      );
+      expect(link?.getAttribute("href")).toBe(href);
+    }
+
+    // Pressing `/` while focused inside the launcher pane focuses the search input.
+    const searchInput = view.getByPlaceholderText(
+      "Search pages, tools, and tabs",
+    ) as HTMLInputElement;
+    launcher.focus();
+    fireEvent.keyDown(launcher, { key: "/" });
+    expect(document.activeElement).toBe(searchInput);
+
+    // Live search filters both Pages (including count) and More.
+    const user = userEvent.setup({ document: globalThis.document });
+    await user.type(searchInput, "budget");
+    expect(
+      launcher.querySelector('[data-slot="launcher-pages-count"]')?.textContent,
+    ).toBe("1");
+    expect(launcher.textContent).toContain("Q4 Budget");
+    expect(launcher.textContent).not.toContain("Launch Plan");
+    expect(
+      launcher.querySelector('[data-slot="launcher-more-section"]'),
+    ).toBeNull();
+
+    // Searching by More label filters More and shows empty-match copy in Pages.
+    await user.clear(searchInput);
+    await user.type(searchInput, "voice");
+    expect(
+      launcher.querySelector('[data-slot="launcher-pages-count"]')?.textContent,
+    ).toBe("0");
+    expect(launcher.textContent).toContain("No matching pages.");
+    const filteredMore = launcher.querySelector(
+      '[data-slot="launcher-more-section"]',
+    );
+    expect(filteredMore?.textContent).toContain("Voice chats");
+    expect(filteredMore?.textContent).not.toContain("Routines");
+
+    // Clearing search restores both lists; Pages & More sections collapse cleanly.
+    fireEvent.click(view.getByRole("button", { name: "Clear search" }));
+    expect(
+      launcher.querySelector('[data-slot="launcher-pages-count"]')?.textContent,
+    ).toBe("2");
+    const pagesToggle = launcher.querySelector(
+      '[data-slot="launcher-pages-section"] > button',
+    ) as HTMLButtonElement;
+    expect(pagesToggle).not.toBeNull();
+    fireEvent.click(pagesToggle);
+    expect(pagesToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(launcher.textContent).not.toContain("Q4 Budget");
+    fireEvent.click(pagesToggle);
+    expect(pagesToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(launcher.textContent).toContain("Q4 Budget");
+
+    // Clicking a page row opens it immediately in the pane.
     fireEvent.click(view.getByRole("button", { name: /Q4 Budget/i }));
     await waitFor(() => {
       expect(
@@ -782,7 +894,35 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
 
     view.unmount();
 
-    // When no saved artifacts exist and no agentId is present, hides Computer and shows quiet empty hint.
+    // Clicking Browser / Terminal quick actions opens those tabs.
+    installMockApi({ artifacts: [] });
+    const computerView = renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        initialActiveTab={{ kind: "launcher" }}
+        initialPinned={[]}
+      />,
+    );
+    const computerLauncher = await waitFor(() => {
+      const el = document.querySelector('[data-slot="artifact-pane-launcher"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    const terminalQuickBtn = Array.from(
+      computerLauncher.querySelectorAll("button"),
+    ).find((btn) => btn.textContent?.trim() === "Terminal");
+    expect(terminalQuickBtn).not.toBeUndefined();
+    fireEvent.click(terminalQuickBtn!);
+    await waitFor(() => {
+      expect(
+        computerView
+          .getByRole("tab", { name: "Terminal" })
+          .getAttribute("aria-selected"),
+      ).toBe("true");
+    });
+    computerView.unmount();
+
+    // When no pages exist and no agentId is present, hides Browser/Terminal and shows calm empty state.
     installMockApi({ artifacts: [] });
     const emptyView = renderWithQuery(
       <StatefulPaneHarness
@@ -797,8 +937,17 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     });
     expect(emptyLauncher.textContent).not.toContain("Browser");
     expect(emptyLauncher.textContent).not.toContain("Terminal");
+    const emptyQuickActions = emptyLauncher.querySelector(
+      '[data-slot="launcher-quick-actions"]',
+    );
+    expect(emptyQuickActions?.textContent).toContain("Home");
+    expect(emptyQuickActions?.textContent).toContain("Skills");
+    expect(emptyQuickActions?.textContent).toContain("Connections");
+    expect(emptyQuickActions?.textContent).toContain("Routines");
     await waitFor(() => {
-      expect(emptyLauncher.textContent).toContain("No saved artifacts yet");
+      expect(emptyLauncher.textContent).toContain(
+        "No pages yet — ask a Bot to create a doc, sheet, CRM, or dashboard.",
+      );
     });
     emptyView.unmount();
   });
@@ -841,8 +990,8 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     );
 
     const alert = await waitFor(() => view.getByRole("alert"));
-    expect(alert.textContent).toContain("Couldn't load saved artifacts.");
-    expect(view.container.textContent).not.toContain("No saved artifacts yet");
+    expect(alert.textContent).toContain("Couldn't load pages.");
+    expect(view.container.textContent).not.toContain("No pages yet");
 
     fireEvent.click(view.getByRole("button", { name: "Retry" }));
     await waitFor(() => {
@@ -1193,5 +1342,57 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
     expect(svgs[0]?.getAttribute("class")).toContain(
       "motion-reduce:transition-none",
     );
+  });
+
+  test("keeps ArtifactPaneHeader right-side controls minimal and supports optional maximize toggle", () => {
+    installMockApi({ artifacts: [] });
+
+    const defaultView = renderWithQuery(
+      <ArtifactPane
+        activeTab={{ kind: "launcher" }}
+        channelId={CHANNEL_1}
+        onClose={() => {}}
+        onSelectArtifact={() => {}}
+        onSelectBrowser={() => {}}
+        onSelectTerminal={() => {}}
+        pinnedArtifacts={[]}
+      />,
+    );
+    expect(
+      defaultView.getByRole("button", { name: "Open tab" }),
+    ).not.toBeNull();
+    expect(
+      defaultView.getByRole("button", { name: "Close artifact pane" }),
+    ).not.toBeNull();
+    expect(
+      defaultView.queryByRole("button", {
+        name: /Maximize artifact pane|Restore artifact pane/i,
+      }),
+    ).toBeNull();
+    defaultView.unmount();
+
+    let toggleCount = 0;
+    const expandView = renderWithQuery(
+      <ArtifactPane
+        activeTab={{ kind: "launcher" }}
+        channelId={CHANNEL_1}
+        maximized={false}
+        onClose={() => {}}
+        onSelectArtifact={() => {}}
+        onSelectBrowser={() => {}}
+        onSelectTerminal={() => {}}
+        onToggleMaximize={() => {
+          toggleCount += 1;
+        }}
+        pinnedArtifacts={[]}
+      />,
+    );
+    const maxButton = expandView.getByRole("button", {
+      name: "Maximize artifact pane",
+    });
+    expect(maxButton.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(maxButton);
+    expect(toggleCount).toBe(1);
+    expandView.unmount();
   });
 });
