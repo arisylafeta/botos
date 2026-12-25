@@ -159,10 +159,12 @@ describe("curated flat artifact icon registry", () => {
     const kanbanTab = view.getByRole("tab", { name: "Board" });
     const addTabButton = view.getByRole("button", { name: "Open tab" });
 
-    // Active tab gets soft full-rounded pill; inactive tabs stay bare with no background fill.
+    // Active tab gets soft full-rounded pill; inactive tabs stay bare with no resting background fill.
+    const activeTabPill = activeTab.closest('[data-slot="artifact-tab-pill"]');
+    const legacyTabPill = legacyTab.closest('[data-slot="artifact-tab-pill"]');
     expect(activeTab.getAttribute("aria-selected")).toBe("true");
-    expect(activeTab.className).toContain("bg-foreground/[0.11]");
-    expect(activeTab.className).toContain("rounded-full");
+    expect(activeTabPill?.className).toContain("bg-foreground/[0.11]");
+    expect(activeTabPill?.className).toContain("rounded-full");
 
     expect(browserTab.getAttribute("aria-selected")).toBe("false");
     expect(browserTab.className).not.toContain("bg-foreground/");
@@ -170,6 +172,8 @@ describe("curated flat artifact icon registry", () => {
 
     expect(legacyTab.getAttribute("aria-selected")).toBe("false");
     expect(legacyTab.className).not.toContain("bg-foreground/");
+    expect(legacyTabPill?.className).not.toContain("bg-foreground/[0.11]");
+    expect(legacyTabPill?.className).toContain("text-muted-foreground");
 
     // Valid flat icons render their Tabler SVGs; legacy emoji never leaks as text and falls back to code (</>).
     expect(

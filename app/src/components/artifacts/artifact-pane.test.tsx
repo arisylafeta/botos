@@ -57,11 +57,14 @@ function makeSummary(
 function makeSnapshot(
   summary: ArtifactSummary,
   version = summary.latestVersion,
+  sourceTextOverride?: string,
 ): ArtifactSnapshot {
   return {
     ...summary,
     version,
-    sourceText: `<!doctype html><html><body><h1>${summary.title} v${version}</h1></body></html>`,
+    sourceText:
+      sourceTextOverride ??
+      `<!doctype html><html><body><h1>${summary.title} v${version}</h1></body></html>`,
     state: {},
     errors: [],
     collections: [],
@@ -138,6 +141,7 @@ type MockApiState = {
 function installMockApi(options: {
   artifacts: ArtifactSummary[];
   currentUserId?: string;
+  sourceTextById?: Record<string, string>;
 }): MockApiState {
   const byId = new Map(options.artifacts.map((item) => [item.id, { ...item }]));
   const state: MockApiState = {
@@ -219,7 +223,13 @@ function installMockApi(options: {
       const version = versionParam
         ? Number.parseInt(versionParam, 10)
         : item.latestVersion;
-      return jsonResponse({ artifact: makeSnapshot(item, version) });
+      return jsonResponse({
+        artifact: makeSnapshot(
+          item,
+          version,
+          options.sourceTextById?.[artifactId],
+        ),
+      });
     }
 
     if (detailMatch && method === "PATCH") {
@@ -826,5 +836,102 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
       expect(view.container.textContent).toContain("Recovered Report");
     });
     expect(view.queryByRole("alert")).toBeNull();
+  });
+
+  test("renders kind='doc' as rich Markdown by default and toggles cleanly to Source view", async () => {
+    const docArtifact = makeSummary({
+      id: "art_doc_1",
+      title: "AI Portfolio Research",
+      kind: "doc",
+      icon: "file-text",
+    });
+    const markdownSource =
+      "# AI Portfolio Research\n\nQuarterly revenue grew **24%** year-over-year.";
+    installMockApi({
+      artifacts: [docArtifact],
+      sourceTextById: { art_doc_1: markdownSource },
+    });
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        initialActiveTab={{ kind: "artifact", artifactId: "art_doc_1" }}
+        initialPinned={[docArtifact]}
+      />,
+    );
+
+    const host = await waitFor(() => {
+      const el = document.querySelector('[data-slot="artifact-renderer-host"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+
+    expect(host.getAttribute("data-format")).toBe("markdown");
+    expect(host.getAttribute("data-view-mode")).toBe("preview");
+    expect(
+      host.querySelector('[data-slot="artifact-format-badge"]')?.textContent,
+    ).toBe("Document");
+    expect(
+      host.querySelector('[data-slot="artifact-source-preview"]'),
+    ).toBeNull();
+    expect(host.textContent).toContain("AI Portfolio Research");
+
+    // Switching to Source renders raw monospace markdown inside artifact-source-preview.
+    fireEvent.click(view.getByRole("button", { name: "Source" }));
+    const sourcePreview = await waitFor(() => {
+      const el = host.querySelector('[data-slot="artifact-source-preview"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(host.getAttribute("data-view-mode")).toBe("source");
+    expect(sourcePreview.textContent).toBe(markdownSource);
+
+    // Switching back to Preview restores the rich Markdown renderer.
+    fireEvent.click(view.getByRole("button", { name: "Preview" }));
+    await waitFor(() => {
+      expect(host.getAttribute("data-view-mode")).toBe("preview");
+      expect(
+        host.querySelector('[data-slot="artifact-source-preview"]'),
+      ).toBeNull();
+    });
+  });
+
+  test("hover unpin button on an artifact tab unpins cleanly without nested buttons and switches active tab to next pinned artifact", async () => {
+    const artA = makeSummary({ id: "art_a", title: "Widget A" });
+    const artB = makeSummary({ id: "art_b", title: "Widget B" });
+    const api = installMockApi({ artifacts: [artA, artB] });
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        initialActiveTab={{ kind: "artifact", artifactId: "art_a" }}
+        initialPinned={[artA, artB]}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(
+        document.querySelector('iframe[data-artifact-id="art_a"]'),
+      ).not.toBeNull();
+    });
+
+    const unpinA = view.getByRole("button", { name: "Unpin Widget A" });
+    // Unpin button is a sibling inside the pill wrapper, never nested inside the tab button.
+    expect(unpinA.closest('[role="tab"]')).toBeNull();
+
+    fireEvent.click(unpinA);
+
+    await waitFor(() => {
+      expect(api.unpinCalls).toEqual([
+        { artifactId: "art_a", channelId: CHANNEL_1 },
+      ]);
+      expect(
+        document.querySelector('[data-artifact-instance="art_a"]'),
+      ).toBeNull();
+      expect(
+        document
+          .querySelector('[data-artifact-instance="art_b"]')
+          ?.getAttribute("aria-hidden"),
+      ).toBe("false");
+    });
   });
 });
