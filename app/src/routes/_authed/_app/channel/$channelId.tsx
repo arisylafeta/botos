@@ -292,6 +292,7 @@ function RouteComponent() {
             onClose={() => show(null)}
             onSelectArtifact={openArtifact}
             onSelectBrowser={() => show("browser")}
+            onSelectLauncher={() => show("launcher")}
             onSelectTerminal={() => show("terminal")}
             pinnedArtifacts={pinnedArtifacts}
             sendToChannel={sendToCurrentChannel}

@@ -175,7 +175,7 @@ describe("artifact tool-part parsing and inline cards", () => {
     ).toBeNull();
   });
 
-  test("ArtifactCreateCard renders Open in Artifact Pane and invokes onOpenArtifact for both object and stringified outputs", () => {
+  test("ArtifactCreateCard renders sleek single-line pill with compact Open button for object and stringified outputs", () => {
     const opened: string[] = [];
     const part: ArtifactToolPartLike = {
       type: "tool-artifact_create",
@@ -192,8 +192,18 @@ describe("artifact tool-part parsing and inline cards", () => {
       />,
     );
 
+    const root = view.container.querySelector(
+      '[data-slot="artifact-create-card"]',
+    );
+    expect(root?.getAttribute("data-artifact-id")).toBe(
+      "art_98871a6ee0814e03b130c3831fce64c1",
+    );
+    expect(view.container.textContent).toContain("Portfolio dashboard");
+    expect(view.container.textContent).toContain("v1");
+    expect(view.container.textContent).not.toContain("Open in Artifact Pane");
+
     const openBtn = view.getByRole("button", {
-      name: /Open in Artifact Pane/i,
+      name: /^Open$/i,
     });
     fireEvent.click(openBtn);
     expect(opened).toEqual(["art_98871a6ee0814e03b130c3831fce64c1"]);
@@ -212,13 +222,64 @@ describe("artifact tool-part parsing and inline cards", () => {
         }}
       />,
     );
-    fireEvent.click(
-      view.getByRole("button", { name: /Open in Artifact Pane/i }),
-    );
+    fireEvent.click(view.getByRole("button", { name: /^Open$/i }));
     expect(opened).toEqual([
       "art_98871a6ee0814e03b130c3831fce64c1",
       "art_98871a6ee0814e03b130c3831fce64c1",
     ]);
+  });
+
+  test("ArtifactCreateCard renders running, tables count, and failed states cleanly", () => {
+    const runningView = render(
+      <ArtifactCreateCard
+        onOpenArtifact={() => {}}
+        part={{
+          type: "tool-artifact_create",
+          toolCallId: "toolu_running",
+          state: "input-streaming",
+          input: { kind: "doc", title: "Quarterly memo" },
+        }}
+      />,
+    );
+    expect(runningView.container.textContent).toContain("Quarterly memo");
+    expect(runningView.container.textContent).toContain("Creating…");
+    expect(runningView.queryByRole("button", { name: /^Open$/i })).toBeNull();
+    runningView.unmount();
+
+    const tablesView = render(
+      <ArtifactCreateCard
+        onOpenArtifact={() => {}}
+        part={{
+          type: "tool-artifact_create",
+          toolCallId: "toolu_tables",
+          state: "output-available",
+          output: {
+            ok: true,
+            artifact: {
+              ...STOKI_CREATE_OUTPUT.artifact,
+              collections: [{ name: "holdings" }, { name: "trades" }],
+            },
+          },
+        }}
+      />,
+    );
+    expect(tablesView.container.textContent).toContain("2 tables");
+    tablesView.unmount();
+
+    const failedView = render(
+      <ArtifactCreateCard
+        onOpenArtifact={() => {}}
+        part={{
+          type: "tool-artifact_create",
+          toolCallId: "toolu_failed",
+          state: "output-error",
+          input: { kind: "widget", title: "Broken widget" },
+          errorText: "Limit reached",
+        }}
+      />,
+    );
+    expect(failedView.getByRole("alert").textContent).toBe("Limit reached");
+    expect(failedView.queryByRole("button", { name: /^Open$/i })).toBeNull();
   });
 
   test("ArtifactEditCard renders Open button and invokes onOpenArtifact for wrapped output", () => {

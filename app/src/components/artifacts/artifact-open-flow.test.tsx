@@ -370,9 +370,15 @@ describe("Artifact opening flow on /bot and /channel/$channelId", () => {
       </MotionConfig>,
     );
 
-    const openBtn = await waitFor(() =>
-      view.getByRole("button", { name: /Open in Artifact Pane/i }),
-    );
+    const openBtn = await waitFor(() => {
+      const card = view.container.querySelector(
+        '[data-slot="artifact-create-card"]',
+      );
+      if (!card) throw new Error("artifact-create-card not mounted");
+      const btn = card.querySelector("button");
+      if (!btn) throw new Error("Open button not mounted");
+      return btn;
+    });
     // Pinned artifact badge is also present in the /bot header.
     await waitFor(() => {
       expect(
@@ -422,9 +428,15 @@ describe("Artifact opening flow on /bot and /channel/$channelId", () => {
       </MotionConfig>,
     );
 
-    const openBtn = await waitFor(() =>
-      view.getByRole("button", { name: /Open in Artifact Pane/i }),
-    );
+    const openBtn = await waitFor(() => {
+      const card = view.container.querySelector(
+        '[data-slot="artifact-create-card"]',
+      );
+      if (!card) throw new Error("artifact-create-card not mounted");
+      const btn = card.querySelector("button");
+      if (!btn) throw new Error("Open button not mounted");
+      return btn;
+    });
     fireEvent.click(openBtn);
 
     await waitFor(() => {

@@ -12,7 +12,14 @@ import {
   IconX,
 } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ComputerViewPanel } from "@/components/computer/computer-panel";
 import { ShimmerBar } from "@/components/liquid";
 import {
@@ -39,6 +46,7 @@ import {
 } from "@/lib/artifacts";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { useNoBotComputers } from "@/lib/deployment/queries";
+import { ArtifactLinkProvider } from "@/lib/markdown";
 import { cn } from "@/lib/utils";
 import { ArtifactIcon } from "./artifact-icon";
 import { ArtifactWidgetFrame } from "./artifact-widget-frame";
@@ -77,18 +85,12 @@ export type ArtifactPaneProps = {
   onSelectBrowser: () => void;
   onSelectTerminal: () => void;
   onSelectArtifact: (artifactId: string) => void;
+  onSelectLauncher?: () => void;
   onClose: () => void;
   sendToChannel?: SendToChannelFn;
 };
 
-const TAB_BASE_CLASS =
-  "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full text-[13px] leading-5 outline-none transition-colors focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset";
-
-const TAB_ACTIVE_CLASS =
-  "bg-foreground/[0.11] px-3 py-1 font-medium text-foreground";
-
-const TAB_INACTIVE_CLASS =
-  "px-2.5 py-1 font-normal text-muted-foreground hover:text-foreground/90";
+type ComputerTabKind = "browser" | "terminal";
 
 const QUIET_ICON_BUTTON_CLASS =
   "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-40";
@@ -382,15 +384,81 @@ function ArtifactTabButton({
 }
 
 /**
+ * Computer tab pill (`Browser` or `Terminal`) matching artifact tabs with a
+ * non-nested hover close (`×`) sibling button and mobile touch ergonomics.
+ */
+function ComputerTabButton({
+  label,
+  icon,
+  selected,
+  onSelect,
+  onClose,
+}: {
+  label: "Browser" | "Terminal";
+  icon: ReactNode;
+  selected: boolean;
+  onSelect: () => void;
+  onClose?: () => void;
+}) {
+  const showClose = Boolean(onClose);
+
+  return (
+    <div
+      className={cn(
+        "group/tab relative inline-flex max-w-[12.5rem] shrink-0 items-center rounded-full transition-colors motion-reduce:transition-none",
+        selected
+          ? "bg-foreground/[0.11] text-foreground"
+          : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground/90",
+      )}
+      data-slot="computer-tab-pill"
+    >
+      <button
+        aria-selected={selected}
+        className={cn(
+          "inline-flex min-w-0 flex-1 cursor-pointer select-none items-center gap-1.5 rounded-full py-1 text-[13px] leading-5 outline-none transition-colors [-webkit-touch-callout:none] focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) focus-visible:ring-inset motion-reduce:transition-none",
+          selected ? "pl-3 font-medium text-foreground" : "pl-2.5 font-normal",
+          showClose ? "pr-1.5" : selected ? "pr-3" : "pr-2.5",
+        )}
+        onClick={onSelect}
+        role="tab"
+        type="button"
+      >
+        {icon}
+        <span>{label}</span>
+      </button>
+
+      {showClose ? (
+        <button
+          aria-label={`Close ${label}`}
+          className={cn(
+            "relative mr-1 inline-flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 outline-none transition-opacity hover:bg-foreground/[0.10] hover:text-foreground focus-visible:opacity-100 focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) group-hover/tab:opacity-100 group-focus-within/tab:opacity-100 max-md:size-6 max-md:after:absolute max-md:after:-inset-2.5 max-md:after:content-[''] motion-reduce:transition-none",
+            selected
+              ? "[@media(hover:none)]:opacity-70"
+              : "[@media(hover:none)]:hidden",
+          )}
+          data-slot="computer-tab-close"
+          onClick={onClose}
+          title={`Close ${label}`}
+          type="button"
+        >
+          <IconX aria-hidden="true" className="size-3" stroke={2} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * Top tab strip for the unified Artifact Pane:
- * - Always keeps Browser in the strip (when the channel has a Bot), plus Terminal once opened.
+ * - Shows Browser (when the channel has a Bot and it has not been dismissed), plus Terminal once opened.
  * - Offers a `+` picker dropdown at the top of the bar to select Browser, Terminal, or any Artifact.
  * - Lists every artifact pinned to the current channel (plus the active unpinned artifact if open).
  * - Close button sits cleanly on the right edge of the single header bar.
  */
 export function ArtifactPaneHeader({
   hasComputer,
-  showTerminalTab = false,
+  showBrowserTab = true,
+  showTerminalTab,
   tabs,
   pinnedArtifactIds,
   unpinningArtifactId,
@@ -402,12 +470,15 @@ export function ArtifactPaneHeader({
   onSelectBrowser,
   onSelectTerminal,
   onSelectArtifact,
+  onCloseBrowser,
+  onCloseTerminal,
   onUnpinArtifact,
   onClose,
   onInspectArtifact,
   inspectedArtifactId,
 }: {
   hasComputer: boolean;
+  showBrowserTab?: boolean;
   showTerminalTab?: boolean;
   tabs: readonly ArtifactSummary[];
   pinnedArtifactIds?: ReadonlySet<string>;
@@ -420,6 +491,8 @@ export function ArtifactPaneHeader({
   onSelectBrowser: () => void;
   onSelectTerminal: () => void;
   onSelectArtifact: (artifactId: string) => void;
+  onCloseBrowser?: () => void;
+  onCloseTerminal?: () => void;
   onUnpinArtifact?: (artifactId: string) => void;
   onClose: () => void;
   onInspectArtifact?: (
@@ -429,8 +502,9 @@ export function ArtifactPaneHeader({
   ) => void;
   inspectedArtifactId?: string | null;
 }) {
+  const showBrowser = hasComputer && showBrowserTab;
   const showTerminal =
-    hasComputer && (showTerminalTab || activeTab.kind === "terminal");
+    hasComputer && (showTerminalTab ?? activeTab.kind === "terminal");
 
   // Merge workspace artifacts with currently open/pinned tabs (deduplicated) for the `+` picker.
   const pickerArtifacts = useMemo(
@@ -445,57 +519,45 @@ export function ArtifactPaneHeader({
     >
       <div
         aria-label="Artifact pane tabs"
-        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1 max-md:py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         data-slot="detail-pane-title"
         role="tablist"
       >
-        {!hasComputer && tabs.length === 0 ? (
+        {!showBrowser && !showTerminal && tabs.length === 0 ? (
           <span className="px-2 font-medium text-[13px] text-muted-foreground">
             Artifacts
           </span>
         ) : null}
-        {hasComputer ? (
-          <button
-            aria-selected={activeTab.kind === "browser"}
-            className={cn(
-              TAB_BASE_CLASS,
-              activeTab.kind === "browser"
-                ? TAB_ACTIVE_CLASS
-                : TAB_INACTIVE_CLASS,
-            )}
-            onClick={onSelectBrowser}
-            role="tab"
-            type="button"
-          >
-            <IconWorld
-              aria-hidden="true"
-              className="size-[15px] shrink-0"
-              stroke={1.75}
-            />
-            <span>Browser</span>
-          </button>
+        {showBrowser ? (
+          <ComputerTabButton
+            icon={
+              <IconWorld
+                aria-hidden="true"
+                className="size-[15px] shrink-0"
+                stroke={1.75}
+              />
+            }
+            label="Browser"
+            onClose={onCloseBrowser}
+            onSelect={onSelectBrowser}
+            selected={activeTab.kind === "browser"}
+          />
         ) : null}
 
         {showTerminal ? (
-          <button
-            aria-selected={activeTab.kind === "terminal"}
-            className={cn(
-              TAB_BASE_CLASS,
-              activeTab.kind === "terminal"
-                ? TAB_ACTIVE_CLASS
-                : TAB_INACTIVE_CLASS,
-            )}
-            onClick={onSelectTerminal}
-            role="tab"
-            type="button"
-          >
-            <IconTerminal2
-              aria-hidden="true"
-              className="size-[15px] shrink-0"
-              stroke={1.75}
-            />
-            <span>Terminal</span>
-          </button>
+          <ComputerTabButton
+            icon={
+              <IconTerminal2
+                aria-hidden="true"
+                className="size-[15px] shrink-0"
+                stroke={1.75}
+              />
+            }
+            label="Terminal"
+            onClose={onCloseTerminal}
+            onSelect={onSelectTerminal}
+            selected={activeTab.kind === "terminal"}
+          />
         ) : null}
 
         {tabs.map((item) => {
@@ -907,6 +969,7 @@ export function ArtifactPane({
   onSelectBrowser,
   onSelectTerminal,
   onSelectArtifact,
+  onSelectLauncher,
   onClose,
   sendToChannel,
 }: ArtifactPaneProps) {
@@ -922,7 +985,131 @@ export function ArtifactPane({
   if (activeTab.kind === "terminal" && openedTerminalChannel !== channelId) {
     setOpenedTerminalChannel(channelId);
   }
-  const showTerminalTab = openedTerminalChannel === channelId;
+  const [hiddenComputerTabsState, setHiddenComputerTabsState] = useState<{
+    channelId: string;
+    hidden: ReadonlySet<ComputerTabKind>;
+  }>(() => ({ channelId, hidden: new Set<ComputerTabKind>() }));
+
+  const effectiveHiddenComputerTabs = useMemo(
+    () =>
+      hiddenComputerTabsState.channelId === channelId
+        ? hiddenComputerTabsState.hidden
+        : new Set<ComputerTabKind>(),
+    [hiddenComputerTabsState, channelId],
+  );
+
+  // Automatically un-hide Browser/Terminal when external navigation transitions into that tab.
+  const prevActiveTabRef = useRef<{
+    channelId: string;
+    kind: ArtifactPaneActiveTab["kind"];
+  }>({ channelId, kind: activeTab.kind });
+  useEffect(() => {
+    const prev = prevActiveTabRef.current;
+    prevActiveTabRef.current = { channelId, kind: activeTab.kind };
+    if (
+      (activeTab.kind === "browser" || activeTab.kind === "terminal") &&
+      (prev.channelId !== channelId || prev.kind !== activeTab.kind)
+    ) {
+      const target = activeTab.kind;
+      setHiddenComputerTabsState((curr) => {
+        if (curr.channelId !== channelId) {
+          return { channelId, hidden: new Set<ComputerTabKind>() };
+        }
+        if (!curr.hidden.has(target)) return curr;
+        const next = new Set(curr.hidden);
+        next.delete(target);
+        return { channelId, hidden: next };
+      });
+    }
+  }, [channelId, activeTab.kind]);
+
+  const unhideComputerTab = useCallback(
+    (kind: ComputerTabKind) => {
+      setHiddenComputerTabsState((prev) => {
+        if (prev.channelId !== channelId) {
+          return { channelId, hidden: new Set<ComputerTabKind>() };
+        }
+        if (!prev.hidden.has(kind)) return prev;
+        const next = new Set(prev.hidden);
+        next.delete(kind);
+        return { channelId, hidden: next };
+      });
+    },
+    [channelId],
+  );
+
+  const handleSelectBrowser = useCallback(() => {
+    unhideComputerTab("browser");
+    onSelectBrowser();
+  }, [onSelectBrowser, unhideComputerTab]);
+
+  const handleSelectTerminal = useCallback(() => {
+    setOpenedTerminalChannel(channelId);
+    unhideComputerTab("terminal");
+    onSelectTerminal();
+  }, [channelId, onSelectTerminal, unhideComputerTab]);
+
+  const handleCloseComputerTab = useCallback(
+    (kind: ComputerTabKind) => {
+      setHiddenComputerTabsState((prev) => {
+        const base =
+          prev.channelId === channelId
+            ? prev.hidden
+            : new Set<ComputerTabKind>();
+        if (base.has(kind)) return prev;
+        const next = new Set(base);
+        next.add(kind);
+        return { channelId, hidden: next };
+      });
+
+      if (activeTab.kind !== kind) return;
+
+      if (kind === "browser") {
+        const nextArtifact = pinnedArtifacts[0];
+        if (nextArtifact) {
+          onSelectArtifact(nextArtifact.id);
+        } else if (
+          openedTerminalChannel === channelId &&
+          !effectiveHiddenComputerTabs.has("terminal")
+        ) {
+          onSelectTerminal();
+        } else if (onSelectLauncher) {
+          onSelectLauncher();
+        } else {
+          onClose();
+        }
+        return;
+      }
+
+      if (hasComputer && !effectiveHiddenComputerTabs.has("browser")) {
+        onSelectBrowser();
+      } else if (pinnedArtifacts[0]) {
+        onSelectArtifact(pinnedArtifacts[0].id);
+      } else if (onSelectLauncher) {
+        onSelectLauncher();
+      } else {
+        onClose();
+      }
+    },
+    [
+      activeTab.kind,
+      channelId,
+      effectiveHiddenComputerTabs,
+      hasComputer,
+      onClose,
+      onSelectArtifact,
+      onSelectBrowser,
+      onSelectLauncher,
+      onSelectTerminal,
+      openedTerminalChannel,
+      pinnedArtifacts,
+    ],
+  );
+
+  const showBrowserTab = !effectiveHiddenComputerTabs.has("browser");
+  const showTerminalTab =
+    openedTerminalChannel === channelId &&
+    !effectiveHiddenComputerTabs.has("terminal");
 
   const workspaceArtifactsQuery = useQuery({
     ...workspaceArtifactsQueryOptions(),
@@ -1180,8 +1367,10 @@ export function ArtifactPane({
         const fallback = remaining[0];
         if (fallback) {
           onSelectArtifact(fallback.id);
-        } else if (hasComputer) {
-          onSelectBrowser();
+        } else if (hasComputer && !effectiveHiddenComputerTabs.has("browser")) {
+          handleSelectBrowser();
+        } else if (onSelectLauncher) {
+          onSelectLauncher();
         } else {
           onClose();
         }
@@ -1274,8 +1463,10 @@ export function ArtifactPane({
         const fallback = remaining[0];
         if (fallback) {
           onSelectArtifact(fallback.id);
-        } else if (hasComputer) {
-          onSelectBrowser();
+        } else if (hasComputer && !effectiveHiddenComputerTabs.has("browser")) {
+          handleSelectBrowser();
+        } else if (onSelectLauncher) {
+          onSelectLauncher();
         } else {
           onClose();
         }
@@ -1284,11 +1475,13 @@ export function ArtifactPane({
     [
       activeArtifactId,
       channelId,
+      effectiveHiddenComputerTabs,
       evictArtifact,
+      handleSelectBrowser,
       hasComputer,
       onClose,
       onSelectArtifact,
-      onSelectBrowser,
+      onSelectLauncher,
       pinnedArtifacts,
       queryClient,
     ],
@@ -1372,12 +1565,15 @@ export function ArtifactPane({
         loadingArtifacts={workspaceArtifactsQuery.isPending}
         onAddMenuOpenChange={setAddMenuOpen}
         onClose={onClose}
+        onCloseBrowser={() => handleCloseComputerTab("browser")}
+        onCloseTerminal={() => handleCloseComputerTab("terminal")}
         onInspectArtifact={handleInspectArtifact}
         onSelectArtifact={onSelectArtifact}
-        onSelectBrowser={onSelectBrowser}
-        onSelectTerminal={onSelectTerminal}
+        onSelectBrowser={handleSelectBrowser}
+        onSelectTerminal={handleSelectTerminal}
         onUnpinArtifact={(artifactId) => unpinMutation.mutate(artifactId)}
         pinnedArtifactIds={pinnedArtifactIds}
+        showBrowserTab={showBrowserTab}
         showTerminalTab={showTerminalTab}
         tabs={tabs}
         unpinningArtifactId={
@@ -1604,8 +1800,8 @@ export function ArtifactPane({
           loadingArtifacts={workspaceArtifactsQuery.isPending}
           onRetryArtifacts={() => void workspaceArtifactsQuery.refetch()}
           onSelectArtifact={onSelectArtifact}
-          onSelectBrowser={onSelectBrowser}
-          onSelectTerminal={onSelectTerminal}
+          onSelectBrowser={handleSelectBrowser}
+          onSelectTerminal={handleSelectTerminal}
           retryingArtifacts={workspaceArtifactsQuery.isFetching}
         />
       ) : activeTab.kind === "browser" || activeTab.kind === "terminal" ? (
@@ -1620,20 +1816,22 @@ export function ArtifactPane({
         </div>
       ) : null}
 
-      {syncedPool.entries.map((entry) => (
-        <ArtifactTabInstance
-          artifactId={entry.id}
-          channelId={channelId}
-          isActive={activeArtifactId === entry.id}
-          key={entry.id}
-          onDeleted={handleDeleted}
-          onMetadataUpdated={handleMetadataUpdated}
-          onVersionBump={handleVersionBump}
-          pinnedVersion={effectivePerChannel.versionPicks[entry.id]}
-          reloadKey={effectivePerChannel.reloadCounts[entry.id] ?? 0}
-          sendToChannel={sendToChannel}
-        />
-      ))}
+      <ArtifactLinkProvider onOpenArtifact={onSelectArtifact}>
+        {syncedPool.entries.map((entry) => (
+          <ArtifactTabInstance
+            artifactId={entry.id}
+            channelId={channelId}
+            isActive={activeArtifactId === entry.id}
+            key={entry.id}
+            onDeleted={handleDeleted}
+            onMetadataUpdated={handleMetadataUpdated}
+            onVersionBump={handleVersionBump}
+            pinnedVersion={effectivePerChannel.versionPicks[entry.id]}
+            reloadKey={effectivePerChannel.reloadCounts[entry.id] ?? 0}
+            sendToChannel={sendToChannel}
+          />
+        ))}
+      </ArtifactLinkProvider>
     </div>
   );
 }

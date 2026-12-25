@@ -8,6 +8,9 @@ import {
 import { useRouter } from "@tanstack/react-router";
 import {
   type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
   useEffect,
   useMemo,
   useSyncExternalStore,
@@ -114,6 +117,36 @@ export function inAppPath(
   }
 }
 
+const ARTIFACT_PATH_RE = /^\/artifacts\/([A-Za-z0-9_-]+)(?:\/.*)?$/;
+
+/**
+ * Extracts an artifact ID from an in-app `/artifacts/<id>` path (ignoring query and hash),
+ * or null if the path does not point to an artifact.
+ */
+export function artifactIdFromPath(path: string): string | null {
+  const clean = path.split(/[?#]/, 1)[0] ?? "";
+  const match = ARTIFACT_PATH_RE.exec(clean);
+  return match?.[1] ?? null;
+}
+
+const ArtifactLinkContext = createContext<
+  ((artifactId: string) => void) | undefined
+>(undefined);
+
+export function ArtifactLinkProvider({
+  onOpenArtifact,
+  children,
+}: {
+  onOpenArtifact?: (artifactId: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <ArtifactLinkContext.Provider value={onOpenArtifact}>
+      {children}
+    </ArtifactLinkContext.Provider>
+  );
+}
+
 /**
  * A link to a page of the app, opened in place the way the app's own links open. Sent to a new tab
  * it opened a second window inside OpenBot Desktop, and lost the conversation the person was in.
@@ -122,6 +155,7 @@ export function inAppPath(
 function AppLink({
   path,
   children,
+  className = "underline underline-offset-2 hover:no-underline",
   // Streamdown hands every link a new tab; a page of the app keeps the window it is in.
   target: _target,
   rel: _rel,
@@ -131,7 +165,7 @@ function AppLink({
   return (
     <a
       {...rest}
-      className="underline underline-offset-2 hover:no-underline"
+      className={className}
       href={path}
       onClick={(event) => {
         if (
@@ -150,6 +184,39 @@ function AppLink({
     >
       {children}
     </a>
+  );
+}
+
+const ARTIFACT_LINK_PILL_CLASS =
+  "inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-muted/40 px-2.5 py-0.5 align-middle text-xs leading-tight no-underline transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)";
+
+function ArtifactLink({
+  artifactId,
+  children,
+}: {
+  artifactId: string;
+  children?: ReactNode;
+}) {
+  const onOpenArtifact = useContext(ArtifactLinkContext);
+  if (!onOpenArtifact) {
+    return <>{children}</>;
+  }
+
+  return (
+    <button
+      className={ARTIFACT_LINK_PILL_CLASS}
+      data-artifact-id={artifactId}
+      data-slot="artifact-link-pill"
+      onClick={() => onOpenArtifact(artifactId)}
+      type="button"
+    >
+      <IconFileText
+        aria-hidden="true"
+        className="size-3.5 shrink-0 text-muted-foreground"
+        stroke={1.75}
+      />
+      <span className="truncate font-medium text-foreground">{children}</span>
+    </button>
   );
 }
 
@@ -187,6 +254,9 @@ export const markdownComponents = {
           {children}
         </a>
       );
+    const artifactId = path === null ? null : artifactIdFromPath(path);
+    if (path !== null && artifactId !== null)
+      return <ArtifactLink artifactId={artifactId}>{children}</ArtifactLink>;
     // Any other address under /api is the server's, not a page: the router has nothing to open.
     if (path !== null && !path.startsWith("/api/"))
       return (
