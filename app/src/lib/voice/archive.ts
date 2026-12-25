@@ -352,3 +352,53 @@ export function voiceSessionInput(
     call;
   return { id, channelId, startedAt, endedAt, anchorMessageId, transcript };
 }
+
+/**
+ * Re-submits an already saved voice session through the idempotent save endpoint so the server
+ * retries generating its summary, then refreshes the archive and conversation caches.
+ */
+export async function retryVoiceSessionSummary(
+  call: VoiceSessionRecord,
+): Promise<VoiceSessionRecord> {
+  const { channelId, ...payload } = voiceSessionInput(call);
+  const saved = await saveVoiceSessionAtApi(
+    organizationId(),
+    channelId,
+    payload,
+    { "Idempotency-Key": idempotencyKey() },
+    {
+      fallback: "Couldn't retry the summary.",
+      signal: AbortSignal.timeout(30_000),
+    },
+  );
+  if (!saved?.session) throw new Error("Couldn't retry the summary.");
+  const session = recordOf(saved.session);
+  if (
+    queryClient.getQueryData<VoiceSessionRecord[]>(keys.saved(channelId)) !==
+    undefined
+  ) {
+    queryClient.setQueryData<VoiceSessionRecord[]>(
+      keys.saved(channelId),
+      (entries) => upsert(entries, session),
+    );
+  }
+  const pendingEntries = queryClient.getQueryData<VoiceChatEntry[]>(
+    keys.pending(channelId),
+  );
+  if (pendingEntries?.some((entry) => entry.id === session.id)) {
+    queryClient.setQueryData<VoiceChatEntry[]>(
+      keys.pending(channelId),
+      (entries) =>
+        upsert(entries, {
+          ...session,
+          ...(saved.notice === undefined ? {} : { saveError: saved.notice }),
+        }),
+    );
+  }
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: keys.saved(channelId) }),
+    queryClient.invalidateQueries({ queryKey: keys.archive() }),
+    queryClient.invalidateQueries({ queryKey: channelKeys.all }),
+  ]);
+  return session;
+}

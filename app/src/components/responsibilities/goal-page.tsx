@@ -7,6 +7,8 @@ import {
   IconPlayerPause,
   IconPlayerPlay,
   IconProgress,
+  IconRepeat,
+  IconRobot,
   IconTarget,
   IconWebhook,
 } from "@tabler/icons-react";
@@ -48,7 +50,9 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { agentListQueryOptions } from "@/lib/agents/queries";
 import { BotMarkdown, markdownComponents } from "@/lib/markdown";
 import {
   deleteResponsibilityMutationKey,
@@ -56,8 +60,9 @@ import {
   type ResponsibilityRecord,
   responsibilitiesQueryOptions,
   responsibilityActionMutationOptions,
+  responsibilityKeys,
   type TriggerRecord,
-  updateResponsibilityMutationOptions,
+  updateResponsibility,
 } from "@/lib/responsibilities";
 import { describeEvent, eventIdentifier } from "@/lib/routines/events";
 import { goalStarts } from "@/lib/routines/merged";
@@ -147,6 +152,8 @@ export function GoalRoutePage({
 }) {
   const goals = useQuery(responsibilitiesQueryOptions());
   const routines = useQuery(routinesQueryOptions());
+  const bots = useQuery(agentListQueryOptions());
+  const hidden = useQuery(agentListQueryOptions(true));
   const deleted = useDeletedHere<string>(
     deleteResponsibilityMutationKey,
     (id) => id === goalId,
@@ -154,10 +161,15 @@ export function GoalRoutePage({
   const back = routinesOf(agentId);
   const goal = goals.data?.find((row) => row.id === goalId);
 
-  if (goal)
+  if (goal) {
+    const botName =
+      [...(bots.data ?? []), ...(hidden.data ?? [])].find(
+        (bot) => bot.id === goal.botId,
+      )?.name ?? "A Bot";
     return (
       <GoalPage
         back={back}
+        bot={{ id: goal.botId, name: botName }}
         goal={goal}
         key={goal.id}
         routines={
@@ -169,6 +181,7 @@ export function GoalRoutePage({
         }
       />
     );
+  }
 
   return (
     <RoutineDetailMissing
@@ -201,6 +214,7 @@ function deleteWords(routines: readonly RoutineRecord[] | undefined): string {
 export function GoalPage({
   goal,
   routines,
+  bot,
   back,
 }: {
   goal: ResponsibilityRecord;
@@ -209,6 +223,8 @@ export function GoalPage({
    * the routines could not be read, so what starts it and what a delete takes with it are not known.
    */
   routines: readonly RoutineRecord[] | undefined;
+  /** The Bot that owns this goal, surfaced in the action rail. */
+  bot?: { id: string; name: string };
   /** The Routines list it came from. */
   back: LinkProps;
 }) {
@@ -216,17 +232,31 @@ export function GoalPage({
   const [title, setTitle] = useState(goal.title);
   const [instruction, setInstruction] = useState(goal.instruction);
   const [successCriteria, setSuccessCriteria] = useState(goal.successCriteria);
+  const [recurring, setRecurring] = useState(goal.recurring);
+  const [endsWhenMet, setEndsWhenMet] = useState(goal.endsWhenMet);
   const [criteriaMissing, setCriteriaMissing] = useState(false);
   const triggers = useGoalTriggers(goal.id);
   const action = useMutation(responsibilityActionMutationOptions(queryClient));
-  const edit = useMutation(updateResponsibilityMutationOptions(queryClient));
+  const edit = useMutation({
+    mutationFn: (patch: {
+      title: string;
+      instruction: string;
+      successCriteria: string;
+      recurring: boolean;
+      endsWhenMet: boolean;
+    }) => updateResponsibility(goal.id, patch),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: responsibilityKeys.all }),
+  });
   const remove = useMutation(deleteResponsibilityMutationOptions(queryClient));
   const { confirm, dialog: confirmDialog } = useConfirm();
   const navigate = useNavigate();
   const changed =
     title !== goal.title ||
     instruction !== goal.instruction ||
-    successCriteria !== goal.successCriteria;
+    successCriteria !== goal.successCriteria ||
+    recurring !== goal.recurring ||
+    endsWhenMet !== goal.endsWhenMet;
   // Not known: the sentence that leaves no schedule out.
   const starters =
     routines === undefined || routines.some((routine) => routine.enabled)
@@ -256,300 +286,395 @@ export function GoalPage({
       backButton={{ label: "Routines", linkProps: back }}
       description={summaryFor(goal, triggers.data, routines)}
       title={goal.title}
+      width="wide"
     >
-      {/* What can be done to it now. The page title names it, so this first section has no heading. */}
-      <PageSection>
-        <BotRows>
-          {goal.status !== "completed" ? (
-            <>
-              <Item size="sm">
+      <div className="mt-4 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 flex flex-col">
+          <PageSection className="mt-0 md:mt-0" title="Details">
+            <form
+              id={formId}
+              onSubmit={(event) => {
+                event.preventDefault();
+                // A goal that ends when met has nothing to meet without an outcome. Other goals may
+                // have none, so the field is only required for this one.
+                if (endsWhenMet && !successCriteria.trim()) {
+                  setCriteriaMissing(true);
+                  return;
+                }
+                edit.mutate({
+                  title,
+                  instruction,
+                  successCriteria,
+                  recurring,
+                  endsWhenMet,
+                });
+              }}
+            >
+              <BotCard className="mt-2">
+                <FieldGroup>
+                  <Field>
+                    <FieldLabel htmlFor={`${formId}-title`}>Name</FieldLabel>
+                    <Input
+                      id={`${formId}-title`}
+                      maxLength={160}
+                      onChange={(event) => setTitle(event.target.value)}
+                      required
+                      value={title}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`${formId}-instruction`}>
+                      What to do
+                    </FieldLabel>
+                    <Textarea
+                      id={`${formId}-instruction`}
+                      maxLength={6000}
+                      onChange={(event) => setInstruction(event.target.value)}
+                      required
+                      value={instruction}
+                    />
+                  </Field>
+                  <Field data-invalid={criteriaMissing ? true : undefined}>
+                    {/* As New routine asks it. A goal that ends when met can't leave it empty. */}
+                    <FieldLabel htmlFor={`${formId}-criteria`}>
+                      {endsWhenMet ? "Done when" : "Done when (optional)"}
+                    </FieldLabel>
+                    <Textarea
+                      aria-invalid={criteriaMissing ? true : undefined}
+                      aria-required={endsWhenMet ? true : undefined}
+                      id={`${formId}-criteria`}
+                      maxLength={3000}
+                      onChange={(event) => {
+                        setSuccessCriteria(event.target.value);
+                        setCriteriaMissing(false);
+                      }}
+                      value={successCriteria}
+                    />
+                    {criteriaMissing ? (
+                      <FieldError>
+                        It ends when this is met, so say what done looks like.
+                      </FieldError>
+                    ) : null}
+                  </Field>
+
+                  <div className="flex flex-col gap-3 rounded-[10px] border border-hairline bg-muted/20 p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-1.5 font-medium text-foreground text-sm">
+                          <IconRepeat
+                            aria-hidden="true"
+                            className="size-4 text-muted-foreground"
+                          />
+                          Recurring
+                        </p>
+                        <p className="text-muted-foreground text-xs">
+                          Runs again and again without completing itself.
+                        </p>
+                      </div>
+                      <Switch
+                        aria-label="Recurring goal"
+                        checked={recurring}
+                        onCheckedChange={(checked) => {
+                          setRecurring(checked);
+                          if (checked) {
+                            setEndsWhenMet(false);
+                            setCriteriaMissing(false);
+                          }
+                        }}
+                      />
+                    </div>
+                    <Separator />
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-1.5 font-medium text-foreground text-sm">
+                          <IconCircleCheck
+                            aria-hidden="true"
+                            className="size-4 text-muted-foreground"
+                          />
+                          Ends when met
+                        </p>
+                        <p className="text-muted-foreground text-xs">
+                          Completes automatically once a run meets the done-when
+                          criteria.
+                        </p>
+                      </div>
+                      <Switch
+                        aria-label="Ends when met"
+                        checked={endsWhenMet}
+                        onCheckedChange={(checked) => {
+                          setEndsWhenMet(checked);
+                          if (checked) setRecurring(false);
+                          else setCriteriaMissing(false);
+                        }}
+                      />
+                    </div>
+                  </div>
+                </FieldGroup>
+                {edit.error ? (
+                  <p className="mt-4 text-destructive text-sm" role="alert">
+                    {edit.error.message}
+                  </p>
+                ) : null}
+                {/* The form's buttons: the way back first, then Save. */}
+                <div className="mt-6 flex flex-wrap justify-end gap-2">
+                  <Button
+                    className="rounded-full"
+                    disabled={!changed || edit.isPending}
+                    onClick={() => {
+                      setTitle(goal.title);
+                      setInstruction(goal.instruction);
+                      setSuccessCriteria(goal.successCriteria);
+                      setRecurring(goal.recurring);
+                      setEndsWhenMet(goal.endsWhenMet);
+                      setCriteriaMissing(false);
+                      edit.reset();
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    Discard changes
+                  </Button>
+                  <Button
+                    className="rounded-full"
+                    disabled={!changed || edit.isPending}
+                    size="sm"
+                    type="submit"
+                  >
+                    {edit.isPending ? "Saving…" : "Save"}
+                  </Button>
+                </div>
+              </BotCard>
+            </form>
+          </PageSection>
+
+          {standing.length ? (
+            <PageSection title="Where it stands">
+              {/* The Bot's own account of it: read, not acted on, so tonal groups rather than rows. */}
+              <div className="mt-4 flex flex-col gap-2">
+                {standing.map(({ key, label, icon: Icon, text }) => (
+                  <div
+                    className={cn(LIQUID_INSET, "min-w-0 rounded-[12px] p-4")}
+                    key={key}
+                  >
+                    <p className="flex items-center gap-2 font-medium text-muted-foreground text-xs">
+                      <Icon
+                        aria-hidden
+                        className="size-4 shrink-0"
+                        stroke={1.75}
+                      />
+                      {label}
+                    </p>
+                    <div className="mt-2 min-w-0">
+                      <RunMarkdown>{text}</RunMarkdown>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </PageSection>
+          ) : null}
+
+          <GoalSchedules
+            completed={goal.status === "completed"}
+            paused={goal.status === "paused"}
+            routines={routines}
+          />
+
+          {goal.subscriptions.length > 0 ? (
+            <PageSection title="Events">
+              <BotRows>
+                {goal.subscriptions.map((subscription, index) => (
+                  <Fragment
+                    key={`${subscription.source}:${subscription.eventType}`}
+                  >
+                    {index > 0 ? <Separator /> : null}
+                    <Item size="sm">
+                      <ItemMedia variant="icon">
+                        <IconWebhook />
+                      </ItemMedia>
+                      <ItemContent className="min-w-0">
+                        <ItemTitle>{describeEvent(subscription)}</ItemTitle>
+                        {/* The exact identifier under the words: this is where a person checks it. */}
+                        <ItemDescription className="line-clamp-none break-all">
+                          {eventIdentifier(subscription)}
+                        </ItemDescription>
+                      </ItemContent>
+                    </Item>
+                  </Fragment>
+                ))}
+              </BotRows>
+            </PageSection>
+          ) : null}
+
+          <Triggers goal={goal} />
+          <Runs channelId={goal.conversationId} goalId={goal.id} />
+        </div>
+
+        <aside className="lg:sticky lg:top-6">
+          <PageSection className="mt-0 md:mt-0" title="Actions">
+            <BotRows>
+              {goal.status !== "completed" ? (
+                <>
+                  <Item size="sm">
+                    <ItemMedia variant="icon">
+                      <IconTarget />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>Active</ItemTitle>
+                      <ItemDescription>
+                        {goal.status === "active"
+                          ? `Its ${starters} start it.`
+                          : `Paused. Its ${starters} won't start it.`}
+                      </ItemDescription>
+                    </ItemContent>
+                    <ItemActions>
+                      <GlassSwitch
+                        aria-busy={action.isPending || undefined}
+                        aria-label="Active"
+                        checked={goal.status === "active"}
+                        readOnly={action.isPending}
+                        onCheckedChange={(active) =>
+                          action.mutate({
+                            id: goal.id,
+                            action: active ? "resume" : "pause",
+                          })
+                        }
+                      />
+                    </ItemActions>
+                  </Item>
+                  <Separator />
+                </>
+              ) : null}
+              {goal.status === "active" ? (
+                <>
+                  <Item
+                    render={
+                      <button
+                        disabled={action.isPending}
+                        onClick={() =>
+                          action.mutate({ id: goal.id, action: "run" })
+                        }
+                        type="button"
+                      />
+                    }
+                    size="sm"
+                  >
+                    <ItemMedia variant="icon">
+                      <IconPlayerPlay />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>Run now</ItemTitle>
+                      <ItemDescription>
+                        Runs it now, for real. The Bot does the work and can
+                        post and take actions.
+                      </ItemDescription>
+                    </ItemContent>
+                  </Item>
+                  <Separator />
+                </>
+              ) : null}
+              {goal.status !== "completed" ? (
+                <>
+                  <Item
+                    render={
+                      <button
+                        disabled={action.isPending}
+                        onClick={() =>
+                          action.mutate({ id: goal.id, action: "complete" })
+                        }
+                        type="button"
+                      />
+                    }
+                    size="sm"
+                  >
+                    <ItemMedia variant="icon">
+                      <IconCircleCheck />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>Complete</ItemTitle>
+                      <ItemDescription>
+                        Mark it done. Nothing starts it after this.
+                      </ItemDescription>
+                    </ItemContent>
+                  </Item>
+                  <Separator />
+                </>
+              ) : null}
+              <Item
+                render={
+                  <Link
+                    params={{ channelId: goal.conversationId }}
+                    to="/channel/$channelId"
+                  />
+                }
+                size="sm"
+              >
                 <ItemMedia variant="icon">
-                  <IconTarget />
+                  <IconMessage />
                 </ItemMedia>
                 <ItemContent>
-                  <ItemTitle>Active</ItemTitle>
-                  <ItemDescription>
-                    {goal.status === "active"
-                      ? `Its ${starters} start it.`
-                      : `Paused. Its ${starters} won't start it.`}
-                  </ItemDescription>
+                  <ItemTitle>Open conversation</ItemTitle>
                 </ItemContent>
                 <ItemActions>
-                  <GlassSwitch
-                    aria-busy={action.isPending || undefined}
-                    aria-label="Active"
-                    checked={goal.status === "active"}
-                    readOnly={action.isPending}
-                    onCheckedChange={(active) =>
-                      action.mutate({
-                        id: goal.id,
-                        action: active ? "resume" : "pause",
-                      })
-                    }
-                  />
+                  <IconChevronRight className="size-4 text-muted-foreground" />
                 </ItemActions>
               </Item>
-              <Separator />
-            </>
-          ) : null}
-          {goal.status === "active" ? (
-            <>
-              <Item
-                render={
-                  <button
-                    disabled={action.isPending}
-                    onClick={() =>
-                      action.mutate({ id: goal.id, action: "run" })
+              {bot ? (
+                <>
+                  <Separator />
+                  <Item
+                    render={
+                      <Link
+                        params={{ agentId: bot.id }}
+                        to="/bots/$agentId/routines"
+                      />
                     }
-                    type="button"
-                  />
-                }
-                size="sm"
-              >
-                <ItemMedia variant="icon">
-                  <IconPlayerPlay />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>Run now</ItemTitle>
-                  <ItemDescription>
-                    Runs it now, for real. The Bot does the work and can post
-                    and take actions.
-                  </ItemDescription>
-                </ItemContent>
-              </Item>
+                    size="sm"
+                  >
+                    <ItemMedia variant="icon">
+                      <IconRobot />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>{bot.name}</ItemTitle>
+                      <ItemDescription>View Bot routines</ItemDescription>
+                    </ItemContent>
+                    <ItemActions>
+                      <IconChevronRight className="size-4 text-muted-foreground" />
+                    </ItemActions>
+                  </Item>
+                </>
+              ) : null}
               <Separator />
-            </>
-          ) : null}
-          {goal.status !== "completed" ? (
-            <>
-              <Item
-                render={
-                  <button
-                    disabled={action.isPending}
-                    onClick={() =>
-                      action.mutate({ id: goal.id, action: "complete" })
-                    }
-                    type="button"
-                  />
-                }
-                size="sm"
-              >
-                <ItemMedia variant="icon">
-                  <IconCircleCheck />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>Complete</ItemTitle>
-                  <ItemDescription>
-                    Mark it done. Nothing starts it after this.
-                  </ItemDescription>
-                </ItemContent>
-              </Item>
-              <Separator />
-            </>
-          ) : null}
-          <Item
-            render={
-              <Link
-                params={{ channelId: goal.conversationId }}
-                to="/channel/$channelId"
-              />
-            }
-            size="sm"
-          >
-            <ItemMedia variant="icon">
-              <IconMessage />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>Open conversation</ItemTitle>
-            </ItemContent>
-            <ItemActions>
-              <IconChevronRight className="size-4 text-muted-foreground" />
-            </ItemActions>
-          </Item>
-          <Separator />
-          <DeleteRow
-            description={deleteWords(routines)}
-            label={`Delete the goal ${goal.title}`}
-            onClick={async () => {
-              remove.reset();
-              const agreed = await confirm({
-                title: `Delete “${goal.title}”?`,
-                description: `${deleteWords(routines)} You can't undo this.`,
-                confirmLabel: "Delete Goal",
-                tone: "destructive",
-              });
-              if (!agreed) return;
-              // A refusal is said under these rows (`remove.error`).
-              remove.mutate(goal.id, {
-                // Usually the route has gone back already, on the list without it. This is for a
-                // list that couldn't be read again.
-                onSuccess: () => void navigate({ ...back, replace: true }),
-              });
-            }}
-            title="Delete goal"
-          />
-        </BotRows>
-        {action.error || remove.error ? (
-          <InlineError>{(action.error ?? remove.error)?.message}</InlineError>
-        ) : null}
-      </PageSection>
-
-      <PageSection title="Details">
-        <form
-          id={formId}
-          onSubmit={(event) => {
-            event.preventDefault();
-            // A goal that ends when met has nothing to meet without an outcome. Other goals may
-            // have none, so the field is only required for this one.
-            if (goal.endsWhenMet && !successCriteria.trim()) {
-              setCriteriaMissing(true);
-              return;
-            }
-            edit.mutate({
-              id: goal.id,
-              patch: { title, instruction, successCriteria },
-            });
-          }}
-        >
-          <BotCard className="mt-4">
-            <FieldGroup>
-              <Field>
-                <FieldLabel htmlFor={`${formId}-title`}>Name</FieldLabel>
-                <Input
-                  id={`${formId}-title`}
-                  maxLength={160}
-                  onChange={(event) => setTitle(event.target.value)}
-                  required
-                  value={title}
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={`${formId}-instruction`}>
-                  What to do
-                </FieldLabel>
-                <Textarea
-                  id={`${formId}-instruction`}
-                  maxLength={6000}
-                  onChange={(event) => setInstruction(event.target.value)}
-                  required
-                  value={instruction}
-                />
-              </Field>
-              <Field data-invalid={criteriaMissing ? true : undefined}>
-                {/* As New routine asks it. A goal that ends when met can't leave it empty. */}
-                <FieldLabel htmlFor={`${formId}-criteria`}>
-                  {goal.endsWhenMet ? "Done when" : "Done when (optional)"}
-                </FieldLabel>
-                <Textarea
-                  aria-invalid={criteriaMissing ? true : undefined}
-                  aria-required={goal.endsWhenMet ? true : undefined}
-                  id={`${formId}-criteria`}
-                  maxLength={3000}
-                  onChange={(event) => {
-                    setSuccessCriteria(event.target.value);
-                    setCriteriaMissing(false);
-                  }}
-                  value={successCriteria}
-                />
-                {criteriaMissing ? (
-                  <FieldError>
-                    It ends when this is met, so say what done looks like.
-                  </FieldError>
-                ) : null}
-              </Field>
-            </FieldGroup>
-            {edit.error ? (
-              <p className="mt-4 text-destructive text-sm" role="alert">
-                {edit.error.message}
-              </p>
-            ) : null}
-            {/* The form's buttons: the way back first, then Save. */}
-            <div className="mt-6 flex flex-wrap justify-end gap-2">
-              <Button
-                className="rounded-full"
-                disabled={!changed || edit.isPending}
-                onClick={() => {
-                  setTitle(goal.title);
-                  setInstruction(goal.instruction);
-                  setSuccessCriteria(goal.successCriteria);
-                  setCriteriaMissing(false);
-                  edit.reset();
+              <DeleteRow
+                description={deleteWords(routines)}
+                label={`Delete the goal ${goal.title}`}
+                onClick={async () => {
+                  remove.reset();
+                  const agreed = await confirm({
+                    title: `Delete “${goal.title}”?`,
+                    description: `${deleteWords(routines)} You can't undo this.`,
+                    confirmLabel: "Delete Goal",
+                    tone: "destructive",
+                  });
+                  if (!agreed) return;
+                  // A refusal is said under these rows (`remove.error`).
+                  remove.mutate(goal.id, {
+                    // Usually the route has gone back already, on the list without it. This is for a
+                    // list that couldn't be read again.
+                    onSuccess: () => void navigate({ ...back, replace: true }),
+                  });
                 }}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                Discard changes
-              </Button>
-              <Button
-                className="rounded-full"
-                disabled={!changed || edit.isPending}
-                size="sm"
-                type="submit"
-              >
-                {edit.isPending ? "Saving…" : "Save"}
-              </Button>
-            </div>
-          </BotCard>
-        </form>
-      </PageSection>
-
-      {standing.length ? (
-        <PageSection title="Where it stands">
-          {/* The Bot's own account of it: read, not acted on, so tonal groups rather than rows. */}
-          <div className="mt-4 flex flex-col gap-2">
-            {standing.map(({ key, label, icon: Icon, text }) => (
-              <div
-                className={cn(LIQUID_INSET, "min-w-0 rounded-[12px] p-4")}
-                key={key}
-              >
-                <p className="flex items-center gap-2 font-medium text-muted-foreground text-xs">
-                  <Icon aria-hidden className="size-4 shrink-0" stroke={1.75} />
-                  {label}
-                </p>
-                <div className="mt-2 min-w-0">
-                  <RunMarkdown>{text}</RunMarkdown>
-                </div>
-              </div>
-            ))}
-          </div>
-        </PageSection>
-      ) : null}
-
-      <GoalSchedules
-        completed={goal.status === "completed"}
-        paused={goal.status === "paused"}
-        routines={routines}
-      />
-
-      {goal.subscriptions.length > 0 ? (
-        <PageSection title="Events">
-          <BotRows>
-            {goal.subscriptions.map((subscription, index) => (
-              <Fragment
-                key={`${subscription.source}:${subscription.eventType}`}
-              >
-                {index > 0 ? <Separator /> : null}
-                <Item size="sm">
-                  <ItemMedia variant="icon">
-                    <IconWebhook />
-                  </ItemMedia>
-                  <ItemContent className="min-w-0">
-                    <ItemTitle>{describeEvent(subscription)}</ItemTitle>
-                    {/* The exact identifier under the words: this is where a person checks it. */}
-                    <ItemDescription className="line-clamp-none break-all">
-                      {eventIdentifier(subscription)}
-                    </ItemDescription>
-                  </ItemContent>
-                </Item>
-              </Fragment>
-            ))}
-          </BotRows>
-        </PageSection>
-      ) : null}
-
-      <Triggers goal={goal} />
-      <Runs channelId={goal.conversationId} goalId={goal.id} />
+                title="Delete goal"
+              />
+            </BotRows>
+            {action.error || remove.error ? (
+              <InlineError>
+                {(action.error ?? remove.error)?.message}
+              </InlineError>
+            ) : null}
+          </PageSection>
+        </aside>
+      </div>
 
       {confirmDialog}
     </PageShell>

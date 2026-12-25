@@ -345,7 +345,7 @@ export function useBackgroundAgentSessionAction() {
   });
 }
 
-export const BACKGROUND_AGENT_STREAM_EVENTS = [
+const BACKGROUND_AGENT_STREAM_EVENTS = [
   "connected",
   "session.updated",
   "run.updated",
@@ -363,10 +363,15 @@ export const BACKGROUND_AGENT_STREAM_EVENTS = [
 ] as const;
 
 const STREAM_CONNECTED_EVENTS = new Set<string>(["connected", "bg.connected"]);
+const STREAM_AGENT_EVENTS = new Set<string>([
+  "agent.status",
+  "bg.agent.updated",
+]);
+const STREAM_INVALIDATION_THROTTLE_MS = 1_500;
 
 /**
- * Live SSE subscription to `/api/background-agents/stream` that invalidates query caches
- * whenever Background Agent sessions, runs, or permissions change.
+ * Live SSE subscription to `/api/background-agents/stream` that invalidates scoped query caches
+ * on a throttled cadence whenever Background Agent sessions, runs, or permissions change.
  */
 export function useBackgroundAgentStream(enabled = true) {
   const queryClient = useQueryClient();
@@ -380,7 +385,44 @@ export function useBackgroundAgentStream(enabled = true) {
 
     let disposed = false;
     let source: InstanceType<typeof EventSourceCtor> | null = null;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+    let pendingAgents = false;
+    let pendingSessions = false;
+    const pendingSessionIds = new Set<string>();
+
+    const flushInvalidations = () => {
+      flushTimer = null;
+      if (disposed) return;
+      if (pendingAgents) {
+        pendingAgents = false;
+        void queryClient.invalidateQueries({
+          queryKey: [...backgroundAgentKeys.all, "list"],
+        });
+      }
+      if (pendingSessions) {
+        pendingSessions = false;
+        void queryClient.invalidateQueries({
+          queryKey: [...backgroundAgentKeys.all, "sessions"],
+        });
+      }
+      if (pendingSessionIds.size > 0) {
+        for (const sessionId of pendingSessionIds) {
+          void queryClient.invalidateQueries({
+            queryKey: backgroundAgentKeys.sessionDetail(sessionId),
+          });
+        }
+        pendingSessionIds.clear();
+      }
+    };
+
+    const scheduleFlush = () => {
+      if (flushTimer || disposed) return;
+      flushTimer = setTimeout(
+        flushInvalidations,
+        STREAM_INVALIDATION_THROTTLE_MS,
+      );
+    };
 
     const connect = () => {
       if (disposed) return;
@@ -395,19 +437,34 @@ export function useBackgroundAgentStream(enabled = true) {
         retryDelayRef.current = 2_000;
       };
 
-      const onUpdate = () => {
+      const makeHandler = (eventName: string) => (event: Event) => {
         if (disposed) return;
         setConnected(true);
         retryDelayRef.current = 2_000;
-        void queryClient.invalidateQueries({
-          queryKey: backgroundAgentKeys.all,
-        });
+
+        if (STREAM_AGENT_EVENTS.has(eventName)) {
+          pendingAgents = true;
+        } else {
+          pendingSessions = true;
+          const rawData = (event as MessageEvent).data;
+          if (typeof rawData === "string" && rawData.startsWith("{")) {
+            try {
+              const parsed = JSON.parse(rawData) as { sessionId?: unknown };
+              if (typeof parsed.sessionId === "string" && parsed.sessionId) {
+                pendingSessionIds.add(parsed.sessionId);
+              }
+            } catch {
+              // Ignore malformed SSE payload
+            }
+          }
+        }
+        scheduleFlush();
       };
 
       for (const evt of BACKGROUND_AGENT_STREAM_EVENTS) {
         es.addEventListener(
           evt,
-          STREAM_CONNECTED_EVENTS.has(evt) ? onConnected : onUpdate,
+          STREAM_CONNECTED_EVENTS.has(evt) ? onConnected : makeHandler(evt),
         );
       }
 
@@ -418,7 +475,7 @@ export function useBackgroundAgentStream(enabled = true) {
         if (disposed) return;
         const delay = retryDelayRef.current;
         retryDelayRef.current = Math.min(30_000, delay * 2);
-        timer = setTimeout(connect, delay);
+        retryTimer = setTimeout(connect, delay);
       };
     };
 
@@ -427,7 +484,8 @@ export function useBackgroundAgentStream(enabled = true) {
     return () => {
       disposed = true;
       setConnected(false);
-      if (timer) clearTimeout(timer);
+      if (retryTimer) clearTimeout(retryTimer);
+      if (flushTimer) clearTimeout(flushTimer);
       if (source) {
         source.close();
         source = null;

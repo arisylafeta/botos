@@ -3,42 +3,45 @@ import {
   IconCalendarTime,
   IconChevronRight,
   IconClock,
+  IconHistory,
+  IconLoader2,
+  IconPlayerPause,
+  IconPlayerPlay,
   IconRadar,
+  IconRobot,
   IconTarget,
 } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { Fragment, type ReactElement, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Link, type LinkProps } from "@tanstack/react-router";
+import { type ReactNode, useEffect, useState } from "react";
+import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import {
   InlineNotice,
   type PillTone,
   StatusPill,
 } from "@/components/connections/liquid-parts";
-import {
-  PageEmpty,
-  PageRows,
-  PageSection,
-} from "@/components/layout/page-shell";
+import { PageEmpty, PageSection } from "@/components/layout/page-shell";
 import { SegmentedTabs, Shimmer, ShimmerGroup } from "@/components/liquid";
 import { KIND_LABEL } from "@/components/responsibilities/triggers";
 import { useGoalTriggers } from "@/components/responsibilities/use-goal-reads";
-import { GroupedListSkeleton } from "@/components/skeletons";
 import {
   checkInStatus,
+  lastCheckInLine,
   useCheckInsBlocked,
 } from "@/components/suggestions/proactive-panel";
+import { Button } from "@/components/ui/button";
 import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
-import { Separator } from "@/components/ui/separator";
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { type AgentProfile, agentListQueryOptions } from "@/lib/agents/queries";
 import {
+  changeProactiveSettingMutationOptions,
   type ProactiveSetting,
   proactiveSettingsQueryOptions,
 } from "@/lib/proactive";
@@ -46,6 +49,7 @@ import { relativeTime } from "@/lib/relative-time";
 import {
   type ResponsibilityRecord,
   responsibilitiesQueryOptions,
+  responsibilityActionMutationOptions,
 } from "@/lib/responsibilities";
 import { describeEvent } from "@/lib/routines/events";
 import {
@@ -57,127 +61,273 @@ import {
   routineDoes,
 } from "@/lib/routines/merged";
 import {
+  runRoutineNowMutationOptions,
+  setRoutineEnabledMutationOptions,
+} from "@/lib/routines/mutations";
+import {
   type RoutineRecord,
   routinesQueryOptions,
 } from "@/lib/routines/queries";
 import { cn } from "@/lib/utils";
+import { queryClient } from "@/query-client";
 import { NewRoutineButton } from "./new-routine-button";
 import { scheduleWords } from "./routine-page";
 import { lastRunLabel } from "./routine-runs";
+import {
+  RoutineRunsDrawer,
+  type RunsDrawerTarget,
+} from "./routine-runs-drawer";
 
 type BotDirectory = Map<string, AgentProfile>;
 
-/** Where a row stands, said once at its end: "Paused", "Failed 8 hours ago", "Next run tomorrow". */
+/** Where a card stands, said once at its top right: "Paused", "Failed 8 hours ago", "Next run tomorrow". */
 type RowStatus = {
   text: string;
   tone: PillTone;
   /** A state it is in right now, marked with a dot. */
   live?: boolean;
-  /**
-   * Nothing to act on: when it runs next. Left off a phone, where the pill takes a line of its
-   * own and only a state worth stopping for earns one.
-   */
-  quiet?: boolean;
 };
 
+type Kind = MergedRoutine["kind"];
+export type RoutineKindFilter = "all" | Kind;
+type StatusFilter = "all" | "active" | "paused" | "errors";
+
+const ALL_BOTS = "__all__";
+
+/** The list's kind filter, in the order the rows' kinds are named on the page. */
+const FILTERS: readonly { value: Kind; label: string }[] = [
+  { value: "routine", label: "Schedules" },
+  { value: "goal", label: "Goals" },
+  { value: "check-in", label: "Check-ins" },
+];
+
+const STATUS_FILTERS: readonly { value: StatusFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "active", label: "Active" },
+  { value: "paused", label: "Paused" },
+  { value: "errors", label: "Errors" },
+];
+
+const EMPTY_BODY = "Create a routine here, or ask a Bot in chat to set one up.";
+
+function rowHasError(row: MergedRoutine): boolean {
+  if (row.kind === "routine") {
+    return (
+      row.routine.conversation.gone ||
+      row.routine.lastRun?.status === "failed" ||
+      row.routine.lastRun?.status === "skipped"
+    );
+  }
+  if (row.kind === "goal") {
+    return (
+      row.goal.status === "failed" ||
+      row.goal.status === "error" ||
+      row.routines.some(
+        (routine) =>
+          routine.conversation.gone ||
+          routine.lastRun?.status === "failed" ||
+          routine.lastRun?.status === "skipped",
+      )
+    );
+  }
+  if (row.kind === "check-in") {
+    return (
+      row.checkIn.lastRun?.outcome === "failed" ||
+      row.checkIn.lastRun?.outcome === "skipped" ||
+      Boolean(row.checkIn.lastError)
+    );
+  }
+  return false;
+}
+
+function rowMatchesStatus(
+  row: MergedRoutine,
+  statusFilter: StatusFilter,
+  blocked: string | null,
+): boolean {
+  if (statusFilter === "all") return true;
+  if (statusFilter === "errors") return rowHasError(row);
+  if (row.kind === "routine") {
+    return statusFilter === "active"
+      ? row.routine.enabled
+      : !row.routine.enabled;
+  }
+  if (row.kind === "goal") {
+    return statusFilter === "active"
+      ? row.goal.status === "active"
+      : row.goal.status === "paused";
+  }
+  const active = row.checkIn.enabled && !blocked;
+  return statusFilter === "active" ? active : !active;
+}
+
 /**
- * One row of the list, the same for a schedule, a goal and a check-in: the kind as its mark, what
- * it is, one line of who and when, and where it stands as a pill at the row's end. The whole row
- * is the link to its page, where it is switched, run, read back and deleted.
- *
- * On a phone the title may take two lines, the line drops its detail, and the pill sits under the
- * text, so nothing crushes the title. The kind is still said in words for a screen reader, after the title.
+ * Shared 2-column grid card for a schedule, goal, or check-in. Keeps title and Details links
+ * separate from inline Run now, Pause/Resume, and History buttons so there are no nested controls.
  */
-function ListRow({
+function RoutineGridCard({
   detail,
+  detailLink,
+  error,
   icon: Icon,
   kind,
-  line,
-  render,
+  meta,
+  onHistory,
+  onRunNow,
+  onTogglePause,
+  paused,
+  runDisabled,
+  runPending,
+  showPauseToggle = true,
   status,
+  timing,
   title,
+  togglePending,
 }: {
-  /** What comes after the line when there is room: its instruction, its outcome, its focus. */
   detail?: readonly string[];
+  detailLink: LinkProps;
+  error?: string | null;
   icon: Icon;
   kind: "Schedule" | "Goal" | "Check-in";
-  line: string;
-  render: ReactElement;
+  meta: string;
+  onHistory: () => void;
+  onRunNow: () => void;
+  onTogglePause?: () => void;
+  paused: boolean;
+  runDisabled?: boolean;
+  runPending?: boolean;
+  showPauseToggle?: boolean;
   status: RowStatus | null;
+  timing?: ReactNode;
   title: string;
+  togglePending?: boolean;
 }) {
   const more = detail?.filter(Boolean) ?? [];
-  // The line's parts (who, when, whether it acts) were joined with " · "; each is drawn on its own.
-  const parts = line.split(" · ").filter(Boolean);
+  const rowBusy = Boolean(runPending || togglePending);
+
   return (
-    <Item render={render} size="sm">
-      <ItemMedia variant="icon">
-        <Icon />
-      </ItemMedia>
-      <ItemContent className="min-w-0">
-        <ItemTitle className="max-w-full">
-          <span
-            className="line-clamp-2 min-w-0 break-words sm:line-clamp-1"
-            title={title}
-          >
-            {title}
-          </span>
-          <span className="sr-only">{kind}</span>
-        </ItemTitle>
-        <ItemDescription
-          className="line-clamp-none overflow-hidden"
-          title={[line, ...more].filter(Boolean).join(" · ")}
-        >
-          {/*
-           * Each part keeps its words together and brings its own "·" in front. The row is pulled
-           * 0.75rem left under a clip, so a part that wraps to the start of a line loses its dot and
-           * no line ends on one. On a phone the parts wrap (who and when); on a wide row they stay on
-           * one line and the instruction gives way with an ellipsis.
-           */}
-          {/* Read as the one sentence it is; the parts below are only its drawing. */}
-          <span className="sr-only">{line}</span>
-          <span className="-ml-3 flex flex-wrap sm:flex-nowrap">
-            {[...parts, ...more].map((part, index) => (
-              <span
-                aria-hidden={index < parts.length || undefined}
-                className={cn(
-                  "min-w-0 max-w-full truncate before:inline-block before:w-3 before:text-center before:content-['·']",
-                  index < parts.length ? "sm:shrink-0" : "max-sm:hidden",
-                )}
-                key={part}
+    <article className="flex flex-col justify-between gap-3 rounded-[14px] border border-border bg-card/[0.97] p-4 shadow-xs transition-colors hover:border-foreground/15">
+      <div className="flex flex-col gap-2.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-start gap-2.5">
+            <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground">
+              <Icon aria-hidden="true" className="size-4" stroke={1.75} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <Link
+                {...detailLink}
+                className="line-clamp-2 font-medium text-[14px] text-foreground leading-snug hover:underline"
+                title={title}
               >
-                {part}
-              </span>
-            ))}
-          </span>
-        </ItemDescription>
-      </ItemContent>
-      {status ? (
-        <div
-          className={cn(
-            "flex shrink-0 items-center max-sm:order-last max-sm:-mt-1.5 max-sm:basis-full max-sm:pl-11",
-            status.quiet && "max-sm:hidden",
-          )}
-        >
-          <StatusPill dot={status.live} tone={status.tone}>
-            {status.text}
-          </StatusPill>
+                {title}
+              </Link>
+              <span className="sr-only">{kind}</span>
+              <p className="mt-0.5 truncate text-muted-foreground text-xs">
+                {meta}
+              </p>
+            </div>
+          </div>
+          {status ? (
+            <StatusPill
+              className="shrink-0 tabular-nums"
+              dot={status.live}
+              tone={status.tone}
+            >
+              {status.text}
+            </StatusPill>
+          ) : null}
         </div>
-      ) : null}
-      <ItemActions>
-        <IconChevronRight
-          aria-hidden="true"
-          className="size-4 text-muted-foreground"
-        />
-      </ItemActions>
-    </Item>
+
+        {more.length > 0 ? (
+          <p className="line-clamp-2 text-muted-foreground text-xs leading-relaxed">
+            {more.join(" · ")}
+          </p>
+        ) : null}
+
+        {timing ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-xs tabular-nums">
+            {timing}
+          </div>
+        ) : null}
+
+        {error ? (
+          <p className="text-destructive text-xs" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-hairline border-t pt-2.5">
+        <div className="flex flex-wrap items-center gap-1">
+          <Button
+            className="h-7 px-2 text-xs"
+            disabled={runDisabled || rowBusy}
+            onClick={onRunNow}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            {runPending ? (
+              <IconLoader2
+                aria-hidden="true"
+                className="size-3.5 animate-spin motion-reduce:animate-none"
+              />
+            ) : (
+              <IconPlayerPlay aria-hidden="true" className="size-3.5" />
+            )}
+            {runPending ? "Running…" : "Run now"}
+          </Button>
+
+          {showPauseToggle && onTogglePause ? (
+            <Button
+              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+              disabled={rowBusy}
+              onClick={onTogglePause}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {togglePending ? (
+                <IconLoader2
+                  aria-hidden="true"
+                  className="size-3.5 animate-spin motion-reduce:animate-none"
+                />
+              ) : paused ? (
+                <IconPlayerPlay aria-hidden="true" className="size-3.5" />
+              ) : (
+                <IconPlayerPause aria-hidden="true" className="size-3.5" />
+              )}
+              {paused ? "Resume" : "Pause"}
+            </Button>
+          ) : null}
+
+          <Button
+            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+            onClick={onHistory}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            <IconHistory aria-hidden="true" className="size-3.5" />
+            History
+          </Button>
+        </div>
+
+        <Link
+          {...detailLink}
+          className="inline-flex items-center gap-0.5 font-medium text-muted-foreground text-xs transition-colors hover:text-foreground"
+        >
+          Details
+          <IconChevronRight aria-hidden="true" className="size-3.5" />
+        </Link>
+      </div>
+    </article>
   );
 }
 
 /**
  * Where a scheduled routine stands. The first that is true: paused, its conversation gone, a last
- * run worth stopping for (a quiet success is in its details), one running now, and otherwise when
- * it runs next.
+ * run worth stopping for, one running now, due, and otherwise when it runs next.
  */
 function routineStatus(routine: RoutineRecord): RowStatus {
   if (!routine.enabled) return { text: "Paused", tone: "neutral" };
@@ -192,84 +342,91 @@ function routineStatus(routine: RoutineRecord): RowStatus {
   if (new Date(routine.nextRunAt).getTime() <= Date.now())
     return { text: "Due", tone: "warning" };
   return {
-    text: `Next run ${relativeTime(routine.nextRunAt)}`,
+    text: `Next ${relativeTime(routine.nextRunAt)}`,
     tone: "neutral",
-    quiet: true,
   };
 }
 
-/**
- * A scheduled routine's row: what it does (its title, else `routineDoes`), its Bot and when it
- * starts, that it acts, and where it stands.
- */
-function RoutineItem({
+function RoutineCard({
   routine,
   botName,
   agentId,
+  onHistory,
 }: {
   routine: RoutineRecord;
-  /** Absent on one Bot's own list. */
   botName?: string;
-  /** The Bot whose own list this is, so the page's back link returns to it. */
   agentId?: string;
+  onHistory: () => void;
 }) {
+  const runNow = useMutation(runRoutineNowMutationOptions(queryClient));
+  const setEnabled = useMutation(setRoutineEnabledMutationOptions(queryClient));
   const does = routineDoes(routine);
-  const line = [
+  const meta = [
     botName,
     scheduleWords(routine),
     routine.enabled ? "Acts" : null,
   ]
     .filter(Boolean)
     .join(" · ");
+  const lastRun = lastRunLabel(routine.lastRun);
+  const nextLabel = !routine.enabled
+    ? "Paused"
+    : new Date(routine.nextRunAt).getTime() <= Date.now()
+      ? "Due now"
+      : `Next ${relativeTime(routine.nextRunAt)}`;
+
   return (
-    <ListRow
+    <RoutineGridCard
       detail={routine.title && routine.title !== does ? [does] : undefined}
+      detailLink={{
+        params: { routineId: routine.id },
+        search: agentId ? { agentId } : {},
+        to: "/routines/schedules/$routineId",
+      }}
+      error={runNow.error?.message ?? setEnabled.error?.message ?? null}
       icon={IconCalendarTime}
       kind="Schedule"
-      line={line}
-      render={
-        <Link
-          params={{ routineId: routine.id }}
-          search={agentId ? { agentId } : {}}
-          to="/routines/schedules/$routineId"
-        />
-      }
+      meta={meta}
+      onHistory={onHistory}
+      onRunNow={() => {
+        runNow.reset();
+        runNow.mutate(routine.id);
+      }}
+      onTogglePause={() => {
+        setEnabled.reset();
+        setEnabled.mutate({ id: routine.id, enabled: !routine.enabled });
+      }}
+      paused={!routine.enabled}
+      runDisabled={!routine.enabled || routine.conversation.gone}
+      runPending={runNow.isPending}
       status={routineStatus(routine)}
+      timing={
+        <>
+          <span>{nextLabel}</span>
+          <span aria-hidden="true">·</span>
+          <span>{lastRun.text}</span>
+        </>
+      }
       title={routine.title ?? does}
+      togglePending={setEnabled.isPending}
     />
   );
 }
 
-/**
- * A goal's row: what it is (its title), when it starts (its schedules, events and triggers, or
- * when you ask), that it acts, and until when (its outcome). It opens the goal's own page, where
- * its schedules are switched and deleted too: a link, so it can be opened in a new tab and the back
- * button returns to this list.
- *
- * A chevron rather than a Switch, although pausing is binary: the row opens a page, and a Switch
- * inside a row that is itself a link would be a control nested in a control.
- */
-function GoalItem({
+function GoalCard({
   goal,
   routines,
   botName,
   agentId,
+  onHistory,
 }: {
   goal: ResponsibilityRecord;
-  /** Undefined when the routines read failed: its starts are then not known. */
   routines: readonly RoutineRecord[] | undefined;
-  /** Absent on one Bot's own list. */
   botName?: string;
-  /** The Bot whose own list this is, so the goal's back link returns to it. */
   agentId?: string;
+  onHistory: () => void;
 }) {
-  /*
-   * Its triggers, read only where the row uses them: an active goal's starts, and whether a goal
-   * with an outcome can end, which they decide only once nothing else already makes it repeat.
-   *
-   * FOUND IN REVIEW: every goal row read its triggers, paused and completed ones too, so a list of
-   * sixty goals sent sixty requests on every load, most of them for nothing the row said.
-   */
+  const action = useMutation(responsibilityActionMutationOptions(queryClient));
   const triggersDecide =
     goal.status === "active" ||
     (Boolean(goal.successCriteria) &&
@@ -287,7 +444,7 @@ function GoalItem({
           describeEvent,
         )
       : null;
-  const line = [
+  const meta = [
     botName,
     goal.status === "paused" ? null : starts,
     goal.status === "active" ? "Acts" : null,
@@ -295,7 +452,6 @@ function GoalItem({
     .filter(Boolean)
     .join(" · ");
   const detail = [
-    // Until only on a goal that can end: one that repeats never reaches it.
     goal.successCriteria && goalCanEnd(goal, routines, triggers.data)
       ? `Until: ${goal.successCriteria}`
       : "",
@@ -303,35 +459,67 @@ function GoalItem({
       ? `Progress: ${goal.progress}`
       : "",
   ];
+  const pendingAction = action.isPending ? action.variables?.action : null;
+
   return (
-    <ListRow
+    <RoutineGridCard
       detail={detail}
+      detailLink={{
+        params: { goalId: goal.id },
+        search: agentId ? { agentId } : {},
+        to: "/routines/goals/$goalId",
+      }}
+      error={action.error?.message ?? null}
       icon={IconTarget}
       kind="Goal"
-      line={line}
-      render={
-        <Link
-          params={{ goalId: goal.id }}
-          search={agentId ? { agentId } : {}}
-          to="/routines/goals/$goalId"
-        />
-      }
+      meta={meta}
+      onHistory={onHistory}
+      onRunNow={() => {
+        action.reset();
+        action.mutate({ id: goal.id, action: "run" });
+      }}
+      onTogglePause={() => {
+        action.reset();
+        action.mutate({
+          id: goal.id,
+          action: goal.status === "paused" ? "resume" : "pause",
+        });
+      }}
+      paused={goal.status === "paused"}
+      runDisabled={goal.status !== "active"}
+      runPending={pendingAction === "run"}
+      showPauseToggle={goal.status !== "completed"}
       status={
         goal.status === "paused"
           ? { text: "Paused", tone: "neutral" }
           : goal.status === "completed"
             ? { text: "Completed", tone: "success" }
-            : null
+            : goal.status === "failed" || goal.status === "error"
+              ? { text: "Failed", tone: "danger" }
+              : { text: "Active", tone: "success" }
+      }
+      timing={
+        <>
+          <span>Updated {relativeTime(goal.updatedAt)}</span>
+          {goal.recurring ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>Recurring</span>
+            </>
+          ) : goal.endsWhenMet ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>Ends when met</span>
+            </>
+          ) : null}
+        </>
       }
       title={goal.title}
+      togglePending={pendingAction === "pause" || pendingAction === "resume"}
     />
   );
 }
 
-/**
- * Where a check-in stands: off, held by the switch for all of them, checking now, a last check
- * that was skipped or couldn't finish (its page says why), and otherwise when it looks next.
- */
 function checkInRowStatus(
   setting: ProactiveSetting,
   blocked: string | null,
@@ -350,91 +538,103 @@ function checkInRowStatus(
     };
   if (Date.parse(setting.nextRunAt) <= Date.now())
     return { text: words, tone: "warning" };
-  return { text: words, tone: "neutral", quiet: true };
+  return { text: words, tone: "neutral" };
 }
 
-/**
- * A check-in's row, in the list's own shape (`ListRow`) rather than the Check-ins panel's
- * (`SettingRow`): what it watches, else its Bot; how often and that it only tells you; what it
- * looks for; and where it stands.
- */
-function CheckInItem({
+function CheckInCard({
   setting,
   botName,
   blocked,
   showBot,
   agentId,
+  onHistory,
 }: {
   setting: ProactiveSetting;
   botName: string;
   blocked: string | null;
-  /** Off on one Bot's own list, where every row is that Bot's. */
   showBot: boolean;
-  /** The Bot whose own list this is, so the page's back link returns to it. */
   agentId?: string;
+  onHistory: () => void;
 }) {
-  const line = [
+  const change = useMutation(
+    changeProactiveSettingMutationOptions(queryClient),
+  );
+  const meta = [
     setting.subject && showBot ? botName : null,
     intervalLabel(setting.intervalMinutes),
     "Tells you",
   ]
     .filter(Boolean)
     .join(" · ");
+  const pendingKind = change.isPending ? change.variables?.change.kind : null;
+  const lastLine = lastCheckInLine(setting.lastRun);
+  const nextLabel =
+    !setting.enabled || blocked
+      ? "Paused"
+      : Date.parse(setting.nextRunAt) <= Date.now()
+        ? "Due now"
+        : `Next ${relativeTime(setting.nextRunAt)}`;
+
   return (
-    <ListRow
+    <RoutineGridCard
       detail={setting.focus ? [`Looks for: ${setting.focus}`] : undefined}
+      detailLink={{
+        params: { checkInId: setting.id },
+        search: agentId ? { agentId } : {},
+        to: "/routines/check-ins/$checkInId",
+      }}
+      error={change.error?.message ?? null}
       icon={IconRadar}
       kind="Check-in"
-      line={line}
-      render={
-        <Link
-          params={{ checkInId: setting.id }}
-          search={agentId ? { agentId } : {}}
-          to="/routines/check-ins/$checkInId"
-        />
-      }
+      meta={meta}
+      onHistory={onHistory}
+      onRunNow={() => {
+        change.reset();
+        change.mutate({ setting, change: { kind: "run" } });
+      }}
+      onTogglePause={() => {
+        change.reset();
+        change.mutate({ setting, change: { kind: "toggle" } });
+      }}
+      paused={!setting.enabled}
+      runDisabled={!setting.enabled || Boolean(blocked)}
+      runPending={pendingKind === "run"}
       status={checkInRowStatus(setting, blocked)}
+      timing={
+        <>
+          <span>{nextLabel}</span>
+          {lastLine ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="truncate">{lastLine}</span>
+            </>
+          ) : null}
+        </>
+      }
       title={setting.subject || botName}
+      togglePending={pendingKind === "toggle"}
     />
   );
 }
 
-type Kind = MergedRoutine["kind"];
-type Filter = "all" | Kind;
-
-/** The list's filter, in the order the rows' kinds are named on the page. */
-const FILTERS: readonly { value: Kind; label: string }[] = [
-  { value: "routine", label: "Schedules" },
-  { value: "goal", label: "Goals" },
-  { value: "check-in", label: "Check-ins" },
-];
-
-const EMPTY_BODY = "Create a routine here, or ask a Bot in chat to set one up.";
-
 /**
- * Every routine a Bot has, in one list: its routines, its goals, and its check-ins, each row the
- * same four-part sentence (`lib/routines/merged.ts`). Built from the three reads each kind already
- * has, so each row opens and changes its own record the way it always did.
- *
- * Scoped by `agentId` on a Bot's Routines page, unscoped on Routines. One query per kind
- * either way: each is owner-scoped and small, so the scope is a filter here.
+ * Every routine a Bot has, in a 2-column desktop card grid: its schedules, goals, and check-ins,
+ * with kind tabs, status filter pills, optional Bot filter, inline actions, and a shared runs drawer.
  */
 export function RoutinesList({
   agentId,
   embedded = false,
   emptyAction = embedded,
+  onKindChange,
 }: {
   /** Show only this Bot's. Absent shows all of the person's, each with its Bot. */
   agentId?: string;
   /** Where the page section's own top margin is somebody else's spacing. */
   embedded?: boolean;
-  /**
-   * Whether the empty state offers New routine. Off where the page's own title row already has
-   * it: a view has one primary action, not the same one twice. A page (Routines, a Bot's Routines)
-   * has it in its header, so by default only an embedded list, which has no header of its own,
-   * offers it.
-   */
+  /** Whether the empty state offers New routine. */
   emptyAction?: boolean;
+  /** Notifies the parent page when the active kind tab changes. */
+  onKindChange?: (kind: RoutineKindFilter) => void;
 } = {}) {
   const routines = useQuery(routinesQueryOptions());
   const goals = useQuery(responsibilitiesQueryOptions());
@@ -468,24 +668,54 @@ export function RoutinesList({
   ].filter(({ read }) => read.error);
   const failed = reads.map(({ name }) => name);
 
-  /*
-   * The filter: one segment per kind the list has, offered once it has two. Kept here, not in the
-   * address: it narrows what is on screen and is no place to return to. A kind whose last row went
-   * falls back to all of them.
-   */
-  const [filter, setFilter] = useState<Filter>("all");
+  const [kindFilter, setKindFilter] = useState<RoutineKindFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [botFilter, setBotFilter] = useState<string>(ALL_BOTS);
+  const [drawerTarget, setDrawerTarget] = useState<RunsDrawerTarget | null>(
+    null,
+  );
   const phone = useIsMobile();
+
   const kinds = FILTERS.filter(({ value }) =>
     rows.some((row) => row.kind === value),
   );
-  const shown: Filter = kinds.some(({ value }) => value === filter)
-    ? filter
+  const shownKind: RoutineKindFilter = kinds.some(
+    ({ value }) => value === kindFilter,
+  )
+    ? kindFilter
     : "all";
-  const visible =
-    shown === "all" ? rows : rows.filter((row) => row.kind === shown);
-  const count = (kind: Kind) =>
-    // No counts on a phone: four segments with numbers are wider than the screen.
+
+  useEffect(() => {
+    onKindChange?.(shownKind);
+  }, [onKindChange, shownKind]);
+
+  // Distinct Bots represented in the current list for the Bot filter dropdown.
+  const distinctBotIds = Array.from(new Set(rows.map((row) => row.agentId)));
+  const activeBotFilter =
+    showBot && distinctBotIds.includes(botFilter) ? botFilter : ALL_BOTS;
+  const botSelectItems: Record<string, string> = {
+    [ALL_BOTS]: "All Bots",
+    ...Object.fromEntries(
+      distinctBotIds.map((id) => [id, bots.get(id)?.name ?? "A Bot"]),
+    ),
+  };
+
+  const errorCount = rows.filter((row) => rowHasError(row)).length;
+
+  const visible = rows.filter((row) => {
+    if (shownKind !== "all" && row.kind !== shownKind) return false;
+    if (activeBotFilter !== ALL_BOTS && row.agentId !== activeBotFilter)
+      return false;
+    return rowMatchesStatus(row, statusFilter, blocked);
+  });
+
+  const countByKind = (kind: Kind) =>
     phone ? undefined : rows.filter((row) => row.kind === kind).length;
+
+  const hasActiveFilters =
+    shownKind !== "all" ||
+    statusFilter !== "all" ||
+    activeBotFilter !== ALL_BOTS;
 
   return (
     <PageSection className={embedded ? "mt-0 md:mt-0" : undefined}>
@@ -502,18 +732,31 @@ export function RoutinesList({
         </InlineNotice>
       ) : null}
 
-      {/*
-       * Pending draws the list's shape, never the empty state, which would flash for the fetch. A
-       * list that already has rows keeps them while it refetches: `isPending` is the first load only.
-       */}
       {pending ? (
-        /*
-         * With the filter's 34px bar above the card, where the loaded list draws it once it holds two
-         * kinds, so the rows don't drop under the tabs when they land.
-         */
         <ShimmerGroup label="Loading your routines">
-          <Shimmer className="mt-2 max-w-full" h={34} round w={280} />
-          <GroupedListSkeleton nested />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Shimmer className="max-w-full" h={34} round w={280} />
+            <Shimmer className="max-w-full" h={32} round w={220} />
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {[1, 2, 3, 4].map((slot) => (
+              <div
+                className="flex flex-col gap-3 rounded-[14px] border border-border/70 bg-card/[0.97] p-4"
+                key={slot}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <Shimmer h={16} w={180} />
+                  <Shimmer h={20} round w={76} />
+                </div>
+                <Shimmer h={12} w={240} />
+                <div className="flex items-center gap-2 border-hairline border-t pt-2.5">
+                  <Shimmer h={24} round w={72} />
+                  <Shimmer h={24} round w={64} />
+                  <Shimmer h={24} round w={68} />
+                </div>
+              </div>
+            ))}
+          </div>
         </ShimmerGroup>
       ) : rows.length === 0 ? (
         failed.length > 0 ? null : (
@@ -529,66 +772,208 @@ export function RoutinesList({
         )
       ) : (
         <div className="liquid-fade-in">
-          {kinds.length > 1 ? (
-            <div className="mt-2 flex max-w-full overflow-x-auto">
-              <SegmentedTabs<Filter>
-                aria-label="Show"
-                onValueChange={setFilter}
-                options={[
-                  {
-                    value: "all",
-                    label: "All",
-                    count: phone ? undefined : rows.length,
-                  },
-                  ...kinds.map(({ value, label }) => ({
-                    value,
-                    label,
-                    count: count(value),
-                  })),
-                ]}
-                value={shown}
-              />
+          {/* Toolbar: kind tabs + status filter pills + Bot filter */}
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {kinds.length > 1 ? (
+              <div className="flex max-w-full overflow-x-auto">
+                <SegmentedTabs<RoutineKindFilter>
+                  aria-label="Show"
+                  onValueChange={setKindFilter}
+                  options={[
+                    {
+                      value: "all",
+                      label: "All",
+                      count: phone ? undefined : rows.length,
+                    },
+                    ...kinds.map(({ value, label }) => ({
+                      value,
+                      label,
+                      count: countByKind(value),
+                    })),
+                  ]}
+                  value={shownKind}
+                />
+              </div>
+            ) : null}
+
+            <fieldset
+              aria-label="Filter by status"
+              className="m-0 flex flex-wrap items-center gap-1 border-0 p-0"
+            >
+              {STATUS_FILTERS.map(({ value, label }) => {
+                const active = statusFilter === value;
+                return (
+                  <button
+                    aria-pressed={active}
+                    className={cn(
+                      "inline-flex h-8 items-center gap-1.5 rounded-full px-3 font-medium text-xs transition-colors",
+                      active
+                        ? "bg-primary text-primary-foreground shadow-xs"
+                        : "border border-border/80 bg-card/[0.97] text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                    )}
+                    key={value}
+                    onClick={() => setStatusFilter(value)}
+                    type="button"
+                  >
+                    {label}
+                    {value === "errors" && errorCount > 0 ? (
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums",
+                          active
+                            ? "bg-primary-foreground/20 text-primary-foreground"
+                            : "bg-destructive/15 text-destructive",
+                        )}
+                      >
+                        {errorCount}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </fieldset>
+
+            {showBot && distinctBotIds.length > 1 ? (
+              <div className="sm:ml-auto">
+                <Select
+                  items={botSelectItems}
+                  onValueChange={(value) =>
+                    setBotFilter(String(value ?? ALL_BOTS))
+                  }
+                  value={activeBotFilter}
+                >
+                  <SelectTrigger
+                    aria-label="Filter by Bot"
+                    className="h-8 min-w-[152px] rounded-full bg-card/[0.97] text-xs"
+                  >
+                    <IconRobot
+                      aria-hidden="true"
+                      className="size-3.5 text-muted-foreground"
+                    />
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value={ALL_BOTS}>All Bots</SelectItem>
+                      {distinctBotIds.map((id) => {
+                        const bot = bots.get(id);
+                        return (
+                          <SelectItem key={id} value={id}>
+                            {bot ? (
+                              <span aria-hidden="true" className="contents">
+                                <AbstractAvatar
+                                  avatarDesign={bot.avatarDesign}
+                                  botId={bot.id}
+                                  name={bot.name}
+                                  seed={bot.avatarSeed}
+                                  size={16}
+                                />
+                              </span>
+                            ) : null}
+                            {bot?.name ?? "A Bot"}
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+          </div>
+
+          {visible.length === 0 ? (
+            <div className="mt-3 flex flex-col items-center justify-center rounded-[14px] border border-border/80 border-dashed bg-card/[0.97] px-6 py-10 text-center">
+              <p className="font-medium text-foreground text-sm">
+                No matching routines
+              </p>
+              <p className="mt-1 text-muted-foreground text-xs">
+                Try clearing one of your filters to see more items.
+              </p>
+              {hasActiveFilters ? (
+                <Button
+                  className="mt-3 h-8 px-3 text-xs"
+                  onClick={() => {
+                    setKindFilter("all");
+                    setStatusFilter("all");
+                    setBotFilter(ALL_BOTS);
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  Reset filters
+                </Button>
+              ) : null}
             </div>
-          ) : null}
-          <PageRows>
-            {visible.map((row, index) => (
-              <Fragment key={`${row.kind}:${row.id}`}>
-                {index > 0 ? <Separator /> : null}
-                {row.kind === "routine" ? (
-                  <RoutineItem
-                    agentId={agentId}
-                    botName={
-                      showBot
-                        ? (bots.get(row.agentId)?.name ?? "A Bot")
-                        : undefined
-                    }
-                    routine={row.routine}
-                  />
-                ) : row.kind === "goal" ? (
-                  <GoalItem
-                    agentId={agentId}
-                    botName={
-                      showBot
-                        ? (bots.get(row.agentId)?.name ?? "A Bot")
-                        : undefined
-                    }
-                    goal={row.goal}
-                    routines={routines.error ? undefined : row.routines}
-                  />
-                ) : (
-                  <CheckInItem
+          ) : (
+            <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {visible.map((row) => {
+                const botName = bots.get(row.agentId)?.name ?? "A Bot";
+                if (row.kind === "routine") {
+                  return (
+                    <RoutineCard
+                      agentId={agentId}
+                      botName={showBot ? botName : undefined}
+                      key={`routine:${row.id}`}
+                      onHistory={() =>
+                        setDrawerTarget({
+                          kind: "routine",
+                          routine: row.routine,
+                          botName: showBot ? botName : undefined,
+                        })
+                      }
+                      routine={row.routine}
+                    />
+                  );
+                }
+                if (row.kind === "goal") {
+                  return (
+                    <GoalCard
+                      agentId={agentId}
+                      botName={showBot ? botName : undefined}
+                      goal={row.goal}
+                      key={`goal:${row.id}`}
+                      onHistory={() =>
+                        setDrawerTarget({
+                          kind: "goal",
+                          goal: row.goal,
+                          botName: showBot ? botName : undefined,
+                        })
+                      }
+                      routines={routines.error ? undefined : row.routines}
+                    />
+                  );
+                }
+                return (
+                  <CheckInCard
                     agentId={agentId}
                     blocked={blocked}
-                    botName={bots.get(row.agentId)?.name ?? "A Bot"}
+                    botName={botName}
+                    key={`check-in:${row.id}`}
+                    onHistory={() =>
+                      setDrawerTarget({
+                        kind: "check-in",
+                        setting: row.checkIn,
+                        botName,
+                      })
+                    }
                     setting={row.checkIn}
                     showBot={showBot}
                   />
-                )}
-              </Fragment>
-            ))}
-          </PageRows>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
+
+      <RoutineRunsDrawer
+        agentId={agentId}
+        onOpenChange={(open) => {
+          if (!open) setDrawerTarget(null);
+        }}
+        target={drawerTarget}
+      />
     </PageSection>
   );
 }

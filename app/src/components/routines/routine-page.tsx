@@ -288,153 +288,138 @@ export function RoutinePage({
       backButton={{ label: "Routines", linkProps: back }}
       description={routine.enabled ? scheduleWords(routine) : "Paused"}
       title={named}
+      width="wide"
     >
-      {/* What can be done to it now. The page title names it, so this section has no heading. */}
-      <PageSection>
-        <PageRows>
-          <Item size="sm">
-            <ItemMedia variant="icon">
-              <IconClock />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>Enabled</ItemTitle>
-              <ItemDescription>
-                {routine.enabled ? "Runs on schedule." : "Paused."}
-              </ItemDescription>
-            </ItemContent>
-            <ItemActions>
-              {/* Binary and immediate: it takes effect when switched, there is no save. */}
-              <Switch
-                aria-label={`Enable the routine scheduled ${routine.schedule}`}
-                checked={routine.enabled}
-                disabled={setEnabled.isPending}
-                onCheckedChange={(enabled) =>
-                  setEnabled.mutate({ id: routine.id, enabled })
-                }
-              />
-            </ItemActions>
-          </Item>
-          <Separator />
-          <Item size="sm">
-            <ItemMedia variant="icon">
-              <IconPlayerPlay />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle className="flex items-center gap-1">
-                Run now
-                <InfoTip label="About Run now">
-                  Runs immediately and posts the result in the conversation.
-                </InfoTip>
-              </ItemTitle>
-              {!routine.enabled ? (
-                <ItemDescription>Enable routine to run.</ItemDescription>
+      <div className="mt-4 grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 flex flex-col">
+          <PageSection className="mt-0 md:mt-0" title="Details">
+            <PageRows>
+              {facts.map(({ key, icon: Icon, label, value, tone }, index) => (
+                <Fragment key={key}>
+                  {index > 0 ? <Separator /> : null}
+                  <Item size="sm">
+                    <ItemMedia variant="icon">
+                      <Icon />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>{label}</ItemTitle>
+                    </ItemContent>
+                    <ItemActions
+                      className={cn(
+                        "max-w-[60%] text-right text-sm tabular-nums",
+                        // A plain fact is the foreground's: only a state worth noticing takes a tone.
+                        tone === "neutral"
+                          ? "text-foreground"
+                          : TONE_TEXT[tone],
+                      )}
+                    >
+                      {value}
+                    </ItemActions>
+                  </Item>
+                </Fragment>
+              ))}
+              {routine.title && routine.title !== does ? (
+                <>
+                  <Separator />
+                  <Item size="sm">
+                    <ItemContent>
+                      {/* New routine's word for it. */}
+                      <ItemTitle>What to do</ItemTitle>
+                      <ItemDescription className="line-clamp-none">
+                        {does}
+                      </ItemDescription>
+                    </ItemContent>
+                  </Item>
+                </>
               ) : null}
-            </ItemContent>
-            <ItemActions>
-              {/*
-               * The page's one bold action, in glass. It says it is on its way while the request is
-               * out: the promise keeps the button pending, and the label says so.
-               */}
-              <PrimaryButton
-                aria-busy={runNow.isPending || undefined}
-                aria-label={`Run the routine scheduled ${routine.schedule} now`}
-                disabled={!routine.enabled || runNow.isPending}
-                size="sm"
-                onClick={() =>
-                  // The sentence under the card says a failure, from `runNow.error`.
-                  runNow.mutateAsync(routine.id).catch(() => undefined)
-                }
-                type="button"
-              >
-                {runNow.isPending ? (
-                  <IconLoader2
-                    aria-hidden="true"
-                    className="animate-spin motion-reduce:animate-none"
+            </PageRows>
+          </PageSection>
+
+          <RoutineRuns routine={routine} />
+        </div>
+
+        <aside className="lg:sticky lg:top-6">
+          <PageSection className="mt-0 md:mt-0" title="Actions">
+            <PageRows>
+              <Item size="sm">
+                <ItemMedia variant="icon">
+                  <IconClock />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>Enabled</ItemTitle>
+                  <ItemDescription>
+                    {routine.enabled ? "Runs on schedule." : "Paused."}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  {/* Binary and immediate: it takes effect when switched, there is no save. */}
+                  <Switch
+                    aria-label={`Enable the routine scheduled ${routine.schedule}`}
+                    checked={routine.enabled}
+                    disabled={setEnabled.isPending}
+                    onCheckedChange={(enabled) =>
+                      setEnabled.mutate({ id: routine.id, enabled })
+                    }
                   />
-                ) : (
-                  <IconPlayerPlay aria-hidden="true" />
-                )}
-                {runNow.isPending ? "Starting…" : "Run"}
-              </PrimaryButton>
-            </ItemActions>
-          </Item>
-          <Separator />
-          {/* More than one value, so a dialog: the same fields New routine asks for. */}
-          <Item
-            render={<button onClick={() => setEditing(true)} type="button" />}
-            size="sm"
-          >
-            <ItemMedia variant="icon">
-              <IconPencil />
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>Edit routine</ItemTitle>
-            </ItemContent>
-            <ItemActions>
-              <IconChevronRight
-                aria-hidden="true"
-                className="size-4 text-muted-foreground"
-              />
-            </ItemActions>
-          </Item>
-          <Separator />
-          {routine.conversation.gone ? (
-            <Item size="sm">
-              <ItemMedia variant="icon">
-                <IconMessageOff />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>Conversation deleted</ItemTitle>
-              </ItemContent>
-              <ItemActions>
-                <StatusPill tone="danger">Deleted</StatusPill>
-              </ItemActions>
-            </Item>
-          ) : (
-            <Item
-              render={
-                <Link
-                  params={{ channelId: routine.conversation.id }}
-                  to="/channel/$channelId"
-                />
-              }
-              size="sm"
-            >
-              <ItemMedia variant="icon">
-                <IconMessage />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>Open conversation</ItemTitle>
-                <ItemDescription>
-                  {routine.conversation.title ?? "Untitled conversation"}
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <IconChevronRight
-                  aria-hidden="true"
-                  className="size-4 text-muted-foreground"
-                />
-              </ItemActions>
-            </Item>
-          )}
-          {bot ? (
-            <>
+                </ItemActions>
+              </Item>
               <Separator />
+              <Item size="sm">
+                <ItemMedia variant="icon">
+                  <IconPlayerPlay />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle className="flex items-center gap-1">
+                    Run now
+                    <InfoTip label="About Run now">
+                      Runs immediately and posts the result in the conversation.
+                    </InfoTip>
+                  </ItemTitle>
+                  {!routine.enabled ? (
+                    <ItemDescription>Enable routine to run.</ItemDescription>
+                  ) : null}
+                </ItemContent>
+                <ItemActions>
+                  {/*
+                   * The page's one bold action, in glass. It says it is on its way while the request is
+                   * out: the promise keeps the button pending, and the label says so.
+                   */}
+                  <PrimaryButton
+                    aria-busy={runNow.isPending || undefined}
+                    aria-label={`Run the routine scheduled ${routine.schedule} now`}
+                    disabled={!routine.enabled || runNow.isPending}
+                    size="sm"
+                    onClick={() =>
+                      // The sentence under the card says a failure, from `runNow.error`.
+                      runNow.mutateAsync(routine.id).catch(() => undefined)
+                    }
+                    type="button"
+                  >
+                    {runNow.isPending ? (
+                      <IconLoader2
+                        aria-hidden="true"
+                        className="animate-spin motion-reduce:animate-none"
+                      />
+                    ) : (
+                      <IconPlayerPlay aria-hidden="true" />
+                    )}
+                    {runNow.isPending ? "Starting…" : "Run"}
+                  </PrimaryButton>
+                </ItemActions>
+              </Item>
+              <Separator />
+              {/* More than one value, so a dialog: the same fields New routine asks for. */}
               <Item
                 render={
-                  <Link
-                    params={{ agentId: bot.id }}
-                    to="/bots/$agentId/routines"
-                  />
+                  <button onClick={() => setEditing(true)} type="button" />
                 }
                 size="sm"
               >
                 <ItemMedia variant="icon">
-                  <IconRobot />
+                  <IconPencil />
                 </ItemMedia>
                 <ItemContent>
-                  <ItemTitle>{bot.name}</ItemTitle>
-                  <ItemDescription>View routines</ItemDescription>
+                  <ItemTitle>Edit routine</ItemTitle>
                 </ItemContent>
                 <ItemActions>
                   <IconChevronRight
@@ -443,79 +428,104 @@ export function RoutinePage({
                   />
                 </ItemActions>
               </Item>
-            </>
-          ) : null}
-          <Separator />
-          <DeleteRow
-            label={`Delete the routine scheduled ${routine.schedule}`}
-            onClick={async () => {
-              remove.reset();
-              // It names the routine as its heading and its row do, never its schedule, which two
-              // can share.
-              const agreed = await confirm({
-                title: deleteQuestion(named, "Delete this routine?"),
-                description:
-                  "This routine stops for good. You can't undo this.",
-                confirmLabel: "Delete Routine",
-              });
-              if (!agreed) return;
-              remove.mutate(routine.id, {
-                // Usually the route has gone back already, on the list without it. This is
-                // for a list that couldn't be read again.
-                onSuccess: () => navigate({ ...back, replace: true }),
-              });
-            }}
-            pending={remove.isPending}
-            title="Delete routine"
-          />
-        </PageRows>
-        {failure ? (
-          <FieldError className="mt-3">{failure.message}</FieldError>
-        ) : null}
-      </PageSection>
-
-      <PageSection title="Details">
-        <PageRows>
-          {facts.map(({ key, icon: Icon, label, value, tone }, index) => (
-            <Fragment key={key}>
-              {index > 0 ? <Separator /> : null}
-              <Item size="sm">
-                <ItemMedia variant="icon">
-                  <Icon />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>{label}</ItemTitle>
-                </ItemContent>
-                <ItemActions
-                  className={cn(
-                    "max-w-[60%] text-right text-sm tabular-nums",
-                    // A plain fact is the foreground's: only a state worth noticing takes a tone.
-                    tone === "neutral" ? "text-foreground" : TONE_TEXT[tone],
-                  )}
-                >
-                  {value}
-                </ItemActions>
-              </Item>
-            </Fragment>
-          ))}
-          {routine.title && routine.title !== does ? (
-            <>
               <Separator />
-              <Item size="sm">
-                <ItemContent>
-                  {/* New routine's word for it. */}
-                  <ItemTitle>What to do</ItemTitle>
-                  <ItemDescription className="line-clamp-none">
-                    {does}
-                  </ItemDescription>
-                </ItemContent>
-              </Item>
-            </>
-          ) : null}
-        </PageRows>
-      </PageSection>
-
-      <RoutineRuns routine={routine} />
+              {routine.conversation.gone ? (
+                <Item size="sm">
+                  <ItemMedia variant="icon">
+                    <IconMessageOff />
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>Conversation deleted</ItemTitle>
+                  </ItemContent>
+                  <ItemActions>
+                    <StatusPill tone="danger">Deleted</StatusPill>
+                  </ItemActions>
+                </Item>
+              ) : (
+                <Item
+                  render={
+                    <Link
+                      params={{ channelId: routine.conversation.id }}
+                      to="/channel/$channelId"
+                    />
+                  }
+                  size="sm"
+                >
+                  <ItemMedia variant="icon">
+                    <IconMessage />
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>Open conversation</ItemTitle>
+                    <ItemDescription>
+                      {routine.conversation.title ?? "Untitled conversation"}
+                    </ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <IconChevronRight
+                      aria-hidden="true"
+                      className="size-4 text-muted-foreground"
+                    />
+                  </ItemActions>
+                </Item>
+              )}
+              {bot ? (
+                <>
+                  <Separator />
+                  <Item
+                    render={
+                      <Link
+                        params={{ agentId: bot.id }}
+                        to="/bots/$agentId/routines"
+                      />
+                    }
+                    size="sm"
+                  >
+                    <ItemMedia variant="icon">
+                      <IconRobot />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>{bot.name}</ItemTitle>
+                      <ItemDescription>View routines</ItemDescription>
+                    </ItemContent>
+                    <ItemActions>
+                      <IconChevronRight
+                        aria-hidden="true"
+                        className="size-4 text-muted-foreground"
+                      />
+                    </ItemActions>
+                  </Item>
+                </>
+              ) : null}
+              <Separator />
+              <DeleteRow
+                label={`Delete the routine scheduled ${routine.schedule}`}
+                onClick={async () => {
+                  remove.reset();
+                  // It names the routine as its heading and its row do, never its schedule, which two
+                  // can share.
+                  const agreed = await confirm({
+                    title: deleteQuestion(named, "Delete this routine?"),
+                    description:
+                      "This routine stops for good. You can't undo this.",
+                    confirmLabel: "Delete Routine",
+                  });
+                  if (!agreed) return;
+                  remove.mutate(routine.id, {
+                    // Usually the route has gone back already, on the list without it. This is
+                    // for a list that couldn't be read again.
+                    onSuccess: () => navigate({ ...back, replace: true }),
+                  });
+                }}
+                pending={remove.isPending}
+                title="Delete routine"
+              />
+            </PageRows>
+            {failure ? (
+              <FieldError className="mt-3">{failure.message}</FieldError>
+            ) : null}
+          </PageSection>
+        </aside>
+      </div>
 
       <EditRoutineDialog
         onOpenChange={setEditing}

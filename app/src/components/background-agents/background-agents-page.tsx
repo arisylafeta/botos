@@ -1,14 +1,19 @@
-import { IconCopy, IconKey, IconPlus } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconCopy,
+  IconKey,
+  IconPlus,
+} from "@tabler/icons-react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { CAPABILITIES_SHELL_CLASS } from "@/components/connections/liquid-parts";
 import { SurfaceCard } from "@/components/layout/page-parts";
 import { PageShell } from "@/components/layout/page-shell";
 import {
-  PrimaryButton,
+  Loading,
   SearchField,
-  SecondaryGlassButton,
   SegmentedTabs,
+  ShimmerBar,
   useConfirm,
 } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
@@ -45,7 +50,11 @@ import {
   useUpdateBackgroundAgent,
 } from "@/lib/background-agents";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
-import { AddAgentSheet, type AddSheetTab } from "./add-agent-sheet";
+import {
+  AddAgentSheet,
+  type AddSheetTab,
+  type CreatedAgentResult,
+} from "./add-agent-sheet";
 import {
   type AgentProbeFeedback,
   AgentsTab,
@@ -142,6 +151,9 @@ export interface BackgroundAgentsViewProps {
   edition?: "personal" | "team";
   initialTab?: BackgroundAgentsSubTab;
   initialAddOpen?: boolean;
+  isLoading?: boolean;
+  loadError?: string | null;
+  onRetryLoad?: () => void;
   onTabChange?: (tab: BackgroundAgentsSubTab) => void;
   onAddOpenChange?: (open: boolean) => void;
   rotatedToken?: RotatedTokenBanner | null;
@@ -164,11 +176,15 @@ export interface BackgroundAgentsViewProps {
   onTestAgent: (agent: BackgroundAgent) => void;
   onTogglePause: (agent: BackgroundAgent) => void;
   onSaveAgent: (id: string, input: UpdateBackgroundAgentInput) => Promise<void>;
-  onDeleteAgent: (agent: BackgroundAgent) => Promise<void>;
+  onDeleteAgent: (
+    agent: BackgroundAgent,
+  ) => Promise<boolean | undefined> | Promise<void>;
   onRotateToken: (agent: BackgroundAgent) => void;
   onToggleBotGrant: (agentId: string, botId: string, granted: boolean) => void;
   onProbeDraft: (input: ProbeDraftInput) => Promise<DriverProbeResult>;
-  onCreateAgent: (input: CreateBackgroundAgentInput) => Promise<void>;
+  onCreateAgent: (
+    input: CreateBackgroundAgentInput,
+  ) => Promise<CreatedAgentResult | undefined> | Promise<void>;
   onSessionAction: (sessionId: string, input: SessionActionInput) => void;
   onFetchUpstreamAcp?: (url: string) => void;
 }
@@ -186,6 +202,9 @@ export function BackgroundAgentsView({
   edition = "personal",
   initialTab = "agents",
   initialAddOpen = false,
+  isLoading = false,
+  loadError = null,
+  onRetryLoad,
   onTabChange,
   onAddOpenChange,
   rotatedToken = null,
@@ -224,6 +243,8 @@ export function BackgroundAgentsView({
   const [preloadedManifestJson, setPreloadedManifestJson] = useState<
     string | null
   >(null);
+  const [selectedTemplate, setSelectedTemplate] =
+    useState<BackgroundAgentManifest | null>(null);
   const [configAgentId, setConfigAgentId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -241,6 +262,7 @@ export function BackgroundAgentsView({
 
   const handleAddSheetOpenChange = (next: boolean) => {
     setAddSheetOpen(next);
+    if (!next) setSelectedTemplate(null);
     onAddOpenChange?.(next);
   };
 
@@ -260,22 +282,39 @@ export function BackgroundAgentsView({
   const openAddSheet = (
     targetTab: AddSheetTab = "local",
     manifestJson: string | null = null,
+    template: BackgroundAgentManifest | null = null,
   ) => {
     setAddSheetTab(targetTab);
     setPreloadedManifestJson(manifestJson);
+    setSelectedTemplate(template);
     handleAddSheetOpenChange(true);
+  };
+
+  const handleSetupTemplate = (manifest: BackgroundAgentManifest) => {
+    const isRemoteGateway =
+      manifest.locality === "remote_http" ||
+      manifest.driver === "hermes_gateway" ||
+      manifest.driver === "openclaw_gateway" ||
+      manifest.driver === "a2a_http";
+    openAddSheet(
+      isRemoteGateway ? "remote" : "local",
+      JSON.stringify(manifest, null, 2),
+      manifest,
+    );
   };
 
   return (
     <PageShell
       action={
-        <PrimaryButton
-          icon={<IconPlus className="size-3.5" stroke={2.1} />}
-          onClick={() => openAddSheet("local", null)}
+        <Button
+          onClick={() => openAddSheet("local", null, null)}
           size="sm"
+          type="button"
+          variant="default"
         >
+          <IconPlus className="size-3.5" stroke={2} />
           Add background agent
-        </PrimaryButton>
+        </Button>
       }
       className={CAPABILITIES_SHELL_CLASS}
       description="Connect local CLIs and remote gateways your Bots can delegate long-running tasks to."
@@ -283,7 +322,7 @@ export function BackgroundAgentsView({
       title="Background Agents"
       width="wide"
     >
-      {/* Unified search + 3-tab Liquid SegmentedTabs toolbar */}
+      {/* Unified search + 3-tab SegmentedTabs toolbar */}
       <div className="flex flex-wrap items-center gap-2.5">
         <SearchField
           aria-label="Search background agents"
@@ -305,20 +344,40 @@ export function BackgroundAgentsView({
         />
       </div>
 
+      {loadError ? (
+        <div
+          className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-destructive/30 bg-[color-mix(in_oklab,var(--destructive)_11%,var(--card))] px-3.5 py-2.5 text-[12px] text-destructive"
+          role="alert"
+        >
+          <span className="inline-flex items-center gap-2">
+            <IconAlertTriangle className="size-4 shrink-0" stroke={1.75} />
+            <span>{loadError}</span>
+          </span>
+          {onRetryLoad ? (
+            <Button
+              onClick={onRetryLoad}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Retry
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
       {rotatedToken && configAgent?.id !== rotatedToken.agentId ? (
         <SurfaceCard
-          className="mt-4 flex flex-col gap-2 border-success/30 bg-[color-mix(in_oklab,var(--success)_9%,transparent)] p-3.5"
+          className="mt-4 flex flex-col gap-2 border-success/30 bg-[color-mix(in_oklab,var(--success)_10%,var(--card))] p-3.5"
           data-slot="rotated-token-banner"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[12.5px] text-foreground">
-              <IconKey className="size-3.5 text-foreground" stroke={1.9} />
+            <span className="inline-flex items-center gap-1.5 font-medium text-[12px] text-foreground">
+              <IconKey className="size-3.5 text-foreground" stroke={1.75} />
               New one-time callback token for {rotatedToken.agentName}
             </span>
             <div className="flex items-center gap-1.5">
-              <SecondaryGlassButton
-                className="h-7 px-2.5 text-[11.5px]"
-                icon={<IconCopy className="size-3" />}
+              <Button
                 onClick={() => {
                   if (
                     typeof navigator !== "undefined" &&
@@ -341,14 +400,17 @@ export function BackgroundAgentsView({
                   }
                 }}
                 size="sm"
+                type="button"
+                variant="secondary"
               >
+                <IconCopy className="size-3" stroke={1.75} />
                 Copy token
-              </SecondaryGlassButton>
+              </Button>
               {onDismissRotatedToken ? (
                 <Button
-                  className="h-7 px-2 text-[11.5px] text-muted-foreground"
+                  className="text-muted-foreground hover:text-foreground"
                   onClick={onDismissRotatedToken}
-                  size="xs"
+                  size="sm"
                   type="button"
                   variant="ghost"
                 >
@@ -357,13 +419,23 @@ export function BackgroundAgentsView({
               ) : null}
             </div>
           </div>
-          <code className="block break-all rounded-[8px] border border-hairline bg-background px-2.5 py-1.5 font-mono text-[11.5px] text-foreground select-all">
+          <code className="block break-all rounded-md border border-hairline bg-background px-2.5 py-1.5 font-mono text-[11px] text-foreground select-all">
             {rotatedToken.token}
           </code>
         </SurfaceCard>
       ) : null}
 
-      {subTab === "agents" ? (
+      {isLoading && agents.length === 0 && sessions.length === 0 ? (
+        <div className="mt-6 flex flex-col gap-3">
+          <Loading label="Loading Background Agents">
+            <ShimmerBar h={56} radius={10} />
+            <ShimmerBar h={56} radius={10} />
+            <ShimmerBar h={56} radius={10} />
+          </Loading>
+        </div>
+      ) : null}
+
+      {!isLoading && subTab === "agents" ? (
         <AgentsTab
           agents={agents}
           bots={bots}
@@ -378,13 +450,14 @@ export function BackgroundAgentsView({
           onEnableLocalOne={onEnableLocalOne}
           onJumpToRuns={() => handleSubTabChange("runs")}
           onLocalityFilterChange={setLocalityFilter}
-          onOpenAddSheet={() => openAddSheet("local", null)}
+          onOpenAddSheet={() => openAddSheet("local", null, null)}
           onRescanLocal={onRescanLocal}
           onResetFilters={() => {
             setSearchQuery("");
             setLocalityFilter("all");
           }}
           onRotateToken={onRotateToken}
+          onSetupTemplate={handleSetupTemplate}
           onTestAgent={onTestAgent}
           onToggleBotGrant={onToggleBotGrant}
           onTogglePause={onTogglePause}
@@ -394,7 +467,7 @@ export function BackgroundAgentsView({
         />
       ) : null}
 
-      {subTab === "runs" ? (
+      {!isLoading && subTab === "runs" ? (
         <MissionControlTab
           agents={agents}
           busySessionId={busySessionId}
@@ -404,13 +477,17 @@ export function BackgroundAgentsView({
         />
       ) : null}
 
-      {subTab === "registry" ? (
+      {!isLoading && subTab === "registry" ? (
         <RegistryTab
           loadingUpstream={loadingUpstreamRegistry}
           manifests={manifests}
           onFetchUpstreamAcp={onFetchUpstreamAcp}
           onImportManifest={(manifest) =>
-            openAddSheet("manifest", JSON.stringify(manifest, null, 2))
+            openAddSheet(
+              "manifest",
+              JSON.stringify(manifest, null, 2),
+              manifest,
+            )
           }
           searchQuery={searchQuery}
         />
@@ -422,6 +499,7 @@ export function BackgroundAgentsView({
         edition={edition}
         initialManifestJson={preloadedManifestJson}
         initialTab={addSheetTab}
+        initialTemplate={selectedTemplate}
         onCreateAgent={onCreateAgent}
         onOpenChange={handleAddSheetOpenChange}
         onProbeDraft={onProbeDraft}
@@ -439,8 +517,10 @@ export function BackgroundAgentsView({
         busyGrantKey={busyGrantKey}
         deleting={deletingConfig}
         onDelete={async (agent) => {
-          await onDeleteAgent(agent);
-          setConfigAgentId(null);
+          const deleted = await onDeleteAgent(agent);
+          if (deleted !== false) {
+            setConfigAgentId(null);
+          }
         }}
         onDismissRotatedToken={onDismissRotatedToken}
         onOpenChange={(next) => {
@@ -723,7 +803,9 @@ export function BackgroundAgentsPage({
     );
   };
 
-  const handleDeleteAgent = async (agent: BackgroundAgent) => {
+  const handleDeleteAgent = async (
+    agent: BackgroundAgent,
+  ): Promise<boolean> => {
     const ok = await confirm({
       title: `Disconnect ${agent.name}?`,
       description:
@@ -731,10 +813,11 @@ export function BackgroundAgentsPage({
       confirmLabel: "Disconnect",
       tone: "destructive",
     });
-    if (!ok) return;
+    if (!ok) return false;
     try {
       await deleteMutation.mutateAsync(agent.id);
       toast.add({ title: `Disconnected ${agent.name}`, type: "info" });
+      return true;
     } catch (err) {
       toast.add({
         title:
@@ -743,6 +826,7 @@ export function BackgroundAgentsPage({
             : `Couldn't disconnect ${agent.name}`,
         type: "error",
       });
+      return false;
     }
   };
 
@@ -846,6 +930,13 @@ export function BackgroundAgentsPage({
       ? `${grantMutation.variables.backgroundAgentId}:${grantMutation.variables.botId}`
       : null;
 
+  const loadError =
+    agentsQuery.error instanceof Error
+      ? agentsQuery.error.message
+      : sessionsQuery.error instanceof Error
+        ? sessionsQuery.error.message
+        : null;
+
   return (
     <>
       <BackgroundAgentsView
@@ -864,12 +955,15 @@ export function BackgroundAgentsPage({
         enablingLocalIds={enablingLocalIds}
         initialAddOpen={initialAddOpen}
         initialTab={initialTab}
+        isLoading={agentsQuery.isPending && !agentsQuery.data}
+        loadError={loadError}
         loadingUpstreamRegistry={importRegistryMutation.isPending}
         manifests={manifests}
         onAddOpenChange={onAddOpenChange}
         onCreateAgent={async (input) => {
-          await createMutation.mutateAsync(input);
+          const res = await createMutation.mutateAsync(input);
           toast.add({ title: `Connected ${input.name}`, type: "success" });
+          return res;
         }}
         onDeleteAgent={handleDeleteAgent}
         onDismissRotatedToken={() => setRotatedToken(null)}
@@ -886,6 +980,10 @@ export function BackgroundAgentsPage({
               }),
           })
         }
+        onRetryLoad={() => {
+          void agentsQuery.refetch();
+          void sessionsQuery.refetch();
+        }}
         onRotateToken={handleRotateToken}
         onSaveAgent={async (id, input) => {
           await updateMutation.mutateAsync({ id, input });

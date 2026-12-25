@@ -18,6 +18,7 @@ import {
 import type {
   MemorySource as ApiMemorySource,
   MemorySourceTool as ApiMemorySourceTool,
+  CreateMemoryRequest,
   CreateMemorySourceRequest,
   Memory,
   UpdateMemoryRequest,
@@ -93,11 +94,16 @@ export const availableMemorySourcesQueryOptions = (botId: string) =>
       }),
   });
 
-export const createMemory = (content: string) =>
+export type CreateMemoryInput = Pick<
+  CreateMemoryRequest,
+  "content" | "kind" | "pinned" | "scope"
+>;
+
+export const createMemory = (input: string | CreateMemoryInput) =>
   createMemoryOperation(
     organizationId(),
     ME,
-    { content },
+    typeof input === "string" ? { content: input } : input,
     { "Idempotency-Key": idempotencyKey() },
     { fallback: "Could not remember this fact" },
   );

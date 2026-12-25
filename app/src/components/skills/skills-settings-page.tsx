@@ -1,4 +1,4 @@
-import { IconPlus } from "@tabler/icons-react";
+import { IconBrandGithub, IconPlus } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
@@ -8,9 +8,11 @@ import { PageShell } from "@/components/layout/page-shell";
 import {
   InlineNotice,
   PrimaryButton,
+  SearchField,
   SegmentedTabs,
   useConfirm,
 } from "@/components/liquid";
+import { Button } from "@/components/ui/button";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { currentUserQueryOptions } from "@/lib/auth/queries";
 import { deploymentCapabilitiesQueryOptions } from "@/lib/deployment/queries";
@@ -64,6 +66,7 @@ export function SkillsSettingsPage({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [localTab, setLocalTab] = useState<SkillsTab | null>(null);
+  const [query, setQuery] = useState("");
 
   const removeSkill = useMutation({
     ...removeSkillMutationOptions(queryClient),
@@ -150,17 +153,47 @@ export function SkillsSettingsPage({
 
   const headerAction =
     activeTab !== "create" ? (
-      <PrimaryButton
-        className="shrink-0 font-medium"
-        icon={<IconPlus aria-hidden="true" stroke={1.75} />}
-        iconPosition="start"
-        onClick={() => selectTab("create")}
-        size="sm"
-        type="button"
-      >
-        New skill
-      </PrimaryButton>
+      <div className="flex shrink-0 items-center gap-2">
+        <Button
+          className="shrink-0"
+          onClick={() => selectTab("create")}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          <IconBrandGithub
+            aria-hidden="true"
+            className="size-3.5"
+            stroke={1.75}
+          />
+          Import from GitHub
+        </Button>
+        <PrimaryButton
+          className="shrink-0 font-medium"
+          icon={<IconPlus aria-hidden="true" stroke={1.75} />}
+          iconPosition="start"
+          onClick={() => selectTab("create")}
+          size="sm"
+          type="button"
+        >
+          New skill
+        </PrimaryButton>
+      </div>
     ) : undefined;
+
+  const searchPlaceholder =
+    activeTab === "installed"
+      ? "Search installed skills…"
+      : activeTab === "marketplace"
+        ? "Search skills or packs…"
+        : "Search skills…";
+
+  const searchAriaLabel =
+    activeTab === "installed"
+      ? "Filter installed skills"
+      : activeTab === "marketplace"
+        ? "Search marketplace skills"
+        : "Search installed and marketplace skills";
 
   return (
     <DetailPanel
@@ -180,39 +213,51 @@ export function SkillsSettingsPage({
         title="Skills"
         width="wide"
       >
-        <nav
-          aria-label="Skills views"
-          className="flex max-w-full overflow-x-auto"
-        >
-          <SegmentedTabs<SkillsTab>
-            aria-label="Skills sections"
-            onValueChange={selectTab}
-            options={[
-              {
-                value: "all",
-                label: "All",
-              },
-              {
-                value: "installed",
-                label: "Installed",
-                count: writtenKnown ? visibleSkills.length : undefined,
-              },
-              {
-                value: "marketplace",
-                label: "Marketplace",
-                count: marketplace.data
-                  ? marketplace.data.skills.length
-                  : undefined,
-              },
-              {
-                value: "create",
-                label: "Create & Import",
-              },
-            ]}
-            size="sm"
-            value={activeTab}
-          />
-        </nav>
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <nav
+            aria-label="Skills views"
+            className="flex max-w-full overflow-x-auto"
+          >
+            <SegmentedTabs<SkillsTab>
+              aria-label="Skills sections"
+              onValueChange={selectTab}
+              options={[
+                {
+                  value: "all",
+                  label: "All",
+                },
+                {
+                  value: "installed",
+                  label: "Installed",
+                  count: writtenKnown ? visibleSkills.length : undefined,
+                },
+                {
+                  value: "marketplace",
+                  label: "Marketplace",
+                  count: marketplace.data
+                    ? marketplace.data.skills.length
+                    : undefined,
+                },
+                {
+                  value: "create",
+                  label: "Create & Import",
+                },
+              ]}
+              size="sm"
+              value={activeTab}
+            />
+          </nav>
+
+          {activeTab !== "create" ? (
+            <SearchField
+              aria-label={searchAriaLabel}
+              className="w-full sm:w-64 md:w-72"
+              onValueChange={setQuery}
+              placeholder={searchPlaceholder}
+              value={query}
+            />
+          ) : null}
+        </div>
 
         <div className="flex flex-col gap-4">
           {error ? <InlineNotice>{error}</InlineNotice> : null}
@@ -238,7 +283,6 @@ export function SkillsSettingsPage({
               mine={mine}
               onDelete={(skill) => void deleteSkill(skill)}
               onEdit={editSkill}
-              onImportGitHub={() => selectTab("create")}
               onOpenPreview={(target) => {
                 setStatusMessage(null);
                 setPreview(target);
@@ -252,6 +296,7 @@ export function SkillsSettingsPage({
               onSeeAllMarketplace={() => selectTab("marketplace")}
               paths={paths}
               personal={personal}
+              query={query}
             />
           ) : activeTab === "installed" ? (
             <InstalledTab
@@ -273,6 +318,7 @@ export function SkillsSettingsPage({
               }}
               paths={paths}
               personal={personal}
+              query={query}
               retrying={skillList.isFetching || me.isFetching}
             />
           ) : activeTab === "marketplace" ? (
@@ -282,11 +328,13 @@ export function SkillsSettingsPage({
               isError={marketplace.isError}
               isFetching={marketplace.isFetching}
               isPending={marketplace.isPending}
+              onClearQuery={() => setQuery("")}
               onOpenPreview={(target) => {
                 setStatusMessage(null);
                 setPreview(target);
               }}
               onRetry={() => void marketplace.refetch()}
+              query={query}
             />
           ) : (
             <CreateImportTab

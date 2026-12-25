@@ -21,19 +21,9 @@ import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { BotAvatar } from "supabots-avatars";
 import { BotAvatarDesigner } from "@/components/agents/bot-avatar-designer";
 import { HarnessMark } from "@/components/agents/harness-mark";
-import {
-  InlineError,
-  LIQUID_FOCUS,
-  LIQUID_INSET,
-} from "@/components/bots/liquid";
+import { InlineError, LIQUID_FOCUS } from "@/components/bots/liquid";
 import { AppIcon } from "@/components/connections/app-icon";
-import { SURFACE_CARD_CLASSES } from "@/components/layout/page-parts";
-import {
-  Loading,
-  PrimaryButton,
-  SegmentedTabs,
-  ShimmerBar,
-} from "@/components/liquid";
+import { Loading, SegmentedTabs, ShimmerBar } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -132,10 +122,8 @@ export function NewBotSheet({
     >
       <SheetContent
         className={cn(
-          "gap-0 overflow-hidden data-[side=right]:w-[calc(100%-1rem)] data-[side=right]:sm:max-w-[560px]",
-          // A float (L4): the 22px radius, a hairline and the float shadow, 8px in from the edges.
-          "data-[variant=inset]:rounded-[22px] border-[color-mix(in_oklch,var(--foreground)_8%,transparent)] dark:border-white/[0.07]",
-          "shadow-[0_18px_48px_rgb(15_23_42/0.14)] dark:shadow-[0_24px_60px_rgb(0_0_0/0.45)]",
+          "gap-0 overflow-hidden data-[side=right]:w-[calc(100%-1rem)] data-[side=right]:sm:max-w-[540px]",
+          "data-[variant=inset]:rounded-[22px] border-hairline",
         )}
         showCloseButton={false}
         side="right"
@@ -176,6 +164,9 @@ function NewBotFlow({
   const isolationAvailable = capabilities?.isolatedBots ?? false;
   const { data: mine } = useQuery(myCapabilitiesQueryOptions());
   const isolationAllowed = mine?.capabilities.isolatedComputers !== false;
+  const [activeTab, setActiveTab] = useState<"basics" | "capabilities">(
+    "basics",
+  );
   /** Shared with the person's own computer unless they tick it. */
   const [isolated, setIsolated] = useState(false);
   const [name, setName] = useState("");
@@ -235,7 +226,7 @@ function NewBotFlow({
 
   const named = name.trim() !== "";
   const busy = createAgent.isPending || createRoutine.isPending;
-  const canContinue = !busy && named;
+  const canContinue = !busy && (activeTab === "capabilities" || named);
 
   const create = async () => {
     const trimmedName = name.trim();
@@ -303,7 +294,12 @@ function NewBotFlow({
   }
 
   const submit = () => {
-    if (!canContinue) return;
+    if (busy) return;
+    if (!named) {
+      setActiveTab("basics");
+      setNameError("Give this Bot a name.");
+      return;
+    }
     // The failure is shown from the mutation's own state; nothing more to do with it here.
     void Promise.resolve(create()).catch(() => undefined);
   };
@@ -335,8 +331,7 @@ function NewBotFlow({
         submit();
       }}
     >
-      {/* No rule above the footer: the body fades out into it over its own bottom padding. */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-5 pt-5 pb-6 [mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)] sm:px-6 sm:pt-6">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-5 pt-5 pb-6 sm:px-6">
         <MotionConfig reducedMotion="user">
           <div className="flex items-center gap-3.5">
             {/* Shares its layout id with the avatar on the created view, so it travels there. */}
@@ -348,17 +343,32 @@ function NewBotFlow({
               />
             </motion.div>
             <div className="min-w-0 flex-1">
-              <SheetTitle className="font-semibold text-[17px] leading-tight tracking-[-0.015em]">
+              <SheetTitle className="font-semibold text-[16px] leading-tight tracking-[-0.015em]">
                 New Bot
               </SheetTitle>
-              <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
+              <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
                 Runs here, powered by {BUILT_IN_RUNTIME_NAME}
               </p>
             </div>
           </div>
 
-          <div className="mt-6">
+          <div className="mt-4">
+            <SegmentedTabs
+              aria-label="New Bot sections"
+              fullWidth
+              onValueChange={setActiveTab}
+              options={[
+                { value: "basics", label: "Basics" },
+                { value: "capabilities", label: "Capabilities" },
+              ]}
+              size="sm"
+              value={activeTab}
+            />
+          </div>
+
+          <div className="mt-5">
             <AboutStep
+              activeTab={activeTab}
               apps={giveable}
               catalogue={catalogue}
               instructions={instructions}
@@ -406,7 +416,7 @@ function NewBotFlow({
 
         {createAgent.error ? (
           <p
-            className="mt-4 flex items-start gap-2 rounded-[10px] bg-[color-mix(in_oklch,var(--destructive)_8%,transparent)] px-3 py-2.5 text-[13px] text-destructive"
+            className="mt-4 flex items-start gap-2 rounded-[10px] border border-destructive/25 bg-[color-mix(in_oklab,var(--destructive)_10%,var(--card))] px-3 py-2.5 text-[12px] text-destructive"
             role="alert"
           >
             <IconAlertTriangle
@@ -421,28 +431,30 @@ function NewBotFlow({
         ) : null}
       </div>
 
-      {/* Cancel, then the sheet's one bold action, together on the right. */}
-      <SheetFooter className="flex-row items-center justify-end gap-2 px-5 pt-2 pb-5 sm:px-6 sm:pb-6">
+      {/* Cancel, then the sheet's flat Surface B primary action. */}
+      <SheetFooter className="flex-row items-center justify-end gap-2 border-hairline border-t bg-popover px-5 py-3 sm:px-6">
         <SheetClose
           render={
             <Button
-              className="h-10 rounded-full px-4 max-sm:h-11 max-sm:flex-1"
-              size="lg"
-              variant="outline"
+              className="max-sm:flex-1"
+              size="sm"
+              type="button"
+              variant="ghost"
             />
           }
         >
           Cancel
         </SheetClose>
-        <PrimaryButton
+        <Button
           aria-busy={busy}
-          className="shrink-0 font-medium max-sm:h-11 max-sm:flex-1"
+          className="shrink-0 max-sm:flex-1"
           disabled={!canContinue}
-          size="md"
+          size="sm"
           type="submit"
+          variant="default"
         >
           {busy ? "Creating…" : "Create Bot"}
-        </PrimaryButton>
+        </Button>
       </SheetFooter>
     </form>
   );
@@ -488,7 +500,7 @@ function AvatarButton({
         {/* The pencil says it can be pressed; it sits on the popover colour so it reads on any face. */}
         <span
           aria-hidden
-          className="absolute right-0 bottom-0 grid size-5 place-items-center rounded-full bg-popover text-muted-foreground shadow-[0_0_0_1px_color-mix(in_oklch,var(--foreground)_12%,transparent),0_1px_3px_rgb(0_0_0/0.18)] transition-colors group-hover/avatar:text-foreground"
+          className="absolute right-0 bottom-0 grid size-5 place-items-center rounded-full border border-hairline bg-popover text-muted-foreground transition-colors group-hover/avatar:text-foreground"
         >
           <IconPencil className="size-2.5" stroke={2.25} />
         </span>
@@ -592,12 +604,13 @@ const VISIBILITY_TABS = [
   { value: "public", label: "Public" },
 ] as const;
 
-/** A 13px field label, the sheet's one label style. */
-const LABEL = "font-medium text-[13px] text-foreground tracking-[-0.003em]";
-/** A grouped list's surface: one quiet inset, rows inside it split by an inset hairline. */
-const GROUP = cn(LIQUID_INSET, "overflow-hidden rounded-[14px]");
+/** A 12px field label, the sheet's one label style. */
+const LABEL = "font-medium text-[12px] text-foreground tracking-[-0.003em]";
+/** A grouped list's surface: opaque Surface B `in_oklab` well with hairline border. */
+const GROUP =
+  "overflow-hidden rounded-[10px] border border-hairline bg-[color-mix(in_oklab,var(--card)_96%,var(--foreground))]";
 /** A row of a grouped list: title and summary on the left, its control on the right. */
-const ROW = "flex min-h-[52px] items-center gap-3 px-3.5 py-2.5";
+const ROW = "flex min-h-12 items-center gap-3 px-3.5 py-2.5";
 const ROW_TITLE = "block font-medium text-[13px] text-foreground";
 const ROW_SUMMARY = "block text-pretty text-[12px] text-muted-foreground";
 
@@ -610,6 +623,7 @@ const ROW_SUMMARY = "block text-pretty text-[12px] text-muted-foreground";
  * rather than shown disabled; Isolated is the exception, see {@link IsolatedRow}.
  */
 function AboutStep({
+  activeTab,
   personal,
   apps,
   turnedOn,
@@ -630,6 +644,7 @@ function AboutStep({
   starters,
   onStarter,
 }: {
+  activeTab: "basics" | "capabilities";
   name: string;
   nameError?: string;
   instructions: string;
@@ -690,10 +705,38 @@ function AboutStep({
     );
   }
 
+  if (activeTab === "capabilities") {
+    return (
+      <div className="flex flex-col gap-5">
+        {personal ? (
+          <EveryAppList onConnections={onConnections} turnedOn={turnedOn} />
+        ) : (
+          <AppsCapabilities
+            apps={apps.map((app) => ({
+              key: app.key,
+              logo: app.logo,
+              name: app.displayName,
+            }))}
+            footnote="It always uses the account of whoever is asking."
+            leftOut={leftOut}
+            onApp={onApp}
+            onConnections={onConnections}
+          />
+        )}
+
+        <RoutinesSection
+          onConnections={onConnections}
+          onStarter={onStarter}
+          starters={starters}
+        />
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <label className={LABEL} htmlFor="new-bot-name">
             Name
           </label>
@@ -718,13 +761,13 @@ function AboutStep({
             </p>
           )}
         </div>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <label
             className={cn(LABEL, "flex items-baseline justify-between")}
             htmlFor="new-bot-instructions"
           >
             Instructions
-            <span className="font-normal text-[12px] text-muted-foreground">
+            <span className="font-normal text-[11px] text-muted-foreground">
               Optional
             </span>
           </label>
@@ -745,34 +788,12 @@ function AboutStep({
         <div className={GROUP}>
           {rows.map((row, index) => (
             <Fragment key={row.key}>
-              {index > 0 ? <hr className="liquid-divider-inset" /> : null}
+              {index > 0 ? <hr className="border-hairline border-t" /> : null}
               {row.node}
             </Fragment>
           ))}
         </div>
       ) : null}
-
-      {personal ? (
-        <EveryAppList onConnections={onConnections} turnedOn={turnedOn} />
-      ) : (
-        <AppsCapabilities
-          apps={apps.map((app) => ({
-            key: app.key,
-            logo: app.logo,
-            name: app.displayName,
-          }))}
-          footnote="It always uses the account of whoever is asking."
-          leftOut={leftOut}
-          onApp={onApp}
-          onConnections={onConnections}
-        />
-      )}
-
-      <RoutinesSection
-        onConnections={onConnections}
-        onStarter={onStarter}
-        starters={starters}
-      />
     </div>
   );
 }
@@ -821,11 +842,9 @@ type AppCardItem = { key: string; name: string; logo?: string | null };
  * The one card surface both grids share: an 11px tile on a hairline, its icon badge 8px inside it.
  * Elevation is declared once, by the hairline and a faint fill; there is no shadow.
  */
-/** A compact app card: the app's own mark and its name, on the shared surface. */
-const APP_CARD = cn(
-  SURFACE_CARD_CLASSES.default,
-  "flex h-11 min-w-0 items-center gap-2.5 px-2.5",
-);
+/** A compact app card: opaque Surface B `in_oklab` well. */
+const APP_CARD =
+  "flex h-11 min-w-0 items-center gap-2.5 rounded-[10px] border border-hairline bg-[color-mix(in_oklab,var(--card)_96%,var(--foreground))] px-2.5";
 
 /**
  * The apps a new Bot can reach, as a two-column grid of compact cards with each vendor's real mark.
@@ -869,8 +888,7 @@ function AppsCapabilities({
             <Link
               className={cn(
                 APP_CARD,
-                SURFACE_CARD_CLASSES.interactive,
-                "font-medium text-[13px] text-muted-foreground hover:text-foreground",
+                "font-medium text-[12px] text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground",
               )}
               onClick={onConnections}
               to="/connections"
@@ -986,11 +1004,9 @@ const STARTER_ROUTINES = [
 
 type StarterRoutineId = (typeof STARTER_ROUTINES)[number]["id"];
 
-/** A routine tile, Shortcuts-style: badge and indicator on top, title and schedule below. */
-const ROUTINE_CARD = cn(
-  SURFACE_CARD_CLASSES.interactive,
-  "flex min-w-0 flex-col gap-2 p-2.5 text-left",
-);
+/** A routine tile: opaque Surface B `in_oklab` well. */
+const ROUTINE_CARD =
+  "flex min-w-0 cursor-pointer flex-col gap-2 rounded-[10px] border border-hairline bg-[color-mix(in_oklab,var(--card)_96%,var(--foreground))] p-2.5 text-left outline-none transition-colors duration-fast hover:bg-surface-hover focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)";
 const ROUTINE_BADGE =
   "grid size-7 shrink-0 place-items-center rounded-[8px] transition-colors duration-150";
 const ROUTINE_TITLE =
@@ -1031,8 +1047,7 @@ function RoutinesSection({
                 className={cn(
                   ROUTINE_CARD,
                   "w-full",
-                  "aria-pressed:border-[color-mix(in_oklch,var(--primary)_55%,transparent)] aria-pressed:bg-[color-mix(in_oklch,var(--primary)_5%,var(--card))]",
-                  "dark:aria-pressed:border-[color-mix(in_oklch,var(--primary)_60%,transparent)] dark:aria-pressed:bg-[color-mix(in_oklch,var(--primary)_9%,transparent)]",
+                  "aria-pressed:border-primary/50 aria-pressed:bg-[color-mix(in_oklab,var(--primary)_9%,var(--card))]",
                 )}
                 onClick={() => onStarter(starter.id, !on)}
                 type="button"
@@ -1096,9 +1111,7 @@ function SelectionMark({ on }: { on: boolean }) {
       aria-hidden
       className={cn(
         "grid size-[18px] place-items-center rounded-full transition-[background-color,box-shadow] duration-150 motion-reduce:transition-none",
-        on
-          ? "bg-primary text-primary-foreground"
-          : "shadow-[inset_0_0_0_1.5px_color-mix(in_oklch,var(--foreground)_18%,transparent)]",
+        on ? "bg-primary text-primary-foreground" : "border border-hairline",
       )}
     >
       <IconCheck
@@ -1324,12 +1337,3 @@ function IsolatedRow({
     </div>
   );
 }
-
-/**
- * Filled rather than outlined, so the list reads as a set of things to pick and not as a stack of
- * cards. An inset tile: it fills on hover, gives a little on press, and the chosen one takes the
- * selection fill, a ring in the accent and a check. The ring is drawn inside the tile, so choosing
- * one never shifts the rows. An alias of the shared `SURFACE_CARD_CLASSES.option`, kept so callers in
- * other features (Delegation, the Agents sheet) keep importing it from here.
- */
-export const OPTION_CLASSES = SURFACE_CARD_CLASSES.option;

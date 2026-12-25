@@ -9,12 +9,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { CRISP_CARD_SURFACE } from "@/components/connections/liquid-parts";
 import { PageEmpty, SurfaceCard } from "@/components/layout/page-parts";
-import {
-  InfoTip,
-  PrimaryButton,
-  SecondaryGlassButton,
-  SegmentedTabs,
-} from "@/components/liquid";
+import { InfoTip, SegmentedTabs } from "@/components/liquid";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -245,8 +240,8 @@ export function MissionControlTab({
                 className={cn(
                   "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-3 font-medium text-[12px] outline-none transition-colors duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
                   active
-                    ? "border-transparent bg-foreground text-background"
-                    : "border-hairline bg-inset text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+                    ? "border-transparent bg-primary text-primary-foreground"
+                    : "border-hairline bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] text-muted-foreground hover:bg-surface-hover hover:text-foreground",
                 )}
                 key={chip.id}
                 onClick={() => setBucket(chip.id)}
@@ -264,19 +259,13 @@ export function MissionControlTab({
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
-                <SecondaryGlassButton
-                  className="h-7 px-3 text-[12px]"
-                  icon={
-                    <IconChevronDown
-                      className="size-3.5 opacity-70"
-                      stroke={2}
-                    />
-                  }
-                  iconPosition="end"
-                  size="sm"
-                >
+                <Button size="sm" type="button" variant="secondary">
                   {selectedAgentLabel}
-                </SecondaryGlassButton>
+                  <IconChevronDown
+                    className="size-3.5 opacity-70"
+                    stroke={1.75}
+                  />
+                </Button>
               }
             />
             <DropdownMenuContent align="end" className="w-52">
@@ -316,10 +305,10 @@ export function MissionControlTab({
           <button
             aria-pressed={compact}
             className={cn(
-              "inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-[12px] outline-none transition-colors duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
+              "inline-flex h-7 cursor-pointer items-center rounded-md border px-2.5 font-medium text-[12px] outline-none transition-colors duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
               compact
-                ? "liquid-btn-glass-primary border-transparent text-primary-foreground"
-                : "liquid-btn-glass text-foreground",
+                ? "border-transparent bg-primary text-primary-foreground"
+                : "border-hairline bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] text-foreground hover:bg-surface-hover",
             )}
             onClick={() => setCompact((was) => !was)}
             type="button"
@@ -342,7 +331,6 @@ export function MissionControlTab({
               data-slot="mc-bucket-needs-decision"
             >
               <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
-                <BgStatusDot tone="warning" />
                 <h2 className="font-semibold text-[13px] tracking-[-0.01em] text-foreground">
                   Needs Decision
                 </h2>
@@ -458,31 +446,33 @@ export function MissionControlTab({
                               }
                               if (idx === 0) {
                                 return (
-                                  <PrimaryButton
-                                    className="h-7 px-3 text-[12px]"
+                                  <Button
                                     disabled={busy}
                                     key={opt.id}
                                     onClick={() =>
                                       handleDecisionOption(session, opt)
                                     }
                                     size="sm"
+                                    type="button"
+                                    variant="default"
                                   >
                                     {opt.label}
-                                  </PrimaryButton>
+                                  </Button>
                                 );
                               }
                               return (
-                                <SecondaryGlassButton
-                                  className="h-7 px-3 text-[12px]"
+                                <Button
                                   disabled={busy}
                                   key={opt.id}
                                   onClick={() =>
                                     handleDecisionOption(session, opt)
                                   }
                                   size="sm"
+                                  type="button"
+                                  variant="secondary"
                                 >
                                   {opt.label}
-                                </SecondaryGlassButton>
+                                </Button>
                               );
                             })}
                           </div>
@@ -539,16 +529,16 @@ export function MissionControlTab({
                               placeholder={`Or type a custom answer for ${session.backgroundAgentName}…`}
                               value={replyDrafts[session.id] ?? ""}
                             />
-                            <PrimaryButton
-                              className="h-8 px-3 text-[12px]"
+                            <Button
                               disabled={
                                 busy || !(replyDrafts[session.id] ?? "").trim()
                               }
                               size="sm"
                               type="submit"
+                              variant="default"
                             >
                               Reply
-                            </PrimaryButton>
+                            </Button>
                           </form>
                         ) : null}
                       </article>
@@ -563,7 +553,6 @@ export function MissionControlTab({
           {showRunning ? (
             <section aria-label="Running" data-slot="mc-bucket-running">
               <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
-                <BgStatusDot pulse tone="accent" />
                 <h2 className="font-semibold text-[13px] tracking-[-0.01em] text-foreground">
                   Running
                 </h2>
@@ -797,18 +786,18 @@ export function MissionControlTab({
                                 placeholder={`Send mid-run steer to ${session.backgroundAgentName}…`}
                                 value={steerDrafts[session.id] ?? ""}
                               />
-                              <PrimaryButton
-                                className="h-8 px-3 text-[12px]"
+                              <Button
                                 disabled={
                                   busy ||
                                   !(steerDrafts[session.id] ?? "").trim()
                                 }
-                                icon={<IconSend className="size-3.5" />}
                                 size="sm"
                                 type="submit"
+                                variant="default"
                               >
+                                <IconSend className="size-3.5" stroke={1.75} />
                                 Steer
-                              </PrimaryButton>
+                              </Button>
                             </form>
                           </div>
                         ) : null}
@@ -846,7 +835,6 @@ export function MissionControlTab({
           {showCompleted ? (
             <section aria-label="Completed" data-slot="mc-bucket-completed">
               <div className="mb-2.5 flex flex-wrap items-center gap-2">
-                <BgStatusDot tone="success" />
                 <h2 className="font-semibold text-[13px] tracking-[-0.01em] text-foreground">
                   Completed
                 </h2>

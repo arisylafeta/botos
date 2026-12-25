@@ -151,64 +151,11 @@ export function InlineNotice({
   );
 }
 
-type PillTone = "success" | "danger" | "warning" | "neutral" | "accent";
-
-const PILL_TONE: Record<PillTone, string> = {
-  success:
-    "bg-[color-mix(in_oklch,var(--success)_14%,transparent)] text-[color-mix(in_oklch,var(--success)_82%,var(--foreground))]",
-  danger:
-    "bg-[color-mix(in_oklch,var(--destructive)_12%,transparent)] text-[color-mix(in_oklch,var(--destructive)_85%,var(--foreground))]",
-  warning:
-    "bg-[color-mix(in_oklch,var(--warning)_16%,transparent)] text-[color-mix(in_oklch,var(--warning)_70%,var(--foreground))]",
-  neutral:
-    "bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)] text-muted-foreground",
-  accent:
-    "bg-[color-mix(in_oklch,var(--ring)_16%,transparent)] text-[color-mix(in_oklch,var(--ring)_60%,var(--foreground))]",
-};
-
-const PILL_DOT: Record<PillTone, string> = {
-  success: "bg-success",
-  danger: "bg-destructive",
-  warning: "bg-warning",
-  neutral: "bg-muted-foreground/60",
-  accent: "bg-ring",
-};
-
-/** A short status in a capsule: "Ready", "Needs setup", "3 rules". Tokens only. */
-export function StatusPill({
-  children,
-  className,
-  dot = false,
-  tone = "neutral",
-  ...props
-}: {
-  children: React.ReactNode;
-  className?: string;
-  /** A leading dot, for a state something is in right now ("Running"). */
-  dot?: boolean;
-  tone?: PillTone;
-} & Omit<React.ComponentProps<"span">, "children" | "className">) {
-  return (
-    <span
-      className={cn(
-        "inline-flex h-5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 font-medium text-xs tabular-nums leading-none",
-        PILL_TONE[tone],
-        className,
-      )}
-      data-slot="status-pill"
-      data-tone={tone}
-      {...props}
-    >
-      {dot ? (
-        <span
-          aria-hidden="true"
-          className={cn("size-1.5 rounded-full", PILL_DOT[tone])}
-        />
-      ) : null}
-      {children}
-    </span>
-  );
-}
+export {
+  Pill as StatusPill,
+  type PillProps as StatusPillProps,
+  type PillTone,
+} from "@/components/liquid";
 
 /** One number a page reports, with what it counts under it. Sits in a grid of its peers. */
 export function StatTile({

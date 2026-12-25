@@ -435,7 +435,8 @@ test("Browse apps draws each vendor's mark on a white tile in dark mode, so a bl
   const row = await view.findByTestId("directory-github");
   const mark = row.querySelector('img[src="https://logos.example/github.svg"]');
   if (!mark) throw new Error("Expected GitHub's mark on its row");
-  // The mark sits in the row's logo tile and carries its own white fill in dark mode.
-  expect(mark.closest("[data-slot=logo-tile]")).not.toBeNull();
-  expect(mark.className).toContain("dark:bg-white");
+  // The mark sits in the card's AppIcon tile with dark-mode contrast backing.
+  const tile = mark.closest("[data-slot=app-icon]");
+  expect(tile).not.toBeNull();
+  expect(tile?.className).toContain("dark:bg-white");
 });

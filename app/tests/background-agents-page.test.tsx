@@ -32,6 +32,7 @@ import {
 } from "@/components/background-agents";
 import type {
   BackgroundAgent,
+  BackgroundAgentManifest,
   BackgroundAgentSession,
   CreateBackgroundAgentInput,
   DetectedLocalAgent,
@@ -856,5 +857,163 @@ describe("BackgroundAgentsView (/background-agents)", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  test("keeps createdResult and one-time callbackToken visible across detected refetch while AddAgentSheet stays open", async () => {
+    let triggerDetectedRefetch: ((next: DetectedLocalAgent[]) => void) | null =
+      null;
+
+    function RefetchHarness() {
+      const [detectedList, setDetectedList] =
+        useState<DetectedLocalAgent[]>(DETECTED);
+      triggerDetectedRefetch = setDetectedList;
+      return (
+        <BackgroundAgentsView
+          agents={AGENTS}
+          bots={BOTS}
+          detected={detectedList}
+          edition="personal"
+          initialAddOpen
+          manifests={[]}
+          onCreateAgent={async () => ({
+            agent: AGENTS[0],
+            callbackToken: "bga_tok_once_persist_999",
+          })}
+          onDeleteAgent={async () => {}}
+          onEnableLocalAllReady={() => {}}
+          onEnableLocalOne={() => {}}
+          onProbeDraft={async () => ({ ok: true, status: "online" })}
+          onRescanLocal={() => {}}
+          onRotateToken={() => {}}
+          onSaveAgent={async () => {}}
+          onSessionAction={() => {}}
+          onTestAgent={() => {}}
+          onToggleBotGrant={() => {}}
+          onTogglePause={() => {}}
+          sessions={SESSIONS}
+        />
+      );
+    }
+
+    const rootRoute = createRootRoute();
+    const bgRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/background-agents",
+      component: RefetchHarness,
+    });
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([bgRoute]),
+      history: createMemoryHistory({ initialEntries: ["/background-agents"] }),
+    });
+
+    const view = render(<RouterProvider router={router} />);
+    await waitFor(() => {
+      expect(
+        view.getByRole("heading", { name: "Add background agent" }),
+      ).toBeTruthy();
+    });
+
+    const sheet = view.container.ownerDocument.querySelector(
+      '[data-slot="add-agent-sheet"]',
+    ) as HTMLElement;
+    fireEvent.click(
+      within(sheet).getByRole("button", { name: "Verify & Connect" }),
+    );
+
+    await waitFor(() => {
+      expect(
+        sheet.querySelector('[data-slot="agent-created-confirmation"]'),
+      ).toBeTruthy();
+      expect(within(sheet).getByText("bga_tok_once_persist_999")).toBeTruthy();
+    });
+
+    // Simulate query invalidation refetching `detected` with a new array reference
+    act(() => {
+      triggerDetectedRefetch?.(
+        DETECTED.map((item) => ({ ...item, alreadyEnabled: true })),
+      );
+    });
+
+    // Confirmation state & one-time callback token must NOT be wiped
+    expect(
+      sheet.querySelector('[data-slot="agent-created-confirmation"]'),
+    ).toBeTruthy();
+    expect(within(sheet).getByText("bga_tok_once_persist_999")).toBeTruthy();
+  });
+
+  test("clicking Set up on an uninstalled template does NOT select a different installed CLI", async () => {
+    const created: CreateBackgroundAgentInput[] = [];
+    const uninstalledTemplate: BackgroundAgentManifest = {
+      schemaVersion: 1,
+      id: "codex",
+      name: "Codex CLI",
+      description: "OpenAI local coding CLI",
+      driver: "acp_stdio",
+      locality: "local_host",
+      mark: "openai",
+      supportedAuthModes: ["consumer_oauth"],
+      capabilities: { streaming: true, gitWorktree: true },
+      local: {
+        detect: {
+          binaries: ["codex"],
+          installHints: {
+            npm: "npm install -g @openai/codex",
+          },
+        },
+        spawn: {
+          command: "codex",
+          args: ["acp"],
+        },
+        worktree: {
+          supported: true,
+          defaultEnabled: true,
+        },
+      },
+    };
+
+    const view = renderPage({
+      manifests: [uninstalledTemplate],
+      onCreateAgent: async (input) => {
+        created.push(input);
+      },
+    });
+
+    await waitFor(() => {
+      expect(
+        view.container.querySelector('[data-template-id="codex"]'),
+      ).toBeTruthy();
+    });
+
+    const card = view.container.querySelector(
+      '[data-template-id="codex"]',
+    ) as HTMLElement;
+    fireEvent.click(within(card).getByRole("button", { name: "Set up" }));
+
+    await waitFor(() => {
+      expect(
+        view.getByRole("heading", { name: "Add background agent" }),
+      ).toBeTruthy();
+    });
+
+    const sheet = view.container.ownerDocument.querySelector(
+      '[data-slot="add-agent-sheet"]',
+    ) as HTMLElement;
+
+    // None of the installed unrelated CLIs should be selected
+    const claudeBtn = within(sheet).getByRole("button", {
+      name: /Claude Code/i,
+    });
+    expect(claudeBtn.getAttribute("aria-pressed")).toBe("false");
+
+    // Submitting must connect the uninstalled template, NOT detected[0] (Claude Code)
+    fireEvent.click(
+      within(sheet).getByRole("button", { name: "Verify & Connect" }),
+    );
+    await waitFor(() => {
+      expect(created.length).toBe(1);
+    });
+    expect(created[0]?.manifestId).toBe("codex");
+    expect(created[0]?.name).not.toBe("Claude Code");
+    expect(created[0]?.commandConfig?.command).not.toBe("claude");
   });
 });

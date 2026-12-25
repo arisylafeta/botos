@@ -9,11 +9,11 @@ import {
   PageSection,
   SurfaceCard,
 } from "@/components/layout/page-parts";
-import { SecondaryGlassButton } from "@/components/liquid";
+import { Button } from "@/components/ui/button";
 import {
   type BackgroundAgentManifest,
+  BUILTIN_BACKGROUND_AGENT_MANIFESTS,
   driverTransportLabel,
-  FALLBACK_REGISTRY_MANIFESTS,
   OFFICIAL_ACP_REGISTRY_PREFIX,
 } from "@/lib/background-agents";
 import { AgentMarkPlate, inferMarkForAgent, TransportChip } from "./bg-parts";
@@ -41,7 +41,7 @@ export function RegistryTab({
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
 
   const catalog =
-    manifests.length > 0 ? manifests : FALLBACK_REGISTRY_MANIFESTS;
+    manifests.length > 0 ? manifests : BUILTIN_BACKGROUND_AGENT_MANIFESTS;
   const q = searchQuery.trim().toLowerCase();
 
   const filtered = catalog.filter((item) => {
@@ -60,18 +60,19 @@ export function RegistryTab({
     <PageSection
       action={
         onFetchUpstreamAcp ? (
-          <SecondaryGlassButton
-            className="h-7 px-2.5 text-[12px]"
+          <Button
             disabled={loadingUpstream}
-            icon={<IconCloudDownload className="size-3.5" stroke={1.85} />}
             onClick={() => onFetchUpstreamAcp(DEFAULT_UPSTREAM_ACP_URL)}
             size="sm"
+            type="button"
+            variant="secondary"
           >
+            <IconCloudDownload className="size-3.5" stroke={1.75} />
             {loadingUpstream ? "Syncing ACP…" : "Sync ACP Registry"}
-          </SecondaryGlassButton>
+          </Button>
         ) : null
       }
-      className="mt-6 md:mt-7"
+      className="mt-6"
       info="Uses 1-file agent.json manifests (schemaVersion 1)."
       title="ACP & Cloud Registry"
     >
@@ -84,8 +85,8 @@ export function RegistryTab({
                 aria-pressed={active}
                 className={
                   active
-                    ? "inline-flex h-7 cursor-pointer items-center rounded-full border border-transparent bg-foreground px-3 font-medium text-[12px] text-background outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
-                    : "inline-flex h-7 cursor-pointer items-center rounded-full border border-hairline bg-inset px-3 font-medium text-[12px] text-muted-foreground outline-none transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+                    ? "inline-flex h-7 cursor-pointer items-center rounded-full border border-transparent bg-primary px-3 font-medium text-[12px] text-primary-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+                    : "inline-flex h-7 cursor-pointer items-center rounded-full border border-hairline bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] px-3 font-medium text-[12px] text-muted-foreground outline-none transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
                 }
                 key={cat}
                 onClick={() => setCategoryFilter(cat)}
@@ -131,18 +132,20 @@ export function RegistryTab({
                     {driverTransportLabel(item.driver)}
                   </TransportChip>
                 </div>
-                <p className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
+                <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
                   {item.description}
                 </p>
               </div>
-              <SecondaryGlassButton
-                className="h-7 shrink-0 px-2.5 text-[12px]"
-                icon={<IconDownload className="size-3.5" stroke={1.85} />}
+              <Button
+                className="shrink-0"
                 onClick={() => onImportManifest(item)}
                 size="sm"
+                type="button"
+                variant="secondary"
               >
+                <IconDownload className="size-3.5" stroke={1.75} />
                 Import
-              </SecondaryGlassButton>
+              </Button>
             </SurfaceCard>
           ))}
         </div>

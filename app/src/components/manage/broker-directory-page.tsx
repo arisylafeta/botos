@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "@tanstack/react-router";
+import { CAPABILITIES_SHELL_CLASS } from "@/components/connections/liquid-parts";
 import { LoadingRows } from "@/components/layout/loading-rows";
 import { PageShell } from "@/components/layout/page-shell";
 import { CodeChip, InlineNotice } from "@/components/manage/liquid-parts";
@@ -43,7 +44,12 @@ export function BrokerDirectoryPage({ provider }: { provider: Broker }) {
   const back = { label: paths.pluginsLabel, linkProps: paths.plugins() };
   if (setup.isError) {
     return (
-      <PageShell backButton={back} title={directoryLabel}>
+      <PageShell
+        backButton={back}
+        className={CAPABILITIES_SHELL_CLASS}
+        title={directoryLabel}
+        width="wide"
+      >
         <InlineNotice
           onRetry={() => void setup.refetch()}
           retrying={setup.isRefetching}
@@ -58,7 +64,12 @@ export function BrokerDirectoryPage({ provider }: { provider: Broker }) {
   /* The frame the directory will have, and the shape of its list, while the page says which provider this is. */
   if (decision === "pending") {
     return (
-      <PageShell backButton={back} title={directoryLabel}>
+      <PageShell
+        backButton={back}
+        className={CAPABILITIES_SHELL_CLASS}
+        title={directoryLabel}
+        width="wide"
+      >
         <LoadingRows label="Loading apps" rows={6} />
       </PageShell>
     );
@@ -72,8 +83,11 @@ export function BrokerDirectoryPage({ provider }: { provider: Broker }) {
     return (
       <PageShell
         backButton={back}
+        className={CAPABILITIES_SHELL_CLASS}
         description={directoryDescriptions(paths.edition).page}
+        descriptionAsTooltip
         title={directoryLabel}
+        width="wide"
       >
         <InlineNotice title="Connecting apps isn't set up" tone="warning">
           {paths.edition === "personal" ? (

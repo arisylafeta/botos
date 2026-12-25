@@ -1,27 +1,23 @@
 import {
   BACKGROUND_AGENT_DRIVERS,
+  BACKGROUND_AGENT_SLUG_REGEX,
+  BANNED_SUBPROCESS_ENV_VARS,
   type BackgroundAgentDriverId,
-  type BackgroundAgentManifest,
-} from "./types";
+  HERMES_PROFILE_REGEX,
+  isBannedSubprocessEnvVar,
+  parseOrAdaptBackgroundAgentManifest,
+} from "@openbot/shared/background-agents";
+
+export {
+  BACKGROUND_AGENT_SLUG_REGEX,
+  BANNED_SUBPROCESS_ENV_VARS,
+  HERMES_PROFILE_REGEX,
+  isBannedSubprocessEnvVar,
+  parseOrAdaptBackgroundAgentManifest,
+};
 
 export const OFFICIAL_ACP_REGISTRY_PREFIX =
   "https://cdn.agentclientprotocol.com/registry/";
-
-export const BANNED_SUBPROCESS_ENV_VARS = [
-  "DATABASE_URL",
-  "KEY_ENCRYPTION_KEY",
-  "BETTER_AUTH_SECRET",
-  "AGENT_TOOL_TOKEN",
-  "WORKER_SHARED_SECRET",
-  "INTELLIGENCE_API_KEY",
-  "COMPOSIO_API_KEY",
-  "ARCADE_API_KEY",
-] as const;
-
-const BANNED_ENV_SET = new Set<string>(BANNED_SUBPROCESS_ENV_VARS);
-
-export const BACKGROUND_AGENT_SLUG_REGEX = /^[a-z0-9-]+$/;
-export const HERMES_PROFILE_REGEX = /^[a-zA-Z0-9._-]{1,64}$/;
 
 const DRIVER_SET = new Set<string>(BACKGROUND_AGENT_DRIVERS);
 
@@ -174,9 +170,108 @@ export type ManifestValidationResult =
       category: "json" | "schema" | "ssrf" | "security";
     };
 
+function countCapabilities(rawCaps: unknown): number {
+  if (!rawCaps || typeof rawCaps !== "object") return 0;
+  return Object.values(rawCaps as Record<string, unknown>).filter(
+    (val) => val === true || (typeof val === "string" && val !== "none"),
+  ).length;
+}
+
+const DEFAULT_CAPABILITIES = {
+  streaming: false,
+  nativeMidTurnSteer: false,
+  sessionResume: false,
+  sessionFork: false,
+  gitWorktree: false,
+  interactivePermissions: false,
+  structuredDiffs: false,
+  mcpInjection: false,
+  httpPushHooks: false,
+  pushWebhooks: false,
+  costTelemetry: "none" as const,
+  resumableWatchCursor: false,
+};
+
+/**
+ * Fills omitted optional metadata fields for compact hand-authored `schemaVersion: 1`
+ * manifests before handing them to the canonical shared `parseOrAdaptBackgroundAgentManifest`.
+ */
+function hydrateMinimalV1Manifest(
+  record: Record<string, unknown>,
+): Record<string, unknown> {
+  const id = typeof record.id === "string" ? record.id.trim() : "";
+  const name = typeof record.name === "string" ? record.name.trim() : "";
+  const rawDriver =
+    typeof record.driver === "string"
+      ? record.driver.replaceAll("-", "_")
+      : typeof record.protocol === "string"
+        ? record.protocol.replaceAll("-", "_")
+        : "";
+  const locality =
+    typeof record.locality === "string" ? record.locality : "local_host";
+
+  const localObj =
+    record.local && typeof record.local === "object"
+      ? (record.local as Record<string, unknown>)
+      : undefined;
+  const spawnObj =
+    localObj?.spawn && typeof localObj.spawn === "object"
+      ? (localObj.spawn as Record<string, unknown>)
+      : undefined;
+  const hydratedLocal = localObj
+    ? {
+        ...localObj,
+        detect: localObj.detect ?? {
+          binaries: [
+            typeof spawnObj?.command === "string" &&
+            spawnObj.command !== "$DETECTED"
+              ? spawnObj.command
+              : id || "agent",
+          ],
+          versionArgs: ["--version"],
+        },
+      }
+    : undefined;
+
+  const remoteObj =
+    record.remote && typeof record.remote === "object"
+      ? (record.remote as Record<string, unknown>)
+      : undefined;
+  const hydratedRemote = remoteObj
+    ? {
+        defaultBaseUrl: null,
+        ...remoteObj,
+        auth: remoteObj.auth ?? { type: "none" },
+      }
+    : undefined;
+
+  const rawCaps =
+    record.capabilities && typeof record.capabilities === "object"
+      ? (record.capabilities as Record<string, unknown>)
+      : {};
+
+  return {
+    version: "1.0.0",
+    description: name || id,
+    maintainer: "community",
+    category: "coding",
+    locality,
+    mark: null,
+    supportedAuthModes: ["none"],
+    tosPolicy: { allowConsumerOAuthInTeam: false },
+    configFields: [],
+    ...record,
+    ...(rawDriver ? { driver: rawDriver } : {}),
+    ...(hydratedLocal ? { local: hydratedLocal } : {}),
+    ...(hydratedRemote ? { remote: hydratedRemote } : {}),
+    capabilities: { ...DEFAULT_CAPABILITIES, ...rawCaps },
+  };
+}
+
 /**
  * Client-side live validator for 1-file `agent.json` manifests (and upstream ACP Registry entries).
- * Enforces schemaVersion 1, kebab-case `id`, SSRF URL guard, and banned subprocess secret checks.
+ * Delegates schema validation to shared `parseOrAdaptBackgroundAgentManifest()` while enforcing
+ * SSRF URL checks and banned subprocess secret checks with typed failure categories.
  */
 export function validateBackgroundAgentManifest(
   raw: string,
@@ -201,71 +296,6 @@ export function validateBackgroundAgentManifest(
   }
 
   const record = obj as Record<string, unknown>;
-  const hasDistribution =
-    typeof record.distribution === "object" &&
-    record.distribution !== null &&
-    !Array.isArray(record.distribution);
-
-  // Allow official ACP Registry entries (which omit schemaVersion/driver) OR full SupaBots v1 manifests.
-  const isUpstreamAcpShape =
-    record.schemaVersion === undefined &&
-    record.driver === undefined &&
-    hasDistribution;
-
-  if (!isUpstreamAcpShape && record.schemaVersion !== 1) {
-    return {
-      ok: false,
-      category: "schema",
-      error:
-        "Expected `schemaVersion: 1` (or an ACP Registry distribution entry).",
-    };
-  }
-
-  const id = typeof record.id === "string" ? record.id.trim() : "";
-  const name = typeof record.name === "string" ? record.name.trim() : "";
-  if (!id || !name) {
-    return {
-      ok: false,
-      category: "schema",
-      error: "Missing required `id` or `name` field.",
-    };
-  }
-
-  if (!BACKGROUND_AGENT_SLUG_REGEX.test(id)) {
-    return {
-      ok: false,
-      category: "schema",
-      error: "`id` must be lowercase kebab-case (`^[a-z0-9-]+$`).",
-    };
-  }
-
-  const rawDriver =
-    typeof record.driver === "string"
-      ? record.driver
-      : typeof record.protocol === "string"
-        ? record.protocol
-        : isUpstreamAcpShape
-          ? "acp_stdio"
-          : "";
-
-  if (!rawDriver) {
-    return {
-      ok: false,
-      category: "schema",
-      error:
-        "Missing `driver` (e.g. `acp_stdio`, `a2a_http`, `http_async`, `hermes_gateway`, `openclaw_gateway`).",
-    };
-  }
-
-  // Accept canonical 11 drivers or legacy prototype aliases (e.g. `acp-stdio`) cleanly.
-  const normalizedDriver = rawDriver.replaceAll("-", "_");
-  if (!DRIVER_SET.has(normalizedDriver)) {
-    return {
-      ok: false,
-      category: "schema",
-      error: `Unsupported driver "${rawDriver}". Choose one of: ${BACKGROUND_AGENT_DRIVERS.join(", ")}.`,
-    };
-  }
 
   // SSRF URL check on remote.defaultBaseUrl (or top-level endpointUrl if present)
   const remoteObj =
@@ -302,10 +332,7 @@ export function validateBackgroundAgentManifest(
     ? spawnObj.envAllowlist
     : [];
   for (const entry of envAllowlist) {
-    if (
-      typeof entry === "string" &&
-      BANNED_ENV_SET.has(entry.trim().toUpperCase())
-    ) {
+    if (typeof entry === "string" && isBannedSubprocessEnvVar(entry)) {
       return {
         ok: false,
         category: "security",
@@ -314,184 +341,68 @@ export function validateBackgroundAgentManifest(
     }
   }
 
-  const caps =
-    record.capabilities && typeof record.capabilities === "object"
-      ? Object.values(record.capabilities as Record<string, unknown>).filter(
-          (val) => val === true || (typeof val === "string" && val !== "none"),
-        ).length
-      : 0;
+  // Try canonical shared validator directly first (covers full manifests + upstream ACP entries)
+  const direct = parseOrAdaptBackgroundAgentManifest(record);
+  if (direct.ok) {
+    return {
+      ok: true,
+      id: direct.manifest.id,
+      name: direct.manifest.name,
+      driver: direct.manifest.driver,
+      locality: direct.manifest.locality,
+      capabilityCount: countCapabilities(
+        record.capabilities ?? direct.manifest.capabilities,
+      ),
+      adaptedFromAcp: direct.adaptedFromAcp,
+      parsed: record,
+    };
+  }
+
+  // Support compact hand-authored schemaVersion 1 manifests by filling omitted optional defaults
+  // and re-validating through the same canonical shared parser.
+  if (record.schemaVersion === 1) {
+    const rawDriver =
+      typeof record.driver === "string"
+        ? record.driver
+        : typeof record.protocol === "string"
+          ? record.protocol
+          : "";
+    if (rawDriver && !DRIVER_SET.has(rawDriver.replaceAll("-", "_"))) {
+      return {
+        ok: false,
+        category: "schema",
+        error: `Unsupported driver "${rawDriver}". Choose one of: ${BACKGROUND_AGENT_DRIVERS.join(", ")}.`,
+      };
+    }
+
+    const hydrated = parseOrAdaptBackgroundAgentManifest(
+      hydrateMinimalV1Manifest(record),
+    );
+    if (hydrated.ok) {
+      return {
+        ok: true,
+        id: hydrated.manifest.id,
+        name: hydrated.manifest.name,
+        driver: hydrated.manifest.driver,
+        locality: hydrated.manifest.locality,
+        capabilityCount: countCapabilities(record.capabilities),
+        adaptedFromAcp: hydrated.adaptedFromAcp,
+        parsed: record,
+      };
+    }
+    return {
+      ok: false,
+      category: "schema",
+      error: hydrated.error,
+    };
+  }
 
   return {
-    ok: true,
-    id,
-    name,
-    driver: normalizedDriver,
-    locality:
-      typeof record.locality === "string" ? record.locality : "local_host",
-    capabilityCount: caps,
-    adaptedFromAcp: isUpstreamAcpShape,
-    parsed: record,
+    ok: false,
+    category: "schema",
+    error: direct.error,
   };
 }
-
-/**
- * Curated upstream ACP & cloud catalog used as a fallback / quick-load starter set
- * when the backend registry endpoint returns an empty list or is not yet populated.
- */
-export const FALLBACK_REGISTRY_MANIFESTS: readonly BackgroundAgentManifest[] = [
-  {
-    $schema: "https://supabots.dev/schemas/background-agent/v1.json",
-    schemaVersion: 1,
-    id: "goose-acp",
-    name: "Goose (Block)",
-    version: "1.4.0",
-    description:
-      "Extensible open-source local engineering agent over native ACP stdio.",
-    maintainer: "community",
-    category: "coding",
-    locality: "local_host",
-    driver: "acp_stdio",
-    mark: null,
-    supportedAuthModes: ["api_key", "none"],
-    tosPolicy: { allowConsumerOAuthInTeam: false },
-    distribution: {
-      npx: { package: "@block/goose-acp", args: ["acp"] },
-    },
-    local: {
-      detect: { binaries: ["goose"], versionArgs: ["--version"] },
-      spawn: {
-        command: "$DETECTED",
-        args: ["acp"],
-        envAllowlist: ["PATH", "HOME", "LANG", "TERM"],
-      },
-      worktree: { supported: true, defaultEnabled: true },
-    },
-    capabilities: {
-      streaming: true,
-      nativeMidTurnSteer: true,
-      sessionResume: true,
-      sessionFork: false,
-      gitWorktree: true,
-      interactivePermissions: true,
-      structuredDiffs: true,
-      mcpInjection: true,
-      httpPushHooks: false,
-      pushWebhooks: false,
-      costTelemetry: "none",
-      resumableWatchCursor: false,
-    },
-  },
-  {
-    $schema: "https://supabots.dev/schemas/background-agent/v1.json",
-    schemaVersion: 1,
-    id: "copilot-cli",
-    name: "GitHub Copilot CLI",
-    version: "1.0.0",
-    description:
-      "Official ACP Registry build for repo edits, test verification, and PR drafts.",
-    maintainer: "partnership",
-    category: "coding",
-    locality: "local_host",
-    driver: "acp_stdio",
-    mark: null,
-    supportedAuthModes: ["enterprise_cloud", "api_key"],
-    tosPolicy: { allowConsumerOAuthInTeam: false },
-    distribution: {
-      npx: { package: "@github/copilot-acp", args: ["--acp"] },
-    },
-    local: {
-      detect: { binaries: ["copilot"], versionArgs: ["--version"] },
-      spawn: {
-        command: "$DETECTED",
-        args: ["--acp"],
-        envAllowlist: ["PATH", "HOME", "GITHUB_TOKEN"],
-      },
-      worktree: { supported: true, defaultEnabled: true },
-    },
-    capabilities: {
-      streaming: true,
-      nativeMidTurnSteer: false,
-      sessionResume: true,
-      sessionFork: false,
-      gitWorktree: true,
-      interactivePermissions: true,
-      structuredDiffs: true,
-      mcpInjection: true,
-      httpPushHooks: false,
-      pushWebhooks: false,
-      costTelemetry: "none",
-      resumableWatchCursor: false,
-    },
-  },
-  {
-    $schema: "https://supabots.dev/schemas/background-agent/v1.json",
-    schemaVersion: 1,
-    id: "cursor-cloud",
-    name: "Cursor Background Agents",
-    version: "1.0.0",
-    description:
-      "Cloud sandboxes that edit repos, run tests, and open PRs asynchronously.",
-    maintainer: "community",
-    category: "coding",
-    locality: "remote_http",
-    driver: "http_async",
-    mark: null,
-    supportedAuthModes: ["api_key"],
-    tosPolicy: { allowConsumerOAuthInTeam: false },
-    remote: {
-      defaultBaseUrl: "https://api.cursor.com",
-      auth: { type: "bearer" },
-    },
-    capabilities: {
-      streaming: false,
-      nativeMidTurnSteer: true,
-      sessionResume: true,
-      sessionFork: false,
-      gitWorktree: false,
-      interactivePermissions: false,
-      structuredDiffs: true,
-      mcpInjection: false,
-      httpPushHooks: false,
-      pushWebhooks: true,
-      costTelemetry: "none",
-      resumableWatchCursor: false,
-    },
-  },
-  {
-    $schema: "https://supabots.dev/schemas/background-agent/v1.json",
-    schemaVersion: 1,
-    id: "openhands-a2a",
-    name: "OpenHands Cloud",
-    version: "1.0.0",
-    description:
-      "Remote container worker speaking A2A v1.0 Agent Card + push webhooks.",
-    maintainer: "community",
-    category: "coding",
-    locality: "remote_http",
-    driver: "a2a_http",
-    mark: null,
-    supportedAuthModes: ["service_token", "api_key"],
-    tosPolicy: { allowConsumerOAuthInTeam: false },
-    remote: {
-      defaultBaseUrl: "https://app.all-hands.dev",
-      auth: { type: "bearer" },
-    },
-    capabilities: {
-      streaming: true,
-      nativeMidTurnSteer: true,
-      sessionResume: true,
-      sessionFork: false,
-      gitWorktree: false,
-      interactivePermissions: true,
-      structuredDiffs: true,
-      mcpInjection: false,
-      httpPushHooks: false,
-      pushWebhooks: true,
-      costTelemetry: "tokens_only",
-      resumableWatchCursor: true,
-    },
-  },
-];
 
 export function driverTransportLabel(driver: BackgroundAgentDriverId): string {
   switch (driver) {
