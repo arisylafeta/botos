@@ -396,6 +396,7 @@ async function probeAuthStatus(
       const okCodes = spec.okExitCodes ?? [0];
       const combined = `${out.stdout}\n${out.stderr}`;
 
+      let jsonAuthDetermined = false;
       if (spec.jsonLoggedInKeys && spec.jsonLoggedInKeys.length > 0) {
         try {
           const parsed = JSON.parse(out.stdout.trim()) as Record<
@@ -404,6 +405,7 @@ async function probeAuthStatus(
           >;
           for (const key of spec.jsonLoggedInKeys) {
             if (typeof parsed[key] === "boolean") {
+              jsonAuthDetermined = true;
               if (parsed[key]) {
                 return { authStatus: "ready", authSource: "cli_status" };
               }
@@ -412,15 +414,19 @@ async function probeAuthStatus(
             }
           }
         } catch {
-          // Non-JSON output; fall back to exit code + regex check below.
+          // Non-JSON output; fall through to exit code + regex check below.
         }
-      } else if (okCodes.includes(out.exitCode)) {
-        if (!spec.notLoggedInRegex?.test(combined)) {
-          return { authStatus: "ready", authSource: "cli_status" };
+      }
+
+      if (!jsonAuthDetermined) {
+        if (okCodes.includes(out.exitCode)) {
+          if (!spec.notLoggedInRegex?.test(combined)) {
+            return { authStatus: "ready", authSource: "cli_status" };
+          }
+          cliExplicitlyReportedNotLoggedIn = true;
+        } else {
+          cliExplicitlyReportedNotLoggedIn = true;
         }
-        cliExplicitlyReportedNotLoggedIn = true;
-      } else {
-        cliExplicitlyReportedNotLoggedIn = true;
       }
     }
   }

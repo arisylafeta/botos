@@ -243,6 +243,19 @@ class AcpRpcClient {
     await this.transport.send({ jsonrpc: "2.0", id, result });
   }
 
+  async respondError(
+    id: string | number,
+    code: number,
+    message: string,
+  ): Promise<void> {
+    if (this.closed) return;
+    await this.transport.send({
+      jsonrpc: "2.0",
+      id,
+      error: { code, message },
+    });
+  }
+
   async close(): Promise<void> {
     this.closed = true;
     for (const [, entry] of this.pending) {
@@ -758,8 +771,17 @@ interface ActiveAcpSession {
   pendingPermissions: Map<string, PendingPermission>;
   replayingHistory: boolean;
   turnActive: boolean;
+  turnGeneration: number;
+  steerCancelGeneration: number | null;
   terminalEmitted: boolean;
+  activeSignal?: AbortSignal;
   abortCleanup?: () => void;
+}
+
+function createAbortError(message = "Background agent run aborted."): Error {
+  const err = new Error(message);
+  err.name = "AbortError";
+  return err;
 }
 
 export type AcpDriverId = "acp_stdio" | "desktop_acp" | "acp_remote";
@@ -1332,7 +1354,16 @@ export class AcpDriver implements BackgroundAgentDriver {
     });
 
     session.client.onServerRequest((rpcId, method, params) => {
-      if (method !== "session/request_permission") return;
+      if (method !== "session/request_permission") {
+        void session.client
+          .respondError(
+            rpcId,
+            ACP_ERROR_METHOD_NOT_FOUND,
+            `Unsupported ACP client method: ${method}`,
+          )
+          .catch(() => {});
+        return;
+      }
       const rec = (
         params && typeof params === "object" ? params : {}
       ) as Record<string, unknown>;
@@ -1445,11 +1476,101 @@ export class AcpDriver implements BackgroundAgentDriver {
     session.onEvent(event);
   }
 
+  private dispatchPromptTurn(
+    session: ActiveAcpSession,
+    promptBlocks: Array<Record<string, unknown>>,
+    retryCancelOnBusy = false,
+  ): void {
+    const gen = ++session.turnGeneration;
+    session.turnActive = true;
+    session.terminalEmitted = false;
+
+    void session.client
+      .request<Record<string, unknown>>(
+        "session/prompt",
+        {
+          sessionId: session.externalSessionId,
+          prompt: promptBlocks,
+        },
+        PROMPT_RPC_TIMEOUT_MS,
+      )
+      .then((res) => {
+        // Suppress terminal events for turns superseded or cancelled by steerRun.
+        if (
+          session.steerCancelGeneration === gen ||
+          session.turnGeneration !== gen
+        ) {
+          return;
+        }
+        session.abortCleanup?.();
+        const stopReason = String(res?.stopReason ?? "end_turn").toLowerCase();
+        const outcome: "completed" | "cancelled" | "failed" =
+          stopReason === "cancelled" || stopReason === "canceled"
+            ? "cancelled"
+            : stopReason === "error"
+              ? "failed"
+              : "completed";
+        this.emitTerminalOnce(session, {
+          type: "run.terminal",
+          outcome,
+          ...(typeof res?.summary === "string" ? { summary: res.summary } : {}),
+          ts: Date.now(),
+        });
+      })
+      .catch((err) => {
+        if (
+          session.steerCancelGeneration === gen ||
+          session.turnGeneration !== gen
+        ) {
+          return;
+        }
+        if (
+          retryCancelOnBusy &&
+          err instanceof AcpRpcError &&
+          err.code !== ACP_ERROR_SESSION_NOT_FOUND
+        ) {
+          session.steerCancelGeneration = gen;
+          void session.client
+            .notify("session/cancel", { sessionId: session.externalSessionId })
+            .then(() => {
+              this.dispatchPromptTurn(session, promptBlocks, false);
+            })
+            .catch((retryErr) => {
+              session.abortCleanup?.();
+              this.emitTerminalOnce(session, {
+                type: "run.terminal",
+                outcome: "failed",
+                error:
+                  retryErr instanceof Error
+                    ? retryErr.message
+                    : String(retryErr),
+                ts: Date.now(),
+              });
+            });
+          return;
+        }
+        session.abortCleanup?.();
+        const isCancelled = Boolean(session.activeSignal?.aborted);
+        this.emitTerminalOnce(session, {
+          type: "run.terminal",
+          outcome: isCancelled ? "cancelled" : "failed",
+          ...(isCancelled
+            ? {}
+            : { error: err instanceof Error ? err.message : String(err) }),
+          ts: Date.now(),
+        });
+      });
+  }
+
   async startOrResumeRun(
     ctx: DriverConnectionContext,
     input: DriverStartInput,
     onEvent: (e: BgAgentEvent) => void,
   ): Promise<DriverRunHandle> {
+    if (input.signal.aborted) {
+      throw createAbortError();
+    }
+
     const confinedCwd =
       ctx.executionLocality === "local_host"
         ? resolveDriverWorkspace(input.cwd, ctx.commandConfig)
@@ -1457,6 +1578,13 @@ export class AcpDriver implements BackgroundAgentDriver {
 
     let session: ActiveAcpSession | undefined;
     let newlyCreatedClient: AcpRpcClient | null = null;
+
+    const onStartupAbort = () => {
+      if (newlyCreatedClient) {
+        void newlyCreatedClient.close().catch(() => {});
+      }
+    };
+    input.signal.addEventListener("abort", onStartupAbort, { once: true });
 
     // Reuse an already-open session transport when resuming the same sessionId on this connection.
     if (input.externalSessionId && !input.forkFromExternalSessionId) {
@@ -1468,6 +1596,7 @@ export class AcpDriver implements BackgroundAgentDriver {
         session.onEvent = onEvent;
         session.externalRunId = input.runId;
         session.terminalEmitted = false;
+        session.steerCancelGeneration = null;
       }
     }
 
@@ -1481,7 +1610,15 @@ export class AcpDriver implements BackgroundAgentDriver {
         const client = new AcpRpcClient(transport);
         newlyCreatedClient = client;
 
+        if (input.signal.aborted) {
+          throw createAbortError();
+        }
+
         const initResult = await this.initializeClient(client, ctx);
+        if (input.signal.aborted) {
+          throw createAbortError();
+        }
+
         const caps = this.buildCapabilities(ctx, initResult, preset);
 
         session = {
@@ -1495,6 +1632,8 @@ export class AcpDriver implements BackgroundAgentDriver {
           pendingPermissions: new Map(),
           replayingHistory: false,
           turnActive: false,
+          turnGeneration: 0,
+          steerCancelGeneration: null,
           terminalEmitted: false,
         };
         this.wireSessionHandlers(session);
@@ -1508,11 +1647,19 @@ export class AcpDriver implements BackgroundAgentDriver {
           effectiveCwd,
           mcpServers,
         );
+        if (input.signal.aborted) {
+          throw createAbortError();
+        }
+
         const resolvedSessionId =
           setup.sessionId ?? input.externalSessionId ?? input.sessionId;
         session.externalSessionId = resolvedSessionId;
 
         await this.configureSession(client, resolvedSessionId, setup, input);
+        if (input.signal.aborted) {
+          throw createAbortError();
+        }
+
         this.sessions.set(
           this.sessionKey(ctx.connectionId, resolvedSessionId),
           session,
@@ -1520,7 +1667,13 @@ export class AcpDriver implements BackgroundAgentDriver {
         newlyCreatedClient = null;
       }
 
+      input.signal.removeEventListener("abort", onStartupAbort);
+      if (input.signal.aborted) {
+        throw createAbortError();
+      }
+
       const activeSession = session;
+      activeSession.activeSignal = input.signal;
 
       // Wire per-run AbortSignal cleanly so aborts send session/cancel and clean listeners.
       activeSession.abortCleanup?.();
@@ -1530,14 +1683,10 @@ export class AcpDriver implements BackgroundAgentDriver {
           externalRunId: activeSession.externalRunId,
         });
       };
-      if (input.signal.aborted) {
-        onAbort();
-      } else {
-        input.signal.addEventListener("abort", onAbort, { once: true });
-        activeSession.abortCleanup = () => {
-          input.signal.removeEventListener("abort", onAbort);
-        };
-      }
+      input.signal.addEventListener("abort", onAbort, { once: true });
+      activeSession.abortCleanup = () => {
+        input.signal.removeEventListener("abort", onAbort);
+      };
 
       const ts = Date.now();
       activeSession.onEvent({
@@ -1557,50 +1706,8 @@ export class AcpDriver implements BackgroundAgentDriver {
         input,
         activeSession.initResult,
       );
-      activeSession.turnActive = true;
-
-      // Dispatch `session/prompt` without blocking handle return so steer/permission/cancel can operate mid-turn.
-      void activeSession.client
-        .request<Record<string, unknown>>(
-          "session/prompt",
-          {
-            sessionId: activeSession.externalSessionId,
-            prompt: promptBlocks,
-          },
-          PROMPT_RPC_TIMEOUT_MS,
-        )
-        .then((res) => {
-          activeSession.abortCleanup?.();
-          const stopReason = String(
-            res?.stopReason ?? "end_turn",
-          ).toLowerCase();
-          const outcome: "completed" | "cancelled" | "failed" =
-            stopReason === "cancelled" || stopReason === "canceled"
-              ? "cancelled"
-              : stopReason === "error"
-                ? "failed"
-                : "completed";
-          this.emitTerminalOnce(activeSession, {
-            type: "run.terminal",
-            outcome,
-            ...(typeof res?.summary === "string"
-              ? { summary: res.summary }
-              : {}),
-            ts: Date.now(),
-          });
-        })
-        .catch((err) => {
-          activeSession.abortCleanup?.();
-          const isCancelled = input.signal.aborted;
-          this.emitTerminalOnce(activeSession, {
-            type: "run.terminal",
-            outcome: isCancelled ? "cancelled" : "failed",
-            ...(isCancelled
-              ? {}
-              : { error: err instanceof Error ? err.message : String(err) }),
-            ts: Date.now(),
-          });
-        });
+      // Dispatch `session/prompt` asynchronously so steer/permission/cancel can operate mid-turn.
+      this.dispatchPromptTurn(activeSession, promptBlocks, false);
 
       return {
         externalSessionId: activeSession.externalSessionId,
@@ -1608,6 +1715,7 @@ export class AcpDriver implements BackgroundAgentDriver {
         attachRequired: false,
       };
     } catch (error) {
+      input.signal.removeEventListener("abort", onStartupAbort);
       if (newlyCreatedClient) {
         await newlyCreatedClient.close().catch(() => {});
       }
@@ -1631,38 +1739,37 @@ export class AcpDriver implements BackgroundAgentDriver {
       );
     }
 
-    const sendSteerPrompt = () =>
-      session.client.request(
-        "session/prompt",
-        {
-          sessionId: ref.externalSessionId,
-          prompt: [{ type: "text", text: instruction }],
-        },
-        PROMPT_RPC_TIMEOUT_MS,
-      );
+    const promptBlocks: Array<Record<string, unknown>> = [
+      { type: "text", text: instruction },
+    ];
 
-    if (session.turnActive && mode === "steer" && !session.nativeMidTurnSteer) {
+    if (
+      session.turnActive &&
+      mode !== "follow_up" &&
+      !session.nativeMidTurnSteer
+    ) {
+      // Mark current turn generation as steer-cancelled BEFORE sending session/cancel so its
+      // cancelled completion does NOT emit premature run.terminal or detach abortCleanup.
+      session.steerCancelGeneration = session.turnGeneration;
+
+      for (const [reqId, pending] of session.pendingPermissions) {
+        session.pendingPermissions.delete(reqId);
+        await session.client
+          .respond(pending.rpcId, { outcome: { outcome: "cancelled" } })
+          .catch(() => {});
+      }
+
       await session.client.notify("session/cancel", {
         sessionId: ref.externalSessionId,
       });
+
+      this.dispatchPromptTurn(session, promptBlocks, false);
+      return;
     }
 
-    try {
-      await sendSteerPrompt();
-    } catch (error) {
-      if (
-        session.turnActive &&
-        error instanceof AcpRpcError &&
-        error.code !== ACP_ERROR_SESSION_NOT_FOUND
-      ) {
-        await session.client.notify("session/cancel", {
-          sessionId: ref.externalSessionId,
-        });
-        await sendSteerPrompt();
-        return;
-      }
-      throw error;
-    }
+    // Native mid-turn steer (Antigravity/OpenCode) or idle follow-up: dispatch non-blocking
+    // so P1 control leases never block for the full turn or deadlock on permissions.
+    this.dispatchPromptTurn(session, promptBlocks, session.turnActive);
   }
 
   async resolvePermission(

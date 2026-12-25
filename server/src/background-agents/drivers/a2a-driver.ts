@@ -667,6 +667,11 @@ export class A2aDriver implements BackgroundAgentDriver {
     input: DriverStartInput,
     onEvent: (e: BgAgentEvent) => void,
   ): Promise<DriverRunHandle> {
+    if (input.signal.aborted) {
+      const err = new Error("A2A run aborted before start.");
+      err.name = "AbortError";
+      throw err;
+    }
     const endpoint = await this.discover(ctx);
     const fetchFn = ctx.fetchFn ?? fetch;
     const streaming = endpoint.card.capabilities?.streaming ?? true;
@@ -706,22 +711,28 @@ export class A2aDriver implements BackgroundAgentDriver {
       tracked.untrack();
     };
 
-    const response = await fetchFn(endpoint.rpcUrl, {
-      method: "POST",
-      headers: buildHeaders(ctx, endpoint.dialect, {
-        Accept: streaming
-          ? "text/event-stream, application/json"
-          : "application/json",
-        "Idempotency-Key": input.idempotencyKey,
-      }),
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: crypto.randomUUID(),
-        method,
-        params,
-      }),
-      signal: controller.signal,
-    });
+    let response: Response;
+    try {
+      response = await fetchFn(endpoint.rpcUrl, {
+        method: "POST",
+        headers: buildHeaders(ctx, endpoint.dialect, {
+          Accept: streaming
+            ? "text/event-stream, application/json"
+            : "application/json",
+          "Idempotency-Key": input.idempotencyKey,
+        }),
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: crypto.randomUUID(),
+          method,
+          params,
+        }),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      cleanupSignal();
+      throw error;
+    }
 
     if (!response.ok) {
       cleanupSignal();
@@ -907,67 +918,101 @@ export class A2aDriver implements BackgroundAgentDriver {
     onEvent: (e: BgAgentEvent) => void,
     signal: AbortSignal,
   ): Promise<void> {
-    const endpoint = await this.discover(ctx);
-    const fetchFn = ctx.fetchFn ?? fetch;
-    const method =
-      endpoint.dialect === "1.0" ? "SubscribeToTask" : "tasks/resubscribe";
-    const params =
-      endpoint.dialect === "1.0"
-        ? { id: ref.externalRunId, name: `tasks/${ref.externalRunId}` }
-        : { id: ref.externalRunId };
-
-    const extraHeaders: Record<string, string> = {
-      Accept: "text/event-stream, application/json",
-    };
-    if (ref.cursor) {
-      extraHeaders["Last-Event-ID"] = ref.cursor;
+    // Abort any still-open stream for this externalRunId on this connection so duplicate watches cannot overlap.
+    const existingWatches = this.activeWatches.get(ctx.connectionId);
+    if (existingWatches) {
+      for (const entry of existingWatches) {
+        if (entry.runId === ref.externalRunId) {
+          entry.controller.abort();
+        }
+      }
     }
 
-    const response = await fetchFn(endpoint.rpcUrl, {
-      method: "POST",
-      headers: buildHeaders(ctx, endpoint.dialect, extraHeaders),
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: crypto.randomUUID(),
-        method,
-        params,
-      }),
-      signal,
-    });
+    const controller = new AbortController();
+    const tracked = this.trackController(
+      ctx.connectionId,
+      controller,
+      () => ref.externalRunId,
+    );
+    const onExternalAbort = () => controller.abort();
+    if (signal.aborted) {
+      controller.abort();
+    } else {
+      signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
 
-    if (
-      response.ok &&
-      response.headers.get("content-type")?.includes("text/event-stream") &&
-      response.body
-    ) {
-      await readSseStream(
-        response.body,
-        (frame) => {
-          if (frame.id) {
-            onEvent({ type: "cursor", cursor: frame.id, ts: Date.now() });
-          }
-          if (!frame.data.trim()) return;
-          try {
-            const parsed = JSON.parse(frame.data) as Record<string, unknown>;
-            const normalized = normalizeA2aPayload(parsed, Date.now());
-            for (const ev of normalized.events) {
-              onEvent(ev);
+    try {
+      const endpoint = await this.discover(ctx);
+      const fetchFn = ctx.fetchFn ?? fetch;
+      const method =
+        endpoint.dialect === "1.0" ? "SubscribeToTask" : "tasks/resubscribe";
+      const params =
+        endpoint.dialect === "1.0"
+          ? { id: ref.externalRunId, name: `tasks/${ref.externalRunId}` }
+          : { id: ref.externalRunId };
+
+      const extraHeaders: Record<string, string> = {
+        Accept: "text/event-stream, application/json",
+      };
+      if (ref.cursor) {
+        extraHeaders["Last-Event-ID"] = ref.cursor;
+      }
+
+      const response = await fetchFn(endpoint.rpcUrl, {
+        method: "POST",
+        headers: buildHeaders(ctx, endpoint.dialect, extraHeaders),
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: crypto.randomUUID(),
+          method,
+          params,
+        }),
+        signal: controller.signal,
+      });
+
+      if (
+        response.ok &&
+        response.headers.get("content-type")?.includes("text/event-stream") &&
+        response.body
+      ) {
+        await readSseStream(
+          response.body,
+          (frame) => {
+            if (frame.id) {
+              onEvent({ type: "cursor", cursor: frame.id, ts: Date.now() });
             }
-          } catch {
-            // Skip malformed frames.
-          }
-        },
-        signal,
-      );
-      return;
-    }
+            if (!frame.data.trim()) return;
+            try {
+              const parsed = JSON.parse(frame.data) as Record<string, unknown>;
+              const normalized = normalizeA2aPayload(parsed, Date.now());
+              for (const ev of normalized.events) {
+                onEvent(ev);
+              }
+            } catch {
+              // Skip malformed frames.
+            }
+          },
+          controller.signal,
+        );
+        return;
+      }
 
-    // Fallback to GetTask / tasks/get when resubscribe is not supported.
-    const getMethod = endpoint.dialect === "1.0" ? "GetTask" : "tasks/get";
-    const body = await this.rpcCall(ctx, endpoint, getMethod, params, signal);
-    const normalized = normalizeA2aPayload(body, Date.now());
-    for (const ev of normalized.events) {
-      onEvent(ev);
+      // Fallback to GetTask / tasks/get when resubscribe is not supported.
+      const getMethod = endpoint.dialect === "1.0" ? "GetTask" : "tasks/get";
+      const body = await this.rpcCall(
+        ctx,
+        endpoint,
+        getMethod,
+        params,
+        controller.signal,
+      );
+      const normalized = normalizeA2aPayload(body, Date.now());
+      for (const ev of normalized.events) {
+        onEvent(ev);
+      }
+    } finally {
+      signal.removeEventListener("abort", onExternalAbort);
+      tracked.untrack();
     }
   }
 

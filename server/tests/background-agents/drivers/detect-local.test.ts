@@ -245,4 +245,36 @@ exit 0`,
     expect(claude?.installed).toBe(false);
     expect(claude?.authStatus).toBe("unknown");
   });
+
+  test("non-JSON non-zero `claude auth status --json` reports needs_auth even when stale credentials file exists", async () => {
+    writeExecutable(
+      binDir,
+      "claude",
+      `if [ "$1" = "--version" ]; then echo "2.1.330"; exit 0; fi
+echo "Not logged in"
+exit 1`,
+    );
+    mkdirSync(path.join(homeDir, ".claude"), { recursive: true });
+    writeFileSync(
+      path.join(homeDir, ".claude", ".credentials.json"),
+      JSON.stringify({ expired: true }),
+    );
+
+    const results = await detectLocalBackgroundAgents({
+      env: { PATH: `${binDir}:/usr/bin:/bin`, HOME: homeDir },
+      homeDir,
+      includeFallbackPaths: false,
+      agentIds: ["claude-code"],
+      timeoutMs: 2_000,
+    });
+
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      id: "claude-code",
+      installed: true,
+      version: "2.1.330",
+      authStatus: "needs_auth",
+      authSource: "none",
+    });
+  });
 });

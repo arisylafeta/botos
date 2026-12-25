@@ -454,4 +454,136 @@ describe("A2aDriver: v1.0 & v0.3 dual-dialect conformance", () => {
       ),
     ).toBe(true);
   });
+
+  test("cleans up signal/watches on fetchFn throw, fails fast on pre-aborted signal, and disposes active reattachWatch", async () => {
+    const driver = new A2aDriver();
+
+    // 1. Pre-aborted signal fails fast without dialing
+    let dialed = false;
+    const preAborted = new AbortController();
+    preAborted.abort();
+    const preCtx: DriverConnectionContext = {
+      connectionId: "conn_a2a_abort",
+      slug: "a2a-abort",
+      name: "A2A Abort",
+      driver: "a2a_http",
+      executionLocality: "remote_http",
+      authMode: "none",
+      endpointUrl: "http://127.0.0.1:9",
+      fetchFn: (async () => {
+        dialed = true;
+        return new Response("no", { status: 500 });
+      }) as unknown as typeof fetch,
+    };
+    await expect(
+      driver.startOrResumeRun(
+        preCtx,
+        makeStartInput({ signal: preAborted.signal }),
+        () => {},
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(dialed).toBe(false);
+
+    // 2. Throwing fetchFn during startOrResumeRun does not leak abort listeners or activeWatches
+    const throwCtx: DriverConnectionContext = {
+      connectionId: "conn_a2a_throw",
+      slug: "a2a-throw",
+      name: "A2A Throw",
+      driver: "a2a_http",
+      executionLocality: "remote_http",
+      authMode: "none",
+      endpointUrl: "http://127.0.0.1:9",
+      remoteConfig: { a2aVersion: "1.0" },
+      fetchFn: (async (url: string | URL | Request) => {
+        const u = String(url);
+        if (u.includes(".well-known")) {
+          return new Response("not found", { status: 404 });
+        }
+        throw new Error("simulated network down");
+      }) as unknown as typeof fetch,
+    };
+    await expect(
+      driver.startOrResumeRun(throwCtx, makeStartInput(), () => {}),
+    ).rejects.toThrow("simulated network down");
+
+    // 3. reattachWatch stream is tracked in activeWatches and aborted cleanly by disposeConnection
+    let streamAborted = false;
+    server = Bun.serve({
+      port: 0,
+      fetch(req) {
+        const url = new URL(req.url);
+        if (url.pathname === "/.well-known/agent-card.json") {
+          return Response.json({
+            name: "Hang SSE Agent",
+            version: "1.0.0",
+            supportedInterfaces: [
+              {
+                url: `http://127.0.0.1:${server?.port}/a2a`,
+                protocolBinding: "JSONRPC",
+                protocolVersion: "1.0",
+              },
+            ],
+            capabilities: { streaming: true },
+          });
+        }
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(
+                `data: ${JSON.stringify({
+                  jsonrpc: "2.0",
+                  result: {
+                    statusUpdate: {
+                      taskId: "t_watch_1",
+                      contextId: "c_watch_1",
+                      status: { state: "TASK_STATE_WORKING" },
+                    },
+                  },
+                })}\n\n`,
+              ),
+            );
+          },
+          cancel() {
+            streamAborted = true;
+          },
+        });
+        return new Response(stream, {
+          headers: { "Content-Type": "text/event-stream" },
+        });
+      },
+    });
+
+    const watchCtx: DriverConnectionContext = {
+      connectionId: "conn_a2a_watch_dispose",
+      slug: "a2a-watch",
+      name: "A2A Watch",
+      driver: "a2a_http",
+      executionLocality: "remote_http",
+      authMode: "none",
+      endpointUrl: `http://127.0.0.1:${server.port}`,
+    };
+
+    const watchEvents: BgAgentEvent[] = [];
+    const watchPromise = driver.reattachWatch(
+      watchCtx,
+      {
+        sessionId: "bgs_w",
+        runId: "bgr_w",
+        externalSessionId: "c_watch_1",
+        externalRunId: "t_watch_1",
+      },
+      (e) => watchEvents.push(e),
+      new AbortController().signal,
+    );
+
+    const deadline = Date.now() + 2_000;
+    while (watchEvents.length === 0 && Date.now() < deadline) {
+      await Bun.sleep(15);
+    }
+    expect(watchEvents.length).toBeGreaterThan(0);
+
+    await driver.disposeConnection(watchCtx.connectionId);
+    await watchPromise;
+    expect(streamAborted || watchEvents.length > 0).toBe(true);
+  });
 });

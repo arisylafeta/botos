@@ -83,6 +83,26 @@ function send(msg) {
 
 function handleMessage(msg) {
   if (!msg.method) {
+    // Handle client error reply to unsupported server-to-client RPC probe
+    if (msg.id === 9002 && msg.error) {
+      send({
+        method: "session/update",
+        params: {
+          sessionId: currentSessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "UNSUPPORTED_RPC_CODE:" + msg.error.code }
+          }
+        }
+      });
+      if (activePromptId !== null) {
+        const pid = activePromptId;
+        activePromptId = null;
+        send({ id: pid, result: { stopReason: "end_turn" } });
+      }
+      return;
+    }
+
     // Client response to session/request_permission
     if (waitingPerm && msg.id === 9001) {
       waitingPerm = false;
@@ -351,6 +371,15 @@ function handleMessage(msg) {
           toolCall: { toolCallId: "call_hang", name: "bash", title: "Long op", kind: "execute" },
           options: [{ optionId: "allow-once", name: "Allow once", kind: "allow_once" }]
         }
+      });
+      return;
+    }
+
+    if (promptText.includes("PROBE_UNSUPPORTED_RPC")) {
+      send({
+        id: 9002,
+        method: "fs/read_text_file",
+        params: { path: "/tmp/file.txt" }
       });
       return;
     }
@@ -1062,5 +1091,152 @@ process.exit(await proc.exited);
     );
 
     await driver.disposeConnection(ctx.connectionId);
+  });
+
+  test("steerRun on active non-native-steer turn suppresses premature cancelled terminal, returns non-blocking, and completes steered turn with permission", async () => {
+    const prevMode = process.env.FAKE_ACP_MODE;
+    process.env.FAKE_ACP_MODE = "gemini";
+    const driver = new AcpDriver("acp_stdio");
+
+    try {
+      const ctx: DriverConnectionContext = {
+        connectionId: "conn_steer_non_native",
+        slug: "gemini-cli",
+        name: "Gemini CLI",
+        driver: "acp_stdio",
+        executionLocality: "local_host",
+        authMode: "consumer_oauth",
+        commandConfig: {
+          command: process.execPath,
+          args: [fakeAcpScript],
+          allowedWorkspaces: [workspaceDir],
+          envAllowlist: ["FAKE_ACP_MODE"],
+        },
+      };
+
+      const events: BgAgentEvent[] = [];
+      const handle = await driver.startOrResumeRun(
+        ctx,
+        makeInput(workspaceDir, { prompt: "WAIT_FOR_CANCEL initial turn" }),
+        (e) => events.push(e),
+      );
+      await waitFor(() =>
+        events.some((e) => e.type === "permission.requested"),
+      );
+
+      // Steer active turn with a new prompt that ALSO requests permission.
+      // steerRun MUST return promptly (never block for 24h or deadlock on permission!).
+      const steerStart = Date.now();
+      await driver.steerRun(
+        ctx,
+        handle,
+        "NEEDS_PERMISSION steered turn",
+        "steer",
+      );
+      expect(Date.now() - steerStart).toBeLessThan(1_000);
+
+      // Wait for the steered turn's second permission request (from NEEDS_PERMISSION)
+      await waitFor(
+        () =>
+          events.filter((e) => e.type === "permission.requested").length >= 2,
+      );
+
+      // Confirm NO premature run.terminal: cancelled was emitted!
+      expect(events.filter((e) => e.type === "run.terminal")).toHaveLength(0);
+
+      const secondPerm = events
+        .filter((e) => e.type === "permission.requested")
+        .at(-1);
+      expect(secondPerm?.type).toBe("permission.requested");
+      if (secondPerm?.type === "permission.requested") {
+        await driver.resolvePermission(ctx, handle, secondPerm.requestId, {
+          decision: "allow_once",
+        });
+      }
+
+      await waitFor(() =>
+        events.some(
+          (e) => e.type === "run.terminal" && e.outcome === "completed",
+        ),
+      );
+
+      const terminals = events.filter((e) => e.type === "run.terminal");
+      expect(terminals).toHaveLength(1);
+      expect(terminals[0].type === "run.terminal" && terminals[0].outcome).toBe(
+        "completed",
+      );
+
+      await driver.disposeConnection(ctx.connectionId);
+    } finally {
+      if (prevMode === undefined) delete process.env.FAKE_ACP_MODE;
+      else process.env.FAKE_ACP_MODE = prevMode;
+    }
+  });
+
+  test("pre-aborted signal fails fast without spawning, and unsupported server RPC receives -32601", async () => {
+    const markerFile = path.join(tmpRoot, "should-not-spawn.txt");
+    const markerScript = path.join(tmpRoot, "marker-acp.ts");
+    writeFileSync(
+      markerScript,
+      `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(markerFile)}, "spawned");`,
+      "utf8",
+    );
+
+    const driver = new AcpDriver("acp_stdio");
+    const abortedController = new AbortController();
+    abortedController.abort();
+
+    const markerCtx: DriverConnectionContext = {
+      connectionId: "conn_pre_aborted",
+      slug: "antigravity",
+      name: "Aborted Test",
+      driver: "acp_stdio",
+      executionLocality: "local_host",
+      authMode: "none",
+      commandConfig: {
+        command: process.execPath,
+        args: [markerScript],
+        allowedWorkspaces: [workspaceDir],
+      },
+    };
+
+    await expect(
+      driver.startOrResumeRun(
+        markerCtx,
+        makeInput(workspaceDir, { signal: abortedController.signal }),
+        () => {},
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(await Bun.file(markerFile).exists()).toBe(false);
+
+    // Verify unsupported server-to-client RPC receives -32601 instead of hanging
+    const rpcCtx: DriverConnectionContext = {
+      connectionId: "conn_unsupported_rpc",
+      slug: "antigravity",
+      name: "Unsupported RPC",
+      driver: "acp_stdio",
+      executionLocality: "local_host",
+      authMode: "none",
+      commandConfig: {
+        command: process.execPath,
+        args: [fakeAcpScript],
+        allowedWorkspaces: [workspaceDir],
+      },
+    };
+    const events: BgAgentEvent[] = [];
+    await driver.startOrResumeRun(
+      rpcCtx,
+      makeInput(workspaceDir, { prompt: "PROBE_UNSUPPORTED_RPC" }),
+      (e) => events.push(e),
+    );
+    await waitFor(() => events.some((e) => e.type === "run.terminal"));
+    expect(
+      events.some(
+        (e) =>
+          e.type === "text.delta" && e.delta === "UNSUPPORTED_RPC_CODE:-32601",
+      ),
+    ).toBe(true);
+
+    await driver.disposeConnection(rpcCtx.connectionId);
   });
 });

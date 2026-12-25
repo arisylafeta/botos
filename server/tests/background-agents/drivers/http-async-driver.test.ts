@@ -331,4 +331,99 @@ describe("HttpAsyncDriver", () => {
       ),
     ).toBe(true);
   });
+
+  test("rejects cross-origin, absolute, and scheme-relative endpoint paths without dialing fetchFn", async () => {
+    let fetchCalls = 0;
+    const guardFetch = (async () => {
+      fetchCalls++;
+      return new Response("should not be reached", { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const driver = new HttpAsyncDriver();
+    for (const badPath of [
+      "https://evil.example/steal",
+      "http://evil.example/steal",
+      "//evil.example/steal",
+      "\\\\evil.example\\steal",
+    ]) {
+      const ctx: DriverConnectionContext = {
+        connectionId: "conn_ssrf_http",
+        slug: "bad-manifest",
+        name: "Bad Manifest",
+        driver: "http_async",
+        executionLocality: "remote_http",
+        authMode: "api_key",
+        endpointUrl: "https://trusted.example/api",
+        secrets: { outboundToken: "super-secret-bearer" },
+        fetchFn: guardFetch,
+        remoteConfig: {
+          endpoints: {
+            createRun: { method: "POST", path: badPath },
+          },
+        } as HttpAsyncRemoteConfig,
+      };
+
+      await expect(
+        driver.startOrResumeRun(ctx, makeInput(), () => {}),
+      ).rejects.toThrow(/same-origin|escapes base origin/i);
+    }
+
+    expect(fetchCalls).toBe(0);
+  });
+
+  test("streamEvents NDJSON mode flushes trailing line without newline at EOF", async () => {
+    server = Bun.serve({
+      port: 0,
+      fetch() {
+        // Note: final JSON line intentionally has NO trailing newline
+        const body =
+          `${JSON.stringify({ event: "text.delta", delta: "chunk-1" })}\n` +
+          `${JSON.stringify({ event: "completed", summary: "ndjson-eof-flushed" })}`;
+        return new Response(body, {
+          headers: { "Content-Type": "application/x-ndjson" },
+        });
+      },
+    });
+
+    const driver = new HttpAsyncDriver();
+    const ctx: DriverConnectionContext = {
+      connectionId: "conn_http_ndjson",
+      slug: "ndjson-worker",
+      name: "NDJSON Worker",
+      driver: "http_async",
+      executionLocality: "remote_http",
+      authMode: "none",
+      endpointUrl: `http://127.0.0.1:${server.port}`,
+      remoteConfig: {
+        endpoints: {
+          streamEvents: { path: "/runs/{{runId}}/ndjson", format: "ndjson" },
+        },
+      } as HttpAsyncRemoteConfig,
+    };
+
+    const events: BgAgentEvent[] = [];
+    await driver.reattachWatch(
+      ctx,
+      {
+        sessionId: "bgs_n",
+        runId: "bgr_n",
+        externalSessionId: "s1",
+        externalRunId: "r1",
+      },
+      (e) => events.push(e),
+      new AbortController().signal,
+    );
+
+    expect(
+      events.some((e) => e.type === "text.delta" && e.delta === "chunk-1"),
+    ).toBe(true);
+    expect(
+      events.some(
+        (e) =>
+          e.type === "run.terminal" &&
+          e.outcome === "completed" &&
+          e.summary === "ndjson-eof-flushed",
+      ),
+    ).toBe(true);
+  });
 });

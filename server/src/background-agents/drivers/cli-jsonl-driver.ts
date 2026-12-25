@@ -482,6 +482,12 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
     input: DriverStartInput,
     onEvent: (e: BgAgentEvent) => void,
   ): Promise<DriverRunHandle> {
+    if (input.signal.aborted) {
+      const err = new Error("CLI JSONL run aborted before start.");
+      err.name = "AbortError";
+      throw err;
+    }
+
     const cfg = this.getConfig(ctx);
     const command = cfg.command;
     if (!command) {
@@ -566,14 +572,10 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
         externalRunId,
       });
     };
-    if (input.signal.aborted) {
-      onAbort();
-    } else {
-      input.signal.addEventListener("abort", onAbort, { once: true });
-      activeEntry.abortCleanup = () => {
-        input.signal.removeEventListener("abort", onAbort);
-      };
-    }
+    input.signal.addEventListener("abort", onAbort, { once: true });
+    activeEntry.abortCleanup = () => {
+      input.signal.removeEventListener("abort", onAbort);
+    };
 
     const ts = Date.now();
     onEvent({
@@ -586,14 +588,16 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
     onEvent({ type: "status", status: "running", ts });
 
     if (promptMode === "stdin") {
-      const payload = `${JSON.stringify({
-        type: "prompt",
-        prompt: fullPrompt,
-        sessionId: externalSessionId,
-        runId: externalRunId,
-      })}\n`;
-      proc.stdin.write(payload);
-      await proc.stdin.flush();
+      if (!activeEntry.cancelled && !input.signal.aborted) {
+        const payload = `${JSON.stringify({
+          type: "prompt",
+          prompt: fullPrompt,
+          sessionId: externalSessionId,
+          runId: externalRunId,
+        })}\n`;
+        proc.stdin.write(payload);
+        await proc.stdin.flush();
+      }
     } else {
       try {
         proc.stdin.end();

@@ -367,4 +367,42 @@ console.log(JSON.stringify({ type: "result", summary: "Fixed 2 tests", total_cos
       ),
     );
   });
+
+  test("pre-aborted signal fails fast with AbortError without spawning subprocess", async () => {
+    const markerFile = path.join(tmpRoot, "cli-should-not-spawn.txt");
+    const markerScript = path.join(tmpRoot, "cli-marker.ts");
+    writeFileSync(
+      markerScript,
+      `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(markerFile)}, "spawned");`,
+      "utf8",
+    );
+
+    const driver = new CliJsonlDriver();
+    const aborted = new AbortController();
+    aborted.abort();
+
+    const ctx: DriverConnectionContext = {
+      connectionId: "conn_cli_aborted",
+      slug: "aborted-cli",
+      name: "Aborted CLI",
+      driver: "cli_jsonl",
+      executionLocality: "local_host",
+      authMode: "none",
+      commandConfig: {
+        command: process.execPath,
+        args: [markerScript],
+        promptMode: "stdin",
+        allowedWorkspaces: [workspaceDir],
+      } as CliJsonlCommandConfig,
+    };
+
+    await expect(
+      driver.startOrResumeRun(
+        ctx,
+        makeInput(workspaceDir, { signal: aborted.signal }),
+        () => {},
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(await Bun.file(markerFile).exists()).toBe(false);
+  });
 });

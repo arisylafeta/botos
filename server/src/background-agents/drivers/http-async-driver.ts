@@ -132,23 +132,37 @@ function renderTemplateValue(
   return value;
 }
 
+const SCHEME_PREFIX_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+
 function joinEndpointUrl(
   baseUrl: string,
   pathTemplate: string,
   vars: Record<string, unknown>,
 ): string {
-  const renderedPath = interpolateString(pathTemplate, vars, true);
+  const renderedPath = interpolateString(pathTemplate, vars, true).trim();
   if (
-    renderedPath.startsWith("http://") ||
-    renderedPath.startsWith("https://")
+    SCHEME_PREFIX_RE.test(renderedPath) ||
+    renderedPath.startsWith("//") ||
+    renderedPath.includes("\\")
   ) {
-    return renderedPath;
+    throw new Error(
+      `http_async endpoint path "${pathTemplate}" must be a same-origin relative path.`,
+    );
   }
-  const cleanBase = baseUrl.replace(/\/+$/, "");
-  const cleanPath = renderedPath.startsWith("/")
+
+  const base = new URL(baseUrl);
+  const basePath = base.pathname.replace(/\/+$/, "");
+  const cleanRel = renderedPath.startsWith("/")
     ? renderedPath
     : `/${renderedPath}`;
-  return `${cleanBase}${cleanPath}`;
+  const resolved = new URL(`${basePath}${cleanRel}`, base.origin);
+
+  if (resolved.origin !== base.origin) {
+    throw new Error(
+      `http_async endpoint path "${pathTemplate}" escapes base origin "${base.origin}".`,
+    );
+  }
+  return resolved.toString();
 }
 
 function buildAuthHeaders(
@@ -741,6 +755,35 @@ export class HttpAsyncDriver implements BackgroundAgentDriver {
           const reader = res.body.getReader();
           const decoder = new TextDecoder();
           let buf = "";
+
+          const emitNdjsonLine = (raw: string) => {
+            const line = raw.replace(/\r$/, "").trim();
+            if (!line) return;
+            try {
+              const parsed = JSON.parse(line);
+              for (const ev of normalizeHttpAsyncWebhook(
+                parsed,
+                remoteCfg.endpoints?.getRun?.statusMap,
+              )) {
+                onEvent(ev);
+              }
+            } catch {
+              // Ignore malformed stream line
+            }
+          };
+
+          const onReaderAbort = () => {
+            void reader.cancel().catch(() => {});
+          };
+          if (controller.signal.aborted) {
+            await reader.cancel().catch(() => {});
+            reader.releaseLock();
+            return;
+          }
+          controller.signal.addEventListener("abort", onReaderAbort, {
+            once: true,
+          });
+
           try {
             while (!controller.signal.aborted) {
               const { value, done } = await reader.read();
@@ -748,25 +791,17 @@ export class HttpAsyncDriver implements BackgroundAgentDriver {
               buf += decoder.decode(value, { stream: true });
               let nl = buf.indexOf("\n");
               while (nl !== -1) {
-                const line = buf.slice(0, nl).replace(/\r$/, "").trim();
+                const line = buf.slice(0, nl);
                 buf = buf.slice(nl + 1);
-                if (line) {
-                  try {
-                    const parsed = JSON.parse(line);
-                    for (const ev of normalizeHttpAsyncWebhook(
-                      parsed,
-                      remoteCfg.endpoints?.getRun?.statusMap,
-                    )) {
-                      onEvent(ev);
-                    }
-                  } catch {
-                    // Ignore malformed stream line
-                  }
-                }
+                emitNdjsonLine(line);
                 nl = buf.indexOf("\n");
               }
             }
+            if (!controller.signal.aborted) {
+              emitNdjsonLine(buf + decoder.decode());
+            }
           } finally {
+            controller.signal.removeEventListener("abort", onReaderAbort);
             reader.releaseLock();
           }
           return;
