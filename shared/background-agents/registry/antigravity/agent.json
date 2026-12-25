@@ -1,4 +1,5 @@
 {
+  "$schema": "../../agent.schema.json",
   "schemaVersion": 1,
   "id": "antigravity",
   "name": "Google Antigravity",
@@ -19,12 +20,17 @@
   "local": {
     "detect": {
       "binaries": ["agy"],
-      "fallbackPaths": ["~/.local/bin/agy", "/usr/local/bin/agy"],
+      "fallbackPaths": [
+        "~/.antigravity/bin/agy",
+        "~/.local/bin/agy",
+        "/usr/local/bin/agy"
+      ],
       "versionArgs": ["--version"],
       "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
       "authCheck": {
         "commandArgs": ["login", "--status"],
         "okExitCodes": [0],
+        "notLoggedInRegex": "\\bnot\\s+logged\\s+in\\b|\\bunauthenticated\\b",
         "envVarsAny": ["GEMINI_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS"],
         "loginHint": "Run `agy login` in your terminal, or provide a GEMINI_API_KEY."
       },
@@ -87,7 +93,7 @@
   ],
   "capabilities": {
     "streaming": true,
-    "nativeMidTurnSteer": false,
+    "nativeMidTurnSteer": true,
     "sessionResume": true,
     "sessionFork": true,
     "gitWorktree": true,

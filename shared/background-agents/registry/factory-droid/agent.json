@@ -1,4 +1,5 @@
 {
+  "$schema": "../../agent.schema.json",
   "schemaVersion": 1,
   "id": "factory-droid",
   "name": "Factory Droid",
@@ -23,7 +24,7 @@
       "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
       "authCheck": {
         "envVarsAny": ["FACTORY_API_KEY"],
-        "configFilesAny": ["~/.factory/config.json"],
+        "configFilesAny": ["~/.factory/auth.json", "~/.factory/config.json"],
         "loginHint": "Set FACTORY_API_KEY or sign in with `droid login`."
       },
       "installHints": {

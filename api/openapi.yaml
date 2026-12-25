@@ -19926,7 +19926,7 @@ components:
     AuditInitiatorKinds:
       name: initiatorKind
       in: query
-      description: 'Events started in any of these ways, separated by commas: person, deployment, routine, responsibility, memory or handoff.'
+      description: 'Events started in any of these ways, separated by commas: person, deployment, routine, responsibility, memory, handoff or background_agent.'
       schema:
         $ref: '#/components/schemas/AuditFilterText'
     AuditTargetTypes:
@@ -20912,12 +20912,12 @@ components:
           description: The person whose authority it ran on, by user id. Null when it ran on nobody's, such as the deployment acting at start-up.
         initiatorKind:
           type: string
-          description: 'What started it: person, deployment, routine, responsibility, memory or handoff. Read back as it was written, so an event from a later release may name another.'
+          description: 'What started it: person, deployment, routine, responsibility, memory, handoff or background_agent. Read back as it was written, so an event from a later release may name another.'
         initiatorId:
           type:
             - string
             - 'null'
-          description: Which routine, responsibility, memory or Bot started it. Null when a person or the deployment did.
+          description: Which routine, responsibility, memory, Bot or background agent started it. Null when a person or the deployment did.
         eventType:
           type: string
           description: What happened, such as computer.action_refused.

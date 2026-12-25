@@ -300,7 +300,8 @@ components:
       in: query
       description: >-
         Events started in any of these ways, separated by commas: person,
-        deployment, routine, responsibility, memory or handoff.
+        deployment, routine, responsibility, memory, handoff or
+        background_agent.
       schema:
         $ref: '#/components/schemas/AuditFilterText'
     AuditTargetTypes:

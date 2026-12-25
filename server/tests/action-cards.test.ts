@@ -41,7 +41,11 @@ function buildTestApp(options: {
         if (!userId) {
           return c.json({ error: "Unauthorized" }, 401);
         }
-        c.set("actor", { id: userId, role: "user" });
+        c.set("actor", {
+          id: userId,
+          email: `${userId}@example.test`,
+          role: "user",
+        });
         await next();
       },
       store: options.store,
@@ -340,6 +344,7 @@ describe("action-cards REST + SSE routes", () => {
       events,
       onResolve: ({ card, resolution }) => {
         delegated.push({ cardId: card.id, outcome: resolution.outcome });
+        return undefined;
       },
     });
 
@@ -900,7 +905,9 @@ describe("PE review hardening (B1, B2, M1, M3, M5, M7, M8, M9)", () => {
       async decide(_owner, id, decision) {
         decidedCalls.push({ id, decision });
         if (id === "apr_already") {
-          throw new ApprovalAlreadyAnsweredError();
+          throw new ApprovalAlreadyAnsweredError(
+            "This approval has already been answered.",
+          );
         }
         if (id === "apr_refused") {
           throw new ApprovalRefusedError("Policy blocks this decision.");

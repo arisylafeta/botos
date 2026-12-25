@@ -1,4 +1,5 @@
 {
+  "$schema": "../../agent.schema.json",
   "schemaVersion": 1,
   "id": "opencode",
   "name": "OpenCode",
@@ -34,6 +35,7 @@
         "envVarsAny": [
           "ANTHROPIC_API_KEY",
           "OPENAI_API_KEY",
+          "GEMINI_API_KEY",
           "OPENROUTER_API_KEY"
         ],
         "loginHint": "Run `opencode auth login` or configure a provider API key."

@@ -2,124 +2,7 @@
   "schemaVersion": 1,
   "agents": [
     {
-      "schemaVersion": 1,
-      "id": "claude-code",
-      "name": "Claude Code",
-      "version": "0.12.0",
-      "description": "Anthropic's agentic coding CLI via ACP Day-1 and native Claude Agent SDK + zero-mutation HTTP hooks.",
-      "maintainer": "first-party",
-      "category": "coding",
-      "locality": "local_host",
-      "driver": "acp_stdio",
-      "nativeUpgradeDriver": "claude_native",
-      "mark": "claude",
-      "website": "https://claude.ai/code",
-      "repository": "https://github.com/agentclientprotocol/claude-agent-acp",
-      "license": "Apache-2.0",
-      "supportedAuthModes": ["consumer_oauth", "api_key", "enterprise_cloud"],
-      "tosPolicy": {
-        "allowConsumerOAuthInTeam": false,
-        "notice": "Personal Claude Pro/Max OAuth sessions are strictly single-owner private; team or shared deployments must use an Anthropic API key, AWS Bedrock, Google Vertex AI, or Azure Foundry."
-      },
-      "distribution": {
-        "npx": {
-          "package": "@agentclientprotocol/claude-agent-acp@0.12.0",
-          "args": []
-        }
-      },
-      "local": {
-        "detect": {
-          "binaries": ["claude"],
-          "fallbackPaths": ["~/.local/bin/claude", "/usr/local/bin/claude"],
-          "versionArgs": ["--version"],
-          "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
-          "authCheck": {
-            "envVarsAny": [
-              "ANTHROPIC_API_KEY",
-              "CLAUDE_CODE_USE_BEDROCK",
-              "CLAUDE_CODE_USE_VERTEX"
-            ],
-            "configFilesAny": ["~/.claude/.credentials.json", "~/.claude.json"],
-            "loginHint": "Run `claude` in your terminal to sign in, or configure an Anthropic API key."
-          },
-          "installHints": {
-            "npm": "npm install -g @anthropic-ai/claude-code",
-            "curl": "curl -fsSL https://claude.ai/install.sh | bash",
-            "docsUrl": "https://docs.anthropic.com/en/docs/claude-code"
-          }
-        },
-        "spawn": {
-          "command": "npx",
-          "args": ["-y", "@agentclientprotocol/claude-agent-acp@0.12.0"],
-          "cancelSignal": "acp_cancel",
-          "envAllowlist": [
-            "PATH",
-            "HOME",
-            "USER",
-            "SHELL",
-            "LANG",
-            "TERM",
-            "TMPDIR",
-            "NODE_OPTIONS",
-            "CLAUDE_CONFIG_DIR",
-            "CLAUDE_CODE_USE_BEDROCK",
-            "CLAUDE_CODE_USE_VERTEX",
-            "AWS_REGION",
-            "AWS_PROFILE",
-            "CLOUD_ML_REGION",
-            "ANTHROPIC_VERTEX_PROJECT_ID"
-          ]
-        },
-        "worktree": {
-          "supported": true,
-          "defaultEnabled": true
-        }
-      },
-      "configFields": [
-        {
-          "key": "defaultWorkspace",
-          "label": "Default workspace",
-          "description": "Local Git repository or project directory Claude Code works in.",
-          "type": "directory",
-          "required": false,
-          "placeholder": "~/projects/my-app"
-        },
-        {
-          "key": "modelOverride",
-          "label": "Model override",
-          "description": "Optional Claude model alias or full ID (leave blank for CLI default).",
-          "type": "text",
-          "required": false,
-          "placeholder": "claude-sonnet-4-6",
-          "advanced": true
-        },
-        {
-          "key": "maxBudgetUsd",
-          "label": "Per-run budget cap (USD)",
-          "description": "Hard spend ceiling passed natively to Claude Code.",
-          "type": "text",
-          "required": false,
-          "default": "10",
-          "advanced": true
-        }
-      ],
-      "capabilities": {
-        "streaming": true,
-        "nativeMidTurnSteer": true,
-        "sessionResume": true,
-        "sessionFork": true,
-        "gitWorktree": true,
-        "interactivePermissions": true,
-        "structuredDiffs": true,
-        "mcpInjection": true,
-        "httpPushHooks": true,
-        "pushWebhooks": false,
-        "costTelemetry": "exact",
-        "resumableWatchCursor": false,
-        "modes": ["default", "acceptEdits", "plan"]
-      }
-    },
-    {
+      "$schema": "../../agent.schema.json",
       "schemaVersion": 1,
       "id": "antigravity",
       "name": "Google Antigravity",
@@ -140,12 +23,17 @@
       "local": {
         "detect": {
           "binaries": ["agy"],
-          "fallbackPaths": ["~/.local/bin/agy", "/usr/local/bin/agy"],
+          "fallbackPaths": [
+            "~/.antigravity/bin/agy",
+            "~/.local/bin/agy",
+            "/usr/local/bin/agy"
+          ],
           "versionArgs": ["--version"],
           "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
           "authCheck": {
             "commandArgs": ["login", "--status"],
             "okExitCodes": [0],
+            "notLoggedInRegex": "\\bnot\\s+logged\\s+in\\b|\\bunauthenticated\\b",
             "envVarsAny": ["GEMINI_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS"],
             "loginHint": "Run `agy login` in your terminal, or provide a GEMINI_API_KEY."
           },
@@ -217,7 +105,7 @@
       ],
       "capabilities": {
         "streaming": true,
-        "nativeMidTurnSteer": false,
+        "nativeMidTurnSteer": true,
         "sessionResume": true,
         "sessionFork": true,
         "gitWorktree": true,
@@ -232,6 +120,135 @@
       }
     },
     {
+      "$schema": "../../agent.schema.json",
+      "schemaVersion": 1,
+      "id": "claude-code",
+      "name": "Claude Code",
+      "version": "0.12.0",
+      "description": "Anthropic's agentic coding CLI via ACP Day-1 and native Claude Agent SDK + zero-mutation HTTP hooks.",
+      "maintainer": "first-party",
+      "category": "coding",
+      "locality": "local_host",
+      "driver": "acp_stdio",
+      "nativeUpgradeDriver": "claude_native",
+      "mark": "claude",
+      "website": "https://claude.ai/code",
+      "repository": "https://github.com/agentclientprotocol/claude-agent-acp",
+      "license": "Apache-2.0",
+      "supportedAuthModes": ["consumer_oauth", "api_key", "enterprise_cloud"],
+      "tosPolicy": {
+        "allowConsumerOAuthInTeam": false,
+        "notice": "Personal Claude Pro/Max OAuth sessions are strictly single-owner private; team or shared deployments must use an Anthropic API key, AWS Bedrock, Google Vertex AI, or Azure Foundry."
+      },
+      "distribution": {
+        "npx": {
+          "package": "@agentclientprotocol/claude-agent-acp@0.12.0",
+          "args": []
+        }
+      },
+      "local": {
+        "detect": {
+          "binaries": ["claude"],
+          "fallbackPaths": [
+            "~/.local/bin/claude",
+            "~/.claude/local/claude",
+            "/usr/local/bin/claude"
+          ],
+          "versionArgs": ["--version"],
+          "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+          "authCheck": {
+            "commandArgs": ["auth", "status", "--json"],
+            "okExitCodes": [0],
+            "notLoggedInRegex": "\\bnot\\s+logged\\s+in\\b",
+            "jsonLoggedInKeys": ["loggedIn", "authenticated"],
+            "envVarsAny": [
+              "ANTHROPIC_API_KEY",
+              "CLAUDE_CODE_OAUTH_TOKEN",
+              "CLAUDE_CODE_USE_BEDROCK",
+              "CLAUDE_CODE_USE_VERTEX"
+            ],
+            "configFilesAny": ["~/.claude/.credentials.json", "~/.claude.json"],
+            "loginHint": "Run `claude` in your terminal to sign in, or configure an Anthropic API key."
+          },
+          "installHints": {
+            "npm": "npm install -g @anthropic-ai/claude-code",
+            "curl": "curl -fsSL https://claude.ai/install.sh | bash",
+            "docsUrl": "https://docs.anthropic.com/en/docs/claude-code"
+          }
+        },
+        "spawn": {
+          "command": "npx",
+          "args": ["-y", "@agentclientprotocol/claude-agent-acp@0.12.0"],
+          "cancelSignal": "acp_cancel",
+          "envAllowlist": [
+            "PATH",
+            "HOME",
+            "USER",
+            "SHELL",
+            "LANG",
+            "TERM",
+            "TMPDIR",
+            "NODE_OPTIONS",
+            "CLAUDE_CONFIG_DIR",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "CLAUDE_CODE_USE_VERTEX",
+            "AWS_REGION",
+            "AWS_PROFILE",
+            "CLOUD_ML_REGION",
+            "ANTHROPIC_VERTEX_PROJECT_ID"
+          ]
+        },
+        "worktree": {
+          "supported": true,
+          "defaultEnabled": true
+        }
+      },
+      "configFields": [
+        {
+          "key": "defaultWorkspace",
+          "label": "Default workspace",
+          "description": "Local Git repository or project directory Claude Code works in.",
+          "type": "directory",
+          "required": false,
+          "placeholder": "~/projects/my-app"
+        },
+        {
+          "key": "modelOverride",
+          "label": "Model override",
+          "description": "Optional Claude model alias or full ID (leave blank for CLI default).",
+          "type": "text",
+          "required": false,
+          "placeholder": "claude-sonnet-4-6",
+          "advanced": true
+        },
+        {
+          "key": "maxBudgetUsd",
+          "label": "Per-run budget cap (USD)",
+          "description": "Hard spend ceiling passed natively to Claude Code.",
+          "type": "text",
+          "required": false,
+          "default": "10",
+          "advanced": true
+        }
+      ],
+      "capabilities": {
+        "streaming": true,
+        "nativeMidTurnSteer": false,
+        "sessionResume": true,
+        "sessionFork": true,
+        "gitWorktree": true,
+        "interactivePermissions": true,
+        "structuredDiffs": true,
+        "mcpInjection": true,
+        "httpPushHooks": true,
+        "pushWebhooks": false,
+        "costTelemetry": "exact",
+        "resumableWatchCursor": false,
+        "modes": ["default", "acceptEdits", "plan"]
+      }
+    },
+    {
+      "$schema": "../../agent.schema.json",
       "schemaVersion": 1,
       "id": "codex",
       "name": "OpenAI Codex",
@@ -260,10 +277,17 @@
       "local": {
         "detect": {
           "binaries": ["codex"],
-          "fallbackPaths": ["~/.local/bin/codex", "/usr/local/bin/codex"],
+          "fallbackPaths": [
+            "~/.bun/bin/codex",
+            "~/.local/bin/codex",
+            "/usr/local/bin/codex"
+          ],
           "versionArgs": ["--version"],
           "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
           "authCheck": {
+            "commandArgs": ["login", "status"],
+            "okExitCodes": [0],
+            "notLoggedInRegex": "\\bnot\\s+logged\\s+in\\b|\\bunauthenticated\\b",
             "envVarsAny": ["OPENAI_API_KEY", "CODEX_API_KEY"],
             "configFilesAny": ["~/.codex/auth.json"],
             "loginHint": "Run `codex login` in your terminal, or configure an OpenAI API key."
@@ -329,54 +353,228 @@
       }
     },
     {
+      "$schema": "../../agent.schema.json",
       "schemaVersion": 1,
-      "id": "pi",
-      "name": "External Pi",
-      "version": "0.4.0",
-      "description": "External Pi coding agent (`@earendil-works/pi-coding-agent`) via ACP Day-1 and native LF-JSONL RPC with DAG tree branching and terminal handoff.",
+      "id": "cursor-cli",
+      "name": "Cursor CLI",
+      "version": "1.0.0",
+      "description": "Cursor's terminal coding agent speaking native ACP (`agent acp`).",
+      "maintainer": "community",
+      "category": "coding",
+      "locality": "local_host",
+      "driver": "acp_stdio",
+      "mark": null,
+      "website": "https://cursor.com/cli",
+      "license": "Proprietary",
+      "supportedAuthModes": ["consumer_oauth", "api_key"],
+      "tosPolicy": {
+        "allowConsumerOAuthInTeam": false,
+        "notice": "Personal Cursor subscription logins are restricted to single-owner private local use; shared or team deployments must use a Cursor API key."
+      },
+      "local": {
+        "detect": {
+          "binaries": ["agent", "cursor-agent"],
+          "fallbackPaths": [
+            "~/.local/bin/agent",
+            "~/.local/bin/cursor-agent",
+            "/usr/local/bin/agent"
+          ],
+          "versionArgs": ["--version"],
+          "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+          "authCheck": {
+            "commandArgs": ["status"],
+            "okExitCodes": [0],
+            "notLoggedInRegex": "\\bnot\\s+logged\\s+in\\b|\\bunauthenticated\\b",
+            "envVarsAny": ["CURSOR_API_KEY"],
+            "configFilesAny": ["~/.cursor/cli-config.json"],
+            "loginHint": "Run `agent login` in your terminal, or configure a CURSOR_API_KEY."
+          },
+          "installHints": {
+            "curl": "curl https://cursor.com/install -fsS | bash",
+            "docsUrl": "https://docs.cursor.com/cli"
+          }
+        },
+        "spawn": {
+          "command": "$DETECTED",
+          "args": ["acp"],
+          "cancelSignal": "acp_cancel",
+          "envAllowlist": [
+            "PATH",
+            "HOME",
+            "USER",
+            "SHELL",
+            "LANG",
+            "TERM",
+            "TMPDIR"
+          ]
+        },
+        "worktree": {
+          "supported": true,
+          "defaultEnabled": true
+        }
+      },
+      "configFields": [
+        {
+          "key": "defaultWorkspace",
+          "label": "Default workspace",
+          "type": "directory",
+          "required": false,
+          "placeholder": "~/projects/my-app"
+        }
+      ],
+      "capabilities": {
+        "streaming": true,
+        "nativeMidTurnSteer": false,
+        "sessionResume": true,
+        "sessionFork": false,
+        "gitWorktree": true,
+        "interactivePermissions": true,
+        "structuredDiffs": true,
+        "mcpInjection": true,
+        "httpPushHooks": false,
+        "pushWebhooks": false,
+        "costTelemetry": "none",
+        "resumableWatchCursor": false
+      }
+    },
+    {
+      "$schema": "../../agent.schema.json",
+      "schemaVersion": 1,
+      "id": "factory-droid",
+      "name": "Factory Droid",
+      "version": "1.0.0",
+      "description": "Factory Droid CLI speaking native ACP (`droid exec --output-format acp`).",
+      "maintainer": "community",
+      "category": "coding",
+      "locality": "local_host",
+      "driver": "acp_stdio",
+      "mark": null,
+      "website": "https://factory.ai",
+      "license": "Proprietary",
+      "supportedAuthModes": ["api_key", "enterprise_cloud"],
+      "tosPolicy": {
+        "allowConsumerOAuthInTeam": false
+      },
+      "local": {
+        "detect": {
+          "binaries": ["droid"],
+          "fallbackPaths": ["~/.local/bin/droid", "/usr/local/bin/droid"],
+          "versionArgs": ["--version"],
+          "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+          "authCheck": {
+            "envVarsAny": ["FACTORY_API_KEY"],
+            "configFilesAny": [
+              "~/.factory/auth.json",
+              "~/.factory/config.json"
+            ],
+            "loginHint": "Set FACTORY_API_KEY or sign in with `droid login`."
+          },
+          "installHints": {
+            "curl": "curl -fsSL https://app.factory.ai/cli | sh",
+            "docsUrl": "https://docs.factory.ai"
+          }
+        },
+        "spawn": {
+          "command": "$DETECTED",
+          "args": ["exec", "--output-format", "acp"],
+          "cancelSignal": "acp_cancel",
+          "envAllowlist": [
+            "PATH",
+            "HOME",
+            "USER",
+            "SHELL",
+            "LANG",
+            "TERM",
+            "TMPDIR"
+          ]
+        },
+        "worktree": {
+          "supported": true,
+          "defaultEnabled": true
+        }
+      },
+      "configFields": [
+        {
+          "key": "defaultWorkspace",
+          "label": "Default workspace",
+          "type": "directory",
+          "required": false,
+          "placeholder": "~/projects/my-app"
+        }
+      ],
+      "capabilities": {
+        "streaming": true,
+        "nativeMidTurnSteer": false,
+        "sessionResume": true,
+        "sessionFork": false,
+        "gitWorktree": true,
+        "interactivePermissions": true,
+        "structuredDiffs": true,
+        "mcpInjection": true,
+        "httpPushHooks": false,
+        "pushWebhooks": false,
+        "costTelemetry": "tokens_only",
+        "resumableWatchCursor": false
+      }
+    },
+    {
+      "$schema": "../../agent.schema.json",
+      "schemaVersion": 1,
+      "id": "gemini-cli",
+      "name": "Gemini CLI",
+      "version": "0.18.0",
+      "description": "Google's open-source Gemini CLI speaking native ACP via `gemini --acp`.",
       "maintainer": "first-party",
       "category": "coding",
       "locality": "local_host",
       "driver": "acp_stdio",
-      "nativeUpgradeDriver": "pi_rpc",
-      "mark": null,
-      "website": "https://github.com/badlogic/pi-mono",
-      "repository": "https://github.com/badlogic/pi-mono",
-      "license": "MIT",
-      "supportedAuthModes": ["consumer_oauth", "api_key"],
+      "mark": "google",
+      "website": "https://github.com/google-gemini/gemini-cli",
+      "repository": "https://github.com/google-gemini/gemini-cli",
+      "license": "Apache-2.0",
+      "supportedAuthModes": ["consumer_oauth", "api_key", "enterprise_cloud"],
       "tosPolicy": {
         "allowConsumerOAuthInTeam": false,
-        "notice": "Personal OAuth entries in ~/.pi/agent/auth.json are restricted to single-owner private use; shared deployments must use API keys."
+        "notice": "Personal Google OAuth sign-in for Gemini CLI is restricted to private single-owner local use; team deployments must use GEMINI_API_KEY or Google Cloud Vertex AI."
       },
       "distribution": {
         "npx": {
-          "package": "pi-acp@0.4.0",
-          "args": []
+          "package": "@google/gemini-cli@0.18.0",
+          "args": ["--acp"]
         }
       },
       "local": {
         "detect": {
-          "binaries": ["pi"],
-          "fallbackPaths": ["~/.local/bin/pi", "/usr/local/bin/pi"],
+          "binaries": ["gemini"],
+          "fallbackPaths": [
+            "~/.bun/bin/gemini",
+            "~/.local/bin/gemini",
+            "/usr/local/bin/gemini"
+          ],
           "versionArgs": ["--version"],
           "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
           "authCheck": {
             "envVarsAny": [
-              "ANTHROPIC_API_KEY",
-              "OPENAI_API_KEY",
-              "GEMINI_API_KEY"
+              "GEMINI_API_KEY",
+              "GOOGLE_GENAI_USE_VERTEXAI",
+              "GOOGLE_APPLICATION_CREDENTIALS"
             ],
-            "configFilesAny": ["~/.pi/agent/auth.json"],
-            "loginHint": "Run `pi /login` in your terminal or configure provider keys in ~/.pi/agent/auth.json."
+            "configFilesAny": [
+              "~/.gemini/oauth_creds.json",
+              "~/.gemini/google_accounts.json",
+              "~/.gemini/settings.json"
+            ],
+            "loginHint": "Run `gemini` once to authenticate with Google, or set GEMINI_API_KEY / Vertex AI."
           },
           "installHints": {
-            "npm": "npm install -g @earendil-works/pi-coding-agent",
-            "docsUrl": "https://github.com/badlogic/pi-mono"
+            "brew": "brew install gemini-cli",
+            "npm": "npm install -g @google/gemini-cli",
+            "docsUrl": "https://github.com/google-gemini/gemini-cli"
           }
         },
         "spawn": {
-          "command": "npx",
-          "args": ["-y", "pi-acp@0.4.0"],
+          "command": "$DETECTED",
+          "args": ["--acp"],
           "cancelSignal": "acp_cancel",
           "envAllowlist": [
             "PATH",
@@ -386,7 +584,10 @@
             "LANG",
             "TERM",
             "TMPDIR",
-            "PI_CODING_AGENT_DIR"
+            "GOOGLE_GENAI_USE_VERTEXAI",
+            "GOOGLE_CLOUD_PROJECT",
+            "GOOGLE_CLOUD_LOCATION",
+            "GOOGLE_APPLICATION_CREDENTIALS"
           ]
         },
         "worktree": {
@@ -407,25 +608,113 @@
           "label": "Model override",
           "type": "text",
           "required": false,
+          "placeholder": "gemini-2.5-pro",
           "advanced": true
         }
       ],
       "capabilities": {
         "streaming": true,
-        "nativeMidTurnSteer": true,
+        "nativeMidTurnSteer": false,
         "sessionResume": true,
-        "sessionFork": true,
+        "sessionFork": false,
         "gitWorktree": true,
         "interactivePermissions": true,
         "structuredDiffs": true,
         "mcpInjection": true,
         "httpPushHooks": false,
         "pushWebhooks": false,
-        "costTelemetry": "exact",
+        "costTelemetry": "tokens_only",
         "resumableWatchCursor": false
       }
     },
     {
+      "$schema": "../../agent.schema.json",
+      "schemaVersion": 1,
+      "id": "goose",
+      "name": "Goose",
+      "version": "1.0.0",
+      "description": "Block's open-source extensible developer agent speaking native ACP (`goose acp`).",
+      "maintainer": "community",
+      "category": "coding",
+      "locality": "local_host",
+      "driver": "acp_stdio",
+      "mark": null,
+      "website": "https://block.github.io/goose",
+      "repository": "https://github.com/block/goose",
+      "license": "Apache-2.0",
+      "supportedAuthModes": ["api_key", "none"],
+      "tosPolicy": {
+        "allowConsumerOAuthInTeam": false
+      },
+      "local": {
+        "detect": {
+          "binaries": ["goose"],
+          "fallbackPaths": ["~/.local/bin/goose", "/usr/local/bin/goose"],
+          "versionArgs": ["--version"],
+          "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+          "authCheck": {
+            "envVarsAny": [
+              "ANTHROPIC_API_KEY",
+              "OPENAI_API_KEY",
+              "GOOGLE_API_KEY"
+            ],
+            "configFilesAny": ["~/.config/goose/config.yaml"],
+            "loginHint": "Run `goose configure` in your terminal to choose a model provider."
+          },
+          "installHints": {
+            "brew": "brew install block-goose-cli",
+            "curl": "curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | bash",
+            "docsUrl": "https://block.github.io/goose/docs/quickstart"
+          }
+        },
+        "spawn": {
+          "command": "$DETECTED",
+          "args": ["acp"],
+          "cancelSignal": "acp_cancel",
+          "envAllowlist": [
+            "PATH",
+            "HOME",
+            "USER",
+            "SHELL",
+            "LANG",
+            "TERM",
+            "TMPDIR",
+            "GOOSE_PROVIDER",
+            "GOOSE_MODEL",
+            "XDG_CONFIG_HOME"
+          ]
+        },
+        "worktree": {
+          "supported": true,
+          "defaultEnabled": true
+        }
+      },
+      "configFields": [
+        {
+          "key": "defaultWorkspace",
+          "label": "Default workspace",
+          "type": "directory",
+          "required": false,
+          "placeholder": "~/projects/my-app"
+        }
+      ],
+      "capabilities": {
+        "streaming": true,
+        "nativeMidTurnSteer": false,
+        "sessionResume": true,
+        "sessionFork": false,
+        "gitWorktree": true,
+        "interactivePermissions": true,
+        "structuredDiffs": true,
+        "mcpInjection": true,
+        "httpPushHooks": false,
+        "pushWebhooks": false,
+        "costTelemetry": "none",
+        "resumableWatchCursor": false
+      }
+    },
+    {
+      "$schema": "../../agent.schema.json",
       "schemaVersion": 1,
       "id": "hermes",
       "name": "Hermes Agent",
@@ -450,7 +739,12 @@
           "versionArgs": ["--version"],
           "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
           "authCheck": {
-            "configFilesAny": ["~/.hermes/config.yaml"],
+            "envVarsAny": [
+              "OPENROUTER_API_KEY",
+              "ANTHROPIC_API_KEY",
+              "OPENAI_API_KEY"
+            ],
+            "configFilesAny": ["~/.hermes/.env", "~/.hermes/config.yaml"],
             "loginHint": "Configure Hermes via `hermes setup` or point to a remote Hermes Gateway URL + API_SERVER_KEY."
           },
           "installHints": {
@@ -533,6 +827,7 @@
       }
     },
     {
+      "$schema": "../../agent.schema.json",
       "schemaVersion": 1,
       "id": "openclaw",
       "name": "OpenClaw",
@@ -556,6 +851,13 @@
           "fallbackPaths": ["~/.local/bin/openclaw", "/usr/local/bin/openclaw"],
           "versionArgs": ["--version"],
           "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+          "authCheck": {
+            "configFilesAny": [
+              "~/.openclaw/openclaw.json",
+              "~/.openclaw/config.json"
+            ],
+            "loginHint": "Run `openclaw status` or connect to your OpenClaw Gateway (`ws://127.0.0.1:18789`)."
+          },
           "installHints": {
             "docsUrl": "https://github.com/openclaw/openclaw"
           }
@@ -647,6 +949,7 @@
       }
     },
     {
+      "$schema": "../../agent.schema.json",
       "schemaVersion": 1,
       "id": "opencode",
       "name": "OpenCode",
@@ -678,6 +981,7 @@
             "envVarsAny": [
               "ANTHROPIC_API_KEY",
               "OPENAI_API_KEY",
+              "GEMINI_API_KEY",
               "OPENROUTER_API_KEY"
             ],
             "configFilesAny": [
@@ -745,57 +1049,60 @@
       }
     },
     {
+      "$schema": "../../agent.schema.json",
       "schemaVersion": 1,
-      "id": "gemini-cli",
-      "name": "Gemini CLI",
-      "version": "0.18.0",
-      "description": "Google's open-source Gemini CLI speaking native ACP via `gemini --acp`.",
+      "id": "pi",
+      "name": "External Pi",
+      "version": "0.4.0",
+      "description": "External Pi coding agent (`@earendil-works/pi-coding-agent`) via ACP Day-1 and native LF-JSONL RPC with DAG tree branching and terminal handoff.",
       "maintainer": "first-party",
       "category": "coding",
       "locality": "local_host",
       "driver": "acp_stdio",
-      "mark": "google",
-      "website": "https://github.com/google-gemini/gemini-cli",
-      "repository": "https://github.com/google-gemini/gemini-cli",
-      "license": "Apache-2.0",
-      "supportedAuthModes": ["consumer_oauth", "api_key", "enterprise_cloud"],
+      "nativeUpgradeDriver": "pi_rpc",
+      "mark": null,
+      "website": "https://github.com/badlogic/pi-mono",
+      "repository": "https://github.com/badlogic/pi-mono",
+      "license": "MIT",
+      "supportedAuthModes": ["consumer_oauth", "api_key"],
       "tosPolicy": {
         "allowConsumerOAuthInTeam": false,
-        "notice": "Personal Google OAuth sign-in for Gemini CLI is restricted to private single-owner local use; team deployments must use GEMINI_API_KEY or Google Cloud Vertex AI."
+        "notice": "Personal OAuth entries in ~/.pi/agent/auth.json are restricted to single-owner private use; shared deployments must use API keys."
       },
       "distribution": {
         "npx": {
-          "package": "@google/gemini-cli@0.18.0",
-          "args": ["--acp"]
+          "package": "pi-acp@0.4.0",
+          "args": []
         }
       },
       "local": {
         "detect": {
-          "binaries": ["gemini"],
-          "fallbackPaths": ["~/.local/bin/gemini", "/usr/local/bin/gemini"],
+          "binaries": ["pi"],
+          "fallbackPaths": [
+            "~/.bun/bin/pi",
+            "~/.local/bin/pi",
+            "/usr/local/bin/pi"
+          ],
           "versionArgs": ["--version"],
           "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
           "authCheck": {
             "envVarsAny": [
+              "ANTHROPIC_API_KEY",
+              "OPENAI_API_KEY",
               "GEMINI_API_KEY",
-              "GOOGLE_GENAI_USE_VERTEXAI",
-              "GOOGLE_APPLICATION_CREDENTIALS"
+              "OPENROUTER_API_KEY"
             ],
-            "configFilesAny": [
-              "~/.gemini/oauth_creds.json",
-              "~/.gemini/settings.json"
-            ],
-            "loginHint": "Run `gemini` once to authenticate with Google, or set GEMINI_API_KEY / Vertex AI."
+            "configFilesAny": ["~/.pi/agent/auth.json"],
+            "loginHint": "Run `pi /login` in your terminal or configure provider keys in ~/.pi/agent/auth.json."
           },
           "installHints": {
-            "brew": "brew install gemini-cli",
-            "npm": "npm install -g @google/gemini-cli",
-            "docsUrl": "https://github.com/google-gemini/gemini-cli"
+            "npm": "npm install -g @earendil-works/pi-coding-agent",
+            "docsUrl": "https://github.com/badlogic/pi-mono"
           }
         },
         "spawn": {
-          "command": "$DETECTED",
-          "args": ["--acp"],
+          "command": "npx",
+          "args": ["-y", "pi-acp@0.4.0"],
           "cancelSignal": "acp_cancel",
           "envAllowlist": [
             "PATH",
@@ -805,10 +1112,7 @@
             "LANG",
             "TERM",
             "TMPDIR",
-            "GOOGLE_GENAI_USE_VERTEXAI",
-            "GOOGLE_CLOUD_PROJECT",
-            "GOOGLE_CLOUD_LOCATION",
-            "GOOGLE_APPLICATION_CREDENTIALS"
+            "PI_CODING_AGENT_DIR"
           ]
         },
         "worktree": {
@@ -829,264 +1133,21 @@
           "label": "Model override",
           "type": "text",
           "required": false,
-          "placeholder": "gemini-2.5-pro",
           "advanced": true
         }
       ],
       "capabilities": {
         "streaming": true,
-        "nativeMidTurnSteer": false,
+        "nativeMidTurnSteer": true,
         "sessionResume": true,
-        "sessionFork": false,
+        "sessionFork": true,
         "gitWorktree": true,
         "interactivePermissions": true,
         "structuredDiffs": true,
         "mcpInjection": true,
         "httpPushHooks": false,
         "pushWebhooks": false,
-        "costTelemetry": "tokens_only",
-        "resumableWatchCursor": false
-      }
-    },
-    {
-      "schemaVersion": 1,
-      "id": "goose",
-      "name": "Goose",
-      "version": "1.0.0",
-      "description": "Block's open-source extensible developer agent speaking native ACP (`goose acp`).",
-      "maintainer": "community",
-      "category": "coding",
-      "locality": "local_host",
-      "driver": "acp_stdio",
-      "mark": null,
-      "website": "https://block.github.io/goose",
-      "repository": "https://github.com/block/goose",
-      "license": "Apache-2.0",
-      "supportedAuthModes": ["api_key", "none"],
-      "tosPolicy": {
-        "allowConsumerOAuthInTeam": false
-      },
-      "local": {
-        "detect": {
-          "binaries": ["goose"],
-          "fallbackPaths": ["~/.local/bin/goose", "/usr/local/bin/goose"],
-          "versionArgs": ["--version"],
-          "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
-          "authCheck": {
-            "envVarsAny": [
-              "ANTHROPIC_API_KEY",
-              "OPENAI_API_KEY",
-              "GOOGLE_API_KEY"
-            ],
-            "configFilesAny": ["~/.config/goose/config.yaml"],
-            "loginHint": "Run `goose configure` in your terminal to choose a model provider."
-          },
-          "installHints": {
-            "brew": "brew install block-goose-cli",
-            "curl": "curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | bash",
-            "docsUrl": "https://block.github.io/goose/docs/quickstart"
-          }
-        },
-        "spawn": {
-          "command": "$DETECTED",
-          "args": ["acp"],
-          "cancelSignal": "acp_cancel",
-          "envAllowlist": [
-            "PATH",
-            "HOME",
-            "USER",
-            "SHELL",
-            "LANG",
-            "TERM",
-            "TMPDIR",
-            "GOOSE_PROVIDER",
-            "GOOSE_MODEL",
-            "XDG_CONFIG_HOME"
-          ]
-        },
-        "worktree": {
-          "supported": true,
-          "defaultEnabled": true
-        }
-      },
-      "configFields": [
-        {
-          "key": "defaultWorkspace",
-          "label": "Default workspace",
-          "type": "directory",
-          "required": false,
-          "placeholder": "~/projects/my-app"
-        }
-      ],
-      "capabilities": {
-        "streaming": true,
-        "nativeMidTurnSteer": false,
-        "sessionResume": true,
-        "sessionFork": false,
-        "gitWorktree": true,
-        "interactivePermissions": true,
-        "structuredDiffs": true,
-        "mcpInjection": true,
-        "httpPushHooks": false,
-        "pushWebhooks": false,
-        "costTelemetry": "none",
-        "resumableWatchCursor": false
-      }
-    },
-    {
-      "schemaVersion": 1,
-      "id": "cursor-cli",
-      "name": "Cursor CLI",
-      "version": "1.0.0",
-      "description": "Cursor's terminal coding agent speaking native ACP (`agent acp`).",
-      "maintainer": "community",
-      "category": "coding",
-      "locality": "local_host",
-      "driver": "acp_stdio",
-      "mark": null,
-      "website": "https://cursor.com/cli",
-      "license": "Proprietary",
-      "supportedAuthModes": ["consumer_oauth", "api_key"],
-      "tosPolicy": {
-        "allowConsumerOAuthInTeam": false,
-        "notice": "Personal Cursor subscription logins are restricted to single-owner private local use; shared or team deployments must use a Cursor API key."
-      },
-      "local": {
-        "detect": {
-          "binaries": ["agent", "cursor-agent"],
-          "fallbackPaths": [
-            "~/.local/bin/agent",
-            "~/.local/bin/cursor-agent",
-            "/usr/local/bin/agent"
-          ],
-          "versionArgs": ["--version"],
-          "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
-          "authCheck": {
-            "envVarsAny": ["CURSOR_API_KEY"],
-            "configFilesAny": ["~/.cursor/cli-config.json"],
-            "loginHint": "Run `agent login` in your terminal, or configure a CURSOR_API_KEY."
-          },
-          "installHints": {
-            "curl": "curl https://cursor.com/install -fsS | bash",
-            "docsUrl": "https://docs.cursor.com/cli"
-          }
-        },
-        "spawn": {
-          "command": "$DETECTED",
-          "args": ["acp"],
-          "cancelSignal": "acp_cancel",
-          "envAllowlist": [
-            "PATH",
-            "HOME",
-            "USER",
-            "SHELL",
-            "LANG",
-            "TERM",
-            "TMPDIR"
-          ]
-        },
-        "worktree": {
-          "supported": true,
-          "defaultEnabled": true
-        }
-      },
-      "configFields": [
-        {
-          "key": "defaultWorkspace",
-          "label": "Default workspace",
-          "type": "directory",
-          "required": false,
-          "placeholder": "~/projects/my-app"
-        }
-      ],
-      "capabilities": {
-        "streaming": true,
-        "nativeMidTurnSteer": false,
-        "sessionResume": true,
-        "sessionFork": false,
-        "gitWorktree": true,
-        "interactivePermissions": true,
-        "structuredDiffs": true,
-        "mcpInjection": true,
-        "httpPushHooks": false,
-        "pushWebhooks": false,
-        "costTelemetry": "none",
-        "resumableWatchCursor": false
-      }
-    },
-    {
-      "schemaVersion": 1,
-      "id": "factory-droid",
-      "name": "Factory Droid",
-      "version": "1.0.0",
-      "description": "Factory Droid CLI speaking native ACP (`droid exec --output-format acp`).",
-      "maintainer": "community",
-      "category": "coding",
-      "locality": "local_host",
-      "driver": "acp_stdio",
-      "mark": null,
-      "website": "https://factory.ai",
-      "license": "Proprietary",
-      "supportedAuthModes": ["api_key", "enterprise_cloud"],
-      "tosPolicy": {
-        "allowConsumerOAuthInTeam": false
-      },
-      "local": {
-        "detect": {
-          "binaries": ["droid"],
-          "fallbackPaths": ["~/.local/bin/droid", "/usr/local/bin/droid"],
-          "versionArgs": ["--version"],
-          "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
-          "authCheck": {
-            "envVarsAny": ["FACTORY_API_KEY"],
-            "configFilesAny": ["~/.factory/config.json"],
-            "loginHint": "Set FACTORY_API_KEY or sign in with `droid login`."
-          },
-          "installHints": {
-            "curl": "curl -fsSL https://app.factory.ai/cli | sh",
-            "docsUrl": "https://docs.factory.ai"
-          }
-        },
-        "spawn": {
-          "command": "$DETECTED",
-          "args": ["exec", "--output-format", "acp"],
-          "cancelSignal": "acp_cancel",
-          "envAllowlist": [
-            "PATH",
-            "HOME",
-            "USER",
-            "SHELL",
-            "LANG",
-            "TERM",
-            "TMPDIR"
-          ]
-        },
-        "worktree": {
-          "supported": true,
-          "defaultEnabled": true
-        }
-      },
-      "configFields": [
-        {
-          "key": "defaultWorkspace",
-          "label": "Default workspace",
-          "type": "directory",
-          "required": false,
-          "placeholder": "~/projects/my-app"
-        }
-      ],
-      "capabilities": {
-        "streaming": true,
-        "nativeMidTurnSteer": false,
-        "sessionResume": true,
-        "sessionFork": false,
-        "gitWorktree": true,
-        "interactivePermissions": true,
-        "structuredDiffs": true,
-        "mcpInjection": true,
-        "httpPushHooks": false,
-        "pushWebhooks": false,
-        "costTelemetry": "tokens_only",
+        "costTelemetry": "exact",
         "resumableWatchCursor": false
       }
     }

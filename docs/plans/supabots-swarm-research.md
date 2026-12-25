@@ -77,7 +77,7 @@ Built directly on top of Slice 1–5's `background_agents`, `background_agent_se
 
 ## 6. Suggested Rollout After Background Agents Slices 0–5 Land
 
-- **Phase A (Now — Local Development):** Use our new global `~/.agents/skills/swarm-orchestration` skill + `scripts/swarm_guard.py` (`check-overlap`, `receipt`, `merge-lock`) for all Antigravity engineering work.
+- **Phase A (Local Development Workflow):** Use isolated git worktrees, compile-time owned-path overlap checks, SHA-pinned verification receipts, and serialized merge-lock discipline during multi-agent engineering runs.
 - **Phase B (SupaBots v2.1 — Durable Swarm Graph + Guardrails):** Add `bot_swarms` / `bot_swarm_units` / `bot_swarm_board_events`, compile-time `ownedPathsOverlap`, serialized `merge-lock`, SHA-pinned receipts, and 2-strike failure-fingerprint circuit breaker.
 - **Phase C (SupaBots v2.2 — Captain Tools, Live Diff Watching & Competing Mode):** Expose the 7 minimal Captain tools, live worktree `file_claims` collision detection, `compete` + Judge mode, and CI/PR webhook bounce-back.
 - **Phase D (SupaBots v2.3 — Swarm UI & Stall Monitor):** Inline Capy worker list in chat, Mission Control Swarm View, and zero-token Postgres stall monitor.

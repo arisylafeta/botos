@@ -1,4 +1,5 @@
 {
+  "$schema": "../../agent.schema.json",
   "schemaVersion": 1,
   "id": "gemini-cli",
   "name": "Gemini CLI",
@@ -26,7 +27,11 @@
   "local": {
     "detect": {
       "binaries": ["gemini"],
-      "fallbackPaths": ["~/.local/bin/gemini", "/usr/local/bin/gemini"],
+      "fallbackPaths": [
+        "~/.bun/bin/gemini",
+        "~/.local/bin/gemini",
+        "/usr/local/bin/gemini"
+      ],
       "versionArgs": ["--version"],
       "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
       "authCheck": {
@@ -37,6 +42,7 @@
         ],
         "configFilesAny": [
           "~/.gemini/oauth_creds.json",
+          "~/.gemini/google_accounts.json",
           "~/.gemini/settings.json"
         ],
         "loginHint": "Run `gemini` once to authenticate with Google, or set GEMINI_API_KEY / Vertex AI."

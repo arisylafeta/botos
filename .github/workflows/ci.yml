@@ -47,6 +47,8 @@ jobs:
           tests/workspace.test.ts
           tests/bunfig-preload.test.ts
           server/tests/bunfig-preload.test.ts
+      - name: Background Agents 1-file registry check
+        run: bun run scripts/build-background-agents-registry.ts --check
       - name: API contract & client-boundary guardrails
         run: bun test api/
 
@@ -97,6 +99,14 @@ jobs:
           server/tests/broker-return-url-voice.test.ts
           server/tests/broker-unconfigured-voice.test.ts
           server/tests/voice-live-sideband.test.ts
+      - name: Run Background Agents unit & contract suites
+        run: >-
+          bun test
+          shared/background-agents/
+          server/tests/background-agents/drivers/
+          server/tests/background-agents/driver-wiring-and-ui-contract.test.ts
+          server/tests/background-agents/worktree-and-policy.test.ts
+          server/tests/agent-endpoint.test.ts
 
   tier1-typecheck-tests:
     name: Tier 1 (server tests typecheck baseline)
@@ -149,6 +159,7 @@ jobs:
           server/tests/chat/e2e-flow.integration.test.ts
           server/tests/voice/live-delegation.integration.test.ts
           server/tests/chat/headless-routines.integration.test.ts
+          server/tests/background-agents/bot-tools-and-prompt.test.ts
 
   avatars:
     name: Avatars (supabots-avatars npm package)

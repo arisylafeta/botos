@@ -9,6 +9,7 @@ Start with [How OpenBot works](how-openbot-works.md): what a Bot has, and where 
 - [The API spec](../api/README.md): the REST API in OpenAPI and the live channels in AsyncAPI, the client generated from them, and how to change them.
 - [API versions and compatibility](api-versioning.md): what counts as breaking, deprecation, the 12-month support window, minimum app versions, the launcher contract, the security floor, and what CI stops.
 - [Bots](coworkers.md): durable Bot profiles, conversations, visibility, deletion, and external AG-UI registration.
+- [Background Agents](background-agents.md): delegating long-running work to local coding CLIs and remote agent gateways (ACP, A2A, Hermes, OpenClaw, MCP callbacks), security boundaries, and the [1-file manifest registry](../shared/background-agents/README.md).
 - [Approvals](approvals.md): which actions a Bot asks before, the order that decides it, and what an admin can close.
 - [Routines](routines.md): the one list of routines, goals and check-ins, how the server fires them, and who they run as.
 - [Automatic Learning](automatic-learning.md): which Bots contribute conversations to a Learning container, and receive its published skills.

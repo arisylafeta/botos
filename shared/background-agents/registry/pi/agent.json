@@ -1,4 +1,5 @@
 {
+  "$schema": "../../agent.schema.json",
   "schemaVersion": 1,
   "id": "pi",
   "name": "External Pi",
@@ -27,12 +28,21 @@
   "local": {
     "detect": {
       "binaries": ["pi"],
-      "fallbackPaths": ["~/.local/bin/pi", "/usr/local/bin/pi"],
+      "fallbackPaths": [
+        "~/.bun/bin/pi",
+        "~/.local/bin/pi",
+        "/usr/local/bin/pi"
+      ],
       "versionArgs": ["--version"],
       "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
       "authCheck": {
         "configFilesAny": ["~/.pi/agent/auth.json"],
-        "envVarsAny": ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"],
+        "envVarsAny": [
+          "ANTHROPIC_API_KEY",
+          "OPENAI_API_KEY",
+          "GEMINI_API_KEY",
+          "OPENROUTER_API_KEY"
+        ],
         "loginHint": "Run `pi /login` in your terminal or configure provider keys in ~/.pi/agent/auth.json."
       },
       "installHints": {

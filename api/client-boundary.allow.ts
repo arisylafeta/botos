@@ -128,6 +128,26 @@ export const STAYS: { prefix: string; rule: Rule; why: string }[] = [
     why: "webhooks from GitHub and email, signed by their senders",
   },
   {
+    prefix: "/api/background-agents/mcp",
+    rule: "machine-credential",
+    why: "background agent MCP callback endpoint authenticated with connection or ephemeral session bearer token",
+  },
+  {
+    prefix: "/api/background-agents/hooks",
+    rule: "machine-credential",
+    why: "background agent HTTP push hooks authenticated with run-scoped bearer token and assertion",
+  },
+  {
+    prefix: "/api/background-agents/callbacks",
+    rule: "machine-credential",
+    why: "background agent webhook callbacks signed with per-connection webhook secret",
+  },
+  {
+    prefix: "/api/background-agents/desktop",
+    rule: "machine-credential",
+    why: "Desktop host outbox polling and event ingest for desktop_acp, authenticated with desktop host token",
+  },
+  {
     prefix: "/api/capabilities",
     rule: "before-sign-in",
     why: "released Desktop shells, 1.0.2 and 1.0.3, ask it when they start a newer installation",
@@ -311,6 +331,17 @@ export const ALLOWED: Allowed[] = [
     rule: "transport",
     why: "tells a link in a Bot's words that points at the server apart from a page of the app, so the browser opens it rather than the app's router; it calls nothing",
   },
+  ...[
+    "app/src/components/artifacts/renderers/artifact-renderer-host.tsx",
+    "app/src/components/artifacts/renderers/doc-pdf-renderer.tsx",
+  ].map(
+    (file): Allowed => ({
+      file,
+      what: "/api/",
+      rule: "transport",
+      why: "validates that a relative artifact document URL stays under /api/ without path traversal; it calls nothing",
+    }),
+  ),
   // Clients already released.
   {
     file: "shared/recorder-api.ts",
@@ -537,11 +568,11 @@ export const TEMPORARY: Temporary[] = [
   },
   {
     file: "app/src/lib/media/settings.ts",
-    what: "/api/media/settings",
+    what: /^\/api\/(media\/settings|providers\/keys\/\{\})$/,
     rule: "temporary",
-    why: "unified AI & Models provider status, Vault key write, and Image/Voice defaults before graduating to api/openapi.yaml",
+    why: "unified AI & Models provider status, Vault key write/delete, and Image/Voice defaults before graduating to api/openapi.yaml",
     until:
-      "promoting GET/PATCH /api/v2/organizations/{organizationId}/media-settings into api/openapi.yaml and switching app/src/lib/media/settings.ts to the generated client",
+      "promoting GET/PATCH /api/v2/organizations/{organizationId}/media-settings and provider key routes into api/openapi.yaml and switching app/src/lib/media/settings.ts to the generated client",
   },
   {
     file: "app/src/lib/notifications/push.ts",
@@ -598,5 +629,13 @@ export const TEMPORARY: Temporary[] = [
     why: "Bot Dock (Todos & Goals) REST read/create/patch endpoints before graduating /api/bots/{botId}/dock and /goal into api/openapi.yaml",
     until:
       "promoting /api/bots/{botId}/dock and /goal into api/openapi.yaml and switching app/src/lib/bot-dock/api.ts to the generated client",
+  },
+  {
+    file: "app/src/lib/background-agents/api.ts",
+    what: /^\/api\/(background-agents|bots\/\{\}\/background-agents)$/,
+    rule: "temporary",
+    why: "Background Agents management, registry, local CLI detect, sessions, bot grants, and SSE stream URLs before graduating into api/openapi.yaml",
+    until:
+      "promoting /api/background-agents/* and /api/bots/{botId}/background-agents into api/openapi.yaml and switching app/src/lib/background-agents/api.ts to the generated client",
   },
 ];

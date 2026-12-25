@@ -1,4 +1,5 @@
 {
+  "$schema": "../../agent.schema.json",
   "schemaVersion": 1,
   "id": "cursor-cli",
   "name": "Cursor CLI",
@@ -27,6 +28,9 @@
       "versionArgs": ["--version"],
       "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
       "authCheck": {
+        "commandArgs": ["status"],
+        "okExitCodes": [0],
+        "notLoggedInRegex": "\\bnot\\s+logged\\s+in\\b|\\bunauthenticated\\b",
         "envVarsAny": ["CURSOR_API_KEY"],
         "configFilesAny": ["~/.cursor/cli-config.json"],
         "loginHint": "Run `agent login` in your terminal, or configure a CURSOR_API_KEY."

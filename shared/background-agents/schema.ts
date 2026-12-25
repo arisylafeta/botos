@@ -22,7 +22,7 @@ export const BackgroundAgentDriverSchema = z.enum(BACKGROUND_AGENT_DRIVERS);
 export type BackgroundAgentDriverId = z.infer<
   typeof BackgroundAgentDriverSchema
 >;
-/** Alias matching brief/runtime naming. */
+/** Canonical Background Agent driver identifier. */
 export type BackgroundAgentDriver = BackgroundAgentDriverId;
 
 export const EXECUTION_LOCALITIES = [
@@ -275,26 +275,154 @@ export const HermesProfileSchema = z
   );
 
 /**
- * Server-secret environment variables that MUST NEVER appear in any subprocess `envAllowlist`.
- * Enforced in both schema validation and CI registry tests.
+ * Server-secret environment variables that MUST NEVER leak into any local or sandbox
+ * background-agent subprocess, even if explicitly requested in `envAllowlist` or `extras`.
+ * Enforced in schema validation, runtime env-guard, and CI registry tests.
  */
 export const BANNED_SUBPROCESS_ENV_VARS = [
+  // Database & cache credentials
   "DATABASE_URL",
+  "DIRECT_DATABASE_URL",
+  "POSTGRES_URL",
+  "POSTGRES_PASSWORD",
+  "PGPASSWORD",
+  "REDIS_URL",
+  // Auth, session, signing & encryption keys
   "KEY_ENCRYPTION_KEY",
+  "ENCRYPTION_KEY",
+  "CREDENTIAL_ENCRYPTION_KEY",
+  "CREDENTIALS_MASTER_KEY",
+  "MASTER_KEY",
+  "VAULT_KEY",
+  "VAULT_TOKEN",
+  "VAULT_MASTER_KEY",
   "BETTER_AUTH_SECRET",
+  "AUTH_SECRET",
+  "JWT_SECRET",
+  "SESSION_SECRET",
+  "COOKIE_SECRET",
+  "WEBHOOK_SIGNING_SECRET",
+  "CALLBACK_SIGNING_SECRET",
+  "WEB_BOT_AUTH_KEY",
+  // Internal platform & runtime tokens
   "AGENT_TOOL_TOKEN",
+  "MANAGED_AGENT_TOKEN",
+  "DESKTOP_HOST_TOKEN",
+  "INTERNAL_SERVICE_TOKEN",
+  "INTERNAL_API_SECRET",
   "WORKER_SHARED_SECRET",
+  "COMPUTER_TOKEN",
+  "SUPERVISOR_TOKEN",
+  "SCIM_BEARER_TOKEN",
+  "SCIM_BEARER_TOKEN_NEXT",
+  "OPENTAG_SHARED_SECRET",
+  // SupaBots platform secrets
+  "SUPABOTS_SECRET",
+  "SUPABOTS_MASTER_KEY",
+  "SUPABOTS_AUTH_SECRET",
+  "SUPABOTS_ENCRYPTION_KEY",
+  "SUPABOTS_INTERNAL_SECRET",
+  "SUPABOTS_DATABASE_URL",
+  "SUPABOTS_DESKTOP_HOST_TOKEN",
+  // Broker, intelligence, cloud & third-party server secrets
   "INTELLIGENCE_API_KEY",
+  "CPK_INTELLIGENCE_API_KEY",
+  "INTELLIGENCE_SERVICE_TOKEN",
+  "COPILOTKIT_LICENSE_TOKEN",
   "COMPOSIO_API_KEY",
   "ARCADE_API_KEY",
+  "AWS_SECRET_ACCESS_KEY",
+  "AWS_SESSION_TOKEN",
+  "R2_SECRET_ACCESS_KEY",
+  "GCP_SERVICE_ACCOUNT_KEY",
+  "GOOGLE_OAUTH_CLIENT_SECRET",
+  "MICROSOFT_OAUTH_CLIENT_SECRET",
+  "OKTA_OAUTH_CLIENT_SECRET",
+  "GITHUB_APP_CLIENT_SECRET",
+  "SLACK_BOT_TOKEN",
+  "SLACK_SIGNING_SECRET",
+  "STRIPE_SECRET_KEY",
+  "LANGFUSE_SECRET_KEY",
+  "TWILIO_AUTH_TOKEN",
+  "EXPO_ACCESS_TOKEN",
+] as const;
+
+/**
+ * Environment variable prefixes reserved for server infrastructure & secrets.
+ * Matched case-insensitively after trimming; ephemeral run-scoped callback variables
+ * listed in `SUBPROCESS_RUNTIME_CALLBACK_ENV_VARS` are explicitly excluded.
+ */
+export const BANNED_SUBPROCESS_ENV_PREFIXES = [
+  "SUPABOTS_",
+  "POSTGRES_",
+  "PG",
+  "DB_",
+  "REDIS_",
+  "VAULT_",
+  "KEY_ENCRYPTION_",
+  "BETTER_AUTH_",
+  "COMPOSIO_",
+  "ARCADE_",
+  "STRIPE_",
+  "GITHUB_APP_",
+  "SENTRY_",
+  "LANGFUSE_",
+  "SLACK_SIGNING_",
+  "TELEGRAM_BOT_",
+] as const;
+
+/**
+ * Environment variable suffixes reserved for secrets, credentials, and signing keys.
+ * Matched case-insensitively across all namespaces.
+ */
+export const BANNED_SUBPROCESS_ENV_SUFFIXES = [
+  "_SECRET",
+  "_PASSWORD",
+  "_PRIVATE_KEY",
+  "_DATABASE_URL",
+  "_SIGNING_SECRET",
+  "_ENCRYPTION_KEY",
+  "_MASTER_KEY",
+  "_SECRET_ACCESS_KEY",
+] as const;
+
+/**
+ * Ephemeral, per-run callback variables injected into local subprocesses by the
+ * runtime drivers (never deployment secrets).
+ */
+export const SUBPROCESS_RUNTIME_CALLBACK_ENV_VARS = [
+  "SUPABOTS_CALLBACK_URL",
+  "SUPABOTS_CALLBACK_TOKEN",
+  "SUPABOTS_HOOK_TOKEN",
+  "SUPABOTS_RUN_ASSERTION",
+  "SUPABOTS_SESSION_ID",
+  "SUPABOTS_RUN_ID",
 ] as const;
 
 const BANNED_ENV_SET = new Set<string>(
   BANNED_SUBPROCESS_ENV_VARS.map((name) => name.toUpperCase()),
 );
+const RUNTIME_CALLBACK_ENV_SET = new Set<string>(
+  SUBPROCESS_RUNTIME_CALLBACK_ENV_VARS.map((name) => name.toUpperCase()),
+);
 
+/**
+ * Case-insensitive check determining whether an environment variable name is a banned
+ * server secret that must never be exposed to a background-agent subprocess.
+ */
 export function isBannedSubprocessEnvVar(name: string): boolean {
-  return BANNED_ENV_SET.has(name.trim().toUpperCase());
+  const upper = name.trim().toUpperCase();
+  if (!upper) return true;
+  if (RUNTIME_CALLBACK_ENV_SET.has(upper)) return false;
+  if (BANNED_ENV_SET.has(upper)) return true;
+  if (upper.includes("_INTERNAL_")) return true;
+  for (const prefix of BANNED_SUBPROCESS_ENV_PREFIXES) {
+    if (upper.startsWith(prefix)) return true;
+  }
+  for (const suffix of BANNED_SUBPROCESS_ENV_SUFFIXES) {
+    if (upper.endsWith(suffix)) return true;
+  }
+  return false;
 }
 
 /**
@@ -368,6 +496,8 @@ export const LocalAuthCheckSchema = z.object({
   commandArgs: z.array(z.string()).optional(),
   okExitCodes: z.array(z.number().int()).optional(),
   okStdoutRegex: z.string().optional(),
+  notLoggedInRegex: z.string().optional(),
+  jsonLoggedInKeys: z.array(z.string().min(1)).optional(),
   envVarsAny: z.array(z.string().min(1)).optional(),
   configFilesAny: z.array(z.string().min(1)).optional(),
   loginHint: z.string().min(1),
@@ -383,9 +513,14 @@ export const LocalInstallHintsSchema = z.object({
 
 export const LocalJsonlConfigSchema = z.object({
   textPath: z.string().min(1).optional(),
+  thoughtPath: z.string().min(1).optional(),
   toolNamePath: z.string().min(1).optional(),
+  toolCallIdPath: z.string().min(1).optional(),
+  toolInputPath: z.string().min(1).optional(),
+  toolOutputPath: z.string().min(1).optional(),
   sessionIdPath: z.string().min(1).optional(),
   costPath: z.string().min(1).optional(),
+  costUsdPath: z.string().min(1).optional(),
   errorPath: z.string().min(1).optional(),
   doneCondition: z
     .object({
@@ -431,40 +566,59 @@ export const LocalManifestConfigSchema = z.object({
 });
 
 export const RemoteHttpEndpointSpecSchema = z.object({
-  health: z.object({
-    method: z.enum(["GET", "POST"]),
-    path: z.string().min(1),
-  }),
+  health: z
+    .object({
+      method: z.enum(["GET", "POST"]),
+      path: z.string().min(1),
+    })
+    .optional(),
   createRun: z.object({
-    method: z.literal("POST"),
+    method: z.enum(["POST", "PUT", "PATCH"]),
     path: z.string().min(1),
-    bodyTemplate: z.record(z.string(), z.unknown()),
+    bodyTemplate: z.record(z.string(), z.unknown()).optional(),
     runIdPath: z.string().min(1),
+    sessionIdPath: z.string().min(1).optional(),
   }),
   getRun: z.object({
-    method: z.literal("GET"),
+    method: z.enum(["GET", "POST"]),
     path: z.string().min(1),
     statusPath: z.string().min(1),
     statusMap: z.record(z.string(), z.string()),
     summaryPath: z.string().min(1).optional(),
+    outputPath: z.string().min(1).optional(),
     prUrlPath: z.string().min(1).optional(),
+    errorPath: z.string().min(1).optional(),
   }),
   streamEvents: z
     .object({
       path: z.string().min(1),
-      format: z.enum(["sse", "ndjson"]),
+      format: z.enum(["sse", "ndjson"]).optional(),
     })
     .optional(),
   steerRun: z
     .object({
-      method: z.literal("POST"),
+      method: z.enum(["POST", "PUT", "PATCH"]),
       path: z.string().min(1),
-      bodyTemplate: z.record(z.string(), z.unknown()),
+      bodyTemplate: z.record(z.string(), z.unknown()).optional(),
+    })
+    .optional(),
+  respondInput: z
+    .object({
+      method: z.enum(["POST", "PUT", "PATCH"]),
+      path: z.string().min(1),
+      bodyTemplate: z.record(z.string(), z.unknown()).optional(),
+    })
+    .optional(),
+  resolvePermission: z
+    .object({
+      method: z.enum(["POST", "PUT", "PATCH"]),
+      path: z.string().min(1),
+      bodyTemplate: z.record(z.string(), z.unknown()).optional(),
     })
     .optional(),
   cancelRun: z
     .object({
-      method: z.enum(["POST", "DELETE"]),
+      method: z.enum(["POST", "PUT", "PATCH", "DELETE"]),
       path: z.string().min(1),
     })
     .optional(),
@@ -603,6 +757,17 @@ export const BackgroundAgentCommandConfigSchema = z.object({
   allowedWorkspaces: z.array(z.string().min(1)).optional(),
   defaultWorkspace: z.string().min(1).optional(),
   worktreeEnabled: z.boolean().optional(),
+  acpAdapterPackage: z.string().min(1).max(256).optional(),
+  manifestId: BackgroundAgentSlugSchema.optional(),
+  sandboxContainerId: z.string().min(1).max(128).optional(),
+  promptMode: z
+    .enum(["arg-flag", "positional", "stdin", "template"])
+    .optional(),
+  promptFlag: z.string().min(1).max(64).optional(),
+  resumeArgs: z.array(z.string()).optional(),
+  cancelSignal: z.enum(["acp_cancel", "SIGINT", "SIGTERM"]).optional(),
+  versionArgs: z.array(z.string()).optional(),
+  jsonl: LocalJsonlConfigSchema.optional(),
   envAllowlist: z
     .array(z.string().min(1))
     .superRefine((vars, ctx) => {
@@ -667,6 +832,10 @@ export const BackgroundAgentRemoteConfigSchema = z.object({
       "customHeaders may contain at most 32 entries.",
     )
     .optional(),
+  pollIntervalMs: z.number().int().min(250).max(300_000).optional(),
+  authHeaderName: HttpHeaderNameSchema.optional(),
+  authPrefix: z.string().max(64).optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
   endpoints: RemoteHttpEndpointSpecSchema.optional(),
 });
 export type BackgroundAgentRemoteConfig = z.infer<
@@ -684,6 +853,9 @@ export const BackgroundAgentLimitsConfigSchema = z.object({
   maxWakeupsPerSession: z.number().int().min(1).max(100).default(10),
   maxCallbacksPerMinute: z.number().int().min(1).max(600).default(30),
   maxDepth: z.number().int().min(1).max(10).default(3),
+  botGrantPolicies: z
+    .record(z.string().min(1), z.enum(["auto", "ask"]))
+    .optional(),
 });
 export type BackgroundAgentLimitsConfig = z.infer<
   typeof BackgroundAgentLimitsConfigSchema
@@ -781,4 +953,29 @@ export function parseOrAdaptBackgroundAgentManifest(
     };
   }
   return { ok: true, manifest: validated.data, adaptedFromAcp: true };
+}
+
+/**
+ * Generates the deterministic JSON Schema (Draft 2020-12) for 1-file Background Agent
+ * manifests (`shared/background-agents/agent.schema.json`).
+ */
+export function getBackgroundAgentManifestJsonSchema(): Record<
+  string,
+  unknown
+> {
+  const { $schema: _ignored, ...rest } = z.toJSONSchema(
+    BackgroundAgentManifestSchema,
+    {
+      target: "draft-2020-12",
+      unrepresentable: "any",
+    },
+  ) as Record<string, unknown>;
+  return {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "https://supabots.dev/schemas/background-agent/v1.json",
+    title: "SupaBots Background Agent Manifest v1",
+    description:
+      "Schema for 1-file Background Agent manifests under shared/background-agents/registry/<id>/agent.json.",
+    ...rest,
+  };
 }

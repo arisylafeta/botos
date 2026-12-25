@@ -68,8 +68,10 @@ export function createInMemoryBotGoalsStore(): BotGoalsStore {
     },
 
     async createForOwner(input) {
+      const now = new Date().toISOString();
       const snapshot: GoalSnapshot = {
         id: randomUUID(),
+        botId: input.botId,
         title: redactSecrets(input.goal.title.trim()).slice(
           0,
           BOT_DOCK_LIMITS.maxGoalTitleChars,
@@ -77,9 +79,9 @@ export function createInMemoryBotGoalsStore(): BotGoalsStore {
         status: "active",
         turns_used: 0,
         max_turns: input.goal.maxTurns ?? BOT_DOCK_LIMITS.defaultGoalTurns,
-        last_verdict: null,
+        last_verdict: undefined,
         last_reason: "",
-        paused_reason: null,
+        paused_reason: undefined,
         contract: emptyContract({
           outcome: input.goal.outcome,
           verification: input.goal.verification,
@@ -93,8 +95,10 @@ export function createInMemoryBotGoalsStore(): BotGoalsStore {
           )
           .filter(Boolean)
           .slice(0, BOT_DOCK_LIMITS.maxSubgoals),
-        gate: null,
+        gates: [],
         wait_barrier: null,
+        createdAt: now,
+        updatedAt: now,
       };
       byKey.set(`${input.userId}:${input.botId}`, snapshot);
       return { ...snapshot };
@@ -109,6 +113,7 @@ export function createInMemoryBotGoalsStore(): BotGoalsStore {
       const next: GoalSnapshot = {
         ...current,
         subgoals: [...current.subgoals],
+        updatedAt: new Date().toISOString(),
       };
       switch (patch.action) {
         case "goal.pause":
@@ -119,7 +124,7 @@ export function createInMemoryBotGoalsStore(): BotGoalsStore {
           break;
         case "goal.resume":
           next.status = "active";
-          next.paused_reason = null;
+          next.paused_reason = undefined;
           next.wait_barrier = null;
           if (patch.maxTurns !== undefined) {
             next.max_turns = Math.max(next.turns_used + 1, patch.maxTurns);
@@ -138,7 +143,7 @@ export function createInMemoryBotGoalsStore(): BotGoalsStore {
           next.wait_barrier = null;
           if (next.status === "paused") {
             next.status = "active";
-            next.paused_reason = null;
+            next.paused_reason = undefined;
           }
           break;
         case "subgoal.add":
@@ -179,7 +184,7 @@ export function createInMemoryBotGoalsStore(): BotGoalsStore {
           status: outcome.status,
           last_verdict:
             outcome.lastVerdict !== undefined
-              ? outcome.lastVerdict
+              ? (outcome.lastVerdict ?? undefined)
               : current.last_verdict,
           last_reason:
             outcome.lastReason !== undefined
@@ -188,13 +193,14 @@ export function createInMemoryBotGoalsStore(): BotGoalsStore {
           paused_reason:
             outcome.pausedReason !== undefined
               ? outcome.pausedReason === null
-                ? null
+                ? undefined
                 : redactSecrets(outcome.pausedReason).slice(0, 400)
               : current.paused_reason,
           wait_barrier:
             outcome.waitBarrier !== undefined
               ? outcome.waitBarrier
               : current.wait_barrier,
+          updatedAt: new Date().toISOString(),
         };
         byKey.set(key, next);
         return { ...next };

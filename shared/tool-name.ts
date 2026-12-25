@@ -579,6 +579,18 @@ const OWN_TOOLS: Record<string, OwnTool> = {
   // Bringing someone else in.
   ask_person: { running: "Asking you", done: "Asked you" },
   message_bot: { running: "Asking another Bot", done: "Asked another Bot" },
+  message_background_agent: {
+    running: "Messaging a background agent",
+    done: "Messaged a background agent",
+  },
+  check_background_agent: {
+    running: "Checking a background agent",
+    done: "Checked a background agent",
+  },
+  cancel_background_agent: {
+    running: "Cancelling a background agent",
+    done: "Cancelled a background agent",
+  },
   run_subagent: { running: "Working on a subtask", done: "Ran a subtask" },
   delegate_subagent: {
     running: "Delegating",
@@ -858,6 +870,18 @@ const OWN_TOOLS: Record<string, OwnTool> = {
   start_bot_goal: {
     running: "Starting a goal",
     done: "Started a goal",
+  },
+  propose_action_card: {
+    running: "Proposing an action card",
+    done: "Proposed an action card",
+  },
+  update_action_card: {
+    running: "Updating an action card",
+    done: "Updated an action card",
+  },
+  todo_list: {
+    running: "Updating the task list",
+    done: "Updated the task list",
   },
 };
 

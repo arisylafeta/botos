@@ -1,4 +1,5 @@
 {
+  "$schema": "../../agent.schema.json",
   "schemaVersion": 1,
   "id": "hermes",
   "name": "Hermes Agent",
@@ -23,7 +24,12 @@
       "versionArgs": ["--version"],
       "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
       "authCheck": {
-        "configFilesAny": ["~/.hermes/config.yaml"],
+        "envVarsAny": [
+          "OPENROUTER_API_KEY",
+          "ANTHROPIC_API_KEY",
+          "OPENAI_API_KEY"
+        ],
+        "configFilesAny": ["~/.hermes/.env", "~/.hermes/config.yaml"],
         "loginHint": "Configure Hermes via `hermes setup` or point to a remote Hermes Gateway URL + API_SERVER_KEY."
       },
       "installHints": {

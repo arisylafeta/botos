@@ -1,4 +1,5 @@
 {
+  "$schema": "../../agent.schema.json",
   "schemaVersion": 1,
   "id": "openclaw",
   "name": "OpenClaw",
@@ -22,6 +23,13 @@
       "fallbackPaths": ["~/.local/bin/openclaw", "/usr/local/bin/openclaw"],
       "versionArgs": ["--version"],
       "versionRegex": "([0-9]+\\.[0-9]+\\.[0-9]+)",
+      "authCheck": {
+        "configFilesAny": [
+          "~/.openclaw/openclaw.json",
+          "~/.openclaw/config.json"
+        ],
+        "loginHint": "Run `openclaw status` or connect to your OpenClaw Gateway (`ws://127.0.0.1:18789`)."
+      },
       "installHints": {
         "docsUrl": "https://github.com/openclaw/openclaw"
       }

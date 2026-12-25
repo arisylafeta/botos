@@ -24,8 +24,10 @@ licence token, or closed image.
   - Ollama and other OpenAI-compatible endpoints
 - **Postgres 17 with pgvector** for everything that persists: users, Bots, threads, messages,
   memory and routines.
-- **Optional extras:** an `agent-computer` sandbox (a browser and shell for Bots), external AG-UI
-  agents by URL, and the desktop (Tauri), mobile (Expo) and browser-extension clients.
+- **Optional extras:** [Background Agents](docs/background-agents.md) (supervise local coding CLIs
+  like Claude Code, Codex, Antigravity, Pi, OpenCode, Gemini CLI, Goose, or remote Hermes/OpenClaw/A2A
+  gateways), an `agent-computer` sandbox (a browser and shell for Bots), external AG-UI agents by URL,
+  and the desktop (Tauri), mobile (Expo) and browser-extension clients.
 
 ## Quick start
 
@@ -88,6 +90,8 @@ Settings come from environment variables. The common ones:
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | OpenAI, or any OpenAI-compatible endpoint |
 | `OPENROUTER_API_KEY` | OpenRouter |
 | `OLLAMA_BASE_URL` | Local Ollama (default `http://127.0.0.1:11434/v1`) |
+| `SUPABOTS_BACKGROUND_AGENTS_ENABLED` | Enable Background Agents (`true` in `personal`, `false` in `team`) |
+| `SUPABOTS_ALLOW_LOCAL_BACKGROUND_AGENTS` | Allow local host CLI detection/spawning (`true` in `personal`, `false` in `team`) |
 
 The generic names still work: `BOT_PROVIDER`, `BOT_MODEL` and
 `PORT`/`SERVER_PORT`. If both are set, the `SUPABOTS_*` name wins. The full reference is
@@ -147,6 +151,8 @@ changes from upstream still merge cleanly.
 - [docs/configuration.md](docs/configuration.md): every setting
 - [docs/deployment.md](docs/deployment.md): sizing and production notes
 - [docs/architecture.md](docs/architecture.md): how the pieces fit
+- [docs/background-agents.md](docs/background-agents.md): Background Agents architecture, protocols, security & setup
+- [shared/background-agents/README.md](shared/background-agents/README.md): add a Background Agent in 1 file
 
 ## License and attribution
 
