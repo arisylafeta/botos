@@ -64,7 +64,7 @@ export function InstalledSkillCard({
       <div
         className={cn(
           CARD_BASE,
-          "hover:border-border/80 has-[[data-row-link]:active]:bg-surface-pressed has-[[data-row-link]:hover]:bg-surface-hover/50",
+          "hover:border-border/80 has-[[data-row-link]:active]:bg-[color-mix(in_oklab,var(--card)_90%,var(--foreground))] has-[[data-row-link]:hover]:bg-[color-mix(in_oklab,var(--card)_94%,var(--foreground))]",
         )}
         data-installed-skill={skill.slug}
       >
@@ -135,7 +135,7 @@ export function InstalledSkillCard({
         {...paths.skill(skill.slug)}
         className={cn(
           CARD_BASE,
-          "liquid-focus hover:border-border/80 hover:bg-surface-hover/50 active:bg-surface-pressed",
+          "liquid-focus hover:border-border/80 hover:bg-[color-mix(in_oklab,var(--card)_94%,var(--foreground))] active:bg-[color-mix(in_oklab,var(--card)_90%,var(--foreground))]",
         )}
         data-installed-skill={skill.slug}
       >

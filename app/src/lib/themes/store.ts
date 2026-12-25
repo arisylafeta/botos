@@ -3,7 +3,6 @@ import {
   BUILT_IN_IDS,
   BUILT_IN_THEME_PACKS,
   findBuiltInPack,
-  LEGACY_THEME_ID_MAP,
 } from "./built-in";
 import {
   type BotOSThemePack,
@@ -105,7 +104,7 @@ export function resolvePack(
   customPacks: readonly BotOSThemePack[],
 ): BotOSThemePack | null {
   if (!id) return null;
-  return findBuiltInPack(id) ?? customPacks.find((p) => p.id === id) ?? null;
+  return customPacks.find((p) => p.id === id) ?? findBuiltInPack(id) ?? null;
 }
 
 /** A slug from a name, made unique against built-ins and the other custom packs. */
@@ -160,8 +159,7 @@ export function resolveActivePackId(
   customPacks: readonly BotOSThemePack[],
 ): string | null {
   if (!storedId) return null;
-  const canonicalId = LEGACY_THEME_ID_MAP[storedId] ?? storedId;
-  return resolvePack(canonicalId, customPacks) ? canonicalId : null;
+  return resolvePack(storedId, customPacks)?.id ?? null;
 }
 
 export function readState(): ThemePackState {

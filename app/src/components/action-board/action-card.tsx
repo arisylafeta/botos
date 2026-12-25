@@ -179,7 +179,12 @@ function DataRowItem({
       )}
 
       {expandable ? (
-        <div className="ab-accordion" data-open={isOpen}>
+        <div
+          aria-hidden={!isOpen}
+          className="ab-accordion"
+          data-open={isOpen}
+          inert={!isOpen}
+        >
           <div className="ab-accordion-inner">
             <div className="mx-1.5 mt-0.5 mb-2 flex flex-col gap-2 sm:ml-[74px]">
               {row.details && row.details.length > 0 ? (
@@ -400,7 +405,7 @@ function PreviewBlock({
         </div>
         {channelId && onOpenChat ? (
           <button
-            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--glass-hairline)] bg-background/80 px-2.5 text-[12px] font-medium text-foreground transition-colors hover:bg-secondary"
+            className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--glass-hairline)] bg-background/80 px-2.5 text-[12px] font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:min-h-11"
             onClick={() => onOpenChat(channelId)}
             type="button"
           >

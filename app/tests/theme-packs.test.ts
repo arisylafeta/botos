@@ -37,6 +37,7 @@ import {
   parseMotionLevel,
   readState,
   removeCustomPack,
+  resolveActivePackId,
   resolvePack,
   uniquePackId,
   upsertCustomPack,
@@ -140,6 +141,19 @@ describe("built-in theme packs", () => {
         value: prevWindow,
       });
     }
+  });
+
+  test("custom pack with a retired built-in ID takes precedence over legacy alias map", () => {
+    const customTokyo = {
+      ...alpineDither,
+      id: "tokyo-night",
+      name: "Tokyo Night",
+      author: "Custom",
+    };
+    expect(resolvePack("tokyo-night", [customTokyo])?.name).toBe("Tokyo Night");
+    expect(resolveActivePackId("tokyo-night", [customTokyo])).toBe(
+      "tokyo-night",
+    );
   });
 
   test("exports each of the 7 curated packs with its expected engine and colorway", () => {
