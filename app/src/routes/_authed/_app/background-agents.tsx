@@ -18,10 +18,29 @@ function parseSubTab(raw: unknown): BackgroundAgentsSubTab | undefined {
 
 function BackgroundAgentsRouteComponent() {
   const { tab, add } = Route.useSearch();
+  const navigate = Route.useNavigate();
   return (
     <BackgroundAgentsPage
       initialAddOpen={Boolean(add)}
       initialTab={tab ?? "agents"}
+      onAddOpenChange={(open) => {
+        void navigate({
+          search: (prev) => ({
+            ...prev,
+            add: open ? true : undefined,
+          }),
+          replace: true,
+        });
+      }}
+      onTabChange={(nextTab) => {
+        void navigate({
+          search: (prev) => ({
+            ...prev,
+            tab: nextTab === "agents" ? undefined : nextTab,
+          }),
+          replace: true,
+        });
+      }}
     />
   );
 }

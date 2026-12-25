@@ -24,7 +24,7 @@ const PILL_TONES: Record<BgTone, string> = {
   neutral:
     "bg-[color-mix(in_oklab,var(--foreground)_7%,transparent)] text-muted-foreground",
   accent:
-    "bg-[color-mix(in_srgb,var(--ring)_14%,transparent)] text-[#1668cc] dark:bg-[color-mix(in_srgb,var(--ring)_18%,transparent)] dark:text-[#74b4ff]",
+    "bg-[color-mix(in_oklab,var(--ring)_14%,transparent)] text-[color-mix(in_oklab,var(--ring)_76%,var(--foreground))] dark:bg-[color-mix(in_oklab,var(--ring)_18%,transparent)] dark:text-[color-mix(in_oklab,var(--ring)_78%,white)]",
   success:
     "bg-[color-mix(in_oklab,var(--success)_13%,transparent)] text-[color-mix(in_oklab,var(--success)_74%,var(--foreground))] dark:text-success",
   warning:
@@ -184,7 +184,7 @@ export function AgentMarkPlate({
       <span
         aria-hidden="true"
         className={cn(
-          "grid shrink-0 place-items-center border border-black/[0.08] bg-white text-[#111114] shadow-[0_1px_2px_rgb(0_0_0/0.06)]",
+          "grid shrink-0 place-items-center border border-black/[0.08] bg-white text-primary shadow-[0_1px_2px_rgb(0_0_0/0.06)] dark:text-primary-foreground",
           spec.box,
           className,
         )}

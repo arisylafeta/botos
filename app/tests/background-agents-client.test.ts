@@ -11,6 +11,7 @@ import {
   listBotBackgroundAgents,
   probeBackgroundAgent,
   revokeBotBackgroundAgent,
+  rotateBackgroundAgentToken,
   sendBackgroundAgentSessionAction,
   validateBackgroundAgentManifest,
   validateHermesProfile,
@@ -145,6 +146,40 @@ describe("background-agents API client resilience & endpoints", () => {
       "/api/background-agents/bga_legacy/probe",
       "/api/background-agents/bga_legacy/test",
     ]);
+  });
+
+  test("normalizes Slice 1 { callbackToken } and { webhookSecret } payloads on rotateBackgroundAgentToken", async () => {
+    mockFetch((_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as {
+        target?: string;
+      };
+      if (body.target === "webhook_secret") {
+        return Response.json({
+          webhookSecret: "whsec_rotated_456",
+          issuedAt: "2026-12-25T20:15:00.000Z",
+        });
+      }
+      return Response.json({
+        callbackToken: "obot_bga_rotated_123",
+        issuedAt: "2026-12-25T20:15:00.000Z",
+      });
+    });
+
+    const cb = await rotateBackgroundAgentToken("bga_1", {
+      action: "rotate",
+      target: "callback_token",
+    });
+    expect(cb.token).toBe("obot_bga_rotated_123");
+    expect(cb.callbackToken).toBe("obot_bga_rotated_123");
+    expect(cb.issuedAt).toBe("2026-12-25T20:15:00.000Z");
+
+    const wh = await rotateBackgroundAgentToken("bga_1", {
+      action: "rotate",
+      target: "webhook_secret",
+    });
+    expect(wh.token).toBe("whsec_rotated_456");
+    expect(wh.webhookSecret).toBe("whsec_rotated_456");
+    expect(wh.issuedAt).toBe("2026-12-25T20:15:00.000Z");
   });
 });
 

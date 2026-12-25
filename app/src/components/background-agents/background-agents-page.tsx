@@ -1,19 +1,23 @@
-import { IconPlus } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { IconCopy, IconKey, IconPlus } from "@tabler/icons-react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { SurfaceCard } from "@/components/layout/page-parts";
 import { PageShell } from "@/components/layout/page-shell";
 import {
   PrimaryButton,
   SearchField,
+  SecondaryGlassButton,
   SegmentedTabs,
   useConfirm,
 } from "@/components/liquid";
+import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import {
   type BackgroundAgent,
   type BackgroundAgentManifest,
   type BackgroundAgentSession,
+  backgroundAgentGrantsQueryOptions,
   backgroundAgentRegistryQueryOptions,
   backgroundAgentSessionsQueryOptions,
   backgroundAgentsQueryOptions,
@@ -46,12 +50,87 @@ import {
   AgentsTab,
   type LocalityFilter,
 } from "./agents-tab";
+import { formatCostUsd } from "./bg-parts";
 import type { GrantableBot } from "./bot-grants-popover";
 import { ConfigureAgentSheet } from "./configure-agent-sheet";
 import { MissionControlTab } from "./mission-control-tab";
 import { RegistryTab } from "./registry-tab";
 
 export type BackgroundAgentsSubTab = "agents" | "runs" | "registry";
+
+export interface RotatedTokenBanner {
+  agentId: string;
+  agentName: string;
+  token: string;
+}
+
+/**
+ * Hydrates per-agent Bot grants and derives live session counts / active-run badges onto raw
+ * `BackgroundAgent` DTOs returned by `GET /api/background-agents`.
+ */
+export function enrichBackgroundAgents(
+  rawAgents: readonly BackgroundAgent[],
+  grantsByAgentId: ReadonlyMap<string, readonly string[]>,
+  sessions: readonly BackgroundAgentSession[],
+  bots: readonly GrantableBot[],
+): BackgroundAgent[] {
+  const botNameById = new Map(bots.map((b) => [b.id, b.name]));
+  return rawAgents.map((agent) => {
+    const hydratedGrants =
+      agent.grantedBotIds !== undefined
+        ? agent.grantedBotIds
+        : [...(grantsByAgentId.get(agent.id) ?? [])];
+
+    const activeForAgent = sessions.filter(
+      (s) =>
+        s.backgroundAgentId === agent.id &&
+        (isActiveBackgroundSession(s) || isNeedsDecisionSession(s)),
+    );
+    const activeRuns =
+      agent.activeRuns !== undefined ? agent.activeRuns : activeForAgent.length;
+
+    let liveRun = agent.liveRun;
+    if (liveRun === undefined) {
+      const top =
+        activeForAgent.find((s) => isNeedsDecisionSession(s)) ??
+        activeForAgent[0] ??
+        null;
+      if (top) {
+        const needsDecision = isNeedsDecisionSession(top);
+        const botName = top.botName ?? botNameById.get(top.botId) ?? null;
+        const costLabel =
+          top.totalCostUsdMicros > 0
+            ? formatCostUsd(top.totalCostUsdMicros)
+            : null;
+        const suffix = needsDecision
+          ? top.pendingDecision?.kind === "permission" ||
+            top.pendingDecision?.kind === "exec_approval"
+            ? "Needs approval"
+            : "Needs reply"
+          : costLabel;
+        const label = [top.title || top.id, botName, suffix]
+          .filter(Boolean)
+          .join(" · ");
+        const tone: "accent" | "warning" | "danger" =
+          top.pendingDecision?.tone ?? (needsDecision ? "warning" : "accent");
+        liveRun = {
+          sessionId: top.id,
+          label,
+          tone,
+        };
+      } else {
+        liveRun = null;
+      }
+    }
+
+    return {
+      ...agent,
+      grantedBotIds: hydratedGrants,
+      activeRuns,
+      liveRun,
+    };
+  });
+}
 
 export interface BackgroundAgentsViewProps {
   agents: readonly BackgroundAgent[];
@@ -62,6 +141,10 @@ export interface BackgroundAgentsViewProps {
   edition?: "personal" | "team";
   initialTab?: BackgroundAgentsSubTab;
   initialAddOpen?: boolean;
+  onTabChange?: (tab: BackgroundAgentsSubTab) => void;
+  onAddOpenChange?: (open: boolean) => void;
+  rotatedToken?: RotatedTokenBanner | null;
+  onDismissRotatedToken?: () => void;
   probeFeedback?: Record<string, AgentProbeFeedback | undefined>;
   rescanningLocal?: boolean;
   enablingLocalIds?: ReadonlySet<string>;
@@ -102,6 +185,10 @@ export function BackgroundAgentsView({
   edition = "personal",
   initialTab = "agents",
   initialAddOpen = false,
+  onTabChange,
+  onAddOpenChange,
+  rotatedToken = null,
+  onDismissRotatedToken,
   probeFeedback = {},
   rescanningLocal = false,
   enablingLocalIds,
@@ -138,6 +225,24 @@ export function BackgroundAgentsView({
   >(null);
   const [configAgentId, setConfigAgentId] = useState<string | null>(null);
 
+  useEffect(() => {
+    setSubTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    setAddSheetOpen(initialAddOpen);
+  }, [initialAddOpen]);
+
+  const handleSubTabChange = (next: BackgroundAgentsSubTab) => {
+    setSubTab(next);
+    onTabChange?.(next);
+  };
+
+  const handleAddSheetOpenChange = (next: boolean) => {
+    setAddSheetOpen(next);
+    onAddOpenChange?.(next);
+  };
+
   const activeRunsCount = useMemo(
     () =>
       sessions.filter(
@@ -157,7 +262,7 @@ export function BackgroundAgentsView({
   ) => {
     setAddSheetTab(targetTab);
     setPreloadedManifestJson(manifestJson);
-    setAddSheetOpen(true);
+    handleAddSheetOpenChange(true);
   };
 
   return (
@@ -186,7 +291,7 @@ export function BackgroundAgentsView({
         />
         <SegmentedTabs
           aria-label="Background Agents sections"
-          onValueChange={setSubTab}
+          onValueChange={handleSubTabChange}
           options={[
             { value: "agents", label: "Agents", count: agents.length },
             { value: "runs", label: "Active runs", count: activeRunsCount },
@@ -196,6 +301,64 @@ export function BackgroundAgentsView({
           value={subTab}
         />
       </div>
+
+      {rotatedToken && configAgent?.id !== rotatedToken.agentId ? (
+        <SurfaceCard
+          className="mt-4 flex flex-col gap-2 border-success/30 bg-[color-mix(in_oklab,var(--success)_9%,transparent)] p-3.5"
+          data-slot="rotated-token-banner"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[12.5px] text-foreground">
+              <IconKey className="size-3.5 text-success" stroke={1.9} />
+              New one-time callback token for {rotatedToken.agentName}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <SecondaryGlassButton
+                className="h-7 px-2.5 text-[11.5px]"
+                icon={<IconCopy className="size-3" />}
+                onClick={() => {
+                  if (
+                    typeof navigator !== "undefined" &&
+                    navigator.clipboard?.writeText
+                  ) {
+                    void navigator.clipboard
+                      .writeText(rotatedToken.token)
+                      .then(() =>
+                        toast.add({
+                          title: "Copied callback token",
+                          type: "info",
+                        }),
+                      )
+                      .catch(() =>
+                        toast.add({
+                          title: "Copy the token manually from the box",
+                          type: "info",
+                        }),
+                      );
+                  }
+                }}
+                size="sm"
+              >
+                Copy token
+              </SecondaryGlassButton>
+              {onDismissRotatedToken ? (
+                <Button
+                  className="h-7 px-2 text-[11.5px] text-muted-foreground"
+                  onClick={onDismissRotatedToken}
+                  size="xs"
+                  type="button"
+                  variant="ghost"
+                >
+                  Dismiss
+                </Button>
+              ) : null}
+            </div>
+          </div>
+          <code className="block break-all rounded-[8px] border border-hairline bg-background px-2.5 py-1.5 font-mono text-[11.5px] text-foreground select-all">
+            {rotatedToken.token}
+          </code>
+        </SurfaceCard>
+      ) : null}
 
       {subTab === "agents" ? (
         <AgentsTab
@@ -210,7 +373,7 @@ export function BackgroundAgentsView({
           onDeleteAgent={(agent) => void onDeleteAgent(agent)}
           onEnableLocalAllReady={onEnableLocalAllReady}
           onEnableLocalOne={onEnableLocalOne}
-          onJumpToRuns={() => setSubTab("runs")}
+          onJumpToRuns={() => handleSubTabChange("runs")}
           onLocalityFilterChange={setLocalityFilter}
           onOpenAddSheet={() => openAddSheet("local", null)}
           onRescanLocal={onRescanLocal}
@@ -257,7 +420,7 @@ export function BackgroundAgentsView({
         initialManifestJson={preloadedManifestJson}
         initialTab={addSheetTab}
         onCreateAgent={onCreateAgent}
-        onOpenChange={setAddSheetOpen}
+        onOpenChange={handleAddSheetOpenChange}
         onProbeDraft={onProbeDraft}
         onRescanLocal={onRescanLocal}
         open={addSheetOpen}
@@ -276,6 +439,7 @@ export function BackgroundAgentsView({
           await onDeleteAgent(agent);
           setConfigAgentId(null);
         }}
+        onDismissRotatedToken={onDismissRotatedToken}
         onOpenChange={(next) => {
           if (!next) setConfigAgentId(null);
         }}
@@ -283,6 +447,11 @@ export function BackgroundAgentsView({
         onSave={onSaveAgent}
         onToggleBotGrant={onToggleBotGrant}
         open={configAgent !== null}
+        rotatedToken={
+          rotatedToken && configAgent && rotatedToken.agentId === configAgent.id
+            ? rotatedToken.token
+            : null
+        }
         rotatingToken={rotatingToken}
         saving={savingConfig}
       />
@@ -296,9 +465,13 @@ export function BackgroundAgentsView({
 export function BackgroundAgentsPage({
   initialTab = "agents",
   initialAddOpen = false,
+  onTabChange,
+  onAddOpenChange,
 }: {
   initialTab?: BackgroundAgentsSubTab;
   initialAddOpen?: boolean;
+  onTabChange?: (tab: BackgroundAgentsSubTab) => void;
+  onAddOpenChange?: (open: boolean) => void;
 }) {
   useBackgroundAgentStream(true);
 
@@ -336,9 +509,18 @@ export function BackgroundAgentsPage({
   const [upstreamManifests, setUpstreamManifests] = useState<
     BackgroundAgentManifest[]
   >([]);
+  const [rotatedToken, setRotatedToken] = useState<RotatedTokenBanner | null>(
+    null,
+  );
 
   const edition = capabilities?.edition === "team" ? "team" : "personal";
-  const agents = agentsQuery.data?.agents ?? [];
+  const rawAgents = agentsQuery.data?.agents ?? [];
+  const grantQueries = useQueries({
+    queries: rawAgents.map((agent) => ({
+      ...backgroundAgentGrantsQueryOptions(agent.id),
+      enabled: agent.grantedBotIds === undefined,
+    })),
+  });
   const detected =
     detectedQuery.data?.detected ?? agentsQuery.data?.detected ?? [];
   const sessions = sessionsQuery.data?.sessions ?? [];
@@ -363,6 +545,26 @@ export function BackgroundAgentsPage({
         avatarDesign: b.avatarDesign ?? null,
       })),
     [botsQuery.data],
+  );
+
+  const grantsByAgentId = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (let idx = 0; idx < rawAgents.length; idx += 1) {
+      const agent = rawAgents[idx];
+      const grantData = grantQueries[idx]?.data;
+      if (agent && Array.isArray(grantData)) {
+        map.set(
+          agent.id,
+          grantData.map((g) => g.botId),
+        );
+      }
+    }
+    return map;
+  }, [rawAgents, grantQueries]);
+
+  const agents = useMemo(
+    () => enrichBackgroundAgents(rawAgents, grantsByAgentId, sessions, bots),
+    [rawAgents, grantsByAgentId, sessions, bots],
   );
 
   const handleEnableBinary = async (binary: DetectedLocalAgent) => {
@@ -546,15 +748,38 @@ export function BackgroundAgentsPage({
       { id: agent.id, action: "rotate", target: "callback_token" },
       {
         onSuccess: (res) => {
-          if (
-            res.token &&
-            typeof navigator !== "undefined" &&
-            navigator.clipboard?.writeText
-          ) {
-            void navigator.clipboard.writeText(res.token).catch(() => {});
+          const secret = res.token ?? res.callbackToken ?? res.webhookSecret;
+          if (secret) {
+            setRotatedToken({
+              agentId: agent.id,
+              agentName: agent.name,
+              token: secret,
+            });
+            if (
+              typeof navigator !== "undefined" &&
+              navigator.clipboard?.writeText
+            ) {
+              void navigator.clipboard
+                .writeText(secret)
+                .then(() => {
+                  toast.add({
+                    title: `Rotated callback token for ${agent.name} · copied to clipboard`,
+                    type: "success",
+                  });
+                })
+                .catch(() => {
+                  toast.add({
+                    title: `Rotated callback token for ${agent.name} · copy the one-time token shown`,
+                    type: "success",
+                  });
+                });
+              return;
+            }
           }
           toast.add({
-            title: `Rotated callback token for ${agent.name}`,
+            title: secret
+              ? `Rotated callback token for ${agent.name} · copy the one-time token shown`
+              : `Rotated callback token for ${agent.name}`,
             type: "success",
           });
         },
@@ -638,11 +863,13 @@ export function BackgroundAgentsPage({
         initialTab={initialTab}
         loadingUpstreamRegistry={importRegistryMutation.isPending}
         manifests={manifests}
+        onAddOpenChange={onAddOpenChange}
         onCreateAgent={async (input) => {
           await createMutation.mutateAsync(input);
           toast.add({ title: `Connected ${input.name}`, type: "success" });
         }}
         onDeleteAgent={handleDeleteAgent}
+        onDismissRotatedToken={() => setRotatedToken(null)}
         onEnableLocalAllReady={(bins) => void handleEnableAllReady(bins)}
         onEnableLocalOne={(bin) => void handleEnableBinary(bin)}
         onFetchUpstreamAcp={handleFetchUpstreamAcp}
@@ -689,12 +916,14 @@ export function BackgroundAgentsPage({
             },
           )
         }
+        onTabChange={onTabChange}
         onTestAgent={(agent) => void handleTestAgent(agent)}
         onToggleBotGrant={handleToggleBotGrant}
         onTogglePause={handleTogglePause}
         probeFeedback={probeFeedback}
         probingDraft={probeDraftMutation.isPending}
         rescanningLocal={detectMutation.isPending}
+        rotatedToken={rotatedToken}
         rotatingToken={rotateTokenMutation.isPending}
         savingConfig={updateMutation.isPending}
         sessions={sessions}

@@ -38,13 +38,15 @@ export function BotGrantsPopover({
 }: BotGrantsPopoverProps) {
   const grantedSet = new Set(grantedBotIds);
   const grantedBots = bots.filter((bot) => grantedSet.has(bot.id));
+  const grantedCount =
+    grantedBots.length > 0 ? grantedBots.length : grantedSet.size;
 
   const pillLabel =
-    grantedBots.length === 0
+    grantedCount === 0
       ? "+ Assign Bot"
-      : grantedBots.length === 1
+      : grantedCount === 1
         ? (grantedBots[0]?.name ?? "1 Bot")
-        : `${grantedBots.length} Bots`;
+        : `${grantedCount} Bots`;
 
   return (
     <Popover>

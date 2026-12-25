@@ -167,7 +167,7 @@ export function BotBackgroundAgentsView({
                           className={cn(
                             "inline-flex h-[22px] cursor-pointer items-center rounded-full border px-2 font-medium text-[10.5px] outline-none transition-colors duration-fast focus-visible:ring-[2px] focus-visible:ring-(--focus-ring)",
                             policy === "auto"
-                              ? "border-ring/30 bg-[color-mix(in_srgb,var(--ring)_14%,transparent)] text-[#1668cc] dark:text-[#74b4ff]"
+                              ? "border-ring/30 bg-[color-mix(in_oklab,var(--ring)_14%,transparent)] text-[color-mix(in_oklab,var(--ring)_76%,var(--foreground))] dark:text-[color-mix(in_oklab,var(--ring)_78%,white)]"
                               : "border-hairline bg-inset text-muted-foreground hover:border-foreground/15 hover:text-foreground",
                           )}
                           onClick={() =>

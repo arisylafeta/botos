@@ -1,4 +1,4 @@
-import { IconKey, IconShieldCheck } from "@tabler/icons-react";
+import { IconCopy, IconKey, IconShieldCheck } from "@tabler/icons-react";
 import { Fragment, useEffect, useState } from "react";
 import { AbstractAvatar } from "@/components/agents/abstract-avatar";
 import { SurfaceCard } from "@/components/layout/page-parts";
@@ -16,6 +16,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { toast } from "@/components/ui/toast";
 import type {
   BackgroundAgent,
   UpdateBackgroundAgentInput,
@@ -37,10 +38,12 @@ export interface ConfigureAgentSheetProps {
   saving?: boolean;
   deleting?: boolean;
   rotatingToken?: boolean;
+  rotatedToken?: string | null;
   busyGrantKey?: string | null;
   onSave: (id: string, input: UpdateBackgroundAgentInput) => Promise<void>;
   onDelete: (agent: BackgroundAgent) => Promise<void>;
   onRotateToken: (agent: BackgroundAgent) => void;
+  onDismissRotatedToken?: () => void;
   onToggleBotGrant: (agentId: string, botId: string, granted: boolean) => void;
 }
 
@@ -56,10 +59,12 @@ export function ConfigureAgentSheet({
   saving = false,
   deleting = false,
   rotatingToken = false,
+  rotatedToken = null,
   busyGrantKey = null,
   onSave,
   onDelete,
   onRotateToken,
+  onDismissRotatedToken,
   onToggleBotGrant,
 }: ConfigureAgentSheetProps) {
   const [name, setName] = useState("");
@@ -267,6 +272,62 @@ export function ConfigureAgentSheet({
                 {rotatingToken ? "Rotating…" : "Rotate callback token"}
               </SecondaryGlassButton>
             </div>
+            {rotatedToken ? (
+              <div
+                className="flex flex-col gap-1.5 rounded-[10px] border border-success/30 bg-[color-mix(in_oklab,var(--success)_10%,transparent)] p-2.5"
+                data-slot="rotated-token-box"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-[11.5px] text-foreground">
+                    New one-time callback token
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <SecondaryGlassButton
+                      className="h-6 px-2 text-[11px]"
+                      icon={<IconCopy className="size-3" />}
+                      onClick={() => {
+                        if (
+                          typeof navigator !== "undefined" &&
+                          navigator.clipboard?.writeText
+                        ) {
+                          void navigator.clipboard
+                            .writeText(rotatedToken)
+                            .then(() =>
+                              toast.add({
+                                title: "Copied callback token",
+                                type: "info",
+                              }),
+                            )
+                            .catch(() =>
+                              toast.add({
+                                title: "Copy the token manually from the box",
+                                type: "info",
+                              }),
+                            );
+                        }
+                      }}
+                      size="sm"
+                    >
+                      Copy
+                    </SecondaryGlassButton>
+                    {onDismissRotatedToken ? (
+                      <Button
+                        className="h-6 px-2 text-[11px] text-muted-foreground"
+                        onClick={onDismissRotatedToken}
+                        size="xs"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Dismiss
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+                <code className="block break-all rounded-[7px] border border-hairline bg-background px-2 py-1.5 font-mono text-[11px] text-foreground select-all">
+                  {rotatedToken}
+                </code>
+              </div>
+            ) : null}
           </div>
 
           {error ? (

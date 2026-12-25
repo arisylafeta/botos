@@ -79,6 +79,7 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller";
+import { toast } from "@/components/ui/toast";
 import { agentListQueryOptions } from "@/lib/agents/queries";
 import { sendBackgroundAgentSessionAction } from "@/lib/background-agents/api";
 import {
@@ -1661,18 +1662,40 @@ export function ServerToolLine({
         agentName={bgRun.agentName}
         branch={bgRun.branch}
         diffSummary={bgRun.diffSummary}
-        onCancel={(sessionId) =>
-          sendBackgroundAgentSessionAction(sessionId, {
-            action: "cancel",
-          }).then(() => undefined)
-        }
-        onSteer={(sessionId, instruction) =>
-          sendBackgroundAgentSessionAction(sessionId, {
-            action: "steer",
-            text: instruction,
-            mode: "steer",
-          }).then(() => undefined)
-        }
+        onCancel={async (sessionId) => {
+          try {
+            await sendBackgroundAgentSessionAction(sessionId, {
+              action: "cancel",
+            });
+          } catch (err) {
+            toast.add({
+              title:
+                err instanceof Error
+                  ? err.message
+                  : "Couldn't cancel background run.",
+              type: "error",
+            });
+            throw err;
+          }
+        }}
+        onSteer={async (sessionId, instruction) => {
+          try {
+            await sendBackgroundAgentSessionAction(sessionId, {
+              action: "steer",
+              text: instruction,
+              mode: "steer",
+            });
+          } catch (err) {
+            toast.add({
+              title:
+                err instanceof Error
+                  ? err.message
+                  : "Couldn't send mid-run steer instruction.",
+              type: "error",
+            });
+            throw err;
+          }
+        }}
         rollingSummary={bgRun.summary}
         sessionId={bgRun.sessionId}
         status={bgRun.status}

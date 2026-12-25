@@ -294,22 +294,48 @@ export async function replaceBotBackgroundAgents(
   );
 }
 
+export interface RotateBackgroundAgentTokenResult {
+  token?: string;
+  callbackToken?: string;
+  webhookSecret?: string;
+  issuedAt?: string;
+  revoked?: boolean;
+}
+
 export async function rotateBackgroundAgentToken(
   id: string,
   input: {
     action: "rotate" | "revoke";
     target: "callback_token" | "webhook_secret";
   },
-): Promise<{ token?: string; revoked?: boolean }> {
+): Promise<RotateBackgroundAgentTokenResult> {
   const response = await client(`${BASE}/${encodeURIComponent(id)}/token`, {
     method: "POST",
     headers: MUTATION_HEADERS,
     body: input,
     fallback: "Couldn't update that Background Agent token.",
   });
-  return (await response.json().catch(() => ({}))) as {
-    token?: string;
-    revoked?: boolean;
+  const raw = (await response.json().catch(() => null)) as Record<
+    string,
+    unknown
+  > | null;
+  if (!raw || typeof raw !== "object") return {};
+  const callbackToken =
+    typeof raw.callbackToken === "string" ? raw.callbackToken : undefined;
+  const webhookSecret =
+    typeof raw.webhookSecret === "string" ? raw.webhookSecret : undefined;
+  const token =
+    typeof raw.token === "string"
+      ? raw.token
+      : (callbackToken ?? webhookSecret);
+  const issuedAt = typeof raw.issuedAt === "string" ? raw.issuedAt : undefined;
+  const revoked = typeof raw.revoked === "boolean" ? raw.revoked : undefined;
+  return {
+    ...(token !== undefined ? { token } : {}),
+    ...(callbackToken !== undefined ? { callbackToken } : {}),
+    ...(webhookSecret !== undefined ? { webhookSecret } : {}),
+    ...(issuedAt !== undefined ? { issuedAt } : {}),
+    ...(revoked !== undefined ? { revoked } : {}),
   };
 }
 

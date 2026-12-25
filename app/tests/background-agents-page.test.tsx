@@ -7,6 +7,7 @@ import {
   test,
 } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -15,6 +16,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -22,13 +24,16 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import {
+  BackgroundAgentsPage,
   BackgroundAgentsView,
   type BackgroundAgentsViewProps,
 } from "@/components/background-agents";
 import type {
   BackgroundAgent,
   BackgroundAgentSession,
+  CreateBackgroundAgentInput,
   DetectedLocalAgent,
   SessionActionInput,
 } from "@/lib/background-agents";
@@ -606,5 +611,250 @@ describe("BackgroundAgentsView (/background-agents)", () => {
     await waitFor(() => {
       expect(view.getByText("No background agents connected yet")).toBeTruthy();
     });
+  });
+
+  test("syncs tab and Add sheet open state when initialTab/initialAddOpen props change after mount", async () => {
+    let setExternalState:
+      | ((next: {
+          tab: "agents" | "runs" | "registry";
+          addOpen: boolean;
+        }) => void)
+      | null = null;
+
+    function DynamicHarness() {
+      const [state, setState] = useState<{
+        tab: "agents" | "runs" | "registry";
+        addOpen: boolean;
+      }>({ tab: "agents", addOpen: false });
+      setExternalState = setState;
+      return (
+        <BackgroundAgentsView
+          agents={AGENTS}
+          bots={BOTS}
+          detected={DETECTED}
+          edition="personal"
+          initialAddOpen={state.addOpen}
+          initialTab={state.tab}
+          manifests={[]}
+          onCreateAgent={async () => {}}
+          onDeleteAgent={async () => {}}
+          onEnableLocalAllReady={() => {}}
+          onEnableLocalOne={() => {}}
+          onProbeDraft={async () => ({ ok: true, status: "online" })}
+          onRescanLocal={() => {}}
+          onRotateToken={() => {}}
+          onSaveAgent={async () => {}}
+          onSessionAction={() => {}}
+          onTestAgent={() => {}}
+          onToggleBotGrant={() => {}}
+          onTogglePause={() => {}}
+          sessions={SESSIONS}
+        />
+      );
+    }
+
+    const rootRoute = createRootRoute();
+    const bgRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/background-agents",
+      component: DynamicHarness,
+    });
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([bgRoute]),
+      history: createMemoryHistory({ initialEntries: ["/background-agents"] }),
+    });
+
+    const view = render(<RouterProvider router={router} />);
+    await waitFor(() => {
+      expect(view.getByText("Connected workers")).toBeTruthy();
+    });
+
+    // Deep-link to ?tab=runs while mounted
+    act(() => {
+      setExternalState?.({ tab: "runs", addOpen: false });
+    });
+    await waitFor(() => {
+      expect(view.getByLabelText("Needs Decision")).toBeTruthy();
+    });
+
+    // Deep-link to ?add=true while mounted
+    act(() => {
+      setExternalState?.({ tab: "runs", addOpen: true });
+    });
+    await waitFor(() => {
+      expect(
+        view.getByRole("heading", { name: "Add background agent" }),
+      ).toBeTruthy();
+    });
+  });
+
+  test("A2A discovery only shows ready card on probe ok and Custom Manifest forwards spawn/worktree/capabilities", async () => {
+    const created: CreateBackgroundAgentInput[] = [];
+    let shouldSucceed = false;
+
+    const view = renderPage({
+      initialAddOpen: true,
+      onProbeDraft: async () =>
+        shouldSucceed
+          ? { ok: true, status: "online", latencyMs: 28, version: "1.0" }
+          : { ok: false, status: "offline", error: "ECONNREFUSED" },
+      onCreateAgent: async (input) => {
+        created.push(input);
+      },
+    });
+
+    await waitFor(() => {
+      expect(
+        view.getByRole("heading", { name: "Add background agent" }),
+      ).toBeTruthy();
+    });
+
+    // Remote A2A: failed probe must NOT show "A2A Agent Card Ready"
+    fireEvent.click(view.getByRole("radio", { name: "Remote / Cloud" }));
+    fireEvent.click(view.getByRole("button", { name: /A2A Server/i }));
+    fireEvent.click(view.getByRole("button", { name: "Discover card" }));
+    await waitFor(() => {
+      expect(view.getByText("ECONNREFUSED")).toBeTruthy();
+    });
+    expect(view.queryByText("A2A Agent Card Ready")).toBeNull();
+
+    // Succeeding probe DOES show "A2A Agent Card Ready"
+    shouldSucceed = true;
+    fireEvent.click(view.getByRole("button", { name: "Discover card" }));
+    await waitFor(() => {
+      expect(view.getByText("A2A Agent Card Ready")).toBeTruthy();
+    });
+
+    // Custom Manifest forwards local.spawn, worktree.defaultEnabled, and capabilities
+    fireEvent.click(view.getByRole("radio", { name: "Custom Manifest" }));
+    const sheet = view.container.ownerDocument.querySelector(
+      '[data-slot="add-agent-sheet"]',
+    ) as HTMLElement;
+    const submitBtn = within(sheet).getByRole("button", {
+      name: "Import & Connect",
+    });
+    fireEvent.click(submitBtn);
+    await waitFor(() => {
+      expect(created.length).toBe(1);
+    });
+    expect(created[0]?.commandConfig?.command).toBe("$DETECTED");
+    expect(created[0]?.commandConfig?.args).toEqual(["acp"]);
+    expect(created[0]?.commandConfig?.envAllowlist).toEqual([
+      "PATH",
+      "HOME",
+      "LANG",
+      "TERM",
+    ]);
+    expect(created[0]?.commandConfig?.worktreeEnabled).toBe(true);
+    expect(created[0]?.capabilities?.streaming).toBe(true);
+  });
+
+  test("BackgroundAgentsPage hydrates Bot grants from /:id/grants and derives activeRuns/liveRun from /sessions", async () => {
+    const originalFetch = globalThis.fetch;
+    const rawAgentDto = { ...AGENTS[0] };
+    delete rawAgentDto.grantedBotIds;
+    delete rawAgentDto.activeRuns;
+    delete rawAgentDto.liveRun;
+
+    const requestedPaths: string[] = [];
+    globalThis.fetch = Object.assign(
+      async (input: RequestInfo | URL) => {
+        const rawUrl =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        const pathname = new URL(rawUrl, "http://localhost").pathname;
+        requestedPaths.push(pathname);
+
+        if (pathname === "/api/background-agents/bga_claude/grants") {
+          return Response.json({
+            grants: [
+              {
+                backgroundAgentId: "bga_claude",
+                botId: "bot-devin",
+                grantedBy: "user-1",
+                grantedAs: "owner",
+                grantedAt: NOW,
+              },
+              {
+                backgroundAgentId: "bga_claude",
+                botId: "bot-aria",
+                grantedBy: "user-1",
+                grantedAs: "owner",
+                grantedAt: NOW,
+              },
+            ],
+          });
+        }
+        if (pathname === "/api/background-agents/sessions") {
+          return Response.json({ sessions: [SESSIONS[0]] });
+        }
+        if (pathname === "/api/background-agents/detect-local") {
+          return Response.json({ detected: [] });
+        }
+        if (pathname === "/api/background-agents/registry") {
+          return Response.json({ schemaVersion: 1, count: 0, manifests: [] });
+        }
+        if (pathname === "/api/background-agents") {
+          return Response.json({ agents: [rawAgentDto] });
+        }
+        if (pathname === "/api/v2/organizations") {
+          return Response.json({
+            organizations: [{ id: "default", name: "Default" }],
+          });
+        }
+        if (pathname.endsWith("/bots")) {
+          return Response.json({ bots: BOTS });
+        }
+        if (pathname.includes("/deployment")) {
+          return Response.json({ edition: "personal" });
+        }
+        return Response.json({});
+      },
+      { preconnect: originalFetch.preconnect },
+    ) as typeof fetch;
+
+    try {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      const rootRoute = createRootRoute();
+      const bgRoute = createRoute({
+        getParentRoute: () => rootRoute,
+        path: "/background-agents",
+        component: () => <BackgroundAgentsPage />,
+      });
+      const router = createRouter({
+        routeTree: rootRoute.addChildren([bgRoute]),
+        history: createMemoryHistory({
+          initialEntries: ["/background-agents"],
+        }),
+      });
+
+      const view = render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+
+      await waitFor(() => {
+        expect(view.getByText("Claude Code")).toBeTruthy();
+        expect(view.getByText("2 Bots")).toBeTruthy();
+        expect(view.getByText("Running (1)")).toBeTruthy();
+        expect(
+          view.getByText(
+            /Run staging Drizzle migration.*Devin.*Needs approval/i,
+          ),
+        ).toBeTruthy();
+      });
+
+      expect(
+        requestedPaths.includes("/api/background-agents/bga_claude/grants"),
+      ).toBe(true);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

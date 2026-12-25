@@ -263,7 +263,7 @@ export function AgentsTab({
 
                       {agent.liveRun ? (
                         <button
-                          className="mt-0.5 inline-flex w-fit max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-left font-medium text-[11.5px] text-[#1668cc] outline-none hover:underline focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) dark:text-[#74b4ff]"
+                          className="mt-0.5 inline-flex w-fit max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-left font-medium text-[11.5px] text-[color-mix(in_oklab,var(--ring)_76%,var(--foreground))] outline-none hover:underline focus-visible:ring-[2px] focus-visible:ring-(--focus-ring) dark:text-[color-mix(in_oklab,var(--ring)_78%,white)]"
                           onClick={onJumpToRuns}
                           type="button"
                         >

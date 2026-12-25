@@ -97,6 +97,9 @@ export function BackgroundRunCard({
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [steerOpen, setSteerOpen] = useState(false);
   const [steerText, setSteerText] = useState("");
+  const [steerPending, setSteerPending] = useState(false);
+  const [cancelPending, setCancelPending] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [localSteerNotes, setLocalSteerNotes] = useState<
     Array<{ id: string; text: string }>
   >([]);
@@ -104,18 +107,46 @@ export function BackgroundRunCard({
   const badge = statusPillForSession(status);
   const isTerminal =
     status === "completed" || status === "failed" || status === "cancelled";
+  const effectiveBusy = busy || steerPending || cancelPending;
 
   const handleSteerSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     const trimmed = steerText.trim();
-    if (!trimmed) return;
-    setSteerText("");
-    setLocalSteerNotes((prev) => [
-      ...prev,
-      { id: `${Date.now()}-${prev.length}`, text: trimmed },
-    ]);
-    setSteerOpen(false);
-    await onSteer?.(sessionId, trimmed);
+    if (!trimmed || effectiveBusy) return;
+    setActionError(null);
+    setSteerPending(true);
+    try {
+      await onSteer?.(sessionId, trimmed);
+      setLocalSteerNotes((prev) => [
+        ...prev,
+        { id: `${Date.now()}-${prev.length}`, text: trimmed },
+      ]);
+      setSteerText("");
+      setSteerOpen(false);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "Couldn't send mid-run steer instruction.",
+      );
+    } finally {
+      setSteerPending(false);
+    }
+  };
+
+  const handleCancelClick = async () => {
+    if (effectiveBusy) return;
+    setActionError(null);
+    setCancelPending(true);
+    try {
+      await onCancel?.(sessionId);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : "Couldn't cancel background run.",
+      );
+    } finally {
+      setCancelPending(false);
+    }
   };
 
   return (
@@ -272,8 +303,11 @@ export function BackgroundRunCard({
                   {onSteer ? (
                     <SecondaryGlassButton
                       className="h-7 px-2.5 text-[12px]"
-                      disabled={busy}
-                      onClick={() => setSteerOpen((was) => !was)}
+                      disabled={effectiveBusy}
+                      onClick={() => {
+                        setActionError(null);
+                        setSteerOpen((was) => !was);
+                      }}
                       size="sm"
                     >
                       Steer
@@ -282,18 +316,24 @@ export function BackgroundRunCard({
                   {onCancel ? (
                     <Button
                       className="h-7 px-2.5 text-[12px]"
-                      disabled={busy}
-                      onClick={() => void onCancel(sessionId)}
+                      disabled={effectiveBusy}
+                      onClick={() => void handleCancelClick()}
                       size="xs"
                       type="button"
                       variant="destructive"
                     >
-                      Cancel
+                      {cancelPending ? "Cancelling…" : "Cancel"}
                     </Button>
                   ) : null}
                 </div>
               ) : null}
             </div>
+
+            {actionError ? (
+              <p className="text-[11.5px] text-destructive" role="alert">
+                {actionError}
+              </p>
+            ) : null}
 
             {steerOpen && !isTerminal ? (
               <form
@@ -304,19 +344,19 @@ export function BackgroundRunCard({
                   aria-label={`Send mid-run instruction to ${agentName}`}
                   autoFocus
                   className="h-8 text-[12.5px]"
-                  disabled={busy}
+                  disabled={effectiveBusy}
                   onChange={(e) => setSteerText(e.target.value)}
                   placeholder={`Send mid-run instruction to ${agentName}…`}
                   value={steerText}
                 />
                 <PrimaryButton
                   className="h-8 px-3 text-[12px]"
-                  disabled={busy || !steerText.trim()}
+                  disabled={effectiveBusy || !steerText.trim()}
                   icon={<IconSend className="size-3.5" />}
                   size="sm"
                   type="submit"
                 >
-                  Send
+                  {steerPending ? "Sending…" : "Send"}
                 </PrimaryButton>
               </form>
             ) : null}

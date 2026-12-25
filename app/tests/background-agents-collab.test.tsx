@@ -256,6 +256,48 @@ describe("Inline BackgroundRunCard", () => {
     expect(cancelled).toEqual(["bgs_01j8"]);
   });
 
+  test("preserves steer text and surfaces inline alert without optimistic Steered note when onSteer/onCancel fail", async () => {
+    const view = render(
+      <BackgroundRunCard
+        agentMark="claude"
+        agentName="Claude Code"
+        defaultExpanded
+        driver="claude_native"
+        onCancel={async () => {
+          throw new Error("Worker already exited");
+        }}
+        onSteer={async () => {
+          throw new Error("Session disconnected");
+        }}
+        sessionId="bgs_fail"
+        status="running"
+      />,
+    );
+
+    const user = userEvent.setup({ document: view.container.ownerDocument });
+    await user.click(view.getByRole("button", { name: "Steer" }));
+    const input = view.getByLabelText(
+      "Send mid-run instruction to Claude Code",
+    ) as HTMLInputElement;
+    await user.type(input, "Keep tests green");
+    await user.click(view.getByRole("button", { name: "Send" }));
+
+    await waitFor(() => {
+      expect(view.getByRole("alert").textContent).toContain(
+        "Session disconnected",
+      );
+    });
+    expect(input.value).toBe("Keep tests green");
+    expect(view.queryByText(/Steered:/)).toBeNull();
+
+    await user.click(view.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(view.getByRole("alert").textContent).toContain(
+        "Worker already exited",
+      );
+    });
+  });
+
   test("parseBackgroundRunToolCall parses message_background_agent payloads cleanly", () => {
     const parsed = parseBackgroundRunToolCall(
       "message_background_agent",

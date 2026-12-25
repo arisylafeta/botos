@@ -811,7 +811,7 @@ export function ActionCard({
             </span>
             {isBackgroundAgentCard(card) ? (
               <span
-                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--ring)_14%,transparent)] px-2 py-0.5 font-medium text-[11px] text-[#1668cc] dark:bg-[color-mix(in_srgb,var(--ring)_18%,transparent)] dark:text-[#74b4ff]"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[color-mix(in_oklab,var(--ring)_14%,transparent)] px-2 py-0.5 font-medium text-[11px] text-[color-mix(in_oklab,var(--ring)_76%,var(--foreground))] dark:bg-[color-mix(in_oklab,var(--ring)_18%,transparent)] dark:text-[color-mix(in_oklab,var(--ring)_78%,white)]"
                 data-slot="action-card-bga-badge"
               >
                 <IconTerminal2 className="size-3" stroke={2} />

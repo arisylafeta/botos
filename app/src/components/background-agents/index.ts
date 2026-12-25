@@ -14,6 +14,8 @@ export {
   type BackgroundAgentsSubTab,
   BackgroundAgentsView,
   type BackgroundAgentsViewProps,
+  enrichBackgroundAgents,
+  type RotatedTokenBanner,
 } from "./background-agents-page";
 export {
   BackgroundRunCard,

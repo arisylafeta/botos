@@ -25,11 +25,14 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import {
+  type BackgroundAgentCommandConfig,
   type BackgroundAgentDriverId,
   type BackgroundAgentManifest,
+  type BackgroundAgentRemoteConfig,
   type CreateBackgroundAgentInput,
   checkClientEndpointUrl,
   type DetectedLocalAgent,
+  type DriverCapabilities,
   type DriverProbeResult,
   driverTransportLabel,
   FALLBACK_REGISTRY_MANIFESTS,
@@ -201,29 +204,36 @@ export function AddAgentSheet({
     return p ? `${clean}/p/${p}` : clean;
   }, [hermesUrl, hermesProfile]);
 
+  const callbackBaseUrl =
+    typeof window !== "undefined" &&
+    window.location?.origin &&
+    window.location.origin !== "null"
+      ? window.location.origin
+      : "https://supabots.local";
+
   const hermesYamlSnippet = useMemo(() => {
     const p = hermesProfile.trim() || "default";
     const slug = slugifyAgentName(`hermes-${p}`);
     return `# ~/.hermes/profiles/${p}/config.yaml
 mcp_servers:
   supabots:
-    url: "https://supabots.local/api/background-agents/mcp/connections/bga_${slug}"
+    url: "${callbackBaseUrl}/api/background-agents/mcp/connections/bga_${slug}"
     headers:
       Authorization: "Bearer obot_bga_<generated_on_connect>"
     identity_header:
       name: "X-Hermes-Profile"
       value_from: "profile"`;
-  }, [hermesProfile]);
+  }, [callbackBaseUrl, hermesProfile]);
 
   const openclawMcpSnippet = useMemo(
     () => `openclaw mcp set supabots '{
-  "url": "https://supabots.local/api/background-agents/mcp/connections/bga_openclaw",
+  "url": "${callbackBaseUrl}/api/background-agents/mcp/connections/bga_openclaw",
   "transport": "streamable-http",
   "headers": { "Authorization": "Bearer obot_bga_<generated_on_connect>" },
   "connectionTimeoutMs": 5000,
   "requestTimeoutMs": 20000
 }'`,
-    [],
+    [callbackBaseUrl],
   );
 
   const toggleBot = (botId: string) => {
@@ -286,31 +296,39 @@ mcp_servers:
     };
   };
 
-  const handleTestRemote = async () => {
+  const handleTestRemote = async (): Promise<boolean> => {
     setSubmitError(null);
+    if (remotePreset === "a2a") {
+      setA2aDiscovered(false);
+    }
     const draft = buildRemoteDraft();
     const urlCheck = checkClientEndpointUrl(draft.endpointUrl ?? "", {
       allowWs: remotePreset === "openclaw" && openclawMode === "ws",
     });
     if (!urlCheck.ok) {
       setRemoteTestResult({ tone: "error", text: urlCheck.error });
-      return;
+      return false;
     }
     if (remotePreset === "hermes" && hermesProfileError) {
       setRemoteTestResult({ tone: "error", text: hermesProfileError });
-      return;
+      return false;
     }
 
     try {
       const result = await onProbeDraft(draft);
       if (result.ok) {
+        if (remotePreset === "a2a") {
+          setA2aDiscovered(true);
+        }
         setRemoteTestResult({
           tone: "success",
           text:
             result.message ??
             `Connected${result.latencyMs ? ` · ${result.latencyMs}ms` : ""}${result.version ? ` · ${result.version}` : ""}`,
         });
-      } else if (result.status === "pending_pairing") {
+        return true;
+      }
+      if (result.status === "pending_pairing") {
         setRemoteTestResult({
           tone: "warning",
           text:
@@ -323,11 +341,13 @@ mcp_servers:
           text: result.error ?? `Probe returned status: ${result.status}`,
         });
       }
+      return false;
     } catch (err) {
       setRemoteTestResult({
         tone: "error",
         text: err instanceof Error ? err.message : "Connection test failed.",
       });
+      return false;
     }
   };
 
@@ -414,6 +434,18 @@ mcp_servers:
       return;
     }
     const parsed = manifestValidation.parsed;
+    const localObj =
+      parsed.local && typeof parsed.local === "object"
+        ? (parsed.local as Record<string, unknown>)
+        : null;
+    const spawnObj =
+      localObj?.spawn && typeof localObj.spawn === "object"
+        ? (localObj.spawn as Record<string, unknown>)
+        : null;
+    const worktreeObj =
+      localObj?.worktree && typeof localObj.worktree === "object"
+        ? (localObj.worktree as Record<string, unknown>)
+        : null;
     const remoteObj =
       parsed.remote && typeof parsed.remote === "object"
         ? (parsed.remote as Record<string, unknown>)
@@ -424,6 +456,44 @@ mcp_servers:
         : undefined;
     const isRemote =
       manifestValidation.locality === "remote_http" || Boolean(endpointUrl);
+
+    const commandConfig: BackgroundAgentCommandConfig | undefined =
+      !isRemote && (spawnObj || worktreeObj)
+        ? {
+            ...(typeof spawnObj?.command === "string"
+              ? { command: spawnObj.command }
+              : {}),
+            ...(Array.isArray(spawnObj?.args)
+              ? {
+                  args: spawnObj.args.filter(
+                    (a): a is string => typeof a === "string",
+                  ),
+                }
+              : {}),
+            ...(Array.isArray(spawnObj?.envAllowlist)
+              ? {
+                  envAllowlist: spawnObj.envAllowlist.filter(
+                    (k): k is string => typeof k === "string",
+                  ),
+                }
+              : {}),
+            ...(typeof worktreeObj?.defaultEnabled === "boolean"
+              ? { worktreeEnabled: worktreeObj.defaultEnabled }
+              : {}),
+          }
+        : undefined;
+
+    const endpointsObj =
+      remoteObj?.endpoints && typeof remoteObj.endpoints === "object"
+        ? (remoteObj.endpoints as Record<string, unknown>)
+        : null;
+    const remoteConfig: BackgroundAgentRemoteConfig | undefined =
+      isRemote && endpointsObj ? { endpoints: endpointsObj } : undefined;
+
+    const capabilities =
+      parsed.capabilities && typeof parsed.capabilities === "object"
+        ? (parsed.capabilities as Partial<DriverCapabilities>)
+        : undefined;
 
     try {
       await onCreateAgent({
@@ -436,6 +506,9 @@ mcp_servers:
         executionLocality: isRemote ? "remote_http" : "local_host",
         authMode: isRemote ? "api_key" : "none",
         endpointUrl: endpointUrl ?? null,
+        ...(commandConfig ? { commandConfig } : {}),
+        ...(remoteConfig ? { remoteConfig } : {}),
+        ...(capabilities ? { capabilities } : {}),
         grantBotIds: selectedBotIds,
         issueCallbackToken: true,
       });
@@ -1005,7 +1078,6 @@ mcp_servers:
                         className="h-9 px-3 text-[12px]"
                         disabled={probing}
                         onClick={() => {
-                          setA2aDiscovered(true);
                           void handleTestRemote();
                         }}
                         size="sm"
