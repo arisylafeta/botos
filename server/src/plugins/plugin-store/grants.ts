@@ -161,6 +161,66 @@ export function grantMethods(context: StoreContext) {
     },
 
     /**
+     * Whether a grant row exists and who created it (`"admin"` or `"owner"`), or null when absent.
+     */
+    async grantAuthority(
+      kind: PluginKind,
+      ref: string,
+      agentId: string,
+    ): Promise<"admin" | "owner" | null> {
+      const [row] = await database
+        .select({ grantedAs: pluginGrants.grantedAs })
+        .from(pluginGrants)
+        .where(
+          and(
+            eq(pluginGrants.kind, kind),
+            eq(pluginGrants.ref, ref),
+            eq(pluginGrants.agentId, agentId),
+          ),
+        )
+        .limit(1);
+      return row?.grantedAs ?? null;
+    },
+
+    /**
+     * Take back a single MCP tool grant created by the Bot's owner (`granted_as = 'owner'`).
+     * Never deletes an administrator's grant — enforced directly in SQL.
+     */
+    async revokeOwnerGrant(
+      ref: string,
+      agentId: string,
+      by: string,
+    ): Promise<boolean> {
+      const deleted = await database
+        .delete(pluginGrants)
+        .where(
+          and(
+            eq(pluginGrants.kind, "mcp"),
+            eq(pluginGrants.ref, ref),
+            eq(pluginGrants.agentId, agentId),
+            eq(pluginGrants.grantedAs, "owner"),
+          ),
+        )
+        .returning({ ref: pluginGrants.ref });
+      if (deleted.length === 0) return false;
+      await recordAuditEvent(auditStore, {
+        eventType: "configuration.changed",
+        targetType: grantTargetType("mcp"),
+        targetId: ref,
+        ...initiatedBy(by),
+        payload: {
+          actor: by,
+          change: "plugin_revoked",
+          kind: "mcp",
+          ref,
+          bot: agentId,
+          grantedAs: "owner",
+        },
+      });
+      return true;
+    },
+
+    /**
      * One row for a change to a Bot's actions on one app saved together, beside the row each grant
      * and revoke writes for itself: who saved it, what was turned on and off, and, when the set was
      * chosen from a description, the sentence. See `plugin.grants_changed`.

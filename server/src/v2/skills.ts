@@ -34,6 +34,7 @@ type V1Tool = {
   effect: "read" | "write";
   destructive: boolean;
   grantedTo: string[];
+  ownerGrantedTo?: string[];
 };
 
 type V1Server = {
@@ -218,6 +219,7 @@ function mapApp(server: V1Server) {
       effect: tool.effect,
       destructive: Boolean(tool.destructive),
       grantedTo: tool.grantedTo ?? [],
+      ownerGrantedTo: tool.ownerGrantedTo ?? [],
     })),
     withdrawn: (server.withdrawn ?? []).map((grant) => ({
       ref: grant.ref,

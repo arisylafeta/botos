@@ -66,6 +66,8 @@ export type CatalogueAuth =
       tokenUrl: string;
       /** Where a disconnect is sent, so revocation happens at the vendor and not just here. */
       revokeUrl: string;
+      /** Optional OIDC userinfo endpoint for best-effort accountLabel extraction during connect. */
+      userinfoUrl?: string;
       /**
        * What to ask a person to consent to. Narrow on purpose: a scope granted by everybody who
        * connects and used by nothing is a permission nobody remembers agreeing to. Empty for a
@@ -397,6 +399,7 @@ export const CATALOGUE: readonly CatalogueEntry[] = Object.freeze([
       authorizationUrl: "https://clerk.app.monid.ai/oauth/authorize",
       tokenUrl: "https://clerk.app.monid.ai/oauth/token",
       revokeUrl: "https://clerk.app.monid.ai/oauth/token/revoke",
+      userinfoUrl: "https://clerk.app.monid.ai/oauth/userinfo",
       scopes: Object.freeze([
         "openid",
         "profile",

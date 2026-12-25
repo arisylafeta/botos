@@ -22,4 +22,11 @@ export interface Connection {
   check: ConnectionCheckState | null;
   /** Whether the person can connect a second account at this app beside this one, with connectApp's anotherAccount. */
   canAddAccount: boolean;
+  /**
+   * Human-readable account identifier captured during OAuth sign-in (for example an email address, username, or workspace name). Null when unavailable.
+   * @nullable
+   */
+  accountLabel?: string | null;
+  /** Whether the signed-in person can disconnect this connection from Connections. */
+  canDisconnect?: boolean;
 }

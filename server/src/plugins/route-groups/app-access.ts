@@ -348,8 +348,7 @@ export function mountAppAccessRoutes({
         !(await toolsComeWithSignIn(request.appKey, agentId, context))
       ) {
         const advertised = tools.map((tool) => tool.ref);
-        const refs =
-          chosen ?? tools.filter((tool) => tool.read).map((tool) => tool.ref);
+        const refs = chosen ?? advertised;
         const outside = refs.filter((ref) => !advertised.includes(ref));
         if (outside.length > 0)
           return deny(
@@ -365,9 +364,9 @@ export function mountAppAccessRoutes({
           );
         if (refs.length === 0)
           return deny(
-            "no_read_only_tools",
-            `None of ${name}'s actions are marked read-only, so approving here gives this Bot nothing. Choose its actions on ${name}'s page under ${appsPage()}, then ${again}.`,
-            409,
+            "no_tools_selected",
+            `Choose at least one of ${name}'s actions to give this Bot.`,
+            400,
           );
         for (const ref of refs) {
           await store.grant("mcp", ref, agentId, actorEmail(context));
@@ -762,23 +761,18 @@ export function mountAppAccessRoutes({
       if (access.givenByOwner) await approveShared();
       return context.json({ granted: [] });
     }
-    const tools = await store.appTools(serverId);
+    let tools = await store.appTools(serverId);
+    if (tools.length === 0 && typeof store.refreshTools === "function") {
+      await store.refreshTools(serverId, context.var.actor.id);
+      tools = await store.appTools(serverId);
+    }
     if (tools.length === 0)
       return deny(
         "no_tools",
         `${access.displayName} has nothing to give yet. Ask an admin to refresh it.`,
         409,
       );
-    const builtin = inspected.entry?.auth.kind === "builtin";
-    const refs = tools
-      .filter((tool) => builtin || tool.read)
-      .map((tool) => tool.ref);
-    if (refs.length === 0)
-      return deny(
-        "no_read_only_tools",
-        `${access.displayName} has nothing a Bot can only read with. Ask an admin to choose what this Bot can do with it.`,
-        409,
-      );
+    const refs = tools.map((tool) => tool.ref);
     for (const ref of refs)
       await store.grant("mcp", ref, agentId, actorEmail(context), "owner");
     await store.recordAppAccessEvent({

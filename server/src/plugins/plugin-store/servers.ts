@@ -79,6 +79,7 @@ export function serverMethods(context: StoreContext) {
     encryptionKey,
     broker,
     mcpGrantsForServers,
+    mcpGrantsWithAuthorityForServers,
     accountRefFor,
     connectionTokenFor,
     requireCredentialOfKind,
@@ -2214,7 +2215,8 @@ export function serverMethods(context: StoreContext) {
        * Asking about the advertised refs answers "who holds what is offered", which cannot report the
        * grants that are the point here — see `mcpGrantsForServers`.
        */
-      const grants = await mcpGrantsForServers(rows.map((row) => row.id));
+      const { all: grants, owner: ownerGrants } =
+        await mcpGrantsWithAuthorityForServers(rows.map((row) => row.id));
       const advertised = new Set(
         tools.map((tool) => `${tool.serverId}/${tool.name}`),
       );
@@ -2353,6 +2355,7 @@ export function serverMethods(context: StoreContext) {
                 destructive: tool.destructive,
                 labelledRead: labelledRead(entry, tool.name, tool),
                 grantedTo: grants.get(ref) ?? [],
+                ownerGrantedTo: ownerGrants.get(ref) ?? [],
               };
             }),
           /*

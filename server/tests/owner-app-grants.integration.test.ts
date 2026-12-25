@@ -279,7 +279,7 @@ describe("an owner giving their own app to their own Bot", () => {
     });
   });
 
-  test("one press gives the read-only actions, marked as the owner's, and leaves a trail", async () => {
+  test("one press gives all actions, marked as the owner's, and leaves a trail", async () => {
     const bot = await botOf(owner);
     await connect(owner);
     const given = await appAs(owner).request(
@@ -287,9 +287,12 @@ describe("an owner giving their own app to their own Bot", () => {
       send("POST"),
     );
     expect(given.status).toBe(200);
-    expect(await given.json()).toEqual({ granted: [`${GMAIL}/FETCH`] });
+    expect(await given.json()).toEqual({
+      granted: [`${GMAIL}/FETCH`, `${GMAIL}/SEND`],
+    });
     expect(await grantsOn(bot)).toEqual([
       { ref: `${GMAIL}/FETCH`, grantedAs: "owner" },
+      { ref: `${GMAIL}/SEND`, grantedAs: "owner" },
     ]);
     expect(await stateOf(owner, bot)).toMatchObject({
       state: "ready",
@@ -354,7 +357,7 @@ describe("an owner giving their own app to their own Bot", () => {
     expect(await grantsOn(bot)).toEqual([]);
   });
 
-  test("the grant route lets an owner add one action, and only the owner's grants can be taken back by them", async () => {
+  test("the grant route lets an owner add or remove their own action, and never remove an admin's grant", async () => {
     const bot = await botOf(owner);
     const added = await appAs(owner).request(
       "/api/plugins/grants",
@@ -365,12 +368,28 @@ describe("an owner giving their own app to their own Bot", () => {
     await store.grant("mcp", `${GMAIL}/FETCH`, bot, "admin@example.test");
     expect(await stateOf(owner, bot)).toMatchObject({ givenByOwner: false });
 
-    const viaGrants = await appAs(owner).request(
+    // Owner cannot remove an admin-granted action.
+    const adminLocked = await appAs(owner).request(
+      `/api/plugins/grants?kind=mcp&ref=${GMAIL}/FETCH&agentId=${bot}`,
+      send("DELETE"),
+    );
+    expect(adminLocked.status).toBe(403);
+
+    // Owner can remove their own owner-granted action individually.
+    const ownRemoved = await appAs(owner).request(
       `/api/plugins/grants?kind=mcp&ref=${GMAIL}/SEND&agentId=${bot}`,
       send("DELETE"),
     );
-    expect(viaGrants.status).toBe(403);
+    expect(ownRemoved.status).toBe(200);
+    expect(await grantsOn(bot)).toEqual([
+      { ref: `${GMAIL}/FETCH`, grantedAs: "admin" },
+    ]);
 
+    // Re-add owner grant and verify bulk take-back also leaves admin's grant intact.
+    await appAs(owner).request(
+      "/api/plugins/grants",
+      send("POST", { kind: "mcp", ref: `${GMAIL}/SEND`, agentId: bot }),
+    );
     const taken = await appAs(owner).request(
       `/api/plugins/for/${bot}/apps/${GMAIL}/give`,
       send("DELETE"),
@@ -605,7 +624,9 @@ describe("a Shared app whose rule lets Bot owners decide", () => {
       `/api/plugins/for/${bot}/apps/${SLACK}/give`,
       send("DELETE"),
     );
-    expect(await taken.json()).toEqual({ revoked: [`${SLACK}/FETCH`] });
+    expect(
+      ((await taken.json()) as { revoked: string[] }).revoked.sort(),
+    ).toEqual([`${SLACK}/FETCH`, `${SLACK}/SEND`]);
     expect(await approvalRow(bot)).toBeNull();
     expect(await allowed(bot, owner)).toBe(false);
     expect(

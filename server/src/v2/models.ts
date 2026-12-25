@@ -16,6 +16,8 @@ type V1ConnectionRow = {
   connectedAt?: string | null;
   connectedBy?: string | null;
   accountName?: string | null;
+  accountLabel?: string | null;
+  canDisconnect?: boolean;
   displayName?: string | null;
   revoked?: boolean;
   scope?: string | null;
@@ -270,6 +272,12 @@ function mapPersonConnection(row: V1ConnectionRow) {
     connectedAt: row.connectedAt ?? new Date(0).toISOString(),
     revoked: Boolean(row.revoked),
     scope: row.scope ?? null,
+    accountLabel:
+      typeof row.accountLabel === "string" && row.accountLabel.trim()
+        ? row.accountLabel.trim()
+        : null,
+    canDisconnect:
+      typeof row.canDisconnect === "boolean" ? row.canDisconnect : !row.revoked,
     check: mapConnectionCheck(row),
     canAddAccount: Boolean(row.canAddAccount),
   };

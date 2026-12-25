@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
+import { checkAgentEndpoint } from "../agents/endpoint";
 import { seal, unseal } from "../auth/signed-value";
 import { OAUTH_REQUEST_TIMEOUT_MS } from "../timeouts";
-import type { CatalogueAuth } from "./catalogue";
+import { type CatalogueAuth, customUrlRefusal } from "./catalogue";
 
 /**
  * The connect flow: sending a person to a vendor to consent, and believing what comes back.
@@ -435,7 +436,228 @@ export type RedeemedGrant = {
   refreshToken: string;
   /** What the vendor actually granted, which is not always what was asked for. */
   scope: string;
+  /** Best-effort display label for the connected account (email, username, name, workspace, or sub). */
+  accountLabel?: string | null;
 };
+
+/** Short deadline for best-effort account-label userinfo lookups so connect never stalls. */
+const USERINFO_TIMEOUT_MS = 2_500;
+
+/** Short deadline for best-effort RFC 7009 token revocation so local disconnect never stalls. */
+const REVOKE_TIMEOUT_MS = 4_000;
+
+/** Max length for a stored display account label. */
+const MAX_ACCOUNT_LABEL = 120;
+
+/**
+ * Normalize a vendor-supplied account identifier for display: strip control characters, collapse
+ * whitespace, trim, and cap length. Returns null if empty or non-string.
+ */
+export function sanitizeAccountLabel(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  let cleaned = "";
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    cleaned += code < 0x20 || code === 0x7f ? " " : raw[i];
+  }
+  const normalized = cleaned.replace(/\s+/g, " ").trim();
+  if (!normalized) return null;
+  return normalized.slice(0, MAX_ACCOUNT_LABEL).trim() || null;
+}
+
+/**
+ * Decode a JWT's payload claims strictly for best-effort display-label extraction (`email`,
+ * `preferred_username`, `name`, `sub`). Never used for authentication or authorization.
+ * Returns null for any malformed token or non-object payload.
+ */
+export function decodeJwtClaims(
+  token: unknown,
+): Record<string, unknown> | null {
+  if (typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts[1]) return null;
+  try {
+    const json = Buffer.from(parts[1], "base64url").toString("utf8");
+    const parsed: unknown = JSON.parse(json);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/** Extract the best human-readable label from OIDC/JWT claims (`email` > `preferred_username` > `name` > `sub`). */
+export function extractAccountLabelFromClaims(
+  claims: Record<string, unknown> | null | undefined,
+): string | null {
+  if (!claims || typeof claims !== "object") return null;
+  for (const key of ["email", "preferred_username", "name", "sub"] as const) {
+    const label = sanitizeAccountLabel(claims[key]);
+    if (label) return label;
+  }
+  return null;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/**
+ * Best-effort account label from an OAuth token exchange response body:
+ * 1. `id_token` JWT claims (`email`, `preferred_username`, `name`, `sub`)
+ * 2. Direct / nested token-response metadata (e.g., `email`, `workspace_name`, Notion `owner.user.person.email`)
+ */
+export function extractAccountLabelFromTokenResponse(
+  body: Record<string, unknown> | null | undefined,
+): string | null {
+  if (!body || typeof body !== "object") return null;
+
+  const fromIdToken = extractAccountLabelFromClaims(
+    decodeJwtClaims(body.id_token),
+  );
+  if (fromIdToken) return fromIdToken;
+
+  const owner = asRecord(body.owner);
+  const ownerUser = asRecord(owner?.user);
+  const ownerPerson = asRecord(ownerUser?.person);
+  const user = asRecord(body.user);
+  const account = asRecord(body.account);
+  const team = asRecord(body.team);
+
+  const candidates: unknown[] = [
+    body.email,
+    body.account_email,
+    body.user_email,
+    body.preferred_username,
+    body.username,
+    ownerPerson?.email,
+    user?.email,
+    account?.email,
+    body.workspace_name,
+    owner?.workspace_name,
+    body.account_name,
+    ownerUser?.name,
+    user?.preferred_username,
+    user?.username,
+    user?.name,
+    account?.name,
+    account?.label,
+    team?.name,
+    body.name,
+  ];
+  for (const candidate of candidates) {
+    const label = sanitizeAccountLabel(candidate);
+    if (label) return label;
+  }
+  return null;
+}
+
+/**
+ * Validate an outbound OAuth auxiliary endpoint (`userinfo_endpoint`, `revocation_endpoint`)
+ * against SSRF: strict HTTPS, public non-private host, no cloud metadata, no embedded credentials.
+ */
+export function isSafeOAuthEndpoint(url: string): boolean {
+  if (!url || !URL.canParse(url)) return false;
+  if (customUrlRefusal(url) !== null) return false;
+  if (!checkAgentEndpoint(url, { allowPrivateHosts: false }).allowed) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Best-effort OIDC userinfo lookup with strict SSRF validation, no redirects, and a short timeout.
+ * Never throws; returns null whenever the endpoint is unsafe, unreachable, or lacks display claims.
+ */
+export async function fetchAccountLabelFromUserinfo(input: {
+  userinfoUrl: string;
+  accessToken: string;
+  fetchFn?: typeof fetch;
+}): Promise<string | null> {
+  if (!input.userinfoUrl || !input.accessToken) return null;
+  if (!isSafeOAuthEndpoint(input.userinfoUrl)) return null;
+  const doFetch = input.fetchFn ?? fetch;
+  try {
+    const response = await doFetch(input.userinfoUrl, {
+      method: "GET",
+      headers: {
+        authorization: `Bearer ${input.accessToken}`,
+        accept: "application/json",
+      },
+      redirect: "manual",
+      signal: AbortSignal.timeout(USERINFO_TIMEOUT_MS),
+    });
+    if (!response.ok) return null;
+    const body = asRecord(await response.json().catch(() => null));
+    if (!body) return null;
+    return (
+      extractAccountLabelFromClaims(body) ??
+      extractAccountLabelFromTokenResponse(body)
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Best-effort RFC 7009 token revocation with strict SSRF validation, no redirects, and a short
+ * timeout. Returns true iff the endpoint accepted the revocation with a 2xx status. Never throws
+ * and never logs tokens or client secrets.
+ */
+export async function revokeOAuthToken(input: {
+  revokeUrl: string;
+  token: string;
+  tokenTypeHint?: "refresh_token" | "access_token";
+  clientId?: string;
+  clientSecret?: string;
+  authMethod?: string;
+  fetchFn?: typeof fetch;
+}): Promise<boolean> {
+  if (!input.revokeUrl || !input.token) return false;
+  if (!isSafeOAuthEndpoint(input.revokeUrl)) return false;
+
+  const params = new URLSearchParams({ token: input.token });
+  if (input.tokenTypeHint) {
+    params.set("token_type_hint", input.tokenTypeHint);
+  }
+  const headers: Record<string, string> = {
+    "content-type": "application/x-www-form-urlencoded",
+  };
+  if (
+    input.authMethod === "client_secret_basic" &&
+    input.clientId &&
+    input.clientSecret
+  ) {
+    const basic = Buffer.from(
+      `${encodeURIComponent(input.clientId)}:${encodeURIComponent(input.clientSecret)}`,
+    ).toString("base64");
+    headers.authorization = `Basic ${basic}`;
+  } else if (input.clientId) {
+    params.set("client_id", input.clientId);
+    if (input.clientSecret) {
+      params.set("client_secret", input.clientSecret);
+    }
+  }
+
+  const doFetch = input.fetchFn ?? fetch;
+  try {
+    const response = await doFetch(input.revokeUrl, {
+      method: "POST",
+      headers,
+      body: params,
+      redirect: "manual",
+      signal: AbortSignal.timeout(REVOKE_TIMEOUT_MS),
+    });
+    void response.body?.cancel().catch(() => {});
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Trade an authorization code for the refresh token that stands in for somebody's access.
@@ -452,6 +674,8 @@ export async function redeemAuthorizationCode(input: {
   code: string;
   redirectUri: string;
   verifier: string;
+  userinfoUrl?: string;
+  fetchFn?: typeof fetch;
 }): Promise<RedeemedGrant | null> {
   const params = new URLSearchParams({
     grant_type: "authorization_code",
@@ -501,9 +725,10 @@ export async function redeemAuthorizationCode(input: {
    * on a route that answers an unauthenticated caller, and the person is told the same sentence
    * either way.
    */
+  const doFetch = input.fetchFn ?? fetch;
   let response: Response;
   try {
-    response = await fetch(input.tokenUrl, {
+    response = await doFetch(input.tokenUrl, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: params,
@@ -549,10 +774,13 @@ export async function redeemAuthorizationCode(input: {
    * quietly — escaping the callback as a 500 instead of the redirect-with-a-notice a person who has
    * just consented should get, and quoting the vendor's body into whatever logged the throw.
    */
-  const body = (await response.json().catch(() => null)) as {
-    refresh_token?: unknown;
-    scope?: unknown;
-  } | null;
+  const body = (await response.json().catch(() => null)) as
+    | (Record<string, unknown> & {
+        refresh_token?: unknown;
+        access_token?: unknown;
+        scope?: unknown;
+      })
+    | null;
   /*
    * No refresh token is a failure, not a partial success.
    *
@@ -566,6 +794,20 @@ export async function redeemAuthorizationCode(input: {
     return null;
   }
 
+  let accountLabel = extractAccountLabelFromTokenResponse(body);
+  if (
+    !accountLabel &&
+    input.userinfoUrl &&
+    typeof body.access_token === "string" &&
+    body.access_token
+  ) {
+    accountLabel = await fetchAccountLabelFromUserinfo({
+      userinfoUrl: input.userinfoUrl,
+      accessToken: body.access_token,
+      fetchFn: input.fetchFn,
+    });
+  }
+
   return {
     refreshToken: body.refresh_token,
     /*
@@ -574,6 +816,7 @@ export async function redeemAuthorizationCode(input: {
      * `mcp.account_connected` payload, the `scope` column — none of which is a promise about length.
      */
     scope: typeof body.scope === "string" ? body.scope.slice(0, 512) : "",
+    ...(accountLabel ? { accountLabel } : {}),
   };
 }
 

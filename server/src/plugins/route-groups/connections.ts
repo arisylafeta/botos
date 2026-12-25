@@ -1477,7 +1477,40 @@ export function mountConnectionRoutes({
    * refused to anybody but an administrator.
    */
   routes.delete("/servers/:id/connection", requireUser, async (context) => {
-    const resolved = await brokeredAccountFor(context, context.req.param("id"));
+    const serverId = context.req.param("id");
+    const row = await store.serverAddress(serverId);
+    const toolkit = row ? appOfUrl(row.url) : null;
+
+    if (!toolkit) {
+      const entry = catalogueEntry(serverId);
+      const isUserOAuth =
+        entry?.auth.kind === "user-oauth" ||
+        Boolean(await store.remoteSignIn?.(serverId));
+      if (!isUserOAuth) {
+        return context.json(
+          { error: "That app doesn't connect this way." },
+          400,
+        );
+      }
+      try {
+        return context.json(
+          await store.disconnectUserOAuth({
+            serverId,
+            userId: context.var.actor.id,
+            by: context.var.actor.id,
+            reason: "self",
+          }),
+        );
+      } catch (error) {
+        const refusal = personRefusal(
+          error,
+          "Couldn't disconnect this account. Press Disconnect again. It's safe to repeat. Ask an admin if it keeps happening.",
+        );
+        return context.json({ error: refusal.error }, refusal.status);
+      }
+    }
+
+    const resolved = await brokeredAccountFor(context, serverId);
     if (resolved.refusal) {
       return context.json(
         { error: resolved.refusal.error },
@@ -1539,10 +1572,18 @@ export function mountConnectionRoutes({
     "/servers/:id/connection/siblings",
     requireUser,
     async (context) => {
-      const resolved = await brokeredAccountFor(
-        context,
-        context.req.param("id"),
-      );
+      const serverId = context.req.param("id");
+      const row = await store.serverAddress(serverId);
+      const toolkit = row ? appOfUrl(row.url) : null;
+      if (!toolkit) {
+        const isUserOAuth =
+          catalogueEntry(serverId)?.auth.kind === "user-oauth" ||
+          Boolean(await store.remoteSignIn?.(serverId));
+        if (isUserOAuth) {
+          return context.json({ siblings: [], unanswered: 0 });
+        }
+      }
+      const resolved = await brokeredAccountFor(context, serverId);
       if (resolved.refusal) {
         return context.json(
           { error: resolved.refusal.error },

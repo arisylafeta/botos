@@ -6,13 +6,13 @@ import {
   registerClient,
   startAuthorization,
 } from "@modelcontextprotocol/sdk/client/auth.js";
-import { checkResourceAllowed } from "@modelcontextprotocol/sdk/shared/auth-utils.js";
 import type {
   AuthorizationServerMetadata,
   OAuthClientInformationMixed,
   OAuthClientMetadata,
   OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
+import { checkResourceAllowed } from "@modelcontextprotocol/sdk/shared/auth-utils.js";
 import type { RemoteOAuthConfig } from "../db/schema/remote-oauth-config";
 import { OAUTH_REQUEST_TIMEOUT_MS } from "../timeouts";
 import {
@@ -20,6 +20,10 @@ import {
   type CatalogueEntry,
   customUrlRefusal,
 } from "./catalogue";
+import {
+  extractAccountLabelFromTokenResponse,
+  fetchAccountLabelFromUserinfo,
+} from "./oauth";
 import type { OAuthClient } from "./plugin-store/model";
 
 export type { RemoteOAuthConfig };
@@ -386,7 +390,12 @@ export function tokenSetFrom(
 }
 
 export function serializeTokenSet(set: RemoteTokenSet): string {
-  return JSON.stringify({ v: 1, ...set });
+  return JSON.stringify({
+    v: 1,
+    accessToken: set.accessToken,
+    ...(set.refreshToken ? { refreshToken: set.refreshToken } : {}),
+    ...(typeof set.expiresAt === "number" ? { expiresAt: set.expiresAt } : {}),
+  });
 }
 
 /** A stored set, or null for anything that is not one. */
@@ -416,6 +425,11 @@ export function accessTokenLive(
   return set.expiresAt === undefined || set.expiresAt - EXPIRY_MARGIN_MS > now;
 }
 
+export type RedeemedRemoteCode = RemoteTokenSet & {
+  /** Best-effort display label extracted from id_token, token response metadata, or OIDC userinfo. */
+  accountLabel?: string | null;
+};
+
 /** Redeem the code a consent came back with, at the server's own token endpoint. */
 export async function redeemRemoteCode(input: {
   config: RemoteOAuthConfig;
@@ -424,7 +438,24 @@ export async function redeemRemoteCode(input: {
   verifier: string;
   redirectUri: string;
   fetchFn?: typeof guardedFetch;
-}): Promise<RemoteTokenSet> {
+}): Promise<RedeemedRemoteCode> {
+  const baseFetch = input.fetchFn ?? guardedFetch;
+  let rawTokenBody: Record<string, unknown> | null = null;
+  const capturingFetch: typeof guardedFetch = async (url, init) => {
+    const response = await baseFetch(url, init);
+    if (response.ok) {
+      try {
+        const parsed: unknown = await response.clone().json();
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          rawTokenBody = parsed as Record<string, unknown>;
+        }
+      } catch {
+        // Non-JSON or unreadable clone: ignore for best-effort label extraction.
+      }
+    }
+    return response;
+  };
+
   const tokens = await exchangeAuthorization(input.config.authorizationServer, {
     metadata: metadataOf(input.config),
     clientInformation: clientInformation(input.client),
@@ -432,9 +463,35 @@ export async function redeemRemoteCode(input: {
     codeVerifier: input.verifier,
     redirectUri: input.redirectUri,
     resource: new URL(input.config.resource),
-    fetchFn: input.fetchFn ?? guardedFetch,
+    fetchFn: capturingFetch,
   });
-  return tokenSetFrom(tokens);
+  const set = tokenSetFrom(tokens);
+
+  let accountLabel = extractAccountLabelFromTokenResponse(
+    rawTokenBody ?? (tokens as unknown as Record<string, unknown>),
+  );
+  const userinfoEndpoint = (
+    input.config.metadata as { userinfo_endpoint?: unknown }
+  ).userinfo_endpoint;
+  if (
+    !accountLabel &&
+    typeof userinfoEndpoint === "string" &&
+    userinfoEndpoint &&
+    set.accessToken
+  ) {
+    accountLabel = await fetchAccountLabelFromUserinfo({
+      userinfoUrl: userinfoEndpoint,
+      accessToken: set.accessToken,
+      fetchFn: input.fetchFn
+        ? (baseFetch as unknown as typeof fetch)
+        : undefined,
+    });
+  }
+
+  return {
+    ...set,
+    ...(accountLabel ? { accountLabel } : {}),
+  };
 }
 
 /** Thrown when the server no longer honours a person's refresh token: they have to connect again. */

@@ -30,6 +30,7 @@ import type {
 } from "../broker";
 import { type CatalogueEntry, resolveServerUrl } from "../catalogue";
 import { type ListedTool, McpServerError } from "../mcp";
+import type { revokeOAuthToken } from "../oauth";
 import type { AccountMode } from "../shared-accounts";
 import type { SharedUseGate } from "../shared-use-store";
 
@@ -100,6 +101,8 @@ export type ToolRecord = {
    */
   labelledRead: boolean;
   grantedTo: string[];
+  /** Subset of `grantedTo` whose grant was created by the Bot's owner (`granted_as = 'owner'`). */
+  ownerGrantedTo?: string[];
 };
 
 /**
@@ -1327,6 +1330,8 @@ export type PluginStoreOptions = {
     registrationUrl: string;
     redirectUri: string;
   }) => Promise<OAuthClient | null>;
+  /** Best-effort RFC 7009 token revocation on `user-oauth` disconnect. Defaults to real HTTP POST. */
+  revokeOAuthToken?: typeof revokeOAuthToken;
   /**
    * Composio the broker, absent on a deployment that has not configured one.
    *

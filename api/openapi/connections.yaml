@@ -1077,6 +1077,17 @@ components:
           description: >-
             Whether the person can connect a second account at this app beside
             this one, with connectApp's anotherAccount.
+        accountLabel:
+          type: [string, 'null']
+          description: >-
+            Human-readable account identifier captured during OAuth sign-in
+            (for example an email address, username, or workspace name). Null
+            when unavailable.
+        canDisconnect:
+          type: boolean
+          description: >-
+            Whether the signed-in person can disconnect this connection from
+            Connections.
     ConnectionCheckState:
       type: object
       description: What the last check of a connection found, and whether it can be checked now.

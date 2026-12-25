@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { createAuditStore, recordAuditEvent } from "../../audit";
+import { decryptSecret } from "../../credentials";
 import type { Database } from "../../db/client";
 import {
   brokeredAccounts,
@@ -21,7 +22,7 @@ import {
   isFieldScheme,
   type SchemeKind,
 } from "../broker";
-import { mightDestroy } from "../catalogue";
+import { catalogueEntry, mightDestroy } from "../catalogue";
 import {
   asksForArguments,
   askAction as composioAskAction,
@@ -31,12 +32,15 @@ import {
   sharedAccountOnly,
   sharedAccountOnlySentence,
 } from "../deployment-clients";
-import { type AccountRef, filedUnderPerson } from "../shared-accounts";
+import { sanitizeAccountLabel } from "../oauth";
 import {
+  parseTokenSet,
   type RemoteTokenSet,
   registerRemoteClient,
+  remoteOAuthAuth,
   serializeTokenSet,
 } from "../remote-oauth";
+import { type AccountRef, filedUnderPerson } from "../shared-accounts";
 import type { StoreContext } from "./context";
 import {
   attemptNamed,
@@ -56,7 +60,9 @@ export function connectionMethods(context: StoreContext) {
     database,
     auditStore,
     credentials,
+    encryptionKey,
     registerClient,
+    revokeToken,
     broker,
     personAccountOf,
     accountRow,
@@ -218,6 +224,7 @@ export function connectionMethods(context: StoreContext) {
       userId: string;
       refreshToken: string;
       scope: string;
+      accountLabel?: string | null;
     }): Promise<void> {
       const { replaced } = await swapUserCredential(input);
 
@@ -245,12 +252,14 @@ export function connectionMethods(context: StoreContext) {
       userId: string;
       tokens: RemoteTokenSet;
       scope: string;
+      accountLabel?: string | null;
     }): Promise<void> {
       const { replaced } = await swapUserCredential({
         serverId: input.serverId,
         userId: input.userId,
         refreshToken: serializeTokenSet(input.tokens),
         scope: input.scope,
+        accountLabel: input.accountLabel,
       });
       await recordAuditEvent(auditStore, {
         eventType: "mcp.account_connected",
@@ -311,6 +320,10 @@ export function connectionMethods(context: StoreContext) {
          * memory ingestion's existence check keeps the behaviour it had.
          */
         revoked: boolean;
+        /** Best-effort human-readable account label captured during OAuth sign-in, or null. */
+        accountLabel: string | null;
+        /** Whether this person can disconnect this connection from Connections. */
+        canDisconnect: boolean;
       }[]
     > {
       const rows = await database
@@ -319,6 +332,7 @@ export function connectionMethods(context: StoreContext) {
           scope: mcpUserCredentials.scope,
           connectedAt: mcpUserCredentials.connectedAt,
           revokedAt: credentialRows.revokedAt,
+          metadata: credentialRows.metadata,
         })
         .from(mcpUserCredentials)
         /*
@@ -334,12 +348,173 @@ export function connectionMethods(context: StoreContext) {
         .where(eq(mcpUserCredentials.userId, userId))
         .orderBy(asc(mcpUserCredentials.serverId));
 
-      return rows.map((row) => ({
-        serverId: row.serverId,
-        scope: row.scope,
-        connectedAt: iso(row.connectedAt) ?? "",
-        revoked: row.revokedAt !== null,
-      }));
+      return rows.map((row) => {
+        const meta =
+          row.metadata &&
+          typeof row.metadata === "object" &&
+          !Array.isArray(row.metadata)
+            ? (row.metadata as Record<string, unknown>)
+            : null;
+        return {
+          serverId: row.serverId,
+          scope: row.scope,
+          connectedAt: iso(row.connectedAt) ?? "",
+          revoked: row.revokedAt !== null,
+          accountLabel: sanitizeAccountLabel(meta?.accountLabel),
+          canDisconnect: row.revokedAt === null,
+        };
+      });
+    },
+
+    /**
+     * Disconnect one person's `user-oauth` (catalogue or remote OAuth) connection:
+     * 1. Best-effort RFC 7009 revocation at the vendor (short timeout, SSRF-guarded, never blocks).
+     * 2. Atomically revokes ONLY this user's vault credential and removes ONLY this user's
+     *    `mcp_user_credentials` row (strict actor isolation).
+     * 3. Emits `mcp.account_disconnected` on the audit trail.
+     *
+     * Idempotent: calling when already disconnected returns `{ vendorRevocationRequested: false }`.
+     */
+    async disconnectUserOAuth(input: {
+      serverId: string;
+      userId: string;
+      by: string;
+      reason?: "self" | "admin";
+    }): Promise<{ vendorRevocationRequested: boolean }> {
+      if (!input.userId) return { vendorRevocationRequested: false };
+
+      const entry = catalogueEntry(input.serverId);
+      const [serverRow] = await database
+        .select({ id: mcpServers.id, oauth: mcpServers.oauth })
+        .from(mcpServers)
+        .where(eq(mcpServers.id, input.serverId))
+        .limit(1);
+      const isRemote = !entry && Boolean(serverRow?.oauth);
+      const revokeUrl =
+        entry?.auth.kind === "user-oauth"
+          ? entry.auth.revokeUrl
+          : serverRow?.oauth
+            ? remoteOAuthAuth(serverRow.oauth).revokeUrl
+            : "";
+
+      const [held] = await database
+        .select({
+          credentialId: mcpUserCredentials.credentialId,
+          encryptedValue: credentialRows.encryptedValue,
+          revokedAt: credentialRows.revokedAt,
+        })
+        .from(mcpUserCredentials)
+        .innerJoin(
+          credentialRows,
+          and(
+            eq(credentialRows.id, mcpUserCredentials.credentialId),
+            eq(credentialRows.kind, "mcp_user_token"),
+            eq(credentialRows.provider, input.serverId),
+            eq(credentialRows.keyId, input.userId),
+          ),
+        )
+        .where(
+          and(
+            eq(mcpUserCredentials.serverId, input.serverId),
+            eq(mcpUserCredentials.userId, input.userId),
+          ),
+        )
+        .limit(1);
+
+      let vendorRevocationRequested = false;
+      if (held && !held.revokedAt && revokeUrl) {
+        try {
+          const decrypted = await decryptSecret(
+            encryptionKey,
+            held.encryptedValue,
+          );
+          let token = "";
+          let tokenTypeHint: "refresh_token" | "access_token" = "refresh_token";
+          if (isRemote) {
+            const set = parseTokenSet(decrypted);
+            if (set?.refreshToken) {
+              token = set.refreshToken;
+              tokenTypeHint = "refresh_token";
+            } else if (set?.accessToken) {
+              token = set.accessToken;
+              tokenTypeHint = "access_token";
+            }
+          } else {
+            token = decrypted;
+            tokenTypeHint = "refresh_token";
+          }
+
+          if (token) {
+            const client = await storedOAuthClient(input.serverId).catch(
+              () => null,
+            );
+            vendorRevocationRequested = await revokeToken({
+              revokeUrl,
+              token,
+              tokenTypeHint,
+              ...(client
+                ? {
+                    clientId: client.clientId,
+                    clientSecret: client.clientSecret,
+                    authMethod: client.authMethod,
+                  }
+                : {}),
+            });
+          }
+        } catch {
+          vendorRevocationRequested = false;
+        }
+      }
+
+      let deletedRow = false;
+      let revokedCredential = false;
+      await database.transaction(async (transaction) => {
+        if (held && !held.revokedAt) {
+          await credentials.revoke(held.credentialId, transaction);
+          revokedCredential = true;
+        }
+        const deleted = await transaction
+          .delete(mcpUserCredentials)
+          .where(
+            and(
+              eq(mcpUserCredentials.serverId, input.serverId),
+              eq(mcpUserCredentials.userId, input.userId),
+            ),
+          )
+          .returning({ serverId: mcpUserCredentials.serverId });
+        deletedRow = deleted.length > 0;
+
+        const strayLive = await credentials.findLiveByKey(
+          {
+            kind: "mcp_user_token",
+            provider: input.serverId,
+            keyId: input.userId,
+          },
+          transaction,
+        );
+        if (strayLive) {
+          await credentials.revoke(strayLive.id, transaction);
+          revokedCredential = true;
+        }
+      });
+
+      if (deletedRow || revokedCredential) {
+        await recordAuditEvent(auditStore, {
+          eventType: "mcp.account_disconnected",
+          targetType: "mcp_server",
+          targetId: input.serverId,
+          actorUserId: input.by,
+          payload: {
+            actor: input.by,
+            server: input.serverId,
+            owner: input.userId,
+            reason: input.reason ?? "self",
+            vendorRevocationRequested,
+          },
+        });
+      }
+
+      return { vendorRevocationRequested };
     },
 
     /**
