@@ -309,19 +309,15 @@ export function OAuthBotPermissions({
                           botBusy
                         }
                         onCheckedChange={(checked) => {
-                          if (bot.mine === true) {
-                            if (checked) {
-                              giveApp.mutate({ agentId: bot.id, app: appKey });
-                            } else {
-                              takeBackApp.mutate({
-                                agentId: bot.id,
-                                app: appKey,
-                              });
-                            }
-                            return;
-                          }
-                          if (!isAdmin) return;
                           if (checked) {
+                            if (
+                              bot.mine === true &&
+                              (!isAdmin || server.ownerGrants === "any")
+                            ) {
+                              giveApp.mutate({ agentId: bot.id, app: appKey });
+                              return;
+                            }
+                            if (!isAdmin) return;
                             const add = tools
                               .filter(
                                 (tool) => !tool.grantedTo.includes(bot.id),
@@ -335,7 +331,9 @@ export function OAuthBotPermissions({
                                 remove: [],
                               });
                             }
-                          } else {
+                            return;
+                          }
+                          if (isAdmin) {
                             const remove = tools
                               .filter((tool) => tool.grantedTo.includes(bot.id))
                               .map((tool) => tool.ref);
@@ -347,6 +345,13 @@ export function OAuthBotPermissions({
                                 remove,
                               });
                             }
+                            return;
+                          }
+                          if (bot.mine === true) {
+                            takeBackApp.mutate({
+                              agentId: bot.id,
+                              app: appKey,
+                            });
                           }
                         }}
                       />
