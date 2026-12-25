@@ -1,4 +1,4 @@
-import type { Message } from "@ag-ui/core";
+import type { Message } from "@openbot/shared/ag-ui-types";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { useLayoutEffect, useState } from "react";

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Message } from "@ag-ui/core";
+import type { Message } from "@openbot/shared/ag-ui-types";
 import type { Browser, Page } from "playwright-core";
 import { compile } from "tailwindcss";
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Message } from "@ag-ui/core";
+import type { Message } from "@openbot/shared/ag-ui-types";
 import { repairUnansweredToolCalls } from "../src/lib/copilot/repair-history";
 
 /**

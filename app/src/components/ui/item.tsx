@@ -1,9 +1,9 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 import { Children } from "react";
 import { Separator } from "@/components/ui/separator";
+import { cva, type VariantProps } from "@/lib/cva";
 import { cn } from "@/lib/utils";
 
 function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {

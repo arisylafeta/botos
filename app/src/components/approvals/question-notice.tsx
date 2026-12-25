@@ -1,4 +1,4 @@
-import type { Message } from "@ag-ui/core";
+import type { Message } from "@openbot/shared/ag-ui-types";
 import { IconX } from "@tabler/icons-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";

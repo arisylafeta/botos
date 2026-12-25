@@ -1,4 +1,4 @@
-import type { Message, ToolCall } from "@ag-ui/core";
+import type { Message, ToolCall } from "@openbot/shared/ag-ui-types";
 import {
   awaitHandoff,
   forgetHandoff,

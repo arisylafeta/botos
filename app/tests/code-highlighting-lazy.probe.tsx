@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, expect, mock, test } from "bun:test";
 import { realpathSync } from "node:fs";
-import type { Message } from "@ag-ui/core";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { Message } from "@openbot/shared/ag-ui-types";
 import { cleanup, render, waitFor } from "@testing-library/react";
 import { settleReactWork } from "./settle-react-work";
 

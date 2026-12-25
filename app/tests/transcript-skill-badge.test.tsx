@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import type { Message } from "@ag-ui/core";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { Message } from "@openbot/shared/ag-ui-types";
 import { cleanup, render } from "@testing-library/react";
 import {
   ChatTranscript,

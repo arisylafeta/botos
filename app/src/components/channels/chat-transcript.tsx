@@ -1,4 +1,4 @@
-import type { ActivityMessage, Message } from "@ag-ui/core";
+import type { ActivityMessage, Message } from "@openbot/shared/ag-ui-types";
 import { outcomeForPerson } from "@openbot/shared/approval-outcomes";
 import {
   readConnectPrompt,

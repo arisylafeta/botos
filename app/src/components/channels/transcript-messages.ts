@@ -1,4 +1,4 @@
-import type { Message } from "@ag-ui/core";
+import type { Message } from "@openbot/shared/ag-ui-types";
 import type { Attachment } from "@/lib/chat/attachment-types";
 
 /**

@@ -1,4 +1,8 @@
-import type { ActivityMessage, Message, ToolCall } from "@ag-ui/core";
+import type {
+  ActivityMessage,
+  Message,
+  ToolCall,
+} from "@openbot/shared/ag-ui-types";
 import {
   DELEGATE_TOOL,
   LINK_TOOL,

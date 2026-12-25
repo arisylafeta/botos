@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "tw-animate-css";
 @import "../../../../app/src/shadcn-tailwind.css";
 @import "@fontsource-variable/inter";
 @import "../../../../app/src/theme.css";

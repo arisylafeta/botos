@@ -1,4 +1,4 @@
-import type { Message } from "@ag-ui/core";
+import type { Message } from "@openbot/shared/ag-ui-types";
 import { readToolName } from "@openbot/shared/tool-name";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { BotOSAvatar } from "@/components/agents/bot-avatar";

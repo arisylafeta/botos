@@ -1,4 +1,4 @@
-import type { Message } from "@ag-ui/core";
+import type { Message } from "@openbot/shared/ag-ui-types";
 import type { ReactNode } from "react";
 import { ConversationView } from "@/components/channels/conversation-view";
 import { cn } from "@/lib/utils";

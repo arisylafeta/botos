@@ -1,4 +1,4 @@
-import type { Message } from "@ag-ui/core";
+import type { Message } from "@openbot/shared/ag-ui-types";
 
 /**
  * Whether a turn that failed had already done something: said something, or called a tool.

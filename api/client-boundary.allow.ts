@@ -209,9 +209,9 @@ export const ALLOWED: Allowed[] = [
   // Sign-in.
   {
     file: "app/src/lib/auth/client.ts",
-    what: "fetch()",
+    what: /^(fetch\(\)|\/api\/auth\/(sign-in\/(social|sso)|sign-out))$/,
     rule: "sign-in-protocol",
-    why: "Better Auth's client sends sign-in's own requests (sign-in, SSO, sign-out) through the page's fetch",
+    why: "lightweight fetch client for Better Auth's sign-in, SSO, and sign-out endpoints through the page's fetch",
   },
   {
     file: "app/src/lib/organizations/queries.ts",

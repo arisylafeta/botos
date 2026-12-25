@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  authClient,
   providerName,
   signInWith,
   signInWithEmailDomain,
@@ -186,5 +187,111 @@ describe("providerName", () => {
     expect(providerName("google")).toBe("Google");
     expect(providerName("microsoft")).toBe("Microsoft");
     expect(providerName("okta")).toBe("Okta");
+  });
+});
+
+describe("authClient fetch transport", () => {
+  test("posts social, sso, and sign-out with credentials and follows safe redirects only", async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const navigated: string[] = [];
+    (globalThis as { window?: unknown }).window = {
+      location: {
+        origin: "http://localhost:3010",
+        set href(url: string) {
+          navigated.push(url);
+        },
+      },
+    };
+
+    try {
+      globalThis.fetch = Object.assign(
+        async (url: string | URL | Request, init?: RequestInit) => {
+          const target = String(url);
+          calls.push({ url: target, init });
+          if (target === "/api/auth/sign-in/social") {
+            return Response.json({
+              redirect: true,
+              url: "https://accounts.google.com/o/oauth2/auth",
+            });
+          }
+          if (target === "/api/auth/sign-in/sso") {
+            return Response.json({
+              redirect: true,
+              url: "javascript:alert(1)",
+            });
+          }
+          if (target === "/api/auth/sign-out") {
+            return Response.json({ success: true });
+          }
+          return new Response("not found", { status: 404 });
+        },
+        { preconnect: () => {} },
+      ) as typeof fetch;
+
+      const social = await authClient.signIn.social({
+        provider: "google",
+        callbackURL: "http://localhost:3010",
+      });
+      expect(social.error).toBeNull();
+      expect(navigated).toEqual(["https://accounts.google.com/o/oauth2/auth"]);
+
+      const sso = await authClient.signIn.sso({
+        email: "person@company.com",
+        callbackURL: "http://localhost:3010",
+      });
+      expect(sso.error).toBeNull();
+      // Unsafe javascript: scheme must never navigate.
+      expect(navigated).toEqual(["https://accounts.google.com/o/oauth2/auth"]);
+
+      const out = await authClient.signOut();
+      expect(out.error).toBeNull();
+
+      expect(calls.map((c) => c.url)).toEqual([
+        "/api/auth/sign-in/social",
+        "/api/auth/sign-in/sso",
+        "/api/auth/sign-out",
+      ]);
+      for (const call of calls) {
+        expect(call.init?.method).toBe("POST");
+        expect(call.init?.credentials).toBe("include");
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+      (globalThis as { window?: unknown }).window = {
+        location: { origin: "http://localhost:3010" },
+      };
+    }
+  });
+
+  test("returns structured error on HTTP refusal and network failure", async () => {
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = Object.assign(
+        async () =>
+          Response.json(
+            { message: "Provider not configured" },
+            { status: 400 },
+          ),
+        { preconnect: () => {} },
+      ) as typeof fetch;
+      const refused = await authClient.signIn.social({
+        provider: "okta",
+        callbackURL: "http://localhost:3010",
+      });
+      expect(refused.error?.message).toBe("Provider not configured");
+      expect(refused.error?.status).toBe(400);
+
+      globalThis.fetch = Object.assign(
+        async () => {
+          throw new Error("offline");
+        },
+        { preconnect: () => {} },
+      ) as typeof fetch;
+      const failed = await authClient.signOut();
+      expect(failed.error?.message).toBe("offline");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

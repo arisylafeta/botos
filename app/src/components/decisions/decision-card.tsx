@@ -1,9 +1,9 @@
 import { IconCheck } from "@tabler/icons-react";
-import { type RegisterableHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { Badge, type Tone } from "@/components/gallery/frame";
 import { PrimaryButton } from "@/components/liquid";
+import { isEditable, useKeyDown } from "@/lib/hotkeys/use-hotkey";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useNewestDecision } from "./newest-decision";
@@ -99,34 +99,45 @@ export function DecisionCard({
     if (value === OTHER) field.current?.focus();
   };
 
-  useHotkeys(
-    [
-      ...values.slice(0, 9).map((value, index) => ({
-        hotkey: String(index + 1) as RegisterableHotkey,
-        callback: () => pick(value),
-      })),
-      {
-        hotkey: "Enter" as RegisterableHotkey,
-        /*
-         * Only when nothing else has focus, or this card does. Enter on a focused link or button
-         * elsewhere is that control's, and must not answer a card the person is not looking at.
-         */
-        callback: (event) => {
-          const focused = document.activeElement;
-          if (
-            focused &&
-            focused !== document.body &&
-            !card.current?.contains(focused)
-          )
-            return;
-          event.preventDefault();
-          send();
-        },
-        options: { preventDefault: false },
-      },
-    ],
-    { enabled: keyed, conflictBehavior: "allow" },
-  );
+  useKeyDown(keyed, (event) => {
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.shiftKey ||
+      isEditable(event.target)
+    ) {
+      return;
+    }
+
+    if (event.key >= "1" && event.key <= "9") {
+      const value = values[Number(event.key) - 1];
+      if (value !== undefined) {
+        event.preventDefault();
+        pick(value);
+      }
+      return;
+    }
+
+    if (event.key === "Enter") {
+      /*
+       * Only when nothing else has focus, or this card does. Enter on a focused link or button
+       * elsewhere is that control's, and must not answer a card the person is not looking at.
+       */
+      const focused = document.activeElement;
+      if (
+        focused &&
+        focused !== document.body &&
+        !card.current?.contains(focused)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      send();
+    }
+  });
 
   const fold = {
     duration: reduceMotion ? 0 : COLLAPSE_SECONDS,

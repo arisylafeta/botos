@@ -29,8 +29,8 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { RECORDER_EXTENSION_ID } from "@openbot/shared/recorder-extension";
-import { type Zippable, zipSync } from "fflate";
 import { verifyDist } from "./verify-dist";
+import { type ZipEntries, zipSync } from "./zip";
 
 export const CHROME_PACKAGE = "chrome-web-store.zip";
 export const EDGE_PACKAGE = "edge-add-ons.zip";
@@ -181,7 +181,7 @@ export function storePackages(input: {
   const privateKey = readSigningKey(keyPath, manifest.key);
   const id = extensionIdFor(publicKeyFromManifest(manifest.key));
 
-  const contents: Zippable = {};
+  const contents: ZipEntries = {};
   for (const name of names) {
     if (name === "manifest.json") continue;
     contents[name] = readFileSync(path.join(dist, name));

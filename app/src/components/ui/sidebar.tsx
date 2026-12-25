@@ -3,7 +3,6 @@
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { IconLayoutSidebar } from "@tabler/icons-react";
-import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +21,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { cva, type VariantProps } from "@/lib/cva";
 import { keyOf } from "@/lib/hotkeys/hotkeys";
 import { clampSidebarWidth, SIDEBAR_MIN_WIDTH } from "@/lib/sidebar";
 import { cn } from "@/lib/utils";

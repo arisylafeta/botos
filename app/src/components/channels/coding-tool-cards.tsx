@@ -10,7 +10,6 @@ import {
   IconSearch,
   IconTerminal2,
 } from "@tabler/icons-react";
-import { structuredPatch } from "diff";
 import { type ReactNode, useState } from "react";
 import { Badge, GalleryFrame } from "@/components/gallery/frame";
 import { byPosition } from "@/components/gallery/positions";
@@ -252,26 +251,129 @@ export function CommandCard({
 
 type DiffRow = { kind: "add" | "del" | "same" | "gap"; text: string };
 
+const DIFF_CONTEXT = 3;
+const MAX_LCS_CELLS = 2_000_000;
+
+function splitDiffLines(text: string): string[] {
+  if (text.length === 0) return [];
+  const normalized = text.replace(/\r\n/g, "\n");
+  const lines = normalized.split("\n");
+  if (normalized.endsWith("\n")) lines.pop();
+  return lines;
+}
+
+function rawLineDiff(
+  a: readonly string[],
+  b: readonly string[],
+): Array<{ kind: "add" | "del" | "same"; text: string }> {
+  let prefix = 0;
+  const minLen = Math.min(a.length, b.length);
+  while (prefix < minLen && a[prefix] === b[prefix]) prefix += 1;
+
+  let suffix = 0;
+  while (
+    suffix < minLen - prefix &&
+    a[a.length - 1 - suffix] === b[b.length - 1 - suffix]
+  ) {
+    suffix += 1;
+  }
+
+  const midA = a.slice(prefix, a.length - suffix);
+  const midB = b.slice(prefix, b.length - suffix);
+  const out: Array<{ kind: "add" | "del" | "same"; text: string }> = [];
+
+  for (let i = 0; i < prefix; i += 1) {
+    out.push({ kind: "same", text: a[i] ?? "" });
+  }
+
+  const m = midA.length;
+  const n = midB.length;
+  if (m === 0) {
+    for (const line of midB) out.push({ kind: "add", text: line });
+  } else if (n === 0) {
+    for (const line of midA) out.push({ kind: "del", text: line });
+  } else if (m * n > MAX_LCS_CELLS) {
+    for (const line of midA) out.push({ kind: "del", text: line });
+    for (const line of midB) out.push({ kind: "add", text: line });
+  } else {
+    const cols = n + 1;
+    const dp = new Uint32Array((m + 1) * cols);
+    for (let i = m - 1; i >= 0; i -= 1) {
+      const row = i * cols;
+      const nextRow = (i + 1) * cols;
+      for (let j = n - 1; j >= 0; j -= 1) {
+        if (midA[i] === midB[j]) {
+          dp[row + j] = (dp[nextRow + j + 1] ?? 0) + 1;
+        } else {
+          const down = dp[nextRow + j] ?? 0;
+          const right = dp[row + j + 1] ?? 0;
+          dp[row + j] = down >= right ? down : right;
+        }
+      }
+    }
+    let i = 0;
+    let j = 0;
+    while (i < m && j < n) {
+      if (midA[i] === midB[j]) {
+        out.push({ kind: "same", text: midA[i] ?? "" });
+        i += 1;
+        j += 1;
+      } else if ((dp[(i + 1) * cols + j] ?? 0) >= (dp[i * cols + j + 1] ?? 0)) {
+        out.push({ kind: "del", text: midA[i] ?? "" });
+        i += 1;
+      } else {
+        out.push({ kind: "add", text: midB[j] ?? "" });
+        j += 1;
+      }
+    }
+    while (i < m) {
+      out.push({ kind: "del", text: midA[i] ?? "" });
+      i += 1;
+    }
+    while (j < n) {
+      out.push({ kind: "add", text: midB[j] ?? "" });
+      j += 1;
+    }
+  }
+
+  for (let i = a.length - suffix; i < a.length; i += 1) {
+    out.push({ kind: "same", text: a[i] ?? "" });
+  }
+  return out;
+}
+
 /**
  * One edit as unified diff rows: the lines it took out, the lines it put in, and up to three
  * unchanged lines around them. The arguments carry the replaced text and its replacement, not the
  * file, so there are no line numbers to show.
  */
-function diffRows(before: string, after: string): DiffRow[] {
-  const patch = structuredPatch("", "", before, after, undefined, undefined, {
-    context: 3,
-  });
+export function diffRows(before: string, after: string): DiffRow[] {
+  if (before === after) return [];
+  const ops = rawLineDiff(splitDiffLines(before), splitDiffLines(after));
+  const changedIndices: number[] = [];
+  for (let i = 0; i < ops.length; i += 1) {
+    if (ops[i]?.kind !== "same") changedIndices.push(i);
+  }
+  if (changedIndices.length === 0) return [];
+
+  const hunks: Array<{ start: number; end: number }> = [];
+  for (const idx of changedIndices) {
+    const start = Math.max(0, idx - DIFF_CONTEXT);
+    const end = Math.min(ops.length - 1, idx + DIFF_CONTEXT);
+    const prev = hunks[hunks.length - 1];
+    if (prev && start <= prev.end + 1) {
+      prev.end = end;
+    } else {
+      hunks.push({ start, end });
+    }
+  }
+
   const rows: DiffRow[] = [];
-  for (const [index, hunk] of patch.hunks.entries()) {
-    if (index > 0) rows.push({ kind: "gap", text: "" });
-    for (const line of hunk.lines) {
-      // "\ No newline at end of file" is about the patch format, not the code.
-      if (line.startsWith("\\")) continue;
-      const mark = line.charAt(0);
-      rows.push({
-        kind: mark === "+" ? "add" : mark === "-" ? "del" : "same",
-        text: line.slice(1),
-      });
+  for (const [hunkIndex, hunk] of hunks.entries()) {
+    if (hunkIndex > 0) rows.push({ kind: "gap", text: "" });
+    for (let i = hunk.start; i <= hunk.end; i += 1) {
+      const op = ops[i];
+      if (op) rows.push(op);
     }
   }
   return rows;

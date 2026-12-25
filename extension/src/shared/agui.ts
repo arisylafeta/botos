@@ -5,7 +5,6 @@
 // Everything here is raw and unmasked; the agent events (background/agent/events.ts) mask what leaves.
 import { EventType } from "@ag-ui/core";
 import { AGUIUnknownEventTypeError, decode } from "@ag-ui/proto";
-import { createParser } from "eventsource-parser";
 import type {
   AgentObservation,
   AgentRuntimeInfo,
@@ -220,29 +219,103 @@ export function createStreamReader(
     // WHATWG's event stream interpretation: CR, LF or CRLF line ends, `data:` lines joined, comments, `event:`,
     // `id:` and `retry:` fields, a leading BOM, chunks split anywhere (a UTF-8 sequence too: the decoder streams).
     const decoder = new TextDecoder("utf-8");
-    const parser = createParser({
-      maxBufferSize: MAX_BUFFER,
-      onEvent: (message) => {
+    let firstChunk = true;
+    let pendingCr = false;
+    let lineBuffer = "";
+    let dataLines: string[] = [];
+    let hasData = false;
+    let dataChars = 0;
+
+    const handleLine = (line: string) => {
+      if (line.length === 0) {
+        if (!hasData) return;
+        const payload = dataLines.join("\n");
+        dataLines = [];
+        hasData = false;
+        dataChars = 0;
         let value: unknown;
         try {
-          value = JSON.parse(message.data);
+          value = JSON.parse(payload);
         } catch {
           value = undefined;
         }
         take(value);
-      },
-      onError: (error) => {
-        if (error.type === "max-buffer-size-exceeded" && verdict === "pending")
-          verdict = "other";
-      },
-    });
+        return;
+      }
+      if (line.charCodeAt(0) === 0x3a /* ':' comment */) return;
+      const colon = line.indexOf(":");
+      const field = colon < 0 ? line : line.slice(0, colon);
+      let fieldValue = colon < 0 ? "" : line.slice(colon + 1);
+      if (fieldValue.startsWith(" ")) fieldValue = fieldValue.slice(1);
+      if (field === "data") {
+        dataLines.push(fieldValue);
+        hasData = true;
+        dataChars += fieldValue.length + 1;
+        if (dataChars > MAX_BUFFER) {
+          dataLines = [];
+          hasData = false;
+          dataChars = 0;
+          if (verdict === "pending") verdict = "other";
+        }
+      }
+    };
+
+    const feed = (chunk: string) => {
+      if (!chunk) return;
+      let text = chunk;
+      if (firstChunk) {
+        firstChunk = false;
+        if (text.startsWith("\uFEFF")) text = text.slice(1);
+        if (!text) return;
+      }
+      let start = 0;
+      if (pendingCr) {
+        pendingCr = false;
+        if (text.charCodeAt(0) === 0x0a /* '\n' */) start = 1;
+      }
+      for (let i = start; i < text.length && verdict !== "other"; i += 1) {
+        const ch = text.charCodeAt(i);
+        if (ch === 0x0d /* '\r' */ || ch === 0x0a /* '\n' */) {
+          const piece = text.slice(start, i);
+          if (lineBuffer.length + piece.length > MAX_BUFFER) {
+            lineBuffer = "";
+            if (verdict === "pending") verdict = "other";
+            return;
+          }
+          const line = lineBuffer ? lineBuffer + piece : piece;
+          lineBuffer = "";
+          handleLine(line);
+          if (ch === 0x0d) {
+            if (i + 1 < text.length && text.charCodeAt(i + 1) === 0x0a) {
+              i += 1;
+            } else if (i + 1 === text.length) {
+              pendingCr = true;
+            }
+          }
+          start = i + 1;
+        }
+      }
+      if (verdict !== "other" && start < text.length) {
+        const tail = text.slice(start);
+        if (lineBuffer.length + tail.length > MAX_BUFFER) {
+          lineBuffer = "";
+          if (verdict === "pending") verdict = "other";
+          return;
+        }
+        lineBuffer += tail;
+      }
+    };
+
     return {
       push(bytes) {
-        if (verdict !== "other")
-          parser.feed(decoder.decode(bytes, { stream: true }));
+        if (verdict !== "other") feed(decoder.decode(bytes, { stream: true }));
       },
       end() {
-        if (verdict !== "other") parser.feed(decoder.decode());
+        if (verdict !== "other") feed(decoder.decode());
+        lineBuffer = "";
+        dataLines = [];
+        hasData = false;
+        dataChars = 0;
       },
       get verdict() {
         return verdict;

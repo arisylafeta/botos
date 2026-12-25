@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Message, ToolCall } from "@ag-ui/core";
+import type { Message, ToolCall } from "@openbot/shared/ag-ui-types";
 import { toVisibleChatItems } from "../src/components/channels/chat-messages";
 
 /**

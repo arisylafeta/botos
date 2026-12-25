@@ -8,8 +8,8 @@ import {
   test,
 } from "bun:test";
 import { Tooltip } from "@base-ui/react/tooltip";
-import type { Message } from "@ag-ui/core";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { Message } from "@openbot/shared/ag-ui-types";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { ChatTranscript } from "@/components/channels/chat-transcript";
 import { TranscriptRail } from "@/components/channels/transcript-rail";

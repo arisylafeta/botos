@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Message } from "@ag-ui/core";
+import type { Message } from "@openbot/shared/ag-ui-types";
 import { askChannelAgent, voiceContext } from "../src/lib/voice/agent-bridge";
 import { decodePcm, encodePcm } from "../src/lib/voice/pcm";
 import { VoiceSession } from "../src/lib/voice/session";

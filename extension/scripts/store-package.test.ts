@@ -17,7 +17,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { unzipSync } from "fflate";
 import { toChromeManifestVersion } from "../src/manifest";
 import {
   CHROME_PACKAGE,
@@ -27,6 +26,7 @@ import {
   SIGNING_KEY_VARIABLE,
   signingKeyPath,
 } from "./store-package";
+import { unzipSync } from "./zip";
 
 const SCRIPT = join(import.meta.dir, "store-package.ts");
 const REPO = join(import.meta.dir, "..", "..");

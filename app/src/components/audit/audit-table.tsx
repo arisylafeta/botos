@@ -5,18 +5,6 @@ import {
   IconSearch,
 } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  type ColumnDef,
-  type ColumnFiltersState,
-  columnFilteringFeature,
-  createFilteredRowModel,
-  createSortedRowModel,
-  globalFilteringFeature,
-  rowSortingFeature,
-  type SortingState,
-  tableFeatures,
-  useTable,
-} from "@tanstack/react-table";
 import type * as React from "react";
 import { useMemo, useState } from "react";
 import { PageEmpty } from "@/components/layout/page-shell";
@@ -53,7 +41,6 @@ import {
   WhatCell,
   WhenCell,
   WhoCell,
-  whatText,
 } from "./audit-cells";
 
 /**
@@ -68,26 +55,7 @@ import {
  * with its time beside it, then the Bot, then the decision, so nothing scrolls sideways. It stays one
  * `<table>` in the document, laid out differently, so a row reads the same at every width.
  */
-const features = tableFeatures({
-  columnFilteringFeature,
-  globalFilteringFeature,
-  rowSortingFeature,
-  filteredRowModel: createFilteredRowModel(),
-  sortedRowModel: createSortedRowModel(),
-});
-
 type NameFor = (botId: string) => string;
-
-/** Only the hidden `search` column takes part in search; it holds every visible word of the row. */
-const SEARCHABLE = new Set(["search"]);
-
-/**
- * Columns that exist to be searched or filtered by and are not drawn as columns of their own. Who
- * started a row is drawn under its Bot (`WhoCell`), and still has a column for the Started by filter.
- */
-const UNDRAWN = new Set(["search", "startedBy"]);
-
-const INITIAL_SORT: SortingState = [{ id: "when", desc: true }];
 
 const OUTCOME_LABEL: Record<AuditOutcome, string> = {
   allowed: "Allowed",
@@ -104,6 +72,20 @@ const FACETS = [
   { id: "bot", title: "Bot" },
   { id: "startedBy", title: "Started by" },
 ] as const;
+
+type FacetId = (typeof FACETS)[number]["id"];
+
+const VISIBLE_COLUMNS = 5;
+
+type IndexedAuditRow = {
+  event: AuditEvent;
+  outcome: AuditOutcome;
+  mark: string;
+  when: number;
+  bot: string;
+  startedBy: string;
+  search: string;
+};
 
 export function AuditTable({
   deploymentName = "this deployment",
@@ -145,57 +127,87 @@ export function AuditTable({
     filters: React.ReactNode;
   }) => React.ReactNode;
 }) {
-  const [sorting, setSorting] = useState<SortingState>(INITIAL_SORT);
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
+  const [facetFilters, setFacetFilters] = useState<Record<FacetId, string[]>>({
+    mark: [],
+    bot: [],
+    startedBy: [],
+  });
   // The person reading the page: a row they started says "you", not their email.
   const viewer = useQuery(currentUserQueryOptions()).data?.email ?? null;
-  const columns = useMemo(
-    () => auditColumns(nameFor, storedNames, deploymentName, viewer, rowAction),
-    [nameFor, storedNames, deploymentName, viewer, rowAction],
+
+  const indexed = useMemo<IndexedAuditRow[]>(
+    () =>
+      events.map((event) => {
+        const outcome = outcomeOf(event);
+        return {
+          event,
+          outcome,
+          mark: OUTCOME_LABEL[outcome],
+          when: Date.parse(event.createdAt),
+          bot: botText(event, nameFor) || "None",
+          startedBy: startedByText(event, nameFor, deploymentName, viewer),
+          search: searchTextOf(event, nameFor, deploymentName, viewer),
+        };
+      }),
+    [events, nameFor, deploymentName, viewer],
   );
-  const table = useTable({
-    features,
-    columns,
-    data: events,
-    getRowId: (event) => event.id,
-    state: { sorting, globalFilter: query, columnFilters },
-    onSortingChange: setSorting,
-    onColumnFiltersChange: setColumnFilters,
-    enableSortingRemoval: false,
-    globalFilterFn: (row, _columnId, value: string) =>
-      row
-        .getValue<string>("search")
-        .includes(String(value).trim().toLowerCase()),
-    getColumnCanGlobalFilter: (column) => SEARCHABLE.has(column.id),
-  });
-  const rows = table.getRowModel().rows;
+
+  const facetOptions = useMemo(
+    () => ({
+      mark: tally(indexed, (row) => row.mark),
+      bot: tally(indexed, (row) => row.bot),
+      startedBy: tally(indexed, (row) => row.startedBy),
+    }),
+    [indexed],
+  );
+
+  const rows = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    const filtered = indexed.filter((row) => {
+      if (needle && !row.search.includes(needle)) return false;
+      if (
+        facetFilters.mark.length > 0 &&
+        !facetFilters.mark.includes(row.mark)
+      ) {
+        return false;
+      }
+      if (facetFilters.bot.length > 0 && !facetFilters.bot.includes(row.bot)) {
+        return false;
+      }
+      if (
+        facetFilters.startedBy.length > 0 &&
+        !facetFilters.startedBy.includes(row.startedBy)
+      ) {
+        return false;
+      }
+      return true;
+    });
+    return filtered.sort((a, b) =>
+      sortDir === "asc" ? a.when - b.when : b.when - a.when,
+    );
+  }, [indexed, query, facetFilters, sortDir]);
 
   return (
     <>
       {toolbar({
         count: countLabel(rows.length, events.length, moreToLoad),
-        filters: FACETS.map((facet) => {
-          const column = table.getColumn(facet.id);
-          const selected = (column?.getFilterValue() as string[]) ?? [];
-          return (
-            <Facet
-              key={facet.id}
-              onChange={(next) =>
-                column?.setFilterValue(next.length > 0 ? next : undefined)
-              }
-              options={tally(events, (event) =>
-                String(column?.accessorFn?.(event, 0) ?? ""),
-              )}
-              selected={selected}
-              title={facet.title}
-            />
-          );
-        }),
+        filters: FACETS.map((facet) => (
+          <Facet
+            key={facet.id}
+            onChange={(next) =>
+              setFacetFilters((prev) => ({ ...prev, [facet.id]: next }))
+            }
+            options={facetOptions[facet.id]}
+            selected={facetFilters[facet.id]}
+            title={facet.title}
+          />
+        )),
       })}
       {loading ? (
         <TableSkeleton
           className="mx-4 mb-4 flex-1"
-          columns={5}
+          columns={VISIBLE_COLUMNS}
           label="Loading events"
           lines={2}
           rows={8}
@@ -225,79 +237,98 @@ export function AuditTable({
             containerClassName="min-h-0 flex-1 rounded-card"
           >
             <TableHeader className="max-sm:sr-only">
-              {table.getHeaderGroups().map((group) => (
-                <TableRow
-                  className="border-0 hover:bg-transparent"
-                  key={group.id}
-                >
-                  {group.headers
-                    .filter((header) => !UNDRAWN.has(header.column.id))
-                    .map((header) => (
-                      <TableHead
-                        className={cn(
-                          "h-9 font-medium text-xs",
-                          header.column.id === "mark" && "w-8 pr-0 pl-4",
-                          header.column.id === "decision" && "pr-4",
-                        )}
-                        key={header.id}
-                      >
-                        {header.isPlaceholder ? null : (
-                          <table.FlexRender header={header} />
-                        )}
-                      </TableHead>
-                    ))}
-                </TableRow>
-              ))}
+              <TableRow className="border-0 hover:bg-transparent">
+                <TableHead className="h-9 w-8 pr-0 pl-4 font-medium text-xs">
+                  <span className="sr-only">Outcome</span>
+                </TableHead>
+                <TableHead className="h-9 font-medium text-xs">
+                  <button
+                    className="liquid-focus -mx-1 inline-flex items-center gap-1 rounded-xs px-1 hover:text-foreground"
+                    onClick={() =>
+                      setSortDir((dir) => (dir === "desc" ? "asc" : "desc"))
+                    }
+                    type="button"
+                  >
+                    When
+                    {sortDir === "asc" ? (
+                      <IconArrowUp className="size-3.5" />
+                    ) : (
+                      <IconArrowDown className="size-3.5" />
+                    )}
+                    <span className="sr-only">
+                      {sortDir === "asc" ? ", oldest first" : ", newest first"}
+                    </span>
+                  </button>
+                </TableHead>
+                <TableHead className="h-9 font-medium text-xs">What</TableHead>
+                <TableHead className="h-9 font-medium text-xs">Bot</TableHead>
+                <TableHead className="h-9 pr-4 font-medium text-xs">
+                  Decision
+                </TableHead>
+              </TableRow>
             </TableHeader>
             <TableBody className="max-sm:block">
-              {rows.map((row) => {
-                const outcome = outcomeOf(row.original);
-                return (
-                  <TableRow
-                    className={cn(ROW, ROW_STACKED, OUTCOME_ROW[outcome])}
-                    data-outcome={outcome}
-                    key={row.id}
+              {rows.map(({ event, outcome }) => (
+                <TableRow
+                  className={cn(ROW, ROW_STACKED, OUTCOME_ROW[outcome])}
+                  data-outcome={outcome}
+                  key={event.id}
+                >
+                  <TableCell
+                    className="w-8 py-2.5 pr-0 pl-4 max-sm:hidden"
+                    data-column="mark"
                   >
-                    {row
-                      .getAllCells()
-                      .filter((cell) => !UNDRAWN.has(cell.column.id))
-                      .map((cell) => (
-                        <TableCell
-                          className={cn(
-                            "py-2.5 max-sm:block max-sm:p-0",
-                            // On a phone the decision's pill carries the outcome's colour, so
-                            // the dot gives its width back to the words.
-                            cell.column.id === "mark" &&
-                              "w-8 pr-0 pl-4 max-sm:hidden",
-                            cell.column.id === "when" &&
-                              "whitespace-nowrap text-[0.8125rem] text-muted-foreground tabular-nums max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1 max-sm:text-right",
-                            cell.column.id === "what" &&
-                              "max-sm:col-start-1 max-sm:row-start-1",
-                            // Room for a Bot's name and "Started by a person" on a line each; a longer
-                            // name wraps. Without it the column gave way to Decision's longer lines.
-                            cell.column.id === "bot" &&
-                              "min-w-40 xl:min-w-52 max-sm:col-start-1 max-sm:row-start-2 max-sm:flex max-sm:min-w-0 max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-2 max-sm:[&>div:empty]:hidden",
-                            // Room for a reason line such as "Stopped by: Bots may not visit social
-                            // media sites" on a line or two. Without it the column got what What, whose
-                            // longest rows never wrap, left over: about 150px at 1280, and the rule's
-                            // name ran to three lines.
-                            cell.column.id === "decision" &&
-                              "min-w-64 pr-4 max-sm:col-span-2 max-sm:col-start-1 max-sm:row-start-3 max-sm:min-w-0",
-                          )}
-                          data-column={cell.column.id}
-                          key={cell.id}
-                        >
-                          <table.FlexRender cell={cell} />
-                        </TableCell>
-                      ))}
-                  </TableRow>
-                );
-              })}
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "mt-1.5 block size-2 rounded-full",
+                        OUTCOME_MARK[outcome],
+                      )}
+                    />
+                  </TableCell>
+                  <TableCell
+                    className="whitespace-nowrap py-2.5 text-[0.8125rem] text-muted-foreground tabular-nums max-sm:col-start-2 max-sm:row-span-2 max-sm:row-start-1 max-sm:block max-sm:p-0 max-sm:text-right"
+                    data-column="when"
+                  >
+                    <WhenCell event={event} />
+                  </TableCell>
+                  <TableCell
+                    className="py-2.5 max-sm:col-start-1 max-sm:row-start-1 max-sm:block max-sm:p-0"
+                    data-column="what"
+                  >
+                    <WhatCell event={event} storedName={storedNames} />
+                  </TableCell>
+                  {/* Room for a Bot's name and "Started by a person" on a line each; a longer
+                      name wraps. Without it the column gave way to Decision's longer lines. */}
+                  <TableCell
+                    className="min-w-40 py-2.5 xl:min-w-52 max-sm:col-start-1 max-sm:row-start-2 max-sm:flex max-sm:min-w-0 max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-2 max-sm:p-0 max-sm:[&>div:empty]:hidden"
+                    data-column="bot"
+                  >
+                    <WhoCell
+                      deployment={deploymentName}
+                      event={event}
+                      nameFor={nameFor}
+                      viewer={viewer}
+                    />
+                  </TableCell>
+                  {/* Room for a reason line such as "Stopped by: Bots may not visit social
+                      media sites" on a line or two. Without it the column got what What, whose
+                      longest rows never wrap, left over: about 150px at 1280, and the rule's
+                      name ran to three lines. */}
+                  <TableCell
+                    className="min-w-64 py-2.5 pr-4 max-sm:col-span-2 max-sm:col-start-1 max-sm:row-start-3 max-sm:block max-sm:min-w-0 max-sm:p-0"
+                    data-column="decision"
+                  >
+                    <DecisionCell event={event} storedNames={storedNames} />
+                    {rowAction?.(event)}
+                  </TableCell>
+                </TableRow>
+              ))}
               {footer ? (
                 <TableRow className="border-0 hover:bg-transparent max-sm:block">
                   <TableCell
                     className="p-0 max-sm:block"
-                    colSpan={columns.length - UNDRAWN.size}
+                    colSpan={VISIBLE_COLUMNS}
                   >
                     {footer}
                   </TableCell>
@@ -322,23 +353,14 @@ const ROW =
 const ROW_STACKED =
   "max-sm:grid max-sm:h-auto max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:px-4 max-sm:py-3 max-sm:active:bg-surface-pressed";
 
-/** A row passes when its value is one of those ticked. */
-function anyOf(
-  row: { getValue: <T>(id: string) => T },
-  columnId: string,
-  value: string[],
-): boolean {
-  return value.includes(row.getValue<string>(columnId));
-}
-
 /** Each value a column holds across the loaded events, with how many rows have it, most first. */
-function tally(
-  events: AuditEvent[],
-  valueFor: (event: AuditEvent) => string,
+function tally<T>(
+  items: readonly T[],
+  valueFor: (item: T) => string,
 ): { value: string; count: number }[] {
   const counts = new Map<string, number>();
-  for (const event of events) {
-    const value = valueFor(event);
+  for (const item of items) {
+    const value = valueFor(item);
     counts.set(value, (counts.get(value) ?? 0) + 1);
   }
   return [...counts]
@@ -421,107 +443,4 @@ function countLabel(
   return shown === loaded
     ? `${loaded} ${noun}`
     : `${shown} of ${loaded} ${noun}`;
-}
-
-function auditColumns(
-  nameFor: NameFor,
-  storedNames: boolean,
-  deployment: string,
-  viewer: string | null,
-  rowAction?: (event: AuditEvent) => React.ReactNode,
-): ColumnDef<typeof features, AuditEvent>[] {
-  return [
-    {
-      id: "mark",
-      accessorFn: (event) => OUTCOME_LABEL[outcomeOf(event)],
-      filterFn: anyOf,
-      header: () => <span className="sr-only">Outcome</span>,
-      cell: ({ row }) => (
-        <span
-          aria-hidden
-          className={cn(
-            "mt-1.5 block size-2 rounded-full",
-            OUTCOME_MARK[outcomeOf(row.original)],
-          )}
-        />
-      ),
-      enableSorting: false,
-    },
-    {
-      id: "when",
-      accessorFn: (event) => Date.parse(event.createdAt),
-      header: ({ column }) => {
-        const sorted = column.getIsSorted();
-        return (
-          <button
-            className="liquid-focus -mx-1 inline-flex items-center gap-1 rounded-xs px-1 hover:text-foreground"
-            onClick={column.getToggleSortingHandler()}
-            type="button"
-          >
-            When
-            {sorted === "asc" ? (
-              <IconArrowUp className="size-3.5" />
-            ) : (
-              <IconArrowDown className="size-3.5" />
-            )}
-            <span className="sr-only">
-              {sorted === "asc" ? ", oldest first" : ", newest first"}
-            </span>
-          </button>
-        );
-      },
-      cell: ({ row }) => <WhenCell event={row.original} />,
-      sortFn: (a, b, id) => a.getValue<number>(id) - b.getValue<number>(id),
-    },
-    {
-      id: "what",
-      accessorFn: (event) => whatText(event),
-      header: "What",
-      cell: ({ row }) => (
-        <WhatCell event={row.original} storedName={storedNames} />
-      ),
-      enableSorting: false,
-    },
-    {
-      id: "bot",
-      accessorFn: (event) => botText(event, nameFor) || "None",
-      filterFn: anyOf,
-      header: "Bot",
-      cell: ({ row }) => (
-        <WhoCell
-          deployment={deployment}
-          event={row.original}
-          nameFor={nameFor}
-          viewer={viewer}
-        />
-      ),
-      enableSorting: false,
-    },
-    {
-      id: "startedBy",
-      accessorFn: (event) => startedByText(event, nameFor, deployment, viewer),
-      filterFn: anyOf,
-      header: () => null,
-      cell: () => null,
-      enableSorting: false,
-    },
-    {
-      id: "decision",
-      header: "Decision",
-      cell: ({ row }) => (
-        <>
-          <DecisionCell event={row.original} storedNames={storedNames} />
-          {rowAction?.(row.original)}
-        </>
-      ),
-      enableSorting: false,
-    },
-    {
-      id: "search",
-      accessorFn: (event) => searchTextOf(event, nameFor, deployment, viewer),
-      header: () => null,
-      cell: () => null,
-      enableSorting: false,
-    },
-  ];
 }
