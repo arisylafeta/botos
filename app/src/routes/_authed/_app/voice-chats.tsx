@@ -586,10 +586,10 @@ function BotFilter({
       >
         <Pill
           className={cn(
-            "h-7 px-2.5 text-[12px]",
+            "h-7 border-0 px-2.5 text-[12px] transition-colors duration-fast ease-out",
             active === null
               ? "bg-primary text-primary-foreground"
-              : "hover:text-foreground",
+              : "bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground",
           )}
           tone={active === null ? "solid" : "neutral"}
         >
@@ -611,10 +611,10 @@ function BotFilter({
           >
             <Pill
               className={cn(
-                "h-7 pr-2.5 pl-1 text-[12px]",
+                "h-7 border-0 pr-2.5 pl-1 text-[12px] transition-colors duration-fast ease-out",
                 on
                   ? "bg-primary text-primary-foreground"
-                  : "hover:text-foreground",
+                  : "bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground",
               )}
               tone={on ? "solid" : "neutral"}
             >

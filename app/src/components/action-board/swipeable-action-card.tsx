@@ -20,7 +20,7 @@ const SWIPE_OFFSET_THRESHOLD = 96;
 const SWIPE_VELOCITY_THRESHOLD = 500;
 const SWIPE_VELOCITY_MIN_OFFSET = 48;
 const INTERACTIVE_DRAG_IGNORE_SELECTOR =
-  "input, textarea, button, a, pre, code, table";
+  "input, textarea, button, a, select, pre, code, table";
 const SNAP_BACK_SPRING = {
   type: "spring" as const,
   stiffness: 520,
@@ -91,7 +91,9 @@ export function SwipeableActionCard({
   );
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (!dragEnabled || event.pointerType === "mouse") return;
+    if (!dragEnabled || (event.pointerType === "mouse" && event.button !== 0)) {
+      return;
+    }
     const target = event.target;
     if (
       target instanceof Element &&
@@ -100,6 +102,12 @@ export function SwipeableActionCard({
       return;
     }
     dragControls.start(event);
+  };
+
+  const handleDragStart = () => {
+    if (typeof window !== "undefined") {
+      window.getSelection?.()?.removeAllRanges();
+    }
   };
 
   const handleClickCapture = (event: MouseEvent<HTMLDivElement>) => {
@@ -175,7 +183,10 @@ export function SwipeableActionCard({
 
       {/* Draggable foreground card with progressive tint overlays */}
       <motion.div
-        className="relative touch-pan-y"
+        className={cn(
+          "relative touch-pan-y",
+          dragEnabled && "cursor-grab active:cursor-grabbing",
+        )}
         drag={dragEnabled ? "x" : false}
         dragConstraints={{ left: 0, right: 0 }}
         dragControls={dragControls}
@@ -185,6 +196,7 @@ export function SwipeableActionCard({
         dragTransition={{ bounceStiffness: 520, bounceDamping: 36 }}
         onClickCapture={handleClickCapture}
         onDragEnd={handleDragEnd}
+        onDragStart={handleDragStart}
         onPointerDown={handlePointerDown}
         style={{ x }}
       >

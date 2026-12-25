@@ -134,10 +134,10 @@ export function QuestionsCardBody({
                       <button
                         aria-pressed={selected}
                         className={cn(
-                          "inline-flex h-7 cursor-pointer items-center rounded-[8px] border px-2.5 text-[11.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11",
+                          "inline-flex h-7 cursor-pointer items-center rounded-full border-0 px-2.5 text-[11.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11",
                           selected
-                            ? "border-primary bg-[color-mix(in_oklab,var(--primary)_10%,var(--card))] text-foreground"
-                            : "border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] text-muted-foreground hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] hover:text-foreground",
+                            ? "bg-[color-mix(in_oklab,var(--primary)_16%,var(--card))] text-foreground"
+                            : "bg-[color-mix(in_oklab,var(--foreground)_7%,var(--card))] text-muted-foreground hover:bg-[color-mix(in_oklab,var(--foreground)_11%,var(--card))] hover:text-foreground",
                         )}
                         disabled={resolving}
                         key={option}
@@ -169,7 +169,7 @@ export function QuestionsCardBody({
 
       <div className="flex items-center gap-2">
         <button
-          className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
+          className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
           disabled={resolving || !hasAnyAnswer}
           type="submit"
         >
@@ -177,7 +177,7 @@ export function QuestionsCardBody({
         </button>
         {onDismiss ? (
           <button
-            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full bg-foreground/[0.06] px-3 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.1] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
+            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-foreground/[0.06] px-3 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.1] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
             disabled={resolving}
             onClick={onDismiss}
             type="button"

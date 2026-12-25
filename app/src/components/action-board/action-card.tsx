@@ -161,9 +161,9 @@ function DataRowItem({
         {expandable ? (
           <span
             className={cn(
-              "inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] py-0.5 pr-1.5 pl-2 font-mono text-[10.5px] font-medium tabular-nums text-muted-foreground transition-colors",
+              "inline-flex shrink-0 items-center gap-0.5 rounded-full border-0 bg-[color-mix(in_oklab,var(--foreground)_7%,var(--card))] py-0.5 pr-1.5 pl-2 font-mono text-[10.5px] font-medium tabular-nums text-muted-foreground transition-colors",
               isOpen &&
-                "border-foreground/20 bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] text-foreground",
+                "bg-[color-mix(in_oklab,var(--foreground)_12%,var(--card))] text-foreground",
             )}
           >
             {count && count > 1 ? `+${count}` : null}
@@ -385,7 +385,7 @@ function SenderAttribution({
       </span>
       {subagentRole ? (
         <span
-          className="inline-flex max-w-[120px] shrink-0 items-center gap-1 truncate rounded-full bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] px-2 py-0.5 text-[10.5px] leading-none font-medium text-muted-foreground"
+          className="inline-flex max-w-[120px] shrink-0 items-center gap-1 truncate rounded-full border-0 bg-[color-mix(in_oklab,var(--foreground)_7%,var(--card))] px-2 py-0.5 text-[10.5px] leading-none font-medium text-muted-foreground"
           data-slot={isBga ? "action-card-bga-badge" : "action-card-role-pill"}
         >
           {isBga ? (
@@ -575,7 +575,7 @@ export function ActionCard({
           </div>
           {!isNonUndoableActionCard(card) ? (
             <button
-              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50 max-md:min-h-11"
+              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50 max-md:min-h-11"
               disabled={resolving}
               onClick={() => onResolve(card.id, { outcome: "undo" })}
               type="button"
@@ -647,9 +647,7 @@ export function ActionCard({
     <SwipeableActionCard
       approveLabel={approveLabel}
       canApprove={canSwipeApprove}
-      disabled={
-        resolving || listening || showTextFallback || archetype === "questions"
-      }
+      disabled={resolving || listening || showTextFallback}
       onApprove={() => onResolve(card.id, { outcome: "approved" })}
       onReject={() => onResolve(card.id, { outcome: "rejected" })}
       rejectLabel={archetype === "approval" ? "Reject" : "Dismiss"}
@@ -678,7 +676,7 @@ export function ActionCard({
             {statusBadge ? (
               <span
                 className={cn(
-                  "inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10.5px] leading-none font-medium",
+                  "inline-flex shrink-0 items-center rounded-full border-0 px-2 py-0.5 text-[10.5px] leading-none font-medium",
                   statusBadge.tone === "danger" &&
                     "bg-destructive/12 text-destructive",
                   statusBadge.tone === "warn" &&
@@ -731,7 +729,7 @@ export function ActionCard({
             {card.verification ? (
               <span
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium",
+                  "inline-flex items-center gap-1 rounded-full border-0 px-2 py-0.5 font-medium",
                   card.verification.passed
                     ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
                     : "bg-amber-500/12 text-amber-700 dark:text-amber-400",
@@ -901,7 +899,7 @@ export function ActionCard({
                 />
                 {draftPrompt.trim() ? (
                   <button
-                    className="shrink-0 cursor-pointer rounded-full px-2.5 py-0.5 text-[12px] font-medium text-foreground hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
+                    className="shrink-0 cursor-pointer rounded-full border-0 px-2.5 py-0.5 text-[12px] font-medium text-foreground hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
                     type="submit"
                   >
                     Send
@@ -983,7 +981,7 @@ export function ActionCard({
 
             {archetype !== "briefing" && card.channelId && onOpenChat ? (
               <button
-                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 px-2 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
                 onClick={() => {
                   if (card.channelId) onOpenChat(card.channelId);
                 }}
@@ -996,7 +994,7 @@ export function ActionCard({
 
             {archetype !== "briefing" && isBga && onOpenMissionControl ? (
               <button
-                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 px-2 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
                 onClick={onOpenMissionControl}
                 type="button"
               >
@@ -1010,7 +1008,7 @@ export function ActionCard({
             {hasExtraDetails ? (
               <button
                 aria-expanded={expanded}
-                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
                 onClick={() => setExpanded((prev) => !prev)}
                 type="button"
               >

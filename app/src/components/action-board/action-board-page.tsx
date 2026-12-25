@@ -60,7 +60,10 @@ export function matchesBoardFilter(
         (card.stopReason === "blocked" || card.stopReason === "stalled")
       );
     case "failed":
-      return card.status === "failed" || card.stopReason === "failed";
+      return (
+        card.status !== "done" &&
+        (card.status === "failed" || card.stopReason === "failed")
+      );
     case "done":
       return card.status === "done";
   }
@@ -288,7 +291,7 @@ export function ActionBoardView({
                   <span className="min-w-0">{errorMessage}</span>
                   {onRetryCards ? (
                     <button
-                      className="shrink-0 cursor-pointer rounded-full border border-destructive/30 px-3 py-1 font-medium text-[12px] text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)"
+                      className="shrink-0 cursor-pointer rounded-full border-0 bg-destructive/12 px-3 py-1 font-medium text-[12px] text-destructive transition-colors hover:bg-destructive/18 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)"
                       onClick={onRetryCards}
                       type="button"
                     >

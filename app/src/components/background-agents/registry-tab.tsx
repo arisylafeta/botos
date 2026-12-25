@@ -85,8 +85,8 @@ export function RegistryTab({
                 aria-pressed={active}
                 className={
                   active
-                    ? "inline-flex h-7 cursor-pointer items-center rounded-full border border-transparent bg-primary px-3 font-medium text-[12px] text-primary-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
-                    : "inline-flex h-7 cursor-pointer items-center rounded-full border border-hairline bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] px-3 font-medium text-[12px] text-muted-foreground outline-none transition-colors hover:bg-surface-hover hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+                    ? "inline-flex h-7 cursor-pointer items-center rounded-full border-0 bg-primary px-3 font-medium text-[12px] text-primary-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
+                    : "inline-flex h-7 cursor-pointer items-center rounded-full border-0 bg-foreground/[0.06] px-3 font-medium text-[12px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.10] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)"
                 }
                 key={cat}
                 onClick={() => setCategoryFilter(cat)}

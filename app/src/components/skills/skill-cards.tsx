@@ -28,7 +28,7 @@ export const SKILL_CARD_BUTTON =
   "h-7 shrink-0 rounded-full px-3 text-[12px] max-sm:h-8";
 
 export const SEE_ALL_PILL =
-  "liquid-focus liquid-pill inline-flex h-7 cursor-pointer items-center gap-1 rounded-full px-3 font-medium text-[12px] transition-[border-color,background-color,color,transform] duration-fast ease-out hover:border-(--tempered-rim-hover) hover:text-foreground active:scale-[0.97] motion-reduce:active:scale-100";
+  "liquid-focus inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border-0 bg-foreground/[0.06] px-3 font-medium text-[12px] text-muted-foreground transition-[background-color,color,transform] duration-fast ease-out hover:bg-foreground/[0.10] hover:text-foreground active:scale-[0.97] motion-reduce:active:scale-100";
 
 /** Theme-primary filter chip (never hardcoded `bg-foreground text-background`). */
 export function FilterChip({
@@ -46,10 +46,10 @@ export function FilterChip({
     <button
       aria-pressed={active}
       className={cn(
-        "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border px-3 font-medium text-xs transition-[background-color,color,border-color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100",
+        "liquid-focus inline-flex h-7 cursor-pointer items-center rounded-full border-0 px-3 font-medium text-xs transition-[background-color,color,transform] duration-fast ease-out active:scale-[0.97] motion-reduce:active:scale-100",
         active
-          ? "border-transparent bg-primary text-primary-foreground shadow-xs"
-          : "liquid-pill text-muted-foreground hover:border-(--tempered-rim-hover) hover:text-foreground",
+          ? "bg-primary text-primary-foreground"
+          : "bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground",
         className,
       )}
       onClick={onClick}
@@ -86,7 +86,7 @@ export function ToolRequirementChips({
     >
       {shown.map((ref) => (
         <span
-          className="inline-flex max-w-full items-center truncate rounded-md border border-border/70 bg-muted/50 px-1.5 py-0.5 font-medium text-[10.5px] text-muted-foreground leading-none"
+          className="inline-flex max-w-full items-center truncate rounded-md border-0 bg-foreground/[0.06] px-1.5 py-0.5 font-medium text-[10.5px] text-muted-foreground leading-none"
           key={ref}
           title={ref}
         >
@@ -95,7 +95,7 @@ export function ToolRequirementChips({
       ))}
       {overflow > 0 ? (
         <span
-          className="inline-flex items-center rounded-md border border-border/70 bg-muted/50 px-1.5 py-0.5 font-medium text-[10.5px] text-muted-foreground leading-none tabular-nums"
+          className="inline-flex items-center rounded-md border-0 bg-foreground/[0.06] px-1.5 py-0.5 font-medium text-[10.5px] text-muted-foreground leading-none tabular-nums"
           title={tools.slice(max).join(", ")}
         >
           +{overflow}

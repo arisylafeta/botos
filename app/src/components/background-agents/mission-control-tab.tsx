@@ -238,10 +238,10 @@ export function MissionControlTab({
               <button
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-3 font-medium text-[12px] outline-none transition-colors duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
+                  "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-0 px-3 font-medium text-[12px] outline-none transition-colors duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
                   active
-                    ? "border-transparent bg-primary text-primary-foreground"
-                    : "border-hairline bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground",
                 )}
                 key={chip.id}
                 onClick={() => setBucket(chip.id)}
@@ -305,10 +305,10 @@ export function MissionControlTab({
           <button
             aria-pressed={compact}
             className={cn(
-              "inline-flex h-7 cursor-pointer items-center rounded-md border px-2.5 font-medium text-[12px] outline-none transition-colors duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
+              "inline-flex h-7 cursor-pointer items-center rounded-full border-0 px-3 font-medium text-[12px] outline-none transition-colors duration-fast ease-out focus-visible:ring-[3px] focus-visible:ring-(--focus-ring)",
               compact
-                ? "border-transparent bg-primary text-primary-foreground"
-                : "border-hairline bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] text-foreground hover:bg-surface-hover",
+                ? "bg-primary text-primary-foreground"
+                : "bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground",
             )}
             onClick={() => setCompact((was) => !was)}
             type="button"

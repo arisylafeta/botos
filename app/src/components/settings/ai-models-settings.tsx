@@ -462,7 +462,7 @@ const PROVIDER_CARD = cn(
 );
 
 const AUTH_BADGE =
-  "inline-flex shrink-0 items-center rounded-md bg-foreground/[0.05] px-1.5 py-0.5 font-medium text-[10.5px] text-muted-foreground leading-none dark:bg-white/[0.07]";
+  "inline-flex shrink-0 items-center rounded-full border-0 bg-foreground/[0.06] px-2 py-0.5 font-medium text-[10.5px] text-muted-foreground leading-none";
 
 const FLAT_CONTROL_BUTTON = "h-7 rounded-md px-2.5 text-xs";
 
@@ -610,7 +610,7 @@ function ProvidersTab({
           </span>
           {connectedCore.map((provider) => (
             <button
-              className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border/60 bg-foreground/[0.03] px-2.5 font-medium text-[12px] text-foreground transition-colors hover:bg-surface-hover dark:border-white/[0.08] dark:bg-white/[0.04]"
+              className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-foreground/[0.06] px-2.5 font-medium text-[12px] text-foreground transition-colors hover:bg-foreground/[0.10]"
               disabled={!canEdit}
               key={provider.id}
               onClick={() => onConnect(provider.id)}
@@ -643,7 +643,7 @@ function ProvidersTab({
               !piStatus.hasVaultKey;
             return (
               <button
-                className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border/60 bg-foreground/[0.03] px-2.5 font-medium text-[12px] text-foreground transition-colors hover:bg-surface-hover dark:border-white/[0.08] dark:bg-white/[0.04]"
+                className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-foreground/[0.06] px-2.5 font-medium text-[12px] text-foreground transition-colors hover:bg-foreground/[0.10]"
                 disabled={!canEdit}
                 key={spec.id}
                 onClick={() => onConnectPi(spec)}
@@ -690,10 +690,10 @@ function ProvidersTab({
               <button
                 aria-pressed={active}
                 className={cn(
-                  "inline-flex h-7 cursor-pointer items-center rounded-md border px-2.5 font-medium text-[12px] transition-colors",
+                  "inline-flex h-7 cursor-pointer items-center rounded-full border-0 px-3 font-medium text-[12px] transition-colors",
                   active
-                    ? "border-transparent bg-primary text-primary-foreground"
-                    : "border-transparent bg-foreground/[0.05] text-muted-foreground hover:bg-foreground/[0.09] hover:text-foreground dark:bg-white/[0.06] dark:hover:bg-white/[0.1]",
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground",
                 )}
                 key={opt.value}
                 onClick={() => setAuthFilter(opt.value)}

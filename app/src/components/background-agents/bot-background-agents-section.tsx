@@ -165,10 +165,10 @@ export function BotBackgroundAgentsView({
                       {granted ? (
                         <button
                           className={cn(
-                            "inline-flex h-5 cursor-pointer items-center rounded-full border px-2 font-medium text-[11px] outline-none transition-colors duration-fast focus-visible:ring-[2px] focus-visible:ring-(--focus-ring)",
+                            "inline-flex h-5 cursor-pointer items-center rounded-full border-0 px-2 font-medium text-[11px] outline-none transition-colors duration-fast focus-visible:ring-[2px] focus-visible:ring-(--focus-ring)",
                             policy === "auto"
-                              ? "border-ring/30 bg-[color-mix(in_oklab,var(--ring)_14%,var(--card))] text-[color-mix(in_oklab,var(--ring)_76%,var(--foreground))] dark:text-[color-mix(in_oklab,var(--ring)_78%,white)]"
-                              : "border-hairline bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] text-muted-foreground hover:border-foreground/15 hover:text-foreground",
+                              ? "bg-[color-mix(in_oklab,var(--ring)_14%,var(--card))] text-[color-mix(in_oklab,var(--ring)_76%,var(--foreground))] dark:text-[color-mix(in_oklab,var(--ring)_78%,white)]"
+                              : "bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.10] hover:text-foreground",
                           )}
                           onClick={() =>
                             onTogglePolicy(

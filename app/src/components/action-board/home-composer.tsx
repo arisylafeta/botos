@@ -742,7 +742,7 @@ export function HomeComposer({
               </button>
 
               {selectedBot ? (
-                <span className="inline-flex max-w-[200px] items-center gap-1.5 rounded-full border border-[var(--glass-hairline)] bg-[var(--glass-inset-fill)] py-0.5 pr-1 pl-1.5 text-[12px] font-medium text-foreground">
+                <span className="inline-flex max-w-[200px] items-center gap-1.5 rounded-full border-0 bg-[var(--glass-inset-fill)] py-0.5 pr-1 pl-1.5 text-[12px] font-medium text-foreground">
                   <ChannelAvatar participantIds={[selectedBot.id]} size={18} />
                   <span className="truncate">{selectedBot.name}</span>
                   <button
