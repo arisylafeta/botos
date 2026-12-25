@@ -714,4 +714,117 @@ describe("ArtifactPane single-bar tab popover & keep-alive", () => {
       ).toBe(0);
     });
   });
+
+  test("renders clean Empty Launcher with Browser, Terminal, and Saved Artifacts, and handles empty state", async () => {
+    const savedA = makeSummary({
+      id: "art_saved_1",
+      title: "Q4 Budget",
+      kind: "sheet",
+      icon: "table",
+      latestVersion: 2,
+    });
+    installMockApi({ artifacts: [savedA] });
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        initialActiveTab={{ kind: "launcher" }}
+        initialPinned={[]}
+      />,
+    );
+
+    const launcher = await waitFor(() => {
+      const el = document.querySelector('[data-slot="artifact-pane-launcher"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+
+    // Browser, Terminal, and Saved Artifacts are all clickable in the launcher.
+    expect(launcher.textContent).toContain("Browser");
+    expect(launcher.textContent).toContain("Terminal");
+    await waitFor(() => {
+      expect(launcher.textContent).toContain("Q4 Budget");
+    });
+
+    // Clicking a saved artifact opens it immediately in the pane.
+    fireEvent.click(view.getByRole("button", { name: /Q4 Budget/i }));
+    await waitFor(() => {
+      expect(
+        document.querySelector('[data-slot="artifact-pane-launcher"]'),
+      ).toBeNull();
+      expect(
+        document.querySelector('[data-artifact-instance="art_saved_1"]'),
+      ).not.toBeNull();
+    });
+
+    view.unmount();
+
+    // When no saved artifacts exist and no agentId is present, hides Computer and shows quiet empty hint.
+    installMockApi({ artifacts: [] });
+    const emptyView = renderWithQuery(
+      <StatefulPaneHarness
+        initialActiveTab={{ kind: "launcher" }}
+        initialPinned={[]}
+      />,
+    );
+    const emptyLauncher = await waitFor(() => {
+      const el = document.querySelector('[data-slot="artifact-pane-launcher"]');
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(emptyLauncher.textContent).not.toContain("Browser");
+    expect(emptyLauncher.textContent).not.toContain("Terminal");
+    await waitFor(() => {
+      expect(emptyLauncher.textContent).toContain("No saved artifacts yet");
+    });
+    emptyView.unmount();
+  });
+
+  test("surfaces an error alert with Retry in Empty Launcher when /api/artifacts fails", async () => {
+    const savedA = makeSummary({
+      id: "art_retry_1",
+      title: "Recovered Report",
+    });
+    let failNext = true;
+    installMockApi({ artifacts: [savedA] });
+    const baseFetch = globalThis.fetch;
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const rawUrl =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
+      const url = new URL(rawUrl, "http://localhost");
+      if (url.pathname === "/api/artifacts" && failNext) {
+        failNext = false;
+        return new Response(JSON.stringify({ error: "Server error" }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return baseFetch(input, init);
+    }) as unknown as typeof globalThis.fetch;
+
+    const view = renderWithQuery(
+      <StatefulPaneHarness
+        agentId="bot_1"
+        initialActiveTab={{ kind: "launcher" }}
+        initialPinned={[]}
+      />,
+    );
+
+    const alert = await waitFor(() => view.getByRole("alert"));
+    expect(alert.textContent).toContain("Couldn't load saved artifacts.");
+    expect(view.container.textContent).not.toContain("No saved artifacts yet");
+
+    fireEvent.click(view.getByRole("button", { name: "Retry" }));
+    await waitFor(() => {
+      expect(view.container.textContent).toContain("Recovered Report");
+    });
+    expect(view.queryByRole("alert")).toBeNull();
+  });
 });

@@ -105,6 +105,7 @@ export function DetailPanel({
   hideHeader = false,
   accessibleTitle = "Details",
   fillHeight = false,
+  mobileSide = "bottom",
   waiting,
   children,
 }: {
@@ -129,6 +130,8 @@ export function DetailPanel({
   accessibleTitle?: string;
   /** Lets `detail` fill the full pane height without an outer scroll wrapper (for embedded frames). */
   fillHeight?: boolean;
+  /** Which edge the sheet slides from on phone viewports (< 640px). Defaults to `"bottom"`. */
+  mobileSide?: "bottom" | "right";
   /** What in the main pane waits on the person: drawn atop the sheet, which would cover it. */
   waiting?: ReactNode;
   children: ReactNode;
@@ -182,6 +185,21 @@ export function DetailPanel({
     [effectiveMaxWidth, minWidth, storageKey],
   );
 
+  // Latch sheet geometry and header visibility while open so closing never snaps to bottom or flashes chrome mid-exit.
+  const latchedSheetRef = useRef({ mobileSide, hideHeader });
+  if (open) {
+    latchedSheetRef.current = { mobileSide, hideHeader };
+  }
+  const effectiveMobileSide = open
+    ? mobileSide
+    : latchedSheetRef.current.mobileSide;
+  const effectiveHideHeader = open
+    ? hideHeader
+    : latchedSheetRef.current.hideHeader;
+  const sheetSide = phone ? effectiveMobileSide : "right";
+  const isPhoneBottom = phone && effectiveMobileSide === "bottom";
+  const isPhoneRight = phone && effectiveMobileSide === "right";
+
   return (
     <div ref={container} className="flex h-full min-h-0">
       <div className="flex flex-1 min-w-0 flex-col">{children}</div>
@@ -196,12 +214,14 @@ export function DetailPanel({
             // Solid opaque sheet matching sidebar surface so chat text never bleeds through.
             className={cn(
               "gap-0 overflow-hidden bg-sidebar! backdrop-blur-none!",
-              phone
+              isPhoneBottom
                 ? "data-[side=bottom]:top-[max(0.75rem,env(safe-area-inset-top))] data-[side=bottom]:max-h-none rounded-t-[24px] [&>[data-slot=sheet-close]]:top-[1.625rem] [&>[data-slot=sheet-close]]:right-3"
-                : "max-sm:w-[calc(100vw-1rem)]! [&>[data-slot=sheet-close]]:top-2 [&>[data-slot=sheet-close]]:right-2",
-              hideHeader && "[&>[data-slot=sheet-close]]:hidden",
+                : isPhoneRight
+                  ? "w-[calc(100vw-0.75rem)]! max-w-none! rounded-l-[24px] pt-[env(safe-area-inset-top,0px)] [&>[data-slot=sheet-close]]:top-[max(0.5rem,env(safe-area-inset-top))] [&>[data-slot=sheet-close]]:right-2"
+                  : "max-sm:w-[calc(100vw-1rem)]! [&>[data-slot=sheet-close]]:top-2 [&>[data-slot=sheet-close]]:right-2",
+              effectiveHideHeader && "[&>[data-slot=sheet-close]]:hidden",
             )}
-            side={phone ? "bottom" : "right"}
+            side={sheetSide}
             style={
               phone
                 ? undefined
@@ -210,17 +230,17 @@ export function DetailPanel({
                     maxWidth: "calc(100vw - 1rem)",
                   }
             }
-            // Flush to the screen's foot on a phone, as a native sheet is; floated in elsewhere.
+            // Flush to the screen edge on a phone (foot for bottom sheets, right edge for side sheets); floated in elsewhere.
             variant={phone ? "default" : "inset"}
           >
-            {phone ? (
+            {isPhoneBottom ? (
               <div
                 aria-hidden="true"
                 className="mx-auto mt-2.5 mb-1 h-1 w-9 shrink-0 rounded-full bg-foreground/20"
                 data-slot="sheet-grabber"
               />
             ) : null}
-            {hideHeader ? (
+            {effectiveHideHeader ? (
               <SheetTitle className="sr-only">{accessibleTitle}</SheetTitle>
             ) : (
               <SheetTitle className="flex h-12 shrink-0 items-center pr-12 pl-4 font-semibold text-sm">
