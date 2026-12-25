@@ -120,6 +120,18 @@ export const ListConnectionsResponse = zod.object({
             .describe(
               "Whether the person can connect a second account at this app beside this one, with connectApp's anotherAccount.",
             ),
+          accountLabel: zod
+            .string()
+            .nullish()
+            .describe(
+              "Human-readable account identifier captured during OAuth sign-in (for example an email address, username, or workspace name). Null when unavailable.",
+            ),
+          canDisconnect: zod
+            .boolean()
+            .optional()
+            .describe(
+              "Whether the signed-in person can disconnect this connection from Connections.",
+            ),
         })
         .describe(
           "A person's connection to an app: their own account there, which their Bots act as. Never the credential behind it.",
@@ -229,6 +241,18 @@ export const GetConnectionResponse = zod
       .boolean()
       .describe(
         "Whether the person can connect a second account at this app beside this one, with connectApp's anotherAccount.",
+      ),
+    accountLabel: zod
+      .string()
+      .nullish()
+      .describe(
+        "Human-readable account identifier captured during OAuth sign-in (for example an email address, username, or workspace name). Null when unavailable.",
+      ),
+    canDisconnect: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the signed-in person can disconnect this connection from Connections.",
       ),
   })
   .describe(

@@ -25430,6 +25430,11 @@ components:
           description: The ids of the Bots that may use the action.
           items:
             type: string
+        ownerGrantedTo:
+          type: array
+          description: The ids of the Bots whose grant on this action was created by the Bot's owner rather than an administrator.
+          items:
+            type: string
     AppWithdrawnGrant:
       type: object
       description: An action Bots were given that the app no longer offers. No Bot can use it while the app doesn't offer it, and it comes back if the app offers it again.
@@ -26067,6 +26072,14 @@ components:
         canAddAccount:
           type: boolean
           description: Whether the person can connect a second account at this app beside this one, with connectApp's anotherAccount.
+        accountLabel:
+          type:
+            - string
+            - 'null'
+          description: Human-readable account identifier captured during OAuth sign-in (for example an email address, username, or workspace name). Null when unavailable.
+        canDisconnect:
+          type: boolean
+          description: Whether the signed-in person can disconnect this connection from Connections.
     ConnectionPage:
       type: object
       required:

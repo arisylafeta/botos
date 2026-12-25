@@ -19,4 +19,6 @@ export interface AppTool {
   destructive: boolean;
   /** The ids of the Bots that may use the action. */
   grantedTo: string[];
+  /** The ids of the Bots whose grant on this action was created by the Bot's owner rather than an administrator. */
+  ownerGrantedTo?: string[];
 }

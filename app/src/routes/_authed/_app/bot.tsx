@@ -69,12 +69,14 @@ export const Route = createFileRoute("/_authed/_app/bot")({
     watch?: boolean;
     view?: "browser" | "terminal";
     artifact?: string;
+    pane?: "artifacts";
   } => {
     const artifactEntry = searchTextEntry("artifact", search.artifact);
     const view =
       search.view === "terminal" || search.view === "browser"
         ? search.view
         : undefined;
+    const pane = search.pane === "artifacts" ? "artifacts" : undefined;
     return {
       ...searchTextEntry("agent", search.agent),
       ...(search.watch === true ? { watch: true } : {}),
@@ -82,6 +84,7 @@ export const Route = createFileRoute("/_authed/_app/bot")({
       ...(artifactEntry.artifact?.trim()
         ? { artifact: artifactEntry.artifact.trim() }
         : {}),
+      ...(pane ? { pane } : {}),
     };
   },
 });
@@ -229,12 +232,13 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
   const pinnedArtifacts = currentChannelId
     ? (pinnedArtifactsQuery.data ?? [])
     : [];
-  const { watch, view, artifact } = Route.useSearch();
+  const { watch, view, artifact, pane } = Route.useSearch();
   const navigate = Route.useNavigate();
 
   const activeArtifactId = artifact?.trim() ? artifact.trim() : null;
   const isArtifactOpen = activeArtifactId !== null;
   const isWatching = watch === true;
+  const isLauncherOpen = pane === "artifacts" && !isArtifactOpen && !isWatching;
   const followed = useSyncExternalStore(
     subscribeToViews,
     () => (agentId ? followedView(agentId) : undefined),
@@ -242,7 +246,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
   );
   const activeComputerTab: "browser" | "terminal" =
     view ?? (followed === "terminal" ? "terminal" : "browser");
-  const isArtifactPaneOpen = isArtifactOpen || isWatching;
+  const isArtifactPaneOpen = isArtifactOpen || isWatching || isLauncherOpen;
 
   // Channel-bound sender for `supabots.send()` — strictly tied to this open Bot channel's live chat.
   const channelSendRef = useRef<{
@@ -284,6 +288,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
           watch: undefined,
           view: undefined,
           artifact: undefined,
+          pane: undefined,
         }),
       }),
     [navigate],
@@ -297,6 +302,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
           watch: open ? true : undefined,
           view: open ? nextView : undefined,
           artifact: undefined,
+          pane: undefined,
         }),
       }),
     [navigate],
@@ -309,7 +315,22 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
           ...previous,
           watch: undefined,
           view: undefined,
+          pane: undefined,
           artifact: artifactId,
+        }),
+      }),
+    [navigate],
+  );
+
+  const openLauncher = useCallback(
+    () =>
+      navigate({
+        search: (previous) => ({
+          ...previous,
+          watch: undefined,
+          view: undefined,
+          artifact: undefined,
+          pane: "artifacts",
         }),
       }),
     [navigate],
@@ -338,7 +359,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
   return (
     <DetailPanel
       accessibleTitle={
-        isArtifactOpen
+        isArtifactOpen || isLauncherOpen
           ? "Artifacts"
           : activeComputerTab === "terminal"
             ? "Terminal"
@@ -349,6 +370,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
       hideHeader={isArtifactPaneOpen}
       maxWidth={ARTIFACT_PANEL_MAX_WIDTH}
       minWidth={ARTIFACT_PANEL_MIN_WIDTH}
+      mobileSide="right"
       onClose={() => void closePane()}
       open={isArtifactPaneOpen}
       resizable={isArtifactPaneOpen}
@@ -362,7 +384,9 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
             activeTab={
               activeArtifactId
                 ? { kind: "artifact", artifactId: activeArtifactId }
-                : { kind: activeComputerTab }
+                : isWatching
+                  ? { kind: activeComputerTab }
+                  : { kind: "launcher" }
             }
             agentId={agentId}
             channelId={currentChannelId ?? ""}
@@ -396,7 +420,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                     } else {
                       const first = pinnedArtifacts[0];
                       if (first) void openArtifact(first.id);
-                      else void showComputer(true, "browser");
+                      else void openLauncher();
                     }
                   }}
                   size="sm"
@@ -422,7 +446,7 @@ function BotChat({ agentId, name }: { agentId: string; name: string }) {
                     if (isArtifactPaneOpen) {
                       void closePane();
                     } else {
-                      void showComputer(true, "browser");
+                      void openLauncher();
                     }
                   }}
                 />

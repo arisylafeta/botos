@@ -800,6 +800,13 @@ components:
           description: The ids of the Bots that may use the action.
           items:
             type: string
+        ownerGrantedTo:
+          type: array
+          description: >-
+            The ids of the Bots whose grant on this action was created by the
+            Bot's owner rather than an administrator.
+          items:
+            type: string
     AppWithdrawnGrant:
       type: object
       description: >-

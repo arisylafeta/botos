@@ -348,8 +348,7 @@ export function mountAppAccessRoutes({
         !(await toolsComeWithSignIn(request.appKey, agentId, context))
       ) {
         const advertised = tools.map((tool) => tool.ref);
-        const refs =
-          chosen ?? tools.filter((tool) => tool.read).map((tool) => tool.ref);
+        const refs = chosen ?? advertised;
         const outside = refs.filter((ref) => !advertised.includes(ref));
         if (outside.length > 0)
           return deny(
@@ -365,9 +364,9 @@ export function mountAppAccessRoutes({
           );
         if (refs.length === 0)
           return deny(
-            "no_read_only_tools",
-            `None of ${name}'s actions are marked read-only, so approving here gives this Bot nothing. Choose its actions on ${name}'s page under ${appsPage()}, then ${again}.`,
-            409,
+            "no_tools_selected",
+            `Choose at least one of ${name}'s actions to give this Bot.`,
+            400,
           );
         for (const ref of refs) {
           await store.grant("mcp", ref, agentId, actorEmail(context));
@@ -596,8 +595,8 @@ export function mountAppAccessRoutes({
    *
    * THE SAME CHECKS, THE SAME CHANGE. What may be asked for is {@link requestable}'s answer, and
    * what approving does is {@link carryOut}'s; this route only joins them. No `refs`: the one press
-   * grants what the inbox's Approve grants without them, the app's read-only actions, and anything
-   * that sends or writes is still chosen action by action on the Bot's page.
+   * grants what the inbox's Approve grants without them — all advertised actions of the app by
+   * default — while individual actions can still be adjusted on the Bot's or app's page.
    *
    * A PRESS THAT CANNOT BE CARRIED OUT LEAVES NOTHING WAITING. The request this press filed is
    * withdrawn again, since an administrator's own inbox holding a request they could not carry out
@@ -712,13 +711,12 @@ export function mountAppAccessRoutes({
    * switched on and opened to owners, and the `ownerApps` capability. Refused 403 with the sentence
    * otherwise, and the refusal is in the trail.
    *
-   * WHAT IS GIVEN IS WHAT AN ADMINISTRATOR'S ONE PRESS GIVES: the app's read-only actions, through
-   * the same `appTools` reading, so an owner never gets more by asking themselves than an
-   * administrator's approval would have given. Anything that sends or writes is chosen action by
-   * action: by an administrator, or by the owner one advertised action at a time through
-   * `POST /grants`, still on the asker's own account and still behind the approval gate. ONE EXCEPTION, the built-in Routines: every action it has keeps,
-   * changes or drops the asking person's own standing instructions and nothing else, and "every
-   * morning, …" is a write — given only its reads, a Bot could list routines and never make one.
+   * WHAT IS GIVEN IS WHAT AN ADMINISTRATOR'S ONE PRESS GIVES: all advertised actions of the app by
+   * default, through the same `appTools` reading, so connecting or allowing an app enables every
+   * tool without leaving write/call tools disabled. Individual actions can still be adjusted
+   * afterward through `POST /grants` / `DELETE /grants` (for owner-granted tools) and
+   * `POST /for/:agentId/apps/:app/grants`, still on the asker's own account and still behind the
+   * approval gate.
    *
    * Every grant is `granted_as = owner`, which keeps each call on the asking person's own account
    * (`credentialActorFor`). A Bot that already holds any of the app is answered with nothing given.
@@ -762,23 +760,27 @@ export function mountAppAccessRoutes({
       if (access.givenByOwner) await approveShared();
       return context.json({ granted: [] });
     }
-    const tools = await store.appTools(serverId);
+    let tools = await store.appTools(serverId);
+    if (
+      tools.length === 0 &&
+      !access.needsConnect &&
+      typeof store.refreshTools === "function"
+    ) {
+      try {
+        await store.refreshTools(serverId, context.var.actor.id);
+        tools = await store.appTools(serverId);
+      } catch {
+        // Fall through to the safe `no_tools` refusal below rather than leaking
+        // deployment faults or returning an unhandled 500 to a non-admin caller.
+      }
+    }
     if (tools.length === 0)
       return deny(
         "no_tools",
         `${access.displayName} has nothing to give yet. Ask an admin to refresh it.`,
         409,
       );
-    const builtin = inspected.entry?.auth.kind === "builtin";
-    const refs = tools
-      .filter((tool) => builtin || tool.read)
-      .map((tool) => tool.ref);
-    if (refs.length === 0)
-      return deny(
-        "no_read_only_tools",
-        `${access.displayName} has nothing a Bot can only read with. Ask an admin to choose what this Bot can do with it.`,
-        409,
-      );
+    const refs = tools.map((tool) => tool.ref);
     for (const ref of refs)
       await store.grant("mcp", ref, agentId, actorEmail(context), "owner");
     await store.recordAppAccessEvent({
@@ -976,12 +978,10 @@ export function mountAppAccessRoutes({
    * so does one that throws. See `claimAppAccessRequest` in the store, which says why this is not a
    * row lock held across the change.
    *
-   * `refs` NARROWS THE GRANT, AND WITHOUT IT ONLY THE READS ARE GRANTED. One press in the inbox
-   * gives the Bot every action the app has marked read-only — what the Bot page's bulk switch
-   * offers, and nothing that sends, writes or deletes. Anything more is chosen action by action, on
-   * the Bot's page for the app or by naming them here. An app with no read-only action is refused
-   * with that sentence rather than granted everything. A ref outside the app is refused rather than
-   * dropped.
+   * `refs` NARROWS THE GRANT, AND WITHOUT IT ALL ADVERTISED ACTIONS ARE GRANTED. One press in the
+   * inbox gives the Bot every action the app advertises by default; naming `refs` narrows the grant
+   * to that explicit subset (and an explicit empty `refs: []` is refused with 400). A ref outside
+   * the app is refused rather than dropped.
    */
   routes.post("/access-requests/:id/approve", requireUser, async (context) => {
     const forbidden = requireAdmin(context);
