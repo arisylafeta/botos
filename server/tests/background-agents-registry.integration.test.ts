@@ -18,6 +18,8 @@ import {
   BG_AGENT_CREDENTIAL_PROVIDERS,
   BG_AGENT_PLUGIN_GRANT_KIND,
   BgAgentEndpointError,
+  BgAgentForbiddenError,
+  BgAgentNotFoundError,
   BgAgentTosViolationError,
   BgAgentValidationError,
   createBackgroundAgentRoutes,
@@ -160,12 +162,18 @@ async function expectPgError(
   expect(detail).toMatch(expectedPattern);
 }
 
-async function seedBot(ownerUserId: string) {
+async function seedBot(
+  ownerUserId: string | null,
+  options: {
+    visibility?: "public" | "private";
+    type?: "built_in" | "remote_mastra";
+  } = {},
+) {
   const id = `bot_bg_${randomUUID().slice(0, 8)}`;
   await database.insert(agents).values({
     id,
     name: "Coder Bot",
-    type: "built_in",
+    type: options.type ?? "built_in",
     configuration: {},
   });
   await database.insert(agentProfiles).values({
@@ -174,7 +182,7 @@ async function seedBot(ownerUserId: string) {
     title: "Coder",
     roleDescription: "Writes and verifies code.",
     avatarSeed: id,
-    visibility: "private",
+    visibility: options.visibility ?? "private",
   });
   createdBotIds.push(id);
   return id;
@@ -615,11 +623,118 @@ describe("BgAgentRegistryStore CRUD, Vault 3-credential atomic revoke, ToS, SSRF
       }),
     ).rejects.toThrow(BgAgentValidationError);
   });
+
+  test("prevents cross-user Bot grant IDOR on public agents, blocks consumer_oauth pooling via public/other-owner Bots, and rejects non-built-in Bots", async () => {
+    const admin = await seedUser("admin");
+    const userA = await seedUser("user");
+    const userB = await seedUser("user");
+
+    const botA = await seedBot(userA.id, { visibility: "private" });
+    const botB = await seedBot(userB.id, { visibility: "private" });
+    const publicBot = await seedBot(admin.id, { visibility: "public" });
+    const legacyBot = await seedBot(userA.id, {
+      visibility: "private",
+      type: "remote_mastra",
+    });
+
+    // Public Background Agent granted by userA to botA
+    const pubAgent = await store.create(admin, {
+      name: "Shared Hermes",
+      slug: `shared-hermes-${randomUUID().slice(0, 6)}`,
+      visibility: "public",
+      driver: "hermes_gateway",
+      executionLocality: "remote_http",
+      authMode: "service_token",
+      endpointUrl: "https://hermes.example.com:8642",
+    });
+    createdBgAgentIds.push(pubAgent.agent.id);
+
+    await store.grantBot(userA, pubAgent.agent.id, botA);
+
+    // IDOR check: userB must NOT see userA's botA grant on the public agent
+    expect(await store.listGrantsForAgent(userB, pubAgent.agent.id)).toEqual(
+      [],
+    );
+    expect(
+      (await store.listGrantsForAgent(userA, pubAgent.agent.id)).map(
+        (g) => g.botId,
+      ),
+    ).toEqual([botA]);
+    // Admin sees all grants
+    expect(
+      (await store.listGrantsForAgent(admin, pubAgent.agent.id)).map(
+        (g) => g.botId,
+      ),
+    ).toEqual([botA]);
+    // userB probing getGrant for userA's botA -> 403 Forbidden
+    await expect(
+      store.getGrant(userB, pubAgent.agent.id, botA),
+    ).rejects.toThrow(BgAgentForbiddenError);
+
+    // Legacy non-built-in Bot rejected with 404 Not Found
+    await expect(
+      store.grantBot(userA, pubAgent.agent.id, legacyBot),
+    ).rejects.toThrow(BgAgentNotFoundError);
+
+    // Consumer OAuth agent cannot attach to a public Bot or another user's Bot
+    await expect(
+      store.create(admin, {
+        name: "Admin Consumer OAuth on Public Bot",
+        slug: `oauth-pub-bot-${randomUUID().slice(0, 6)}`,
+        visibility: "private",
+        driver: "acp_stdio",
+        executionLocality: "local_host",
+        authMode: "consumer_oauth",
+        defaultBotId: publicBot,
+      }),
+    ).rejects.toThrow(BgAgentTosViolationError);
+
+    const personalOAuth = await store.create(admin, {
+      name: "Admin Personal OAuth",
+      slug: `admin-oauth-${randomUUID().slice(0, 6)}`,
+      visibility: "private",
+      driver: "acp_stdio",
+      executionLocality: "local_host",
+      authMode: "consumer_oauth",
+    });
+    createdBgAgentIds.push(personalOAuth.agent.id);
+
+    await expect(
+      store.grantBot(admin, personalOAuth.agent.id, publicBot),
+    ).rejects.toThrow(BgAgentTosViolationError);
+    await expect(
+      store.grantBot(admin, personalOAuth.agent.id, botB),
+    ).rejects.toThrow(BgAgentTosViolationError);
+    await expect(
+      store.replaceGrantsForBot(admin, publicBot, [personalOAuth.agent.id]),
+    ).rejects.toThrow(BgAgentTosViolationError);
+
+    // Transitioning an agent already attached to a public Bot into consumer_oauth is also refused!
+    const apiKeyAgent = await store.create(admin, {
+      name: "Upgradeable Claude",
+      slug: `upgrade-claude-${randomUUID().slice(0, 6)}`,
+      visibility: "private",
+      driver: "acp_stdio",
+      executionLocality: "local_host",
+      authMode: "api_key",
+      grantBotIds: [publicBot],
+    });
+    createdBgAgentIds.push(apiKeyAgent.agent.id);
+
+    await expect(
+      store.update(admin, apiKeyAgent.agent.id, { authMode: "consumer_oauth" }),
+    ).rejects.toThrow(BgAgentTosViolationError);
+  });
 });
 
 describe("Background Agents HTTP CRUD, Grants & /registry/import URL pinning routes", () => {
   function buildApp(
-    options: { enabled?: boolean; fetchImpl?: typeof fetch } = {},
+    options: {
+      enabled?: boolean;
+      allowPrivateHosts?: boolean;
+      dnsLookup?: DnsLookup;
+      fetchImpl?: typeof fetch;
+    } = {},
   ) {
     const app = new Hono<{ Variables: AppVariables }>();
     const requireUser: Parameters<
@@ -639,8 +754,8 @@ describe("Background Agents HTTP CRUD, Grants & /registry/import URL pinning rou
         store,
         enabled: options.enabled ?? true,
         registryFetchOptions: {
-          allowPrivateHosts: false,
-          dnsLookup: dnsStub,
+          allowPrivateHosts: options.allowPrivateHosts ?? false,
+          dnsLookup: options.dnsLookup ?? dnsStub,
           ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
         },
       }),
@@ -653,10 +768,14 @@ describe("Background Agents HTTP CRUD, Grants & /registry/import URL pinning rou
         enabled: options.enabled ?? true,
       }),
     );
+    // Sibling /api/bots/* route mounted AFTER createBotBackgroundAgentRoutes (like createBotLifecycleRoutes in app.ts)
+    app.post("/api/bots/:botId/pause", (c) =>
+      c.json({ paused: true, botId: c.req.param("botId") }),
+    );
     return app;
   }
 
-  test("returns 404 with Cache-Control: no-store when feature flag is disabled", async () => {
+  test("returns 404 with Cache-Control: no-store when feature flag is disabled and never shadows sibling /api/bots/* routes", async () => {
     const user = await seedUser("user");
     const app = buildApp({ enabled: false });
     const res = await app.request("http://localhost/api/background-agents", {
@@ -664,6 +783,20 @@ describe("Background Agents HTTP CRUD, Grants & /registry/import URL pinning rou
     });
     expect(res.status).toBe(404);
     expect(res.headers.get("cache-control")).toBe("no-store");
+
+    const botBgRes = await app.request(
+      "http://localhost/api/bots/bot_1/background-agents",
+      { headers: { "x-test-user": user.id } },
+    );
+    expect(botBgRes.status).toBe(404);
+
+    // Sibling /api/bots/:botId/pause mounted AFTER createBotBackgroundAgentRoutes MUST still succeed!
+    const siblingRes = await app.request(
+      "http://localhost/api/bots/bot_1/pause",
+      { method: "POST" },
+    );
+    expect(siblingRes.status).toBe(200);
+    expect(await siblingRes.json()).toEqual({ paused: true, botId: "bot_1" });
   });
 
   test("pins non-admin /registry/import URL fetches strictly to official ACP CDN while permitting raw JSON paste", async () => {
@@ -783,6 +916,82 @@ describe("Background Agents HTTP CRUD, Grants & /registry/import URL pinning rou
     );
     expect(adminSsrf.status).toBe(422);
     expect(fetchCalls).toBe(1);
+
+    // 6. Non-admin redirect off official ACP CDN -> 403 refused without dialling redirect target
+    const redirectDials: string[] = [];
+    const redirectApp = buildApp({
+      fetchImpl: (async (url: string) => {
+        redirectDials.push(url);
+        return new Response(null, {
+          status: 302,
+          headers: { location: "https://evil.example.com/steal.json" },
+        });
+      }) as unknown as typeof fetch,
+    });
+    const escapedRes = await redirectApp.request(
+      "http://localhost/api/background-agents/registry/import",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-test-user": user.id,
+          "x-test-role": "user",
+        },
+        body: JSON.stringify({
+          url: "https://cdn.agentclientprotocol.com/registry/v1/latest/agent.json",
+        }),
+      },
+    );
+    expect(escapedRes.status).toBe(403);
+    expect(redirectDials).toEqual([
+      "https://cdn.agentclientprotocol.com/registry/v1/latest/agent.json",
+    ]);
+
+    // 7. Non-admin pinned import NEVER inherits allowPrivateHosts=true
+    const privateCdnApp = buildApp({
+      allowPrivateHosts: true,
+      dnsLookup: async () => [{ address: "10.0.0.5" }],
+      fetchImpl: (async () => new Response("nope")) as unknown as typeof fetch,
+    });
+    const privateCdnRes = await privateCdnApp.request(
+      "http://localhost/api/background-agents/registry/import",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-test-user": user.id,
+          "x-test-role": "user",
+        },
+        body: JSON.stringify({
+          url: "https://cdn.agentclientprotocol.com/registry/v1/latest/agent.json",
+        }),
+      },
+    );
+    expect(privateCdnRes.status).toBe(422);
+
+    // 8. Oversized streamed registry response (>256 KiB) -> 413 capped before full buffering
+    const bigApp = buildApp({
+      fetchImpl: (async () =>
+        new Response("x".repeat(300 * 1024), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })) as unknown as typeof fetch,
+    });
+    const bigRes = await bigApp.request(
+      "http://localhost/api/background-agents/registry/import",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-test-user": user.id,
+          "x-test-role": "user",
+        },
+        body: JSON.stringify({
+          url: "https://cdn.agentclientprotocol.com/registry/v1/latest/agent.json",
+        }),
+      },
+    );
+    expect(bigRes.status).toBe(413);
   });
 
   test("full HTTP CRUD lifecycle, admin guard on public agents, rotate-callback-token, and Bot grants", async () => {

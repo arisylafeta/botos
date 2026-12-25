@@ -6,6 +6,7 @@ import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import {
+  checkAgentEndpointDns,
   createAgentFetch,
   type DnsLookup,
   EndpointNotAllowedError,
@@ -30,7 +31,61 @@ export const OFFICIAL_ACP_REGISTRY_PREFIX =
   "https://cdn.agentclientprotocol.com/registry/";
 
 const MAX_BODY_BYTES = 256 * 1024;
+const MAX_PINNED_REDIRECTS = 3;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const REGISTRY_FETCH_TIMEOUT_MS = 10_000;
+
+class ResponseTooLargeError extends Error {
+  constructor() {
+    super("Fetched manifest exceeds the 256 KiB limit.");
+    this.name = "ResponseTooLargeError";
+  }
+}
+
+async function readBoundedResponseBytes(
+  response: Response,
+  maxBytes: number,
+): Promise<Uint8Array> {
+  const headerLen = response.headers.get("content-length");
+  if (headerLen !== null) {
+    const parsed = Number(headerLen);
+    if (Number.isFinite(parsed) && parsed > maxBytes) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new ResponseTooLargeError();
+    }
+  }
+
+  if (!response.body) {
+    return new Uint8Array(0);
+  }
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new ResponseTooLargeError();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
 
 /**
  * Feature flag resolver: reads `SUPABOTS_BACKGROUND_AGENTS_ENABLED`, defaulting to `true` in
@@ -176,7 +231,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
     },
   });
 
-  const guardedFetch = createAgentFetch({
+  const adminGuardedFetch = createAgentFetch({
     allowPrivateHosts: deps.registryFetchOptions?.allowPrivateHosts ?? false,
     ...(deps.registryFetchOptions?.allowedHosts
       ? { allowedHosts: deps.registryFetchOptions.allowedHosts }
@@ -188,6 +243,71 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
       ? { dnsLookup: deps.registryFetchOptions.dnsLookup }
       : {}),
   });
+
+  const fetchPinnedOfficialUrl = async (
+    initialUrl: string,
+  ): Promise<Response> => {
+    const doFetch = deps.registryFetchOptions?.fetchImpl ?? fetch;
+    let current = initialUrl;
+
+    for (let hop = 0; hop <= MAX_PINNED_REDIRECTS; hop += 1) {
+      if (!isPinnedOfficialAcpRegistryUrl(current)) {
+        throw new BgAgentForbiddenError(
+          `Only official ACP Registry URLs (${OFFICIAL_ACP_REGISTRY_PREFIX}...) may be fetched directly. Paste custom manifest JSON instead.`,
+        );
+      }
+
+      // Non-admin pinned imports NEVER inherit allowPrivateHosts or allowedHosts.
+      const dnsVerdict = await checkAgentEndpointDns(current, {
+        allowPrivateHosts: false,
+        ...(deps.registryFetchOptions?.dnsLookup
+          ? { dnsLookup: deps.registryFetchOptions.dnsLookup }
+          : {}),
+      });
+      if (!dnsVerdict.allowed) {
+        throw new EndpointNotAllowedError(dnsVerdict.reason);
+      }
+
+      const response = await doFetch(dnsVerdict.url, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(REGISTRY_FETCH_TIMEOUT_MS),
+      });
+
+      if (!REDIRECT_STATUSES.has(response.status)) {
+        return response;
+      }
+
+      await response.body?.cancel().catch(() => undefined);
+      const location = response.headers.get("location");
+      if (!location) {
+        throw new BgAgentForbiddenError(
+          "Registry redirect missing Location header.",
+        );
+      }
+
+      let next: string;
+      try {
+        next = new URL(location, dnsVerdict.url).toString();
+      } catch {
+        throw new BgAgentForbiddenError(
+          "Registry redirect carried a malformed Location header.",
+        );
+      }
+
+      if (!isPinnedOfficialAcpRegistryUrl(next)) {
+        throw new BgAgentForbiddenError(
+          `Registry redirect left the official ACP Registry prefix (${OFFICIAL_ACP_REGISTRY_PREFIX}) and was refused.`,
+        );
+      }
+      current = next;
+    }
+
+    throw new BgAgentForbiddenError(
+      `Registry URL redirected more than ${MAX_PINNED_REDIRECTS} times.`,
+    );
+  };
 
   // GET /api/background-agents/registry
   app.get("/registry", (context) => {
@@ -219,21 +339,17 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
       let candidate: unknown = manifest;
 
       if (url !== undefined) {
-        if (actor.role !== "admin" && !isPinnedOfficialAcpRegistryUrl(url)) {
-          return context.json(
-            {
-              error: `Only official ACP Registry URLs (${OFFICIAL_ACP_REGISTRY_PREFIX}...) may be fetched directly. Paste custom manifest JSON instead.`,
-            },
-            403,
-          );
-        }
+        const response =
+          actor.role === "admin"
+            ? await adminGuardedFetch(url, {
+                method: "GET",
+                headers: { Accept: "application/json" },
+                signal: AbortSignal.timeout(REGISTRY_FETCH_TIMEOUT_MS),
+              })
+            : await fetchPinnedOfficialUrl(url);
 
-        const response = await guardedFetch(url, {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          signal: AbortSignal.timeout(REGISTRY_FETCH_TIMEOUT_MS),
-        });
         if (!response.ok) {
+          await response.body?.cancel().catch(() => undefined);
           return context.json(
             {
               error: `Registry URL returned HTTP ${response.status}.`,
@@ -241,12 +357,15 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
             502,
           );
         }
-        const rawBytes = new Uint8Array(await response.arrayBuffer());
-        if (rawBytes.byteLength > MAX_BODY_BYTES) {
-          return context.json(
-            { error: "Fetched manifest exceeds the 256 KiB limit." },
-            413,
-          );
+
+        let rawBytes: Uint8Array;
+        try {
+          rawBytes = await readBoundedResponseBytes(response, MAX_BODY_BYTES);
+        } catch (err) {
+          if (err instanceof ResponseTooLargeError) {
+            return context.json({ error: err.message }, 413);
+          }
+          throw err;
         }
         try {
           candidate = JSON.parse(new TextDecoder().decode(rawBytes));
@@ -554,7 +673,10 @@ export function createBotBackgroundAgentRoutes(deps: {
 }) {
   const app = new Hono<{ Variables: AppVariables }>();
 
-  app.use("*", async (context, next) => {
+  const enabledGuard: MiddlewareHandler<{ Variables: AppVariables }> = async (
+    context,
+    next,
+  ) => {
     context.header("Cache-Control", "no-store");
     const enabled =
       deps.enabled ?? parseBackgroundAgentsEnabled(currentEdition());
@@ -565,9 +687,11 @@ export function createBotBackgroundAgentRoutes(deps: {
       );
     }
     await next();
-  });
+  };
 
-  app.use("*", deps.requireUser);
+  // Scope middleware strictly to `/:botId/background-agents` so sibling `/api/bots/*` mounts
+  // (such as `createBotLifecycleRoutes`) are never shadowed when disabled or unauthenticated.
+  app.use("/:botId/background-agents", enabledGuard, deps.requireUser);
 
   const limitBody = bodyLimit({
     maxSize: MAX_BODY_BYTES,

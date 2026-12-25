@@ -333,6 +333,14 @@ export function mintBackgroundRunAssertion(
   ttlMs: number = backgroundRunAssertionTtlMs(60 * 60 * 1000),
   now: number = Date.now(),
 ): string {
+  if (
+    run.initiator !== undefined &&
+    run.initiator.kind !== "background_agent"
+  ) {
+    throw new Error(
+      'Background run assertions require a "background_agent" initiator.',
+    );
+  }
   const boundedTtl = Math.max(
     1_000,
     Math.min(Number.isFinite(ttlMs) ? ttlMs : 60_000, MAX_BG_RUN_TTL_MS),
@@ -354,7 +362,8 @@ export function mintBackgroundRunAssertion(
 
 /**
  * Verify a `"openbot:bg-agent-run"` assertion. Refuses `"openbot:agent-run"` tokens, bad
- * signatures, expired assertions, and malformed payloads. Never downgrades initiator to person.
+ * signatures, expired assertions, and malformed payloads. Never downgrades initiator to person:
+ * any non-`background_agent` or malformed initiator fails closed (`null`).
  */
 export function readBackgroundRunAssertion(
   signed: unknown,
@@ -394,10 +403,16 @@ export function readBackgroundRunAssertion(
       id: payload.backgroundAgentId,
       sessionId: payload.sessionId,
     };
-    const parsedInitiator =
-      payload.initiator === undefined
-        ? fallbackInitiator
-        : readInitiator(payload.initiator);
+    let parsedInitiator: AuditInitiator;
+    if (payload.initiator === undefined) {
+      parsedInitiator = fallbackInitiator;
+    } else {
+      const strict = readOrigin(payload.initiator);
+      if (strict?.kind !== "background_agent") {
+        return null;
+      }
+      parsedInitiator = strict;
+    }
 
     return {
       backgroundAgentId: payload.backgroundAgentId,

@@ -34,12 +34,40 @@ function stripBrackets(hostname: string): string {
     : hostname;
 }
 
+function expandIpv6Groups(canonical: string): number[] | null {
+  const halves = canonical.split("::");
+  if (halves.length > 2) return null;
+  const parsePart = (part: string) =>
+    part === ""
+      ? []
+      : part.split(":").map((group) => Number.parseInt(group, 16));
+  const head = parsePart(halves[0] ?? "");
+  const tail = halves.length === 2 ? parsePart(halves[1] ?? "") : [];
+  if ([...head, ...tail].some((group) => Number.isNaN(group))) return null;
+  if (halves.length === 1) return head.length === 8 ? head : null;
+  const missing = 8 - head.length - tail.length;
+  if (missing < 0) return null;
+  return [...head, ...Array<number>(missing).fill(0), ...tail];
+}
+
+function unwrapEmbeddedIpv4(groups: number[]): string | null {
+  const [a, b, c, d, e, f, high = 0, low = 0] = groups;
+  const zeros = a === 0 && b === 0 && c === 0 && d === 0 && e === 0;
+  const mapped = zeros && f === 0xffff;
+  const compatible = zeros && f === 0;
+  const nat64 =
+    a === 0x64 && b === 0xff9b && c === 0 && d === 0 && e === 0 && f === 0;
+  if (!mapped && !compatible && !nat64) return null;
+  // `::` and `::1` are handled as IPv6 loopback/unspecified directly.
+  if (compatible && high === 0 && low <= 1) return null;
+  return `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`;
+}
+
 /**
  * True for any non-public IP address (loopback, RFC1918, link-local / cloud metadata, CGNAT,
- * unspecified, IPv6 unique-local / link-local / IPv4-mapped / NAT64 / compatible private IPs,
- * or any unparseable address — fail closed).
- *
- * Reuses and extends the `tool-images.ts` `isPrivateIp` check.
+ * unspecified, IPv6 unique-local / link-local / non-canonical loopback & unspecified /
+ * IPv4-mapped `::ffff:0:0/96` / NAT64 `64:ff9b::/96` / IPv4-compatible `::/96`, or any
+ * unparseable address — fail closed).
  */
 export function isPrivateIp(address: string): boolean {
   const bare = stripBrackets(address.trim());
@@ -55,54 +83,30 @@ export function isPrivateIp(address: string): boolean {
     return false;
   }
   if (family === 6) {
-    const lower = bare.toLowerCase();
-    if (lower === "::" || lower === "::1") return true;
-    if (lower.startsWith("fc") || lower.startsWith("fd")) return true;
-    if (
-      lower.startsWith("fe8") ||
-      lower.startsWith("fe9") ||
-      lower.startsWith("fea") ||
-      lower.startsWith("feb")
-    ) {
-      return true;
-    }
-    if (lower.startsWith("::ffff:")) {
-      return isPrivateIp(lower.slice(7));
-    }
-    // Check compressed/expanded IPv4-embedded forms (e.g. 64:ff9b::169.254.169.254, ::ffff:a9fe:a9fe).
+    let normalizedHost: string;
     try {
-      const normalized = new URL(`http://[${lower}]/`).hostname;
-      if (isNeverAllowedHostname(normalized)) return true;
-      const inner = stripBrackets(normalized).toLowerCase();
-      if (inner.startsWith("::ffff:")) {
-        const tail = inner.slice(7);
-        if (isIP(tail) === 4) return isPrivateIp(tail);
-        const hexParts = tail.split(":");
-        if (hexParts.length === 2) {
-          const hi = Number.parseInt(hexParts[0] ?? "", 16);
-          const lo = Number.parseInt(hexParts[1] ?? "", 16);
-          if (!Number.isNaN(hi) && !Number.isNaN(lo)) {
-            const v4 = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
-            return isPrivateIp(v4);
-          }
-        }
-      }
-      if (inner.startsWith("64:ff9b::")) {
-        const tail = inner.slice("64:ff9b::".length);
-        if (isIP(tail) === 4) return isPrivateIp(tail);
-        const hexParts = tail.split(":");
-        if (hexParts.length === 2) {
-          const hi = Number.parseInt(hexParts[0] ?? "", 16);
-          const lo = Number.parseInt(hexParts[1] ?? "", 16);
-          if (!Number.isNaN(hi) && !Number.isNaN(lo)) {
-            const v4 = `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
-            return isPrivateIp(v4);
-          }
-        }
-      }
+      normalizedHost = new URL(`http://[${bare}]/`).hostname;
     } catch {
       return true;
     }
+    if (isNeverAllowedHostname(normalizedHost)) return true;
+
+    const canonical = stripBrackets(normalizedHost).toLowerCase();
+    if (canonical === "::" || canonical === "::1") return true;
+
+    const groups = expandIpv6Groups(canonical);
+    if (!groups) return true;
+    if (groups.every((group) => group === 0)) return true;
+    if (groups.slice(0, 7).every((group) => group === 0) && groups[7] === 1) {
+      return true;
+    }
+
+    const first = groups[0] ?? 0;
+    if (first >= 0xfc00 && first <= 0xfdff) return true; // fc00::/7 ULA
+    if (first >= 0xfe80 && first <= 0xfebf) return true; // fe80::/10 link-local
+
+    const embedded = unwrapEmbeddedIpv4(groups);
+    if (embedded) return isPrivateIp(embedded);
     return false;
   }
   return true;
@@ -116,6 +120,9 @@ function isMetadataAddress(address: string): boolean {
     try {
       const normalized = new URL(`http://[${bare}]/`).hostname;
       if (isNeverAllowedHostname(normalized)) return true;
+      const groups = expandIpv6Groups(stripBrackets(normalized).toLowerCase());
+      const embedded = groups ? unwrapEmbeddedIpv4(groups) : null;
+      if (embedded && isNeverAllowedHostname(embedded)) return true;
     } catch {
       return true;
     }
@@ -633,7 +640,15 @@ export function createAgentFetch(
       const location = response.headers.get("location");
       if (!location) return response;
 
-      const next = new URL(location, target).toString();
+      let next: string;
+      try {
+        next = new URL(location, target).toString();
+      } catch {
+        throw refuse(
+          location,
+          `That address redirected to a malformed Location header (${location}), so this deployment will not follow it.`,
+        );
+      }
       const verdict = await checkDns(next);
       if (!verdict.allowed) {
         throw refuse(
@@ -744,7 +759,15 @@ export function createAgentWsUpgradeFetch(
         );
       }
 
-      const nextWs = toWsUrl(location, current.url);
+      let nextWs: string;
+      try {
+        nextWs = toWsUrl(location, current.url);
+      } catch {
+        throw refuse(
+          location,
+          `WebSocket upgrade redirected to a malformed Location header (${location}), so this deployment will not follow it.`,
+        );
+      }
       const nextChecked = await checkAgentWsEndpointDns(nextWs, {
         ...(options.allowPrivateHosts !== undefined
           ? { allowPrivateHosts: options.allowPrivateHosts }

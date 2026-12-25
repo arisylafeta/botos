@@ -343,15 +343,23 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
     }
   }
 
+  type VerifiedBot = {
+    id: string;
+    ownerUserId: string | null;
+    visibility: "public" | "private" | null;
+  };
+
   async function assertBotExistsAndManageable(
     actor: BgAgentActor,
     botId: string,
     tx: CredentialExecutor = database,
-  ): Promise<void> {
+  ): Promise<VerifiedBot> {
     const [bot] = await tx
       .select({
         id: agents.id,
+        type: agents.type,
         ownerUserId: agentProfiles.ownerUserId,
+        visibility: agentProfiles.visibility,
         deletedAt: agentProfiles.deletedAt,
       })
       .from(agents)
@@ -359,7 +367,7 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       .where(eq(agents.id, botId))
       .limit(1);
 
-    if (!bot || bot.deletedAt !== null) {
+    if (!bot || bot.deletedAt !== null || bot.type !== "built_in") {
       throw new BgAgentNotFoundError(`Bot "${botId}" was not found.`);
     }
     const manageable =
@@ -369,6 +377,53 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
     if (!manageable) {
       throw new BgAgentForbiddenError(
         `You do not have permission to manage grants for Bot "${botId}".`,
+      );
+    }
+    return {
+      id: bot.id,
+      ownerUserId: bot.ownerUserId,
+      visibility: bot.visibility,
+    };
+  }
+
+  /**
+   * Hard Vendor ToS guardrail against indirect multi-user pooling via a public/shared Bot
+   * or a Bot owned by another user.
+   */
+  async function assertBotCompatibleWithAuthMode(
+    actor: BgAgentActor,
+    bgAgent: {
+      id?: string;
+      authMode: AuthMode;
+      ownerUserId: string | null;
+      driver: BackgroundAgentDriverId;
+    },
+    bot: VerifiedBot,
+  ): Promise<void> {
+    if (bgAgent.authMode !== "consumer_oauth") return;
+    const isPublicBot = bot.visibility === "public";
+    const isDifferentOwner =
+      currentEdition() !== "personal" &&
+      (bot.ownerUserId === null || bot.ownerUserId !== bgAgent.ownerUserId);
+
+    if (isPublicBot || isDifferentOwner) {
+      await recordAuditEvent(auditStore, {
+        eventType: "bg_agent.tos_refused",
+        targetType: "background_agent",
+        ...(bgAgent.id ? { targetId: bgAgent.id } : {}),
+        actorUserId: actor.id,
+        payload: {
+          authMode: bgAgent.authMode,
+          driver: bgAgent.driver,
+          botId: bot.id,
+          botVisibility: bot.visibility,
+          reason: isPublicBot
+            ? "consumer_oauth_cannot_attach_to_public_bot"
+            : "consumer_oauth_cannot_attach_to_other_owner_bot",
+        },
+      });
+      throw new BgAgentTosViolationError(
+        "Consumer OAuth Background Agents can only be attached to private Bots owned by the same user.",
       );
     }
   }
@@ -544,12 +599,35 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       );
 
       if (input.defaultBotId) {
-        await assertBotExistsAndManageable(actor, input.defaultBotId);
+        const defaultBot = await assertBotExistsAndManageable(
+          actor,
+          input.defaultBotId,
+        );
+        await assertBotCompatibleWithAuthMode(
+          actor,
+          {
+            id,
+            authMode: input.authMode,
+            ownerUserId,
+            driver: input.driver,
+          },
+          defaultBot,
+        );
       }
 
       const grantBotIds = [...new Set(input.grantBotIds ?? [])];
       for (const botId of grantBotIds) {
-        await assertBotExistsAndManageable(actor, botId);
+        const grantBot = await assertBotExistsAndManageable(actor, botId);
+        await assertBotCompatibleWithAuthMode(
+          actor,
+          {
+            id,
+            authMode: input.authMode,
+            ownerUserId,
+            driver: input.driver,
+          },
+          grantBot,
+        );
       }
 
       const plaintextCallbackToken = input.issueCallbackToken
@@ -796,8 +874,74 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
         ? await validateEndpoint(actor, rawEndpoint, nextLocality, id)
         : existing.endpointUrl;
 
+      const nextDefaultBotId =
+        patch.defaultBotId !== undefined
+          ? patch.defaultBotId
+          : existing.defaultBotId;
       if (patch.defaultBotId) {
-        await assertBotExistsAndManageable(actor, patch.defaultBotId);
+        const defaultBot = await assertBotExistsAndManageable(
+          actor,
+          patch.defaultBotId,
+        );
+        await assertBotCompatibleWithAuthMode(
+          actor,
+          {
+            id,
+            authMode: nextAuthMode,
+            ownerUserId: nextOwnerUserId,
+            driver: nextDriver,
+          },
+          defaultBot,
+        );
+      } else if (nextAuthMode === "consumer_oauth" && nextDefaultBotId) {
+        const defaultBot = await assertBotExistsAndManageable(
+          actor,
+          nextDefaultBotId,
+        );
+        await assertBotCompatibleWithAuthMode(
+          actor,
+          {
+            id,
+            authMode: nextAuthMode,
+            ownerUserId: nextOwnerUserId,
+            driver: nextDriver,
+          },
+          defaultBot,
+        );
+      }
+
+      // If transitioning authMode to consumer_oauth, verify no existing Bot grant violates ToS.
+      if (
+        nextAuthMode === "consumer_oauth" &&
+        existing.authMode !== "consumer_oauth"
+      ) {
+        const attachedBots = await database
+          .select({
+            id: agents.id,
+            ownerUserId: agentProfiles.ownerUserId,
+            visibility: agentProfiles.visibility,
+          })
+          .from(pluginGrants)
+          .innerJoin(agents, eq(agents.id, pluginGrants.agentId))
+          .leftJoin(agentProfiles, eq(agentProfiles.agentId, agents.id))
+          .where(
+            and(
+              eq(pluginGrants.kind, BG_AGENT_PLUGIN_GRANT_KIND),
+              eq(pluginGrants.ref, id),
+            ),
+          );
+        for (const attached of attachedBots) {
+          await assertBotCompatibleWithAuthMode(
+            actor,
+            {
+              id,
+              authMode: nextAuthMode,
+              ownerUserId: nextOwnerUserId,
+              driver: nextDriver,
+            },
+            attached,
+          );
+        }
       }
 
       const nextLimits = patch.limitsConfig
@@ -1330,6 +1474,9 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
         throw new BgAgentNotFoundError();
       }
 
+      const restrictToOwnedBots =
+        actor.role !== "admin" && currentEdition() !== "personal";
+
       const rows = await database
         .select({
           ref: pluginGrants.ref,
@@ -1339,10 +1486,18 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
           grantedAt: pluginGrants.grantedAt,
         })
         .from(pluginGrants)
+        .innerJoin(
+          agentProfiles,
+          eq(agentProfiles.agentId, pluginGrants.agentId),
+        )
         .where(
           and(
             eq(pluginGrants.kind, BG_AGENT_PLUGIN_GRANT_KIND),
             eq(pluginGrants.ref, backgroundAgentId),
+            isNull(agentProfiles.deletedAt),
+            ...(restrictToOwnedBots
+              ? [eq(agentProfiles.ownerUserId, actor.id)]
+              : []),
           ),
         );
 
@@ -1364,6 +1519,7 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       if (!canReadRow(actor, row)) {
         throw new BgAgentNotFoundError();
       }
+      await assertBotExistsAndManageable(actor, botId);
 
       const [grant] = await database
         .select({
@@ -1405,7 +1561,8 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       if (!canReadRow(actor, row)) {
         throw new BgAgentNotFoundError();
       }
-      await assertBotExistsAndManageable(actor, botId);
+      const bot = await assertBotExistsAndManageable(actor, botId);
+      await assertBotCompatibleWithAuthMode(actor, row, bot);
 
       const grantedAs = actor.role === "admin" ? "admin" : "owner";
       const [inserted] = await database
@@ -1517,7 +1674,7 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       botId: string,
       backgroundAgentIds: readonly string[],
     ): Promise<BackgroundAgentDto[]> {
-      await assertBotExistsAndManageable(actor, botId);
+      const bot = await assertBotExistsAndManageable(actor, botId);
       const uniqueIds = [...new Set(backgroundAgentIds)];
 
       const targetRows: BackgroundAgentRow[] = [];
@@ -1528,6 +1685,7 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
             `Background agent "${bgId}" was not found.`,
           );
         }
+        await assertBotCompatibleWithAuthMode(actor, row, bot);
         targetRows.push(row);
       }
 

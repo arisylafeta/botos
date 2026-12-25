@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { createInMemoryActionCardStore } from "../src/action-cards";
 import { GATED_ROUTES } from "../src/admin/gate";
 import {
+  BG_RUN_LABEL,
   backgroundRunAssertionTtlMs,
   looksLikeBackgroundCallbackToken,
   MAX_BG_RUN_TTL_MS,
@@ -26,6 +27,7 @@ import {
   PERSON_INITIATOR,
 } from "../src/audit";
 import type { AppVariables } from "../src/auth/guards";
+import { sign } from "../src/auth/signed-value";
 import {
   isPinnedOfficialAcpRegistryUrl,
   parseBackgroundAgentsEnabled,
@@ -201,6 +203,56 @@ describe("§5.1 prerequisite security and compile switches", () => {
     ).not.toBeNull();
     expect(
       readBackgroundRunAssertion(capped, KEY, now + MAX_BG_RUN_TTL_MS + 1),
+    ).toBeNull();
+
+    // mintBackgroundRunAssertion refuses non-background_agent initiators at mint time
+    expect(() =>
+      mintBackgroundRunAssertion(
+        {
+          backgroundAgentId: "bga_1",
+          sessionId: "bgs_9",
+          runId: "bgr_bad",
+          botId: "bot_1",
+          actorId: "u_1",
+          initiator: { kind: "person" },
+        },
+        KEY,
+        60_000,
+        now,
+      ),
+    ).toThrow(/background_agent/);
+
+    // readBackgroundRunAssertion fails closed (null) on signed assertions with person/malformed/non-bg initiators
+    const signRawBg = (initiator: unknown) => {
+      const encoded = Buffer.from(
+        JSON.stringify({
+          backgroundAgentId: "bga_1",
+          sessionId: "bgs_9",
+          runId: "bgr_forged",
+          botId: "bot_1",
+          actorId: "u_1",
+          initiator,
+          exp: now + 60_000,
+        }),
+      ).toString("base64url");
+      return sign(encoded, KEY, BG_RUN_LABEL);
+    };
+    expect(
+      readBackgroundRunAssertion(signRawBg({ kind: "person" }), KEY, now + 1),
+    ).toBeNull();
+    expect(
+      readBackgroundRunAssertion(
+        signRawBg({ kind: "background_agent", id: "" }),
+        KEY,
+        now + 1,
+      ),
+    ).toBeNull();
+    expect(
+      readBackgroundRunAssertion(
+        signRawBg({ kind: "routine", id: "r_1" }),
+        KEY,
+        now + 1,
+      ),
     ).toBeNull();
 
     const staticToken = mintBackgroundCallbackToken();
@@ -433,6 +485,20 @@ describe("admin/gate.ts Background Agents capability rules", () => {
     expect(
       await requiredCapabilities("POST", "/api/background-agents/detect-local"),
     ).toEqual(["useBots", "localComputer"]);
+
+    expect(
+      await requiredCapabilities("POST", "/api/background-agents/probe", {
+        executionLocality: "local_host",
+        driver: "acp_stdio",
+      }),
+    ).toEqual(["useBots", "localComputer"]);
+
+    expect(
+      await requiredCapabilities("POST", "/api/background-agents/probe", {
+        executionLocality: "remote_http",
+        driver: "hermes_gateway",
+      }),
+    ).toEqual(["useBots"]);
 
     expect(
       await requiredCapabilities("POST", "/api/background-agents", {

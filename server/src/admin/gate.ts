@@ -125,7 +125,7 @@ export const GATED_ROUTES: Rule[] = [
   },
   {
     method: ["POST", "PATCH"],
-    path: /^\/api\/background-agents(\/(?!mcp(?:\/|$)|hooks(?:\/|$)|callbacks(?:\/|$)|desktop(?:\/|$)|registry(?:\/|$)|sessions(?:\/|$)|probe$)[^/]+)?$/,
+    path: /^\/api\/background-agents(\/(?!mcp(?:\/|$)|hooks(?:\/|$)|callbacks(?:\/|$)|desktop(?:\/|$)|registry(?:\/|$)|sessions(?:\/|$))[^/]+)?$/,
     needs: async (context) => {
       const payload = await body(context);
       const needed: Capability[] = ["useBots"];

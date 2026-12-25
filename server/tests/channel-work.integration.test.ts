@@ -243,7 +243,11 @@ describe("what a conversation is waiting on", () => {
 
     const work = await workFor(owner, channel);
 
-    expect(work.map((entry) => entry.botId)).toEqual(["ana", "ben"]);
+    expect(
+      work.map((entry) =>
+        entry.kind === "background_agent" ? entry.agentId : entry.botId,
+      ),
+    ).toEqual(["ana", "ben"]);
   });
 
   test("not a hop that was given up on, nor the notice saying so", async () => {

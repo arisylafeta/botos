@@ -595,6 +595,13 @@ describe("SSRF DNS rebinding, WS upgrade guards, and callback body stripping", (
       "0.0.0.0",
       "::1",
       "::",
+      "0:0:0:0:0:0:0:1",
+      "0:0:0:0:0:0:0:0",
+      "::127.0.0.1",
+      "::169.254.169.254",
+      "::10.0.0.1",
+      "64:ff9b::169.254.169.254",
+      "::ffff:a9fe:a9fe",
       "fc00::1",
       "fd12::1",
       "fe80::1",
@@ -645,25 +652,53 @@ describe("SSRF DNS rebinding, WS upgrade guards, and callback body stripping", (
       "public.example.com": ["93.184.216.34"],
       "internal.nip.io": ["10.0.0.8"],
       "mapped.nip.io": ["::ffff:127.0.0.1"],
+      "v6-expanded-loopback.nip.io": ["0:0:0:0:0:0:0:1"],
+      "v6-compat-loopback.nip.io": ["::127.0.0.1"],
+      "v6-compat-metadata.nip.io": ["::169.254.169.254"],
     });
 
+    for (const blockedUrl of [
+      "https://internal.nip.io/api",
+      "https://mapped.nip.io/api",
+      "https://v6-expanded-loopback.nip.io/api",
+      "https://v6-compat-loopback.nip.io/api",
+      "https://v6-compat-metadata.nip.io/api",
+    ]) {
+      expect(
+        (
+          await checkAgentEndpointDns(blockedUrl, {
+            allowPrivateHosts: false,
+            dnsLookup: lookup,
+          })
+        ).allowed,
+      ).toBe(false);
+    }
+
+    // IPv4-compatible cloud metadata is refused EVEN when allowPrivateHosts is true.
     expect(
       (
-        await checkAgentEndpointDns("https://internal.nip.io/api", {
-          allowPrivateHosts: false,
+        await checkAgentEndpointDns("https://v6-compat-metadata.nip.io/api", {
+          allowPrivateHosts: true,
           dnsLookup: lookup,
         })
       ).allowed,
     ).toBe(false);
 
-    expect(
-      (
-        await checkAgentEndpointDns("https://mapped.nip.io/api", {
-          allowPrivateHosts: false,
-          dnsLookup: lookup,
-        })
-      ).allowed,
-    ).toBe(false);
+    // Malformed Location header on redirect fails closed with EndpointNotAllowedError + onRefusal.
+    const malformedRefusals: Array<{ address: string; reason: string }> = [];
+    const malformedDial = createAgentFetch({
+      dnsLookup: lookup,
+      onRefusal: (r) => malformedRefusals.push(r),
+      fetchImpl: (async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "http://[::1" },
+        })) as unknown as typeof fetch,
+    });
+    await expect(
+      malformedDial("https://public.example.com/start"),
+    ).rejects.toThrow(EndpointNotAllowedError);
+    expect(malformedRefusals).toHaveLength(1);
 
     expect(
       (
