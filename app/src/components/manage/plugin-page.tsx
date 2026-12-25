@@ -1382,13 +1382,7 @@ export function PluginPage({
                     </ItemMedia>
                     <ItemContent>
                       <ItemTitle>
-                        {(
-                          connection as
-                            | (typeof connection & {
-                                accountLabel?: string | null;
-                              })
-                            | undefined
-                        )?.accountLabel?.trim() || "Your account"}
+                        {connection?.accountLabel?.trim() || "Your account"}
                       </ItemTitle>
                       <ItemDescription className="line-clamp-none">
                         {personal
@@ -1408,13 +1402,8 @@ export function PluginPage({
                           <StatusPill dot tone="success">
                             Connected
                           </StatusPill>
-                          {(
-                            connection as
-                              | (typeof connection & {
-                                  canDisconnect?: boolean;
-                                })
-                              | undefined
-                          )?.canDisconnect !== false && !connection?.revoked ? (
+                          {connection?.canDisconnect !== false &&
+                          !connection?.revoked ? (
                             <Button
                               disabled={disconnectingSelf}
                               onClick={() => {
