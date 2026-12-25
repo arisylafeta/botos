@@ -1959,7 +1959,7 @@ export function Composer({
               {morphActive && !navExpanded ? (
                 <motion.div
                   aria-hidden="true"
-                  className="chat-glass pointer-events-none absolute inset-0 -z-10 border border-hairline shadow-lg"
+                  className="chat-glass pointer-events-none absolute inset-0 -z-10"
                   layoutId="mobile-dock-shell"
                   style={{ borderRadius: 22 }}
                   transition={morphTransition}
