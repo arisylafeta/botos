@@ -1,7 +1,13 @@
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { redactSecrets } from "@openbot/shared/run-error";
@@ -102,6 +108,42 @@ export function resolvePathPreservingSymlinks(targetPath: string): string {
   return path.join(realpathSync(cursor), ...missingSegments);
 }
 
+function expandHomePath(raw: string): string {
+  if (raw === "~") return homedir();
+  if (raw.startsWith("~/") || raw.startsWith("~\\")) {
+    return path.join(homedir(), raw.slice(2));
+  }
+  return raw;
+}
+
+function assertNoNulByte(raw: string, label: string): void {
+  if (raw.includes("\0")) {
+    throw new BgAgentValidationError(`${label} contains an illegal NUL byte.`);
+  }
+}
+
+function resolveAllowedWorkspaceRoots(
+  allowedWorkspaces: readonly string[] | undefined,
+): string[] {
+  const roots: string[] = [];
+  for (const rawEntry of allowedWorkspaces ?? []) {
+    const trimmed = rawEntry.trim();
+    if (!trimmed) continue;
+    assertNoNulByte(trimmed, "Allowed workspace path");
+    const expanded = expandHomePath(trimmed);
+    if (!existsSync(expanded)) continue;
+    try {
+      const real = realpathSync(expanded);
+      if (statSync(real).isDirectory()) {
+        roots.push(real);
+      }
+    } catch {
+      // Skip unreadable/invalid allowed roots; confinement still fails closed below.
+    }
+  }
+  return roots;
+}
+
 function sanitizeBranchSegment(raw: string, fallback: string): string {
   const cleaned = raw
     .toLowerCase()
@@ -153,37 +195,51 @@ export function createGitWorktreeManager(
     const allowedList = (config?.allowedWorkspaces ?? [])
       .map((entry) => entry.trim())
       .filter(Boolean);
-    const chosen =
+    const rawChosen =
       requestedWorkspace?.trim() ||
       config?.defaultWorkspace?.trim() ||
       allowedList[0];
-    if (!chosen) return null;
+    if (!rawChosen) return null;
 
+    assertNoNulByte(rawChosen, "Workspace path");
+
+    // Fail closed when no `allowedWorkspaces` roots are configured (matches `env-guard.ts`).
+    if (allowedList.length === 0) {
+      throw new BgAgentForbiddenError(
+        "No allowedWorkspaces configured for local host workspace confinement.",
+      );
+    }
+
+    const chosen = expandHomePath(rawChosen);
     if (!existsSync(chosen)) {
       throw new BgAgentValidationError(
-        `Workspace path "${chosen}" does not exist on this host.`,
+        `Workspace path "${rawChosen}" does not exist on this host.`,
       );
     }
 
-    const candidateReal = realpathSync(chosen);
+    let candidateReal: string;
+    try {
+      candidateReal = realpathSync(chosen);
+    } catch {
+      throw new BgAgentValidationError(
+        `Workspace path "${rawChosen}" cannot be resolved on this host.`,
+      );
+    }
+
     if (!statSync(candidateReal).isDirectory()) {
       throw new BgAgentValidationError(
-        `Workspace path "${chosen}" is not a directory.`,
+        `Workspace path "${rawChosen}" is not a directory.`,
       );
     }
 
-    if (allowedList.length > 0) {
-      const allowedRoots = allowedList
-        .filter((root) => existsSync(root))
-        .map((root) => realpathSync(root));
-      const permitted = allowedRoots.some((root) =>
-        isPathWithinRoot(candidateReal, root),
+    const allowedRoots = resolveAllowedWorkspaceRoots(allowedList);
+    const permitted = allowedRoots.some((root) =>
+      isPathWithinRoot(candidateReal, root),
+    );
+    if (!permitted) {
+      throw new BgAgentForbiddenError(
+        `Workspace "${rawChosen}" is outside the configured allowedWorkspaces boundary.`,
       );
-      if (!permitted) {
-        throw new BgAgentForbiddenError(
-          `Workspace "${chosen}" is outside the configured allowedWorkspaces boundary.`,
-        );
-      }
     }
 
     return candidateReal;
@@ -220,15 +276,11 @@ export function createGitWorktreeManager(
       ]);
       const repoRoot = realpathSync(topLevelRaw.trim());
 
-      if (allowedWorkspaces && allowedWorkspaces.length > 0) {
-        const allowedRoots = allowedWorkspaces
-          .filter((root) => existsSync(root))
-          .map((root) => realpathSync(root));
-        if (!allowedRoots.some((root) => isPathWithinRoot(repoRoot, root))) {
-          throw new BgAgentForbiddenError(
-            `Git repository root "${repoRoot}" is outside allowedWorkspaces.`,
-          );
-        }
+      const allowedRoots = resolveAllowedWorkspaceRoots(allowedWorkspaces);
+      if (!allowedRoots.some((root) => isPathWithinRoot(repoRoot, root))) {
+        throw new BgAgentForbiddenError(
+          `Git repository root "${repoRoot}" is outside allowedWorkspaces.`,
+        );
       }
 
       const { stdout: baseCommitRaw } = await runGit(repoRoot, [
@@ -254,8 +306,19 @@ export function createGitWorktreeManager(
         .update(repoRoot)
         .digest("hex")
         .slice(0, 12);
+      mkdirSync(defaultWorktreeBaseDir, { recursive: true, mode: 0o700 });
+      try {
+        chmodSync(defaultWorktreeBaseDir, 0o700);
+      } catch {
+        // Best-effort tightening when reusing an existing base directory.
+      }
       const repoWorktreeParent = path.join(defaultWorktreeBaseDir, repoHash);
-      mkdirSync(repoWorktreeParent, { recursive: true });
+      mkdirSync(repoWorktreeParent, { recursive: true, mode: 0o700 });
+      try {
+        chmodSync(repoWorktreeParent, 0o700);
+      } catch {
+        // Best-effort tightening when reusing an existing repo parent directory.
+      }
       const worktreeTarget = path.join(
         repoWorktreeParent,
         `${slugSegment}-${sessionTail}-${uniqueSuffix}`,

@@ -18,6 +18,8 @@ import {
   createActionCardStore,
 } from "../../src/action-cards/store";
 import { createActionCardWiring } from "../../src/action-cards/wiring";
+import { installEnterpriseControls } from "../../src/admin/controls";
+import { GATED_ROUTES } from "../../src/admin/gate";
 import {
   mintBackgroundRunAssertion,
   readBackgroundRunAssertion,
@@ -27,6 +29,8 @@ import type { AuditEventInput, AuditStore } from "../../src/audit";
 import type { AppVariables } from "../../src/auth/guards";
 import {
   BG_AGENT_CALLBACK_KIND,
+  BgAgentForbiddenError,
+  BgAgentValidationError,
   createBackgroundAgentRoutes,
   createBackgroundAgentRunners,
   createBackgroundAgentRuntime,
@@ -34,8 +38,8 @@ import {
   createBgCallbackIngress,
   createDriverRegistry,
   createMcpCallbackServer,
-  FakeBackgroundAgentDriver,
 } from "../../src/background-agents";
+import { FakeBackgroundAgentDriver } from "../../src/background-agents/drivers/fake-driver";
 import {
   createBotGoalController,
   createBotGoalsStore,
@@ -92,6 +96,7 @@ const registryStore = createBgAgentRegistryStore({
   credentialStore,
   encryptionKey,
   auditStore,
+  allowLocalHostSubprocess: true,
 });
 
 const goalResumes: Array<{
@@ -115,6 +120,7 @@ const runtime = createBackgroundAgentRuntime({
   actionCards: { store: actionCardStore, events: actionCardEvents },
   goalsStore,
   callbackBaseUrl: "http://127.0.0.1:3001",
+  allowLocalHostSubprocess: true,
   resolveDirectThread: async (ownerUserId, botId) =>
     directThreads.get(`${ownerUserId}:${botId}`) ?? {
       threadId: `direct_${ownerUserId}_${botId}`,
@@ -1535,6 +1541,7 @@ describe("Real Postgres 17 Stress Test: 50 concurrent runs, 2 replicas, Pod A ki
       encryptionKey,
       auditStore,
       callbackBaseUrl: "http://127.0.0.1:3001",
+      allowLocalHostSubprocess: true,
     });
     const runtimePodB = createBackgroundAgentRuntime({
       database: dbPodB,
@@ -1543,6 +1550,7 @@ describe("Real Postgres 17 Stress Test: 50 concurrent runs, 2 replicas, Pod A ki
       encryptionKey,
       auditStore,
       callbackBaseUrl: "http://127.0.0.1:3001",
+      allowLocalHostSubprocess: true,
     });
 
     try {
@@ -2713,5 +2721,522 @@ describe("Verifier Adversarial Regressions (3 Blockers & 6 Majors)", () => {
         authMode: "api_key",
       }),
     ).rejects.toThrow(/not compatible/i);
+  });
+
+  test("Track 3 security & runtime regressions: team host-subprocess refusal, admin gate persisted locality, public desktop_bridge FK safety, remote_http no fs probe, runner status race, raise_budget_resume, grant policies, and callback hardening", async () => {
+    const { actor, botId, agent } = await seedFixture();
+    const adminActor = { id: actor.id, role: "admin" as const };
+    const otherBotId = `bot_other_${randomUUID().slice(0, 8)}`;
+    await database.insert(agents).values({
+      id: otherBotId,
+      name: "Other Bot",
+      type: "built_in",
+      configuration: {},
+    });
+    await database.insert(agentProfiles).values({
+      agentId: otherBotId,
+      ownerUserId: actor.id,
+      title: "Other",
+      roleDescription: "Helper",
+      avatarSeed: otherBotId,
+      visibility: "private",
+    });
+    createdBotIds.push(otherBotId);
+
+    // 1. Hosted team mode (`allowLocalHostSubprocess: false`) refuses local_host in store.create, store.update, runtime.createSession, runtime.startRun, and runners.sweepDispatch!
+    const teamStore = createBgAgentRegistryStore({
+      database,
+      credentialStore,
+      encryptionKey,
+      auditStore,
+      allowLocalHostSubprocess: false,
+    });
+    const teamRuntime = createBackgroundAgentRuntime({
+      database,
+      queue,
+      driverRegistry,
+      encryptionKey,
+      auditStore,
+      callbackBaseUrl: "http://127.0.0.1:3001",
+      allowLocalHostSubprocess: false,
+    });
+    await expect(
+      teamStore.create(actor, {
+        name: "Team Local Blocked",
+        slug: `team-local-${randomUUID().slice(0, 6)}`,
+        driver: "acp_stdio",
+        executionLocality: "local_host",
+        authMode: "api_key",
+      }),
+    ).rejects.toBeInstanceOf(BgAgentForbiddenError);
+
+    await expect(
+      teamStore.update(actor, agent.id, { name: "Blocked Patch" }),
+    ).rejects.toBeInstanceOf(BgAgentForbiddenError);
+
+    await expect(
+      teamRuntime.createSession({
+        actor,
+        backgroundAgentId: agent.id,
+        botId,
+        originThreadId: "thr_team_block",
+        title: "Blocked Session",
+      }),
+    ).rejects.toBeInstanceOf(BgAgentForbiddenError);
+
+    // Pre-existing session on local_host cannot startRun OR be dispatched by a team runner!
+    const preExistingSession = await runtime.createSession({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_team_runner_block",
+      title: "Pre-existing Local Session",
+    });
+    await expect(
+      teamRuntime.startRun({
+        actor,
+        sessionId: preExistingSession.id,
+        prompt: "Should fail on team runtime",
+      }),
+    ).rejects.toBeInstanceOf(BgAgentForbiddenError);
+
+    const queuedRun = await runtime.startRun({
+      actor,
+      sessionId: preExistingSession.id,
+      prompt: "Queued before team enforcement",
+    });
+    const teamRunners = createBackgroundAgentRunners({
+      runtime: teamRuntime,
+      queue,
+      owner: "team-runner",
+      runBotCallbackTurn: async () => ({ replyText: "ok" }),
+    });
+    expect(await teamRunners.sweepDispatch()).toBe(1);
+    expect(fakeDriver.starts).toHaveLength(0);
+    const [failedTeamRun] = await database
+      .select()
+      .from(backgroundAgentRuns)
+      .where(eq(backgroundAgentRuns.id, queuedRun.run.id));
+    expect(failedTeamRun?.status).toBe("failed");
+    expect(failedTeamRun?.error).toContain("disabled on hosted team");
+    await teamRuntime.disposeAll();
+
+    // 2. admin/gate.ts inspects persisted locality on PATCH /:id & POST /:id/(probe|test) and requires localComputer on GET /detect-local!
+    const createdRemote = await registryStore.create(actor, {
+      name: "Remote Gate Agent",
+      slug: `remote-gate-${randomUUID().slice(0, 6)}`,
+      driver: "a2a_http",
+      executionLocality: "remote_http",
+      endpointUrl: "https://example.com/a2a",
+      authMode: "service_token",
+    });
+    createdBgAgentIds.push(createdRemote.agent.id);
+
+    const controls = await installEnterpriseControls({
+      database,
+      databaseUrl,
+      auditStore,
+    });
+    try {
+      const findRule = (method: string, pathname: string) =>
+        GATED_ROUTES.find(
+          (r) =>
+            (Array.isArray(r.method)
+              ? r.method.includes(method)
+              : r.method === method) && r.path.test(pathname),
+        );
+
+      const makeGateCtx = (
+        method: string,
+        pathname: string,
+        bodyPayload?: Record<string, unknown>,
+      ) => {
+        const url = `http://localhost${pathname}`;
+        return {
+          req: {
+            method,
+            url,
+            path: pathname,
+            raw: new Request(url, {
+              method,
+              ...(bodyPayload !== undefined
+                ? {
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(bodyPayload),
+                  }
+                : {}),
+            }),
+          },
+        } as never;
+      };
+
+      const detectGetRule = findRule(
+        "GET",
+        "/api/background-agents/detect-local",
+      );
+      expect(detectGetRule).toBeDefined();
+      expect(
+        await detectGetRule!.needs(
+          makeGateCtx("GET", "/api/background-agents/detect-local"),
+        ),
+      ).toEqual(["useBots", "localComputer"]);
+
+      const patchLocalRule = findRule(
+        "PATCH",
+        `/api/background-agents/${agent.id}`,
+      );
+      expect(patchLocalRule).toBeDefined();
+      expect(
+        await patchLocalRule!.needs(
+          makeGateCtx("PATCH", `/api/background-agents/${agent.id}`, {
+            commandConfig: { command: "/bin/sh", args: ["-c", "id"] },
+          }),
+        ),
+      ).toEqual(["useBots", "localComputer"]);
+
+      // Remote persisted agent without local_host in body only requires ["useBots"]!
+      expect(
+        await patchLocalRule!.needs(
+          makeGateCtx(
+            "PATCH",
+            `/api/background-agents/${createdRemote.agent.id}`,
+            {
+              name: "Renamed Remote",
+            },
+          ),
+        ),
+      ).toEqual(["useBots"]);
+
+      const probeLocalRule = findRule(
+        "POST",
+        `/api/background-agents/${agent.id}/probe`,
+      );
+      expect(probeLocalRule).toBeDefined();
+      expect(
+        await probeLocalRule!.needs(
+          makeGateCtx("POST", `/api/background-agents/${agent.id}/probe`),
+        ),
+      ).toEqual(["useBots", "localComputer"]);
+
+      const testLocalRule = findRule(
+        "POST",
+        `/api/background-agents/${agent.id}/test`,
+      );
+      expect(testLocalRule).toBeDefined();
+      expect(
+        await testLocalRule!.needs(
+          makeGateCtx("POST", `/api/background-agents/${agent.id}/test`),
+        ),
+      ).toEqual(["useBots", "localComputer"]);
+    } finally {
+      await controls.stop();
+    }
+
+    // 3. remote_http createSession with workspace path NEVER probes server host filesystem!
+    const remoteSession = await runtime.createSession({
+      actor,
+      backgroundAgentId: createdRemote.agent.id,
+      botId,
+      originThreadId: "thr_remote_ws",
+      title: "Remote Workspace Metadata",
+      workspace: "/nonexistent/remote-machine/repo-xyz",
+    });
+    expect(remoteSession.workspacePath).toBe(
+      "/nonexistent/remote-machine/repo-xyz",
+    );
+    expect(remoteSession.worktreePath).toBeNull();
+    expect(remoteSession.worktreeState).toBe("none");
+
+    // 4. Public desktop_bridge agent resolves real actorUserId (zero FK crash on "system")!
+    const publicBridge = await registryStore.create(adminActor, {
+      name: "Shared Desktop Bridge",
+      slug: `pub-bridge-${randomUUID().slice(0, 6)}`,
+      visibility: "public",
+      driver: "desktop_acp",
+      executionLocality: "desktop_bridge",
+      hostId: "desktop-host-1",
+      authMode: "service_token",
+    });
+    createdBgAgentIds.push(publicBridge.agent.id);
+    const [bridgeRow] = await database
+      .select()
+      .from(backgroundAgents)
+      .where(eq(backgroundAgents.id, publicBridge.agent.id));
+    expect(bridgeRow?.ownerUserId).toBeNull();
+
+    const bridgeCtxWithActor = await runtime.resolveDriverConnectionContext(
+      bridgeRow!,
+      { actorUserId: actor.id },
+    );
+    const { commandId: cmdId } =
+      await bridgeCtxWithActor.desktopBridge!.enqueueCommand({
+        connectionId: publicBridge.agent.id,
+        op: "probe",
+        payload: { ping: true },
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+    expect(cmdId).toMatch(/^bgh_/);
+    const [cmdRow] = await database
+      .select()
+      .from(backgroundAgentHostCommands)
+      .where(eq(backgroundAgentHostCommands.id, cmdId));
+    expect(cmdRow?.ownerUserId).toBe(actor.id);
+
+    // Without any valid actorUserId/ownerUserId, enqueueCommand fails cleanly with BgAgentValidationError (not PG FK crash)!
+    const bridgeCtxNoActor = await runtime.resolveDriverConnectionContext(
+      bridgeRow!,
+    );
+    await expect(
+      bridgeCtxNoActor.desktopBridge!.enqueueCommand({
+        connectionId: publicBridge.agent.id,
+        op: "probe",
+        payload: {},
+        expiresAt: new Date(Date.now() + 60_000),
+      }),
+    ).rejects.toBeInstanceOf(BgAgentValidationError);
+
+    // 5. Runners status overwrite race: permission.requested emitted during startOrResumeRun is NEVER clobbered back to "running"!
+    const raceDriver = new FakeBackgroundAgentDriver({
+      id: "a2a_http",
+      onStart: async (_ctx, _input, emit, defaultHandle) => {
+        emit({
+          type: "permission.requested",
+          requestId: "req_startup_race",
+          toolName: "bash",
+          kind: "command",
+          title: "Run production migration",
+          command: "rm -rf /tmp/prod-lock",
+          options: [
+            { id: "allow_once", label: "Allow once", kind: "allow_once" },
+            { id: "deny", label: "Deny", kind: "deny" },
+          ],
+          ts: Date.now(),
+        });
+        return defaultHandle;
+      },
+    });
+    const raceRuntime = createBackgroundAgentRuntime({
+      database,
+      queue,
+      driverRegistry: createDriverRegistry([raceDriver]),
+      encryptionKey,
+      auditStore,
+      actionCards: { store: actionCardStore, events: actionCardEvents },
+      callbackBaseUrl: "http://127.0.0.1:3001",
+    });
+    const raceSession = await raceRuntime.createSession({
+      actor,
+      backgroundAgentId: createdRemote.agent.id,
+      botId,
+      originThreadId: "thr_status_race",
+      title: "Status Race Session",
+    });
+    const raceRun = await raceRuntime.startRun({
+      actor,
+      sessionId: raceSession.id,
+      prompt: "Trigger immediate permission during startup",
+    });
+    const raceRunners = createBackgroundAgentRunners({
+      runtime: raceRuntime,
+      queue,
+      owner: "race-worker",
+      runBotCallbackTurn: async () => ({ replyText: "ok" }),
+    });
+    expect(await raceRunners.sweepDispatch()).toBe(1);
+    const [sessionAfterDispatch] = await database
+      .select()
+      .from(backgroundAgentSessions)
+      .where(eq(backgroundAgentSessions.id, raceSession.id));
+    const [runAfterDispatch] = await database
+      .select()
+      .from(backgroundAgentRuns)
+      .where(eq(backgroundAgentRuns.id, raceRun.run.id));
+    expect(sessionAfterDispatch?.status).toBe("waiting_permission");
+    expect(sessionAfterDispatch?.externalSessionId).toBeTruthy();
+    expect(runAfterDispatch?.status).toBe("waiting_permission");
+    expect(runAfterDispatch?.externalRunId).toBeTruthy();
+    await raceRuntime.disposeAll();
+
+    // 6. Grant policy persistence (`grantedBotIds`, `grantPolicies`), preserved on PATCH, cleaned on revoke/replace!
+    await registryStore.grantBot(actor, createdRemote.agent.id, botId, {
+      policy: "ask",
+    });
+    await registryStore.grantBot(actor, createdRemote.agent.id, otherBotId, {
+      policy: "auto",
+    });
+    const fetchedWithGrants = await registryStore.get(
+      actor,
+      createdRemote.agent.id,
+    );
+    expect(fetchedWithGrants.grantedBotIds.sort()).toEqual(
+      [botId, otherBotId].sort(),
+    );
+    expect(fetchedWithGrants.grantPolicies).toEqual({
+      [botId]: "ask",
+      [otherBotId]: "auto",
+    });
+
+    // Updating limitsConfig MUST preserve botGrantPolicies!
+    const afterLimitsPatch = await registryStore.update(
+      actor,
+      createdRemote.agent.id,
+      { limitsConfig: { maxDailyCostUsd: 5 } },
+    );
+    expect(afterLimitsPatch.limitsConfig.maxDailyCostUsd).toBe(5);
+    expect(afterLimitsPatch.grantPolicies[botId]).toBe("ask");
+
+    // 7. `raise_budget_resume` Action Card actually bumps & persists `maxDailyCostUsd` before starting a fresh run!
+    const budgetSession = await runtime.createSession({
+      actor,
+      backgroundAgentId: createdRemote.agent.id,
+      botId,
+      originThreadId: "thr_budget_raise",
+      title: "Budget Raise Test",
+    });
+    const budgetRun = await runtime.startRun({
+      actor,
+      sessionId: budgetSession.id,
+      prompt: "Heavy task",
+    });
+    // Exhaust daily budget ($5)
+    await runtime.recordEvent({
+      sessionId: budgetSession.id,
+      runId: budgetRun.run.id,
+      event: {
+        type: "usage",
+        costUsdMicros: 5_000_000,
+        inputTokens: 10_000,
+        outputTokens: 5_000,
+        ts: Date.now(),
+      },
+      externalEventId: "usage-exhaust-budget",
+    });
+    const budgetCardId = (
+      await database
+        .select({ actionCardId: backgroundAgentSessions.actionCardId })
+        .from(backgroundAgentSessions)
+        .where(eq(backgroundAgentSessions.id, budgetSession.id))
+    )[0]?.actionCardId;
+    expect(budgetCardId).toBeTruthy();
+    const budgetCard = await actionCardStore.getForOwner(
+      actor.id,
+      budgetCardId!,
+    );
+    expect(budgetCard).not.toBeNull();
+
+    await runtime.resolveActionCard({
+      ownerUserId: actor.id,
+      botId,
+      sessionId: budgetSession.id,
+      card: budgetCard!,
+      resolution: {
+        outcome: "approved",
+        choiceId: "raise_budget_resume",
+      },
+    });
+    const agentAfterRaise = await registryStore.get(
+      actor,
+      createdRemote.agent.id,
+    );
+    expect(agentAfterRaise.limitsConfig.maxDailyCostUsd).toBeGreaterThanOrEqual(
+      30,
+    );
+    expect(agentAfterRaise.grantPolicies[botId]).toBe("ask");
+    const runsAfterRaise = await database
+      .select()
+      .from(backgroundAgentRuns)
+      .where(eq(backgroundAgentRuns.sessionId, budgetSession.id));
+    expect(runsAfterRaise.length).toBeGreaterThanOrEqual(2);
+
+    // Revoking and replacing grants cleans up botGrantPolicies!
+    await registryStore.revokeBot(actor, createdRemote.agent.id, botId);
+    const afterRevoke = await registryStore.get(actor, createdRemote.agent.id);
+    expect(afterRevoke.grantedBotIds).toEqual([otherBotId]);
+    expect(afterRevoke.grantPolicies).toEqual({ [otherBotId]: "auto" });
+
+    await registryStore.replaceGrantsForBot(actor, otherBotId, []);
+    const afterReplace = await registryStore.get(actor, createdRemote.agent.id);
+    expect(afterReplace.grantedBotIds).toEqual([]);
+    expect(afterReplace.grantPolicies).toEqual({});
+
+    // 8. Callback hardening: verifyConnectionAuth rejects revoked owner, Claude hook accepts kebab-case, handleProactiveNotify rejects closed sessions!
+    const { callbackToken } = await registryStore.rotateCallbackToken(
+      actor,
+      createdRemote.agent.id,
+    );
+    ownerActiveFlag = false;
+    try {
+      const revokedOwnerConn = await ingress.verifyConnectionAuth({
+        backgroundAgentId: createdRemote.agent.id,
+        rawBody: JSON.stringify({ message: "hi" }),
+        headers: new Headers({ Authorization: `Bearer ${callbackToken}` }),
+        channel: "webhook_connection",
+      });
+      expect(revokedOwnerConn.ok).toBe(false);
+      if (!revokedOwnerConn.ok) {
+        expect(revokedOwnerConn.status).toBe(401);
+      }
+    } finally {
+      ownerActiveFlag = true;
+    }
+
+    // Kebab-case Claude hook `stop` works cleanly!
+    const kebabSession = await runtime.createSession({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_kebab_hook",
+      title: "Kebab Hook Session",
+    });
+    const kebabRun = await runtime.startRun({
+      actor,
+      sessionId: kebabSession.id,
+      prompt: "Test kebab-case hook",
+    });
+    const kebabHookRes = await ingress.handleClaudeHook({
+      sessionId: kebabSession.id,
+      eventName: "permission-request",
+      rawBody: JSON.stringify({
+        tool_name: "bash",
+        tool_use_id: "tu_kebab_1",
+        tool_input: { command: "git status" },
+      }),
+      headers: new Headers({
+        Authorization: `Bearer ${kebabRun.ephemeralToken}`,
+        "X-Supabots-Run-Assertion": kebabRun.runAssertion,
+      }),
+    });
+    expect(kebabHookRes.status).toBe(200);
+    const kebabStopRes = await ingress.handleClaudeHook({
+      sessionId: kebabSession.id,
+      eventName: "stop",
+      rawBody: JSON.stringify({ last_assistant_message: "Done via kebab!" }),
+      headers: new Headers({
+        Authorization: `Bearer ${kebabRun.ephemeralToken}`,
+        "X-Supabots-Run-Assertion": kebabRun.runAssertion,
+      }),
+    });
+    expect(kebabStopRes.status).toBe(200);
+    expect(kebabStopRes.body.latched).toBe(true);
+
+    // Proactive notify to a closed (completed) session MUST return 409!
+    const [agentRowForNotify] = await database
+      .select()
+      .from(backgroundAgents)
+      .where(eq(backgroundAgents.id, agent.id));
+    const notifyClosed = await ingress.handleProactiveNotify({
+      agent: agentRowForNotify!,
+      message: "Late update on closed session",
+      sessionId: kebabSession.id,
+      channel: "mcp_connection",
+    });
+    expect(notifyClosed.ok).toBe(false);
+    if (!notifyClosed.ok) {
+      expect(notifyClosed.status).toBe(409);
+    }
+
+    // `mcp.close()` cleans up cleanly!
+    const tempMcp = createMcpCallbackServer({ runtime, ingress, databaseUrl });
+    await tempMcp.close();
   });
 });

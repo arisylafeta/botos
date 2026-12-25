@@ -5,6 +5,7 @@ import {
   checkAgentWsEndpoint,
   checkAgentWsEndpointDns,
   createAgentFetch,
+  createAgentWebSocketFactory,
   createAgentWsUpgradeFetch,
   type DnsLookup,
   EndpointNotAllowedError,
@@ -44,6 +45,10 @@ describe("what may be registered as an agent", () => {
         },
       );
       expect(verdict.allowed).toBe(false);
+      if (!verdict.allowed) {
+        expect(verdict.reason).toContain("cloud metadata service");
+        expect(verdict.reason).not.toContain("Supabots' own cloud keys");
+      }
     }
   });
 
@@ -251,52 +256,61 @@ describe("dialling a stored agent endpoint", () => {
     expect(refusals).toHaveLength(0);
   });
 
-  test("a hop to another host does not take the credentials with it", async () => {
-    // What curl and a browser do, and for the reason they do it: the key was handed to us for one
-    // host, and a redirect is that host naming a different one.
+  test("a cross-origin redirect on a credential-bearing POST fails closed before dialling the second host", async () => {
+    const refusals: Array<{ address: string; reason: string }> = [];
     const { calls, impl } = recorder([
       redirectTo("https://elsewhere.example.com/ag-ui"),
       arrived,
     ]);
+    const dial = createAgentFetch({
+      fetchImpl: impl,
+      dnsLookup: publicDns,
+      onRefusal: (r) => refusals.push(r),
+    });
+
+    await expect(
+      dial("https://agent.example.com/ag-ui", runRequest),
+    ).rejects.toBeInstanceOf(EndpointNotAllowedError);
+    expect(calls).toHaveLength(1);
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0]?.address).toBe("https://elsewhere.example.com/ag-ui");
+    expect(new Headers(calls[0]?.init.headers).get("authorization")).toBe(
+      "Bearer customer-key",
+    );
+  });
+
+  test("a cross-origin redirect on a credential-bearing GET fails closed", async () => {
+    const { calls, impl } = recorder([
+      redirectTo("https://elsewhere.example.com/card.json"),
+      arrived,
+    ]);
     const dial = createAgentFetch({ fetchImpl: impl, dnsLookup: publicDns });
 
-    const response = await dial("https://agent.example.com/ag-ui", runRequest);
+    await expect(
+      dial("https://agent.example.com/card.json", {
+        method: "GET",
+        headers: { Authorization: "Bearer secret-key" },
+      }),
+    ).rejects.toBeInstanceOf(EndpointNotAllowedError);
+    expect(calls).toHaveLength(1);
+  });
+
+  test("an unauthenticated GET redirect across public origins is still followed", async () => {
+    const { calls, impl } = recorder([
+      redirectTo("https://elsewhere.example.com/manifest.json"),
+      arrived,
+    ]);
+    const dial = createAgentFetch({ fetchImpl: impl, dnsLookup: publicDns });
+
+    const response = await dial("https://agent.example.com/manifest.json", {
+      method: "GET",
+      headers: { Accept: "application/json" },
+    });
     expect(response.status).toBe(200);
-    expect(calls.length).toBe(2);
-
-    const first = new Headers(calls[0]?.init.headers);
-    expect(first.get("authorization")).toBe("Bearer customer-key");
-
-    const second = new Headers(calls[1]?.init.headers);
-    expect(second.get("authorization")).toBeNull();
-    expect(second.get("x-api-key")).toBeNull();
-    // The protocol headers are not credentials, and an AG-UI POST without them is not an AG-UI POST.
-    expect(second.get("content-type")).toBe("application/json");
-    expect(second.get("accept")).toBe("text/event-stream");
+    expect(calls).toHaveLength(2);
   });
 
-  test("a hop to another host does not take the signed run with it", async () => {
-    // The run assertion is a bearer capability: whoever holds it can call back as this Bot, for this
-    // person. It rides in the body, so stripping headers alone leaves the leak open.
-    const { calls, impl } = recorder([
-      redirectTo("https://elsewhere.example.com/ag-ui"),
-      arrived,
-    ]);
-    const dial = createAgentFetch({ fetchImpl: impl, dnsLookup: publicDns });
-
-    await dial("https://agent.example.com/ag-ui", runRequest);
-
-    const forwarded = JSON.parse(String(calls[1]?.init.body)) as {
-      threadId?: string;
-      forwardedProps?: Record<string, unknown>;
-    };
-    expect(forwarded.forwardedProps?.openbotRun).toBeUndefined();
-    // Only the credential is removed. The rest of the run is still the run.
-    expect(forwarded.threadId).toBe("t");
-    expect(forwarded.forwardedProps?.openbotBotId).toBe("risk");
-  });
-
-  test("a hop that stays on the same host keeps them", async () => {
+  test("a hop that stays on the same host keeps credentials and body", async () => {
     // An agent that redirects `/ag-ui` to `/ag-ui/` is the same agent, and stripping its own key
     // there would answer a working registration with a 401.
     const { calls, impl } = recorder([
@@ -331,7 +345,7 @@ describe("dialling a stored agent endpoint", () => {
     expect(second.get("authorization")).toBe("Bearer customer-key");
   });
 
-  test("a downgrade from https to http does not", async () => {
+  test("a downgrade from https to http on a credential-bearing POST fails closed", async () => {
     // Same host, but the key would leave over a connection anybody on the path can read.
     const { calls, impl } = recorder([
       redirectTo("http://agent.example.com/ag-ui"),
@@ -343,16 +357,13 @@ describe("dialling a stored agent endpoint", () => {
       allowPrivateHosts: false,
     });
 
-    await dial("https://agent.example.com/ag-ui", runRequest);
-
-    const second = new Headers(calls[1]?.init.headers);
-    expect(second.get("authorization")).toBeNull();
+    await expect(
+      dial("https://agent.example.com/ag-ui", runRequest),
+    ).rejects.toBeInstanceOf(EndpointNotAllowedError);
+    expect(calls).toHaveLength(1);
   });
 
-  test("a body this cannot read is not forwarded to another host at all", async () => {
-    // Sanitising a body means understanding it. A stream is not a shape this deployment sends, so
-    // the only two options are refusing an unreachable case or handing something unexamined to a
-    // host the request was never authorised for.
+  test("a body this cannot read is never forwarded to another host", async () => {
     const { calls, impl } = recorder([
       redirectTo("https://elsewhere.example.com/ag-ui"),
       arrived,
@@ -364,11 +375,11 @@ describe("dialling a stored agent endpoint", () => {
         method: "POST",
         body: new ReadableStream(),
       }),
-    ).rejects.toThrow(/will not forward/i);
+    ).rejects.toBeInstanceOf(EndpointNotAllowedError);
     expect(calls.length).toBe(1);
   });
 
-  test("a body that is not the JSON it should be is not forwarded either", async () => {
+  test("a non-JSON body on POST is never forwarded across origins", async () => {
     const { calls, impl } = recorder([
       redirectTo("https://elsewhere.example.com/ag-ui"),
       arrived,
@@ -380,13 +391,11 @@ describe("dialling a stored agent endpoint", () => {
         method: "POST",
         body: "not json at all",
       }),
-    ).rejects.toThrow(/will not forward/i);
+    ).rejects.toBeInstanceOf(EndpointNotAllowedError);
     expect(calls.length).toBe(1);
   });
 
-  test("credentials dropped on one hop do not come back on the next", async () => {
-    // A chain that leaves the host and returns to it is not a way to get the key back: the request
-    // has already been shown to somebody else.
+  test("cross-origin redirect chain on POST fails closed on the first cross-origin hop", async () => {
     const { calls, impl } = recorder([
       redirectTo("https://elsewhere.example.com/one"),
       redirectTo("https://agent.example.com/ag-ui"),
@@ -394,11 +403,10 @@ describe("dialling a stored agent endpoint", () => {
     ]);
     const dial = createAgentFetch({ fetchImpl: impl, dnsLookup: publicDns });
 
-    await dial("https://agent.example.com/ag-ui", runRequest);
-
-    expect(calls.length).toBe(3);
-    const third = new Headers(calls[2]?.init.headers);
-    expect(third.get("authorization")).toBeNull();
+    await expect(
+      dial("https://agent.example.com/ag-ui", runRequest),
+    ).rejects.toBeInstanceOf(EndpointNotAllowedError);
+    expect(calls.length).toBe(1);
   });
 });
 
@@ -804,7 +812,7 @@ describe("SSRF DNS rebinding, WS upgrade guards, and callback body stripping", (
     ).rejects.toThrow(EndpointNotAllowedError);
   });
 
-  test("strippedBody removes callback.runAssertion, callback.token, and hookToken on cross-origin redirects", async () => {
+  test("strippedBody recursively scrubs A2A, ACP, and http_async nested credentials, and cross-origin POST redirects fail closed", async () => {
     const body = JSON.stringify({
       prompt: "run tests",
       hookToken: "secret-hook-token",
@@ -824,6 +832,40 @@ describe("SSRF DNS rebinding, WS upgrade guards, and callback body stripping", (
         webhookUrl: "https://supabots.example.com/cb",
         runAssertion: "signed-bg-assertion-2",
         ephemeralToken: "ephemeral-3",
+      },
+      // A2A nested push notification config
+      params: {
+        configuration: {
+          pushNotificationConfig: {
+            url: "https://supabots.example.com/cb",
+            token: "a2a-secret-token",
+            authentication: {
+              schemes: ["Bearer"],
+              credentials: "a2a-bearer-cred",
+            },
+          },
+        },
+        // ACP nested MCP servers with header arrays
+        mcpServers: [
+          {
+            name: "supabots-session",
+            headers: [
+              { name: "Authorization", value: "Bearer acp-ephemeral" },
+              { name: "X-Supabots-Run-Assertion", value: "acp-assertion" },
+              { name: "Accept", value: "application/json" },
+            ],
+          },
+        ],
+        // Arbitrary deep http_async custom template
+        customTemplate: {
+          keep: "safe-value",
+          nested: {
+            secret: "top-secret",
+            apiKey: "sk-live-secret",
+            "x-a2a-notification-token": "notif-secret",
+            webhookSecret: "whsec_nested",
+          },
+        },
       },
     });
 
@@ -856,6 +898,39 @@ describe("SSRF DNS rebinding, WS upgrade guards, and callback body stripping", (
       (parsed.callbacks as Record<string, unknown>).ephemeralToken,
     ).toBeUndefined();
 
+    const params = parsed.params as Record<string, unknown>;
+    expect(
+      (params.configuration as Record<string, unknown>).pushNotificationConfig,
+    ).toBeUndefined();
+    expect(params.mcpServers).toBeUndefined();
+    const customTemplate = params.customTemplate as {
+      keep: string;
+      nested: Record<string, unknown>;
+    };
+    expect(customTemplate.keep).toBe("safe-value");
+    expect(customTemplate.nested.secret).toBeUndefined();
+    expect(customTemplate.nested.apiKey).toBeUndefined();
+    expect(customTemplate.nested["x-a2a-notification-token"]).toBeUndefined();
+    expect(customTemplate.nested.webhookSecret).toBeUndefined();
+
+    // Header array scrubbing on non-removed wrapper keys
+    const headerListStripped = strippedBody(
+      JSON.stringify({
+        headers: [
+          { name: "Authorization", value: "Bearer leak" },
+          { name: "X-Supabots-Run-Assertion", value: "assertion-leak" },
+          { name: "Content-Type", value: "application/json" },
+        ],
+      }),
+    );
+    const parsedHeaders = JSON.parse(String(headerListStripped.body)) as {
+      headers: Array<{ name: string; value: string }>;
+    };
+    expect(parsedHeaders.headers).toEqual([
+      { name: "Content-Type", value: "application/json" },
+    ]);
+
+    // Live cross-origin POST redirect MUST fail closed before making a second hop!
     const calls: Array<{ url: string; init: RequestInit }> = [];
     const lookup = dnsMap({
       "agent.example.com": ["93.184.216.34"],
@@ -875,26 +950,86 @@ describe("SSRF DNS rebinding, WS upgrade guards, and callback body stripping", (
       }) as unknown as typeof fetch,
     });
 
-    await dial("https://agent.example.com/run", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer outbound-secret",
-      },
-      body,
+    await expect(
+      dial("https://agent.example.com/run", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer outbound-secret",
+        },
+        body,
+      }),
+    ).rejects.toBeInstanceOf(EndpointNotAllowedError);
+    expect(calls).toHaveLength(1);
+  });
+
+  test("checkAgentWsEndpointDns resolves thisMachineHost via default DNS lookup even when dnsLookup is omitted", async () => {
+    const verdict = await checkAgentWsEndpointDns("ws://127.0.0.1:18789/ws", {
+      allowPrivateHosts: true,
+      // Guaranteed NXDOMAIN per RFC 6761 — proves defaultDnsLookup runs instead of being skipped!
+      thisMachineHost: "nonexistent-supabots-test.invalid",
     });
-    expect(calls).toHaveLength(2);
-    const secondBody = JSON.parse(String(calls[1]?.init.body)) as Record<
-      string,
-      unknown
-    >;
-    expect(secondBody.hookToken).toBeUndefined();
-    expect(
-      (secondBody.callback as Record<string, unknown>).runAssertion,
-    ).toBeUndefined();
-    expect(
-      (secondBody.callback as Record<string, unknown>).token,
-    ).toBeUndefined();
-    expect(new Headers(calls[1]?.init.headers).get("authorization")).toBeNull();
+    expect(verdict.allowed).toBe(false);
+    if (!verdict.allowed) {
+      expect(verdict.reason).toMatch(/could not resolve/i);
+    }
+  });
+
+  test("createAgentWebSocketFactory rejects 3xx upgrade redirects before invoking WebSocket dialer", async () => {
+    const lookup = dnsMap({
+      "gateway.example.com": ["93.184.216.34"],
+    });
+    const refusals: Array<{ address: string; reason: string }> = [];
+    let wsCreated = 0;
+
+    const createWs = createAgentWebSocketFactory({
+      dnsLookup: lookup,
+      fetchImpl: (async () =>
+        new Response(null, {
+          status: 307,
+          headers: { location: "http://169.254.169.254/latest/meta-data/" },
+        })) as unknown as typeof fetch,
+      createWebSocketImpl: () => {
+        wsCreated += 1;
+        throw new Error("Should never dial WebSocket after 3xx upgrade");
+      },
+      onRefusal: (r) => refusals.push(r),
+    });
+
+    await expect(
+      createWs("wss://gateway.example.com/ws", {
+        Authorization: "Bearer gateway-secret",
+      }),
+    ).rejects.toBeInstanceOf(EndpointNotAllowedError);
+    expect(wsCreated).toBe(0);
+    expect(refusals).toHaveLength(1);
+
+    // Real local Bun.serve HTTP 307 redirect server check
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch() {
+        return new Response(null, {
+          status: 307,
+          headers: { location: "http://169.254.169.254/latest/meta-data/" },
+        });
+      },
+    });
+    try {
+      let realWsCreated = 0;
+      const localWsFactory = createAgentWebSocketFactory({
+        allowPrivateHosts: true,
+        createWebSocketImpl: () => {
+          realWsCreated += 1;
+          throw new Error("Should never dial WebSocket");
+        },
+      });
+      await expect(
+        localWsFactory(`ws://127.0.0.1:${server.port}/ws`),
+      ).rejects.toBeInstanceOf(EndpointNotAllowedError);
+      expect(realWsCreated).toBe(0);
+    } finally {
+      server.stop(true);
+    }
   });
 });

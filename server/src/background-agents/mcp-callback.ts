@@ -207,6 +207,9 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
   const { runtime, ingress } = deps;
   const inlineWaitMs = deps.inlineWaitMs ?? DEFAULT_INLINE_WAIT_MS;
   const pollIntervalMs = deps.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+  let closing = false;
+  const activeListenClients = new Set<ReturnType<typeof postgres>>();
+  const activeWaitWakers = new Set<() => void>();
 
   async function findReplyForQuestion(
     sessionId: string,
@@ -262,32 +265,35 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
     const onAbort = () => {
       triggerWake();
     };
+    activeWaitWakers.add(triggerWake);
+    if (closing || input.signal?.aborted) {
+      activeWaitWakers.delete(triggerWake);
+      // Already aborted or shutting down: clear inline wait CAS immediately so any future reply goes deferred.
+      await runtime.database
+        .update(backgroundAgentMessages)
+        .set({ inlineWaitExpiresAt: null })
+        .where(
+          and(
+            eq(backgroundAgentMessages.id, input.questionId),
+            eq(backgroundAgentMessages.sessionId, input.sessionId),
+            sql`${backgroundAgentMessages.inlineWaitExpiresAt} IS NOT NULL`,
+          ),
+        )
+        .catch(() => {});
+      return { answered: false, timedOut: true };
+    }
     if (input.signal) {
-      if (input.signal.aborted) {
-        // Already aborted: clear inline wait CAS immediately so any future reply goes deferred.
-        await runtime.database
-          .update(backgroundAgentMessages)
-          .set({ inlineWaitExpiresAt: null })
-          .where(
-            and(
-              eq(backgroundAgentMessages.id, input.questionId),
-              eq(backgroundAgentMessages.sessionId, input.sessionId),
-              sql`${backgroundAgentMessages.inlineWaitExpiresAt} IS NOT NULL`,
-            ),
-          )
-          .catch(() => {});
-        return { answered: false, timedOut: true };
-      }
       input.signal.addEventListener("abort", onAbort, { once: true });
     }
 
     let listenClient: ReturnType<typeof postgres> | null = null;
-    if (deps.databaseUrl) {
+    if (deps.databaseUrl && !closing) {
       try {
         listenClient = postgres(deps.databaseUrl, {
           max: 1,
           onnotice: () => {},
         });
+        activeListenClients.add(listenClient);
         await listenClient.listen(BG_REPLY_NOTIFY_CHANNEL, (payload) => {
           try {
             const parsed = JSON.parse(payload) as {
@@ -307,6 +313,7 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
       } catch {
         // Fall back seamlessly to DB poll backstop if LISTEN cannot open.
         if (listenClient) {
+          activeListenClients.delete(listenClient);
           await listenClient.end({ timeout: 1 }).catch(() => {});
           listenClient = null;
         }
@@ -328,7 +335,7 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
           };
         }
 
-        if (input.signal?.aborted) break;
+        if (closing || input.signal?.aborted) break;
         const remaining = deadline - Date.now();
         if (remaining <= 0) break;
 
@@ -358,8 +365,8 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
         )
         .returning({ id: backgroundAgentMessages.id });
 
-      if (claimedTimeout || input.signal?.aborted) {
-        // WE won the CAS (or caller disconnected): return timeout cleanly.
+      if (claimedTimeout || closing || input.signal?.aborted) {
+        // WE won the CAS (or caller disconnected / server closing): return timeout cleanly.
         return { answered: false, timedOut: true };
       }
 
@@ -386,8 +393,10 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
 
       return { answered: false, timedOut: true };
     } finally {
+      activeWaitWakers.delete(triggerWake);
       input.signal?.removeEventListener("abort", onAbort);
       if (listenClient) {
+        activeListenClients.delete(listenClient);
         await listenClient.end({ timeout: 2 }).catch(() => {});
       }
     }
@@ -784,7 +793,7 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
               ? `mcp-decision:${auth.run.id}:${String(id)}`
               : null,
           contentText: `${data.headline}\n\n${data.summary}`,
-          payload: data as unknown as Record<string, unknown>,
+          payload: { ...data },
           ownerUserId: auth.session.ownerUserId,
         });
 
@@ -993,9 +1002,30 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
     };
   }
 
+  async function close(): Promise<void> {
+    closing = true;
+    const wakers = Array.from(activeWaitWakers);
+    activeWaitWakers.clear();
+    for (const wake of wakers) {
+      try {
+        wake();
+      } catch {
+        // Best-effort wakeup on shutdown.
+      }
+    }
+    const clients = Array.from(activeListenClients);
+    activeListenClients.clear();
+    if (clients.length > 0) {
+      await Promise.allSettled(
+        clients.map((client) => client.end({ timeout: 2 }).catch(() => {})),
+      );
+    }
+  }
+
   return {
     handleSessionMcp,
     handleConnectionMcp,
     waitForInlineReply,
+    close,
   };
 }

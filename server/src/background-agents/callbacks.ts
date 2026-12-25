@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { ACTIVE_RUN_STATUSES } from "@openbot/shared/background-agents";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { OPEN_SESSION_STATUSES } from "@openbot/shared/background-agents";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import {
   type BackgroundRunAssertion,
   hashCallbackToken,
@@ -38,12 +38,30 @@ export function createSlidingRateLimiter(
 ): SlidingRateLimiter {
   const buckets = new Map<string, number[]>();
   const windowMs = 60_000;
+  const maxBucketsBeforeSweep = 512;
+  let lastSweepAt = nowMs();
+
+  function sweepExpired(current: number, cutoff: number): void {
+    lastSweepAt = current;
+    for (const [bucketKey, timestamps] of buckets) {
+      const latest = timestamps[timestamps.length - 1];
+      if (latest === undefined || latest <= cutoff) {
+        buckets.delete(bucketKey);
+      }
+    }
+  }
 
   return {
     check(key, maxPerMinute) {
       const limit = Math.max(1, maxPerMinute);
       const current = nowMs();
       const cutoff = current - windowMs;
+      if (
+        current - lastSweepAt >= windowMs ||
+        buckets.size >= maxBucketsBeforeSweep
+      ) {
+        sweepExpired(current, cutoff);
+      }
       const list = buckets.get(key) ?? [];
       const fresh = list.filter((ts) => ts > cutoff);
       if (fresh.length >= limit) {
@@ -61,6 +79,7 @@ export function createSlidingRateLimiter(
     },
     reset() {
       buckets.clear();
+      lastSweepAt = nowMs();
     },
   };
 }
@@ -130,6 +149,27 @@ function sha256Hex(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
+function normalizeClaudeHookEvent(
+  raw: string,
+): "Stop" | "SubagentStop" | "Notification" | "PermissionRequest" | null {
+  const compact = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[-_\s]/g, "");
+  switch (compact) {
+    case "stop":
+      return "Stop";
+    case "subagentstop":
+      return "SubagentStop";
+    case "notification":
+      return "Notification";
+    case "permissionrequest":
+      return "PermissionRequest";
+    default:
+      return null;
+  }
+}
+
 function headersToLowerRecord(headers: Headers): Record<string, string> {
   const out: Record<string, string> = {};
   headers.forEach((value, key) => {
@@ -164,7 +204,7 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
   }
 
   /**
-   * Dual-factor raw-body verification executed strictly BEFORE `JSON.parse` (§7).
+   * Dual-factor raw-body verification executed strictly BEFORE `JSON.parse`.
    * Any failure returns uniform `401` + `bg_agent.callback_refused` audit entry.
    */
   async function verifySessionAuth(input: {
@@ -478,6 +518,21 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
       return { ok: false, status: 401, error: "Unauthorized callback." };
     }
 
+    if (deps.isOwnerActive && agent.ownerUserId) {
+      const ownerActive = await deps
+        .isOwnerActive(agent.ownerUserId)
+        .catch(() => false);
+      if (!ownerActive) {
+        await auditRefused({
+          targetId: agent.id,
+          channel: input.channel,
+          actorUserId: agent.ownerUserId,
+          reason: "owner_revoked",
+        });
+        return { ok: false, status: 401, error: "Unauthorized callback." };
+      }
+    }
+
     const limits = parseLimits(agent.limitsConfig);
     const checkConnRateLimit = async (): Promise<
       | { ok: true }
@@ -631,8 +686,9 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
     }).catch(() => {});
 
     const ts = runtime.now().getTime();
+    const normalizedEvent = normalizeClaudeHookEvent(input.eventName);
 
-    switch (input.eventName) {
+    switch (normalizedEvent) {
       case "Stop": {
         const rawActive = payload.stop_hook_active;
         const activeCount =
@@ -1106,7 +1162,7 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
       };
     }
 
-    // Case 1: Explicit `session_id` provided -> MUST belong to THIS `backgroundAgentId`!
+    // Case 1: Explicit `session_id` provided -> MUST belong to THIS `backgroundAgentId` and still be open!
     if (input.sessionId) {
       const loaded = await runtime.loadSessionAndAgent(input.sessionId);
       if (!loaded || loaded.session.backgroundAgentId !== input.agent.id) {
@@ -1115,6 +1171,14 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
           status: 403,
           error:
             "That session_id does not belong to this Background Agent connection.",
+        };
+      }
+      const openStatuses: readonly string[] = OPEN_SESSION_STATUSES;
+      if (!openStatuses.includes(loaded.session.status)) {
+        return {
+          ok: false,
+          status: 409,
+          error: "Cannot post proactive notifications to a closed session.",
         };
       }
 
@@ -1332,10 +1396,6 @@ export function createBgCallbackIngress(deps: BgCallbackIngressDeps) {
     }
     return { status: 200, body: result };
   }
-
-  // Re-export ACTIVE_RUN_STATUSES check helper for callers if needed.
-  void ACTIVE_RUN_STATUSES;
-  void inArray;
 
   return {
     verifySessionAuth,

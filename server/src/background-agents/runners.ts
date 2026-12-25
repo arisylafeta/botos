@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import {
   ACTIVE_RUN_STATUSES,
-  OPEN_SESSION_STATUSES,
+  driverRunsHostSubprocess,
 } from "@openbot/shared/background-agents";
 import { sanitizeRunError } from "@openbot/shared/run-error";
 import type { TurnRunner } from "@openbot/toolkit/turn-types";
 import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { z } from "zod";
 import { ThreadBusyError } from "../agents/handoff-delivery";
 import { type AuditInitiator, recordAuditEvent } from "../audit";
 import { RunAlreadyActiveError } from "../chat/store";
@@ -26,11 +27,70 @@ import {
   BG_AGENT_DISPATCH_KIND,
   BG_AGENT_REAP_KIND,
   BG_AGENT_WATCH_KIND,
-  type CallbackWorkPayload,
   type ControlWorkPayload,
-  type DispatchWorkPayload,
   type WatchWorkPayload,
 } from "./runtime";
+
+const PermissionReplySchema = z.object({
+  decision: z.enum([
+    "allow_once",
+    "allow_session",
+    "allow_always",
+    "deny",
+    "cancel",
+  ]),
+  optionId: z.string().optional(),
+  note: z.string().optional(),
+});
+
+const ControlWorkPayloadSchema = z.discriminatedUnion("op", [
+  z.object({
+    op: z.literal("steer"),
+    sessionId: z.string().min(1),
+    runId: z.string().min(1),
+    instruction: z.string(),
+    mode: z.enum(["auto", "steer", "follow_up"]),
+  }),
+  z.object({
+    op: z.literal("permission_reply"),
+    sessionId: z.string().min(1),
+    runId: z.string().min(1),
+    requestId: z.string().min(1),
+    reply: PermissionReplySchema,
+  }),
+  z.object({
+    op: z.literal("input_reply"),
+    sessionId: z.string().min(1),
+    runId: z.string().min(1),
+    requestId: z.string().min(1),
+    answer: z.string(),
+  }),
+  z.object({
+    op: z.literal("cancel"),
+    sessionId: z.string().min(1),
+    runId: z.string().min(1),
+    reason: z.string().optional(),
+  }),
+]);
+
+const CallbackWorkPayloadSchema = z.object({
+  sessionId: z.string().min(1),
+  busyRetries: z.number().int().min(0).optional(),
+});
+
+const DispatchWorkPayloadSchema = z.object({
+  sessionId: z.string().min(1),
+  runId: z.string().min(1),
+  encryptedCallbackToken: z.string().min(1),
+  forkFromExternalSessionId: z.string().optional(),
+});
+
+const WatchWorkPayloadSchema = z.object({
+  sessionId: z.string().min(1),
+  runId: z.string().min(1),
+  externalSessionId: z.string().min(1),
+  externalRunId: z.string().min(1),
+});
 
 const CONTROL_LEASE_MS = 30_000;
 const CONTROL_MAX_ATTEMPTS = 5;
@@ -172,7 +232,7 @@ export type BackgroundAgentRunners = ReturnType<
 
 /**
  * Creates all 4 priority-isolated `work_items` runners (`bg_agent.control`, `bg_agent.callback`,
- * `bg_agent.dispatch`, `bg_agent.watch`) plus the leaderless `bg_agent.reap` sweeper (§5.3).
+ * `bg_agent.dispatch`, `bg_agent.watch`) plus the leaderless `bg_agent.reap` sweeper.
  */
 export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
   const { runtime, queue, owner, runBotCallbackTurn } = deps;
@@ -228,8 +288,8 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
   // P1: `bg_agent.control` (steer, permission_reply, input_reply, cancel)
   // ---------------------------------------------------------------------------
   async function handleControlItem(item: WorkItem): Promise<void> {
-    const payload = item.payload as unknown as ControlWorkPayload;
-    if (!payload?.sessionId || !payload.op) {
+    const parsedPayload = ControlWorkPayloadSchema.safeParse(item.payload);
+    if (!parsedPayload.success) {
       await queue.finish({
         kind: BG_AGENT_CONTROL_KIND,
         key: item.key,
@@ -237,6 +297,7 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
       });
       return;
     }
+    const payload = parsedPayload.data;
 
     const loaded = await runtime.loadSessionAndAgent(payload.sessionId);
     if (!loaded) {
@@ -265,8 +326,20 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
           runId: payload.runId,
           commandKind: payload.op,
           priority: 1,
-          payload: payload as unknown as Record<string, unknown>,
+          payload: { ...payload },
         });
+        await queue.finish({
+          kind: BG_AGENT_CONTROL_KIND,
+          key: item.key,
+          owner,
+        });
+        return;
+      }
+
+      if (
+        !runtime.isLocalHostSubprocessAllowed() &&
+        driverRunsHostSubprocess(agent.driver, agent.executionLocality)
+      ) {
         await queue.finish({
           kind: BG_AGENT_CONTROL_KIND,
           key: item.key,
@@ -305,7 +378,9 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
         return;
       }
 
-      const ctx = await runtime.resolveDriverConnectionContext(agent);
+      const ctx = await runtime.resolveDriverConnectionContext(agent, {
+        actorUserId: session.ownerUserId,
+      });
       const ref = { externalSessionId, externalRunId };
 
       switch (payload.op) {
@@ -372,8 +447,8 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
   // P2: `bg_agent.callback` (coalesced Bot wakeups + uncounted busy backoff)
   // ---------------------------------------------------------------------------
   async function handleCallbackItem(item: WorkItem): Promise<void> {
-    const payload = item.payload as unknown as CallbackWorkPayload;
-    if (!payload?.sessionId) {
+    const parsedPayload = CallbackWorkPayloadSchema.safeParse(item.payload);
+    if (!parsedPayload.success) {
       await queue.finish({
         kind: BG_AGENT_CALLBACK_KIND,
         key: item.key,
@@ -381,6 +456,7 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
       });
       return;
     }
+    const payload = parsedPayload.data;
 
     const loaded = await runtime.loadSessionAndAgent(payload.sessionId);
     if (!loaded) {
@@ -578,8 +654,8 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
   // P3: `bg_agent.dispatch` (startOrResumeRun + offer `bg_agent.watch`)
   // ---------------------------------------------------------------------------
   async function handleDispatchItem(item: WorkItem): Promise<void> {
-    const payload = item.payload as unknown as DispatchWorkPayload;
-    if (!payload?.sessionId || !payload.runId) {
+    const parsedPayload = DispatchWorkPayloadSchema.safeParse(item.payload);
+    if (!parsedPayload.success) {
       await withDbSlot(() =>
         queue.finish({
           kind: BG_AGENT_DISPATCH_KIND,
@@ -589,6 +665,7 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
       );
       return;
     }
+    const payload = parsedPayload.data;
 
     const { loaded, run } = await withDbSlot(async () => {
       const l = await runtime.loadSessionAndAgent(payload.sessionId);
@@ -617,6 +694,31 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
       return;
     }
     const { session, agent } = loaded;
+
+    if (
+      !runtime.isLocalHostSubprocessAllowed() &&
+      driverRunsHostSubprocess(agent.driver, agent.executionLocality)
+    ) {
+      await runtime.recordEvent({
+        sessionId: session.id,
+        runId: run.id,
+        event: {
+          type: "run.terminal",
+          outcome: "failed",
+          error:
+            "Local host Background Agents are disabled on hosted team deployments.",
+          ts: runtime.now().getTime(),
+        },
+      });
+      await withDbSlot(() =>
+        queue.finish({
+          kind: BG_AGENT_DISPATCH_KIND,
+          key: item.key,
+          owner,
+        }),
+      );
+      return;
+    }
 
     const nowTs = runtime.now();
     await withDbSlot(() =>
@@ -655,7 +757,10 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
     try {
       const driver = runtime.driverRegistry.require(agent.driver);
       const { ctx, startInput } = await withDbSlot(async () => {
-        const resolvedCtx = await runtime.resolveDriverConnectionContext(agent);
+        const resolvedCtx = await runtime.resolveDriverConnectionContext(
+          agent,
+          { actorUserId: session.ownerUserId },
+        );
         const ephemeralToken = await runtime.decryptWorkToken(
           payload.encryptedCallbackToken,
         );
@@ -686,39 +791,36 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
 
       const boundTs = runtime.now();
       await withDbSlot(async () => {
+        // Bind externalSessionId without clobbering richer statuses (`waiting_permission`,
+        // `waiting_bot`, `waiting_human`, `completed`, `failed`, `cancelled`) emitted during startup.
         await runtime.database
           .update(backgroundAgentSessions)
           .set({
             externalSessionId: handle.externalSessionId,
-            status: "running",
+            status: sql`CASE WHEN ${backgroundAgentSessions.status} = 'active' THEN 'running' ELSE ${backgroundAgentSessions.status} END`,
             updatedAt: boundTs,
           })
-          .where(
-            and(
-              eq(backgroundAgentSessions.id, session.id),
-              inArray(backgroundAgentSessions.status, [
-                ...OPEN_SESSION_STATUSES,
-              ]),
-            ),
-          );
+          .where(eq(backgroundAgentSessions.id, session.id));
 
-        await runtime.database
+        const [boundRun] = await runtime.database
           .update(backgroundAgentRuns)
           .set({
             externalRunId: handle.externalRunId,
             ...(handle.watchCursor ? { watchCursor: handle.watchCursor } : {}),
-            status: "running",
+            status: sql`CASE WHEN ${backgroundAgentRuns.status} IN ('queued', 'dispatching') THEN 'running' ELSE ${backgroundAgentRuns.status} END`,
             heartbeatAt: boundTs,
             updatedAt: boundTs,
           })
-          .where(
-            and(
-              eq(backgroundAgentRuns.id, run.id),
-              inArray(backgroundAgentRuns.status, ["queued", "dispatching"]),
-            ),
+          .where(eq(backgroundAgentRuns.id, run.id))
+          .returning({ status: backgroundAgentRuns.status });
+
+        const runStillActive =
+          boundRun !== undefined &&
+          ACTIVE_RUN_STATUSES.includes(
+            boundRun.status as (typeof ACTIVE_RUN_STATUSES)[number],
           );
 
-        if (handle.attachRequired) {
+        if (handle.attachRequired && runStillActive) {
           await queue.offer({
             kind: BG_AGENT_WATCH_KIND,
             key: `watch:${run.id}`,
@@ -807,13 +909,14 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
   // ---------------------------------------------------------------------------
   async function handleWatchItem(item: WorkItem): Promise<void> {
     if (runnerCrashed) return;
-    const payload = item.payload as unknown as WatchWorkPayload;
-    if (!payload?.sessionId || !payload.runId) {
+    const parsedPayload = WatchWorkPayloadSchema.safeParse(item.payload);
+    if (!parsedPayload.success) {
       await withDbSlot(() =>
         queue.finish({ kind: BG_AGENT_WATCH_KIND, key: item.key, owner }),
       );
       return;
     }
+    const payload = parsedPayload.data;
 
     const { loaded, run } = await withDbSlot(async () => {
       const l = await runtime.loadSessionAndAgent(payload.sessionId);
@@ -841,6 +944,15 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
     }
 
     const { session, agent } = loaded;
+    if (
+      !runtime.isLocalHostSubprocessAllowed() &&
+      driverRunsHostSubprocess(agent.driver, agent.executionLocality)
+    ) {
+      await withDbSlot(() =>
+        queue.finish({ kind: BG_AGENT_WATCH_KIND, key: item.key, owner }),
+      );
+      return;
+    }
     const driver = runtime.driverRegistry.get(agent.driver);
     if (!driver?.reattachWatch) {
       await withDbSlot(() =>
@@ -899,7 +1011,9 @@ export function createBackgroundAgentRunners(deps: BackgroundAgentRunnersDeps) {
 
     try {
       const ctx = await withDbSlot(() =>
-        runtime.resolveDriverConnectionContext(agent),
+        runtime.resolveDriverConnectionContext(agent, {
+          actorUserId: session.ownerUserId,
+        }),
       );
       if (runnerCrashed || watchEntry.crashed) return;
 

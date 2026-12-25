@@ -3,6 +3,7 @@ import { z } from "zod";
 import { addressKey } from "../agents/handoff";
 import {
   type ApprovalGate,
+  type ApprovalPermit,
   ApprovalRefusedError,
   currentApprovalContext,
 } from "../approvals/types";
@@ -16,6 +17,7 @@ import { markUntrusted } from "../untrusted-content";
 import {
   type BackgroundAgentRuntime,
   type BgSessionSummaryDto,
+  getBotGrantPolicy,
   parseLimits,
 } from "./runtime";
 import type { BgAgentActor } from "./store";
@@ -215,7 +217,7 @@ function summarizeCapabilities(agent: BackgroundAgentRow): string {
 }
 
 /**
- * Builds the native `<background_agents>` system prompt section (§6), injected ONLY when
+ * Builds the native `<background_agents>` system prompt section, injected ONLY when
  * `bgTools.length > 0`.
  */
 export function buildBackgroundAgentsPromptSection(input: {
@@ -332,7 +334,7 @@ export type ResolvedBackgroundAgentTools = {
 
 /**
  * Builds the 0..3 reserved Background Agent Bot tools + `<background_agents>` prompt section
- * for a single Bot turn (§6).
+ * for a single Bot turn.
  *
  * - Returns 0 tools & `promptSection: null` when a Bot has 0 reachable Background Agents AND
  *   0 open sessions (zero wasted reserved slots!).
@@ -375,6 +377,7 @@ export async function createBackgroundAgentToolsForRun(
       botId,
       threadId,
       openOnly: true,
+      ownerOnly: true,
       limit: 20,
     }),
   ]);
@@ -442,6 +445,9 @@ export async function createBackgroundAgentToolsForRun(
           });
         }
 
+        const grantPolicy = getBotGrantPolicy(target.limitsConfig, botId);
+        const requiresAskApproval = grantPolicy === "ask";
+        let approvalPermit: ApprovalPermit | undefined;
         if (approvalGate) {
           try {
             const approval = await approvalGate({
@@ -451,14 +457,24 @@ export async function createBackgroundAgentToolsForRun(
               effect: "delegate",
               scope: target.id,
               args,
-              target: { backgroundAgent: target.id, name: target.name },
+              ...(requiresAskApproval ? { destructive: true as const } : {}),
+              target: {
+                backgroundAgent: target.id,
+                name: target.name,
+                ...(requiresAskApproval ? { grantPolicy: "ask" as const } : {}),
+              },
               continuation: currentApprovalContext(),
             });
-            if (approval && "replay" in approval) {
+            if (
+              approval &&
+              "replay" in approval &&
+              approval.replay !== undefined
+            ) {
               return typeof approval.replay === "string"
                 ? approval.replay
                 : JSON.stringify(approval.replay);
             }
+            approvalPermit = approval;
           } catch (error) {
             if (error instanceof ApprovalRefusedError) {
               return JSON.stringify({
@@ -557,18 +573,18 @@ export async function createBackgroundAgentToolsForRun(
           callbackMode: args.callback_mode,
           attachments: attachmentObjects,
           maxPerOriginRun: maxPerRun,
+          humanApprovedDispatch: Boolean(approvalGate),
         });
 
+        let responseJson: string;
         if (!outcome.ok) {
-          return JSON.stringify({
+          responseJson = JSON.stringify({
             ok: false,
             reason: outcome.reason,
             error: outcome.refusal,
           });
-        }
-
-        if (outcome.action === "delivered_inline") {
-          return JSON.stringify({
+        } else if (outcome.action === "delivered_inline") {
+          responseJson = JSON.stringify({
             ok: true,
             status: "delivered_inline",
             action: "delivered_inline",
@@ -578,10 +594,8 @@ export async function createBackgroundAgentToolsForRun(
             instruction:
               "Your reply was delivered inline to the waiting Background Agent.",
           });
-        }
-
-        if (outcome.action === "steered") {
-          return JSON.stringify({
+        } else if (outcome.action === "steered") {
+          responseJson = JSON.stringify({
             ok: true,
             action: "steered",
             sessionId: outcome.sessionId,
@@ -592,18 +606,23 @@ export async function createBackgroundAgentToolsForRun(
             instruction:
               "Live steer was queued for the running Background Agent. Inform the user briefly and wait for its next update.",
           });
+        } else {
+          responseJson = JSON.stringify({
+            ok: true,
+            action: "dispatched",
+            sessionId: outcome.sessionId,
+            runId: outcome.runId,
+            ...(outcome.branch ? { branch: outcome.branch } : {}),
+            agent: outcome.agentName,
+            instruction:
+              "Background Agent run is queued and running asynchronously. Tell the user what you dispatched and its branch/session ID; do not fabricate outcomes before it reports back.",
+          });
         }
 
-        return JSON.stringify({
-          ok: true,
-          action: "dispatched",
-          sessionId: outcome.sessionId,
-          runId: outcome.runId,
-          ...(outcome.branch ? { branch: outcome.branch } : {}),
-          agent: outcome.agentName,
-          instruction:
-            "Background Agent run is queued and running asynchronously. Tell the user what you dispatched and its branch/session ID; do not fabricate outcomes before it reports back.",
-        });
+        if (approvalPermit) {
+          await approvalPermit.complete(responseJson).catch(() => {});
+        }
+        return responseJson;
       },
     });
   }
@@ -631,6 +650,7 @@ export async function createBackgroundAgentToolsForRun(
       if (!session_id) {
         const sessions = await runtime.listSessions(actor, {
           botId,
+          ownerOnly: true,
           limit: 20,
         });
         return JSON.stringify({
@@ -679,7 +699,10 @@ export async function createBackgroundAgentToolsForRun(
         const detail = await runtime.getSessionDetail(actor, session_id, {
           tailMessages: tail_messages,
         });
-        if (detail.session.botId !== botId && actor.role !== "admin") {
+        if (
+          detail.session.botId !== botId ||
+          detail.session.ownerUserId !== actor.id
+        ) {
           return JSON.stringify({
             ok: false,
             error: `Session "${session_id}" does not belong to this Bot.`,
@@ -826,7 +849,10 @@ export async function createBackgroundAgentToolsForRun(
               tailMessages: 1,
             },
           );
-          if (detail.session.botId !== botId && actor.role !== "admin") {
+          if (
+            detail.session.botId !== botId ||
+            detail.session.ownerUserId !== actor.id
+          ) {
             return JSON.stringify({
               ok: false,
               error: `Session "${args.session_id}" does not belong to this Bot.`,
