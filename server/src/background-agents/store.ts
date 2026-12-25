@@ -19,6 +19,7 @@ import {
   DriverCapabilitiesSchema,
   type ExecutionLocality,
   ExecutionLocalitySchema,
+  isDriverLocalityCompatible,
   OPEN_SESSION_STATUSES,
 } from "@openbot/shared/background-agents";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
@@ -583,6 +584,12 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
       const ownerUserId = input.visibility === "public" ? null : actor.id;
       const id = `bga_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
+      if (!isDriverLocalityCompatible(input.driver, input.executionLocality)) {
+        throw new BgAgentValidationError(
+          `Driver "${input.driver}" is not compatible with executionLocality "${input.executionLocality}".`,
+        );
+      }
+
       await enforceVendorTos(actor, {
         authMode: input.authMode,
         visibility: input.visibility,
@@ -853,6 +860,12 @@ export function createBgAgentRegistryStore(deps: BgAgentRegistryStoreDeps) {
           );
         }
         nextSlug = slugParsed.data;
+      }
+
+      if (!isDriverLocalityCompatible(nextDriver, nextLocality)) {
+        throw new BgAgentValidationError(
+          `Driver "${nextDriver}" is not compatible with executionLocality "${nextLocality}".`,
+        );
       }
 
       await enforceVendorTos(actor, {

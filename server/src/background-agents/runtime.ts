@@ -12,6 +12,7 @@ import {
   DEFAULT_BACKGROUND_AGENT_LIMITS,
   getBuiltinBackgroundAgentManifest,
   type HostCommandKind,
+  isDriverLocalityCompatible,
   type MessageDirection,
   type MessageKind,
   OPEN_SESSION_STATUSES,
@@ -1129,7 +1130,17 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
       executionLocality: agent.executionLocality,
       authMode: agent.authMode,
       endpointUrl: agent.endpointUrl,
-      commandConfig: agent.commandConfig ?? null,
+      commandConfig: agent.commandConfig
+        ? {
+            ...agent.commandConfig,
+            ...(agent.manifestId &&
+            !(agent.commandConfig as { manifestId?: unknown }).manifestId
+              ? { manifestId: agent.manifestId }
+              : {}),
+          }
+        : agent.manifestId
+          ? { manifestId: agent.manifestId }
+          : null,
       remoteConfig: agent.remoteConfig
         ? (() => {
             const raw = agent.remoteConfig as Record<string, unknown>;
@@ -4234,19 +4245,75 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
     if (rows.length === 0) return [];
 
     const sessionIds = rows.map((row) => row.session.id);
-    const [allRuns, allMessages] = await Promise.all([
+    const sessionIdValues = sql.join(
+      sessionIds.map((id) => sql`${id}`),
+      sql`, `,
+    );
+    const pendingQuestionIds = rows
+      .map((r) => r.session.pendingQuestionId)
+      .filter((id): id is string => Boolean(id));
+    const pendingPermissionPairs = rows
+      .filter((r) => Boolean(r.session.pendingPermissionId))
+      .map((r) => ({
+        sessionId: r.session.id,
+        requestId: r.session.pendingPermissionId as string,
+      }));
+
+    const [allRuns, rankedMsgResult, pendingPermResult] = await Promise.all([
       database
         .select()
         .from(backgroundAgentRuns)
         .where(inArray(backgroundAgentRuns.sessionId, sessionIds))
         .orderBy(desc(backgroundAgentRuns.runNumber)),
-      database
-        .select()
-        .from(backgroundAgentMessages)
-        .where(inArray(backgroundAgentMessages.sessionId, sessionIds))
-        .orderBy(desc(backgroundAgentMessages.seq))
-        .limit(Math.min(sessionIds.length * 25, 1_000)),
+      database.execute(sql`
+        select id
+        from (
+          select
+            id,
+            row_number() over (partition by session_id order by seq desc) as rn
+          from background_agent_messages
+          where session_id in (${sessionIdValues})
+        ) ranked
+        where rn <= 25
+      `),
+      pendingPermissionPairs.length > 0
+        ? database.execute(sql`
+            select id
+            from background_agent_messages
+            where kind = 'permission_request'
+              and (${sql.join(
+                pendingPermissionPairs.map(
+                  (p) =>
+                    sql`(session_id = ${p.sessionId} and payload->>'requestId' = ${p.requestId})`,
+                ),
+                sql` or `,
+              )})
+          `)
+        : Promise.resolve([]),
     ]);
+
+    const extractIds = (raw: unknown): string[] => {
+      const list = (
+        Array.isArray(raw) ? raw : ((raw as { rows?: unknown[] })?.rows ?? [])
+      ) as Array<{ id?: unknown }>;
+      return list
+        .map((row) => (typeof row.id === "string" ? row.id : ""))
+        .filter(Boolean);
+    };
+
+    const messageIdSet = new Set<string>([
+      ...extractIds(rankedMsgResult),
+      ...extractIds(pendingPermResult),
+      ...pendingQuestionIds,
+    ]);
+    const allMessages =
+      messageIdSet.size > 0
+        ? await database
+            .select()
+            .from(backgroundAgentMessages)
+            .where(inArray(backgroundAgentMessages.id, [...messageIdSet]))
+            .orderBy(desc(backgroundAgentMessages.seq))
+        : [];
 
     const latestRunBySession = new Map<string, BackgroundAgentRunRow>();
     for (const run of allRuns) {
@@ -4349,6 +4416,11 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
     const agent = await loadAgentById(backgroundAgentId);
     if (!agent || !canAccessAgent(actor, agent)) {
       throw new BgAgentNotFoundError("Background agent not found.");
+    }
+    if (!isDriverLocalityCompatible(agent.driver, agent.executionLocality)) {
+      throw new BgAgentValidationError(
+        `Driver "${agent.driver}" is not compatible with executionLocality "${agent.executionLocality}".`,
+      );
     }
     const driver = driverRegistry.require(agent.driver);
     const baseCtx = await resolveDriverConnectionContext(agent);

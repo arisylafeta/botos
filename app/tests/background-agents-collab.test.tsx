@@ -25,6 +25,7 @@ import {
   parseBackgroundRunToolCall,
   SidebarBackgroundActivityPillView,
 } from "@/components/background-agents";
+import { agentListQueryOptions } from "@/lib/agents/queries";
 import type {
   BackgroundAgent,
   BackgroundAgentSession,
@@ -381,8 +382,11 @@ describe("/board ActionCard support for sourceKind: background_agent (BGA prefix
     };
 
     const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
+      defaultOptions: {
+        queries: { retry: false, staleTime: Number.POSITIVE_INFINITY },
+      },
     });
+    queryClient.setQueryData(agentListQueryOptions().queryKey, []);
     const view = render(
       <QueryClientProvider client={queryClient}>
         <ActionBoardView

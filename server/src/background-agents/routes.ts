@@ -1,10 +1,12 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import {
   BackgroundAgentCommandConfigSchema,
   BackgroundAgentDriverSchema,
   BackgroundAgentRemoteConfigSchema,
+  driverRunsHostSubprocess,
   ExecutionLocalitySchema,
   getBuiltinBackgroundAgentManifest,
+  isDriverLocalityCompatible,
   listBuiltinBackgroundAgentManifests,
   OPEN_SESSION_STATUSES,
   parseOrAdaptBackgroundAgentManifest,
@@ -474,12 +476,6 @@ const DesktopEventSchema = z.object({
   event: BgAgentEventSchema.optional(),
 });
 
-const PreSaveRemoteConfigSchema = BackgroundAgentRemoteConfigSchema.extend({
-  a2aVersion: z.enum(["1.0", "0.3", "auto"]).optional(),
-  httpFallbackOnly: z.boolean().optional(),
-  customHeaders: z.record(z.string(), z.string()).optional(),
-});
-
 const PreSaveProbeSchema = z.object({
   driver: BackgroundAgentDriverSchema,
   executionLocality: ExecutionLocalitySchema,
@@ -502,7 +498,7 @@ const PreSaveProbeSchema = z.object({
     )
     .optional(),
   commandConfig: BackgroundAgentCommandConfigSchema.nullable().optional(),
-  remoteConfig: PreSaveRemoteConfigSchema.nullable().optional(),
+  remoteConfig: BackgroundAgentRemoteConfigSchema.nullable().optional(),
   outboundSecret: z.string().min(1).max(8192).optional(),
   webhookSecret: z.string().min(1).max(8192).optional(),
   deviceKey: z.string().min(1).max(16_384).optional(),
@@ -850,6 +846,10 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
     scannedAt: string;
     expiresAt: number;
   } | null = null;
+  let detectLocalInFlight: Promise<{
+    results: RawDetectedLocalAgent[];
+    scannedAt: string;
+  }> | null = null;
 
   const isLocalHostDetectAllowed = (): boolean => {
     const edition = deps.edition ?? currentEdition();
@@ -894,14 +894,35 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
       rawResults = detectLocalCache.results;
       scannedAt = detectLocalCache.scannedAt;
       cached = true;
+    } else if (!options.forceRescan && detectLocalInFlight) {
+      const shared = await detectLocalInFlight;
+      rawResults = shared.results;
+      scannedAt = shared.scannedAt;
+      cached = true;
     } else {
-      rawResults = await detectLocalFn();
-      scannedAt = new Date(nowMs).toISOString();
-      detectLocalCache = {
-        results: rawResults,
-        scannedAt,
-        expiresAt: nowMs + Math.max(0, detectLocalCacheTtlMs),
-      };
+      const scanPromise = (async () => {
+        const results = await detectLocalFn();
+        const completedAt = Date.now();
+        const ts = new Date(completedAt).toISOString();
+        detectLocalCache = {
+          results,
+          scannedAt: ts,
+          expiresAt: completedAt + Math.max(0, detectLocalCacheTtlMs),
+        };
+        return { results, scannedAt: ts };
+      })();
+      if (!options.forceRescan) {
+        detectLocalInFlight = scanPromise;
+      }
+      try {
+        const fresh = await scanPromise;
+        rawResults = fresh.results;
+        scannedAt = fresh.scannedAt;
+      } finally {
+        if (detectLocalInFlight === scanPromise) {
+          detectLocalInFlight = null;
+        }
+      }
     }
 
     const registeredAgents =
@@ -1591,6 +1612,19 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
         );
       }
       const data = parsed.data;
+      if (!isDriverLocalityCompatible(data.driver, data.executionLocality)) {
+        throw new BgAgentValidationError(
+          `Driver "${data.driver}" is not compatible with executionLocality "${data.executionLocality}".`,
+        );
+      }
+      if (
+        !isLocalHostDetectAllowed() &&
+        driverRunsHostSubprocess(data.driver, data.executionLocality)
+      ) {
+        throw new BgAgentForbiddenError(
+          "Local host Background Agent probes are disabled on hosted team deployments. Use a Desktop bridge or remote gateway instead.",
+        );
+      }
       let normalizedEndpoint: string | null = null;
       if (data.endpointUrl) {
         const trimmed = data.endpointUrl.trim();
@@ -1600,6 +1634,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
               allowPrivateHosts:
                 deps.registryFetchOptions?.allowPrivateHosts ?? false,
               allowedHosts: deps.registryFetchOptions?.allowedHosts,
+              thisMachineHost: deps.registryFetchOptions?.thisMachineHost,
               dnsLookup: deps.registryFetchOptions?.dnsLookup,
             })
           : await checkAgentEndpointDns(trimmed, {
@@ -1619,6 +1654,7 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
       }
 
       const driver = deps.runtime.driverRegistry.require(data.driver);
+      const probeConnectionId = `probe-draft-${randomUUID()}`;
       let ssrfRefusal: EndpointNotAllowedError | null = null;
       const probeFetch = (async (
         input: Parameters<typeof fetch>[0],
@@ -1653,57 +1689,62 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
         }
       };
       const startedAt = Date.now();
-      const rawResult = await driver.probe({
-        connectionId: "probe-draft",
-        slug: data.slug,
-        name: data.name,
-        driver: data.driver,
-        executionLocality: data.executionLocality,
-        authMode: data.authMode,
-        endpointUrl: normalizedEndpoint,
-        commandConfig: data.commandConfig ?? null,
-        remoteConfig: data.remoteConfig
-          ? {
-              profile: data.remoteConfig.profile,
-              agentId: data.remoteConfig.agentId,
-              ...(data.remoteConfig.sessionKeyPrefix !== undefined
-                ? { sessionKeyPrefix: data.remoteConfig.sessionKeyPrefix }
-                : {}),
-              ...(data.remoteConfig.transportMode !== undefined
-                ? { transportMode: data.remoteConfig.transportMode }
-                : {}),
-              ...(data.remoteConfig.modelOverride !== undefined
-                ? { modelOverride: data.remoteConfig.modelOverride }
-                : {}),
-              ...(data.remoteConfig.permissionMode !== undefined
-                ? { permissionMode: data.remoteConfig.permissionMode }
-                : {}),
-              allowTokenOnlyPush: data.remoteConfig.allowTokenOnlyPush,
-              ...(data.remoteConfig.endpoints !== undefined
-                ? { endpoints: data.remoteConfig.endpoints }
-                : {}),
-              ...(data.remoteConfig.a2aVersion !== undefined
-                ? { a2aVersion: data.remoteConfig.a2aVersion }
-                : {}),
-              ...(data.remoteConfig.httpFallbackOnly !== undefined
-                ? { httpFallbackOnly: data.remoteConfig.httpFallbackOnly }
-                : data.remoteConfig.transportMode === "http_responses" ||
-                    data.remoteConfig.transportMode === "hooks_agent"
-                  ? { httpFallbackOnly: true }
+      let rawResult: Awaited<ReturnType<typeof driver.probe>>;
+      try {
+        rawResult = await driver.probe({
+          connectionId: probeConnectionId,
+          slug: data.slug,
+          name: data.name,
+          driver: data.driver,
+          executionLocality: data.executionLocality,
+          authMode: data.authMode,
+          endpointUrl: normalizedEndpoint,
+          commandConfig: data.commandConfig ?? null,
+          remoteConfig: data.remoteConfig
+            ? {
+                profile: data.remoteConfig.profile,
+                agentId: data.remoteConfig.agentId,
+                ...(data.remoteConfig.sessionKeyPrefix !== undefined
+                  ? { sessionKeyPrefix: data.remoteConfig.sessionKeyPrefix }
                   : {}),
-              ...(data.remoteConfig.customHeaders !== undefined
-                ? { customHeaders: data.remoteConfig.customHeaders }
-                : {}),
-            }
-          : null,
-        secrets: {
-          outboundToken: data.outboundSecret ?? null,
-          webhookSecret: data.webhookSecret ?? null,
-          devicePrivateKeyPem: data.deviceKey ?? null,
-        },
-        fetchFn: probeFetch,
-        createWebSocket: probeCreateWebSocket,
-      });
+                ...(data.remoteConfig.transportMode !== undefined
+                  ? { transportMode: data.remoteConfig.transportMode }
+                  : {}),
+                ...(data.remoteConfig.modelOverride !== undefined
+                  ? { modelOverride: data.remoteConfig.modelOverride }
+                  : {}),
+                ...(data.remoteConfig.permissionMode !== undefined
+                  ? { permissionMode: data.remoteConfig.permissionMode }
+                  : {}),
+                allowTokenOnlyPush: data.remoteConfig.allowTokenOnlyPush,
+                ...(data.remoteConfig.endpoints !== undefined
+                  ? { endpoints: data.remoteConfig.endpoints }
+                  : {}),
+                ...(data.remoteConfig.a2aVersion !== undefined
+                  ? { a2aVersion: data.remoteConfig.a2aVersion }
+                  : {}),
+                ...(data.remoteConfig.httpFallbackOnly !== undefined
+                  ? { httpFallbackOnly: data.remoteConfig.httpFallbackOnly }
+                  : data.remoteConfig.transportMode === "http_responses" ||
+                      data.remoteConfig.transportMode === "hooks_agent"
+                    ? { httpFallbackOnly: true }
+                    : {}),
+                ...(data.remoteConfig.customHeaders !== undefined
+                  ? { customHeaders: data.remoteConfig.customHeaders }
+                  : {}),
+              }
+            : null,
+          secrets: {
+            outboundToken: data.outboundSecret ?? null,
+            webhookSecret: data.webhookSecret ?? null,
+            devicePrivateKeyPem: data.deviceKey ?? null,
+          },
+          fetchFn: probeFetch,
+          createWebSocket: probeCreateWebSocket,
+        });
+      } finally {
+        await driver.disposeConnection?.(probeConnectionId).catch(() => {});
+      }
       if (ssrfRefusal) {
         throw ssrfRefusal;
       }
@@ -1728,6 +1769,28 @@ export function createBackgroundAgentRoutes(deps: BackgroundAgentRouteDeps) {
       const id = context.req.param("id");
       if (!id) {
         throw new BgAgentNotFoundError("Background agent not found.");
+      }
+      const savedAgent = await deps.store.get(context.var.actor, id);
+      if (
+        !isDriverLocalityCompatible(
+          savedAgent.driver,
+          savedAgent.executionLocality,
+        )
+      ) {
+        throw new BgAgentValidationError(
+          `Driver "${savedAgent.driver}" is not compatible with executionLocality "${savedAgent.executionLocality}".`,
+        );
+      }
+      if (
+        !isLocalHostDetectAllowed() &&
+        driverRunsHostSubprocess(
+          savedAgent.driver,
+          savedAgent.executionLocality,
+        )
+      ) {
+        throw new BgAgentForbiddenError(
+          "Local host Background Agent probes are disabled on hosted team deployments. Use a Desktop bridge or remote gateway instead.",
+        );
       }
       const result = await deps.runtime.probeAgent(context.var.actor, id);
       return context.json(result);

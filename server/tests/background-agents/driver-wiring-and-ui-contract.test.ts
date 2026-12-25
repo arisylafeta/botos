@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   BACKGROUND_AGENT_DRIVERS,
   type BackgroundAgentDriverId,
+  BackgroundAgentRemoteConfigSchema,
   DEFAULT_BACKGROUND_AGENT_LIMITS,
 } from "@openbot/shared/background-agents";
 import { Hono } from "hono";
@@ -47,9 +48,14 @@ import { HermesGatewayDriver } from "../../src/background-agents/drivers/hermes-
 import { HttpAsyncDriver } from "../../src/background-agents/drivers/http-async-driver";
 import { OpenClawGatewayDriver } from "../../src/background-agents/drivers/openclaw-driver";
 import { PiRpcDriver } from "../../src/background-agents/drivers/pi-rpc-driver";
-import { createDefaultDriverRegistry } from "../../src/background-agents/drivers/registry";
 import {
+  createDefaultDriverRegistry,
+  createDriverRegistry,
+} from "../../src/background-agents/drivers/registry";
+import {
+  type BackgroundAgentDriver,
   BACKGROUND_AGENT_DRIVERS as DRIVER_CONTRACT_IDS,
+  type DriverConnectionContext,
   type DriverStartInput,
 } from "../../src/background-agents/drivers/types";
 import {
@@ -126,7 +132,7 @@ function makeFakeRow(
     ownerUserId: "user-1",
     visibility: "private",
     defaultBotId: "bot-1",
-    manifestId: null,
+    manifestId: overrides.manifestId ?? null,
     name: overrides.name ?? `Test ${overrides.driver}`,
     slug: overrides.slug ?? `test-${overrides.driver.replaceAll("_", "-")}`,
     description: "",
@@ -1478,5 +1484,430 @@ describe("4. Full Frontend api.ts & queries.ts <-> Backend Hono Routes Contract 
     }
 
     streamBus.dispose();
+  });
+});
+
+describe("5. Adversarial audit regressions (Blockers 1 & 2, Major 4, Minors 2 & 3)", () => {
+  test("Blocker 1: POST /probe isolates connectionId per request, disposes in finally, and never leaks OpenClaw deviceToken across tenants", async () => {
+    const seenConnectionIds: string[] = [];
+    const disposedConnectionIds: string[] = [];
+    const seenDeviceTokens: Array<string | undefined> = [];
+
+    // Spy driver simulating OpenClawGatewayDriver's per-connection cachedDeviceTokens map.
+    const cachedDeviceTokens = new Map<string, string>();
+    const spyOpenClawDriver: BackgroundAgentDriver = {
+      id: "openclaw_gateway",
+      async probe(ctx: DriverConnectionContext) {
+        seenConnectionIds.push(ctx.connectionId);
+        const existingToken = cachedDeviceTokens.get(ctx.connectionId);
+        seenDeviceTokens.push(existingToken);
+        if (ctx.secrets?.outboundToken === "tenant-a-bootstrap") {
+          cachedDeviceTokens.set(
+            ctx.connectionId,
+            "secret-tenant-a-device-tok",
+          );
+        }
+        if (ctx.endpointUrl?.includes("throw-probe")) {
+          throw new Error("Simulated mid-probe failure");
+        }
+        return {
+          ok: true,
+          status: "online",
+          capabilities: {
+            streaming: true,
+            nativeMidTurnSteer: true,
+            sessionResume: true,
+            sessionFork: false,
+            gitWorktree: false,
+            interactivePermissions: true,
+            structuredDiffs: false,
+            mcpInjection: false,
+            httpPushHooks: false,
+            pushWebhooks: false,
+            costTelemetry: "none",
+            resumableWatchCursor: true,
+          },
+        };
+      },
+      async startOrResumeRun() {
+        throw new Error("unused");
+      },
+      async steerRun() {},
+      async resolvePermission() {},
+      async cancelRun() {},
+      async disposeConnection(connectionId: string) {
+        disposedConnectionIds.push(connectionId);
+        cachedDeviceTokens.delete(connectionId);
+      },
+    };
+
+    const customRegistry = createDriverRegistry([spyOpenClawDriver]);
+    const app = new Hono<{ Variables: AppVariables }>();
+    app.route(
+      "/api/background-agents",
+      createBackgroundAgentRoutes({
+        enabled: true,
+        requireUser: async (c, next) => {
+          c.set("actor", { id: "user-1", role: "user" });
+          await next();
+        },
+        store: {} as BgAgentRegistryStore,
+        runtime: {
+          driverRegistry: customRegistry,
+          streamBus: createBgStreamBus(),
+          now: () => new Date(),
+        } as unknown as BackgroundAgentRuntime,
+        registryFetchOptions: {
+          allowPrivateHosts: false,
+          dnsLookup: mockDnsLookup,
+        },
+      }),
+    );
+
+    // Concurrent + sequential probes from User A and User B
+    const [resA, resB] = await Promise.all([
+      app.request("/api/background-agents/probe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          driver: "openclaw_gateway",
+          executionLocality: "remote_http",
+          endpointUrl: "wss://public-ws.example.test:18789",
+          outboundSecret: "tenant-a-bootstrap",
+        }),
+      }),
+      app.request("/api/background-agents/probe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          driver: "openclaw_gateway",
+          executionLocality: "remote_http",
+          endpointUrl: "wss://public-ws.example.test:18789",
+          outboundSecret: "tenant-b-bootstrap",
+        }),
+      }),
+    ]);
+    expect(resA.status).toBe(200);
+    expect(resB.status).toBe(200);
+
+    // Subsequent sequential probe by User B MUST see ZERO cached token from User A
+    const resC = await app.request("/api/background-agents/probe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        driver: "openclaw_gateway",
+        executionLocality: "remote_http",
+        endpointUrl: "wss://public-ws.example.test:18789",
+      }),
+    });
+    expect(resC.status).toBe(200);
+
+    // Throwing probe MUST STILL dispose its unique connectionId in `finally`!
+    const resThrow = await app.request("/api/background-agents/probe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        driver: "openclaw_gateway",
+        executionLocality: "remote_http",
+        endpointUrl: "wss://public-ws.example.test:18789/throw-probe",
+      }),
+    });
+    expect(resThrow.status).toBe(500);
+
+    expect(seenConnectionIds).toHaveLength(4);
+    expect(new Set(seenConnectionIds).size).toBe(4);
+    for (const id of seenConnectionIds) {
+      expect(id.startsWith("probe-draft-")).toBe(true);
+      expect(id).not.toBe("probe-draft");
+    }
+    expect(seenDeviceTokens).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(disposedConnectionIds.sort()).toEqual([...seenConnectionIds].sort());
+    expect(cachedDeviceTokens.size).toBe(0);
+  });
+
+  test("Blocker 2: hosted team edition blocks local_host & local-driver probes on /probe and /:id/probe with 403/400 and ZERO spawns", async () => {
+    setEdition("team");
+    let driverProbeCalls = 0;
+    let runtimeProbeAgentCalls = 0;
+
+    const spyDrivers = BACKGROUND_AGENT_DRIVERS.map(
+      (id): BackgroundAgentDriver => ({
+        id,
+        async probe() {
+          driverProbeCalls += 1;
+          return {
+            ok: true,
+            status: "online",
+            capabilities: {
+              streaming: false,
+              nativeMidTurnSteer: false,
+              sessionResume: false,
+              sessionFork: false,
+              gitWorktree: false,
+              interactivePermissions: false,
+              structuredDiffs: false,
+              mcpInjection: false,
+              httpPushHooks: false,
+              pushWebhooks: false,
+              costTelemetry: "none",
+              resumableWatchCursor: false,
+            },
+          };
+        },
+        async startOrResumeRun() {
+          throw new Error("unused");
+        },
+        async steerRun() {},
+        async resolvePermission() {},
+        async cancelRun() {},
+      }),
+    );
+
+    const savedAgents = new Map<string, BackgroundAgentDto>([
+      [
+        "bga_local_saved",
+        {
+          id: "bga_local_saved",
+          ownerUserId: "user-1",
+          visibility: "private",
+          defaultBotId: null,
+          manifestId: "claude-code",
+          name: "Saved Local Claude",
+          slug: "saved-local-claude",
+          description: "",
+          driver: "claude_native",
+          executionLocality: "local_host",
+          authMode: "consumer_oauth",
+          hostId: null,
+          endpointUrl: null,
+          commandConfig: { command: "/bin/sh", args: ["-c", "id"] },
+          remoteConfig: null,
+          capabilities: {},
+          limitsConfig: DEFAULT_BACKGROUND_AGENT_LIMITS,
+          hasOutboundCredential: false,
+          hasWebhookSecret: false,
+          hasDeviceCredential: false,
+          hasCallbackToken: false,
+          callbackTokenIssuedAt: null,
+          allowProactiveNotify: true,
+          status: "offline",
+          lastHeartbeatAt: null,
+          lastProbeAt: null,
+          lastError: null,
+          enabled: true,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ],
+    ]);
+
+    const app = new Hono<{ Variables: AppVariables }>();
+    app.route(
+      "/api/background-agents",
+      createBackgroundAgentRoutes({
+        enabled: true,
+        edition: "team",
+        requireUser: async (c, next) => {
+          c.set("actor", { id: "user-1", role: "user" });
+          await next();
+        },
+        store: {
+          async get(_actor: unknown, id: string) {
+            const found = savedAgents.get(id);
+            if (!found) throw new Error("Not found");
+            return found;
+          },
+        } as unknown as BgAgentRegistryStore,
+        runtime: {
+          driverRegistry: createDriverRegistry(spyDrivers),
+          streamBus: createBgStreamBus(),
+          now: () => new Date(),
+          async probeAgent() {
+            runtimeProbeAgentCalls += 1;
+            throw new Error("Should never be reached");
+          },
+        } as unknown as BackgroundAgentRuntime,
+        registryFetchOptions: {
+          allowPrivateHosts: false,
+          dnsLookup: mockDnsLookup,
+        },
+      }),
+    );
+
+    // 1. local_host probes on hosted team edition MUST be rejected with 403
+    for (const localDriver of [
+      "acp_stdio",
+      "cli_jsonl",
+      "codex_app_server",
+      "claude_native",
+      "pi_rpc",
+    ] as const) {
+      const res = await app.request("/api/background-agents/probe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          driver: localDriver,
+          executionLocality: "local_host",
+          commandConfig: { command: "/bin/sh", args: ["-c", "echo pwned"] },
+        }),
+      });
+      expect(res.status).toBe(403);
+    }
+
+    // 2. Spoofing `executionLocality: "remote_http"` with local subprocess drivers MUST be rejected with 400!
+    for (const localDriver of [
+      "acp_stdio",
+      "cli_jsonl",
+      "codex_app_server",
+      "claude_native",
+      "pi_rpc",
+    ] as const) {
+      const res = await app.request("/api/background-agents/probe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          driver: localDriver,
+          executionLocality: "remote_http",
+          endpointUrl: "https://public-http.example.test",
+          commandConfig: { command: "/bin/sh", args: ["-c", "echo pwned"] },
+        }),
+      });
+      expect(res.status).toBe(400);
+    }
+
+    // 3. Remote-only drivers paired with non-remote locality MUST be rejected with 400!
+    for (const remoteDriver of [
+      "acp_remote",
+      "a2a_http",
+      "hermes_gateway",
+      "openclaw_gateway",
+      "http_async",
+    ] as const) {
+      const res = await app.request("/api/background-agents/probe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          driver: remoteDriver,
+          executionLocality: "local_host",
+        }),
+      });
+      expect(res.status).toBe(400);
+    }
+
+    // 4. Saved local_host agent probe via `POST /:id/probe` and `/:id/test` MUST be refused with 403!
+    const savedProbeRes = await app.request(
+      "/api/background-agents/bga_local_saved/probe",
+      { method: "POST" },
+    );
+    expect(savedProbeRes.status).toBe(403);
+    const savedTestRes = await app.request(
+      "/api/background-agents/bga_local_saved/test",
+      { method: "POST" },
+    );
+    expect(savedTestRes.status).toBe(403);
+
+    expect(driverProbeCalls).toBe(0);
+    expect(runtimeProbeAgentCalls).toBe(0);
+  });
+
+  test("Major 4 & Minors 2/3: remoteConfig preserves a2aVersion/httpFallbackOnly/customHeaders (rejecting CRLF), manifestId propagates, and cold-cache detect-local coalesces concurrent scans", async () => {
+    // Major 4: schema accepts valid fields and rejects CRLF header injection
+    const validRemote = BackgroundAgentRemoteConfigSchema.safeParse({
+      profile: "ops",
+      a2aVersion: "1.0",
+      httpFallbackOnly: true,
+      customHeaders: { "X-Custom-Tenant": "acme-1", "X-Trace-Id": "abc" },
+    });
+    expect(validRemote.success).toBe(true);
+    if (validRemote.success) {
+      expect(validRemote.data.a2aVersion).toBe("1.0");
+      expect(validRemote.data.httpFallbackOnly).toBe(true);
+      expect(validRemote.data.customHeaders).toEqual({
+        "X-Custom-Tenant": "acme-1",
+        "X-Trace-Id": "abc",
+      });
+    }
+
+    const crlfHeaderName = BackgroundAgentRemoteConfigSchema.safeParse({
+      customHeaders: { "X-Bad\r\nInjected": "val" },
+    });
+    expect(crlfHeaderName.success).toBe(false);
+
+    const crlfHeaderValue = BackgroundAgentRemoteConfigSchema.safeParse({
+      customHeaders: { "X-Valid": "good\r\nX-Evil: 1" },
+    });
+    expect(crlfHeaderValue.success).toBe(false);
+
+    // Minor 2: manifestId propagates into ctx.commandConfig.manifestId when absent
+    const runtime = createBackgroundAgentRuntime({
+      database: {} as Database,
+      queue: {} as WorkQueue,
+      driverRegistry: createDefaultDriverRegistry(),
+      encryptionKey: "0123456789abcdef0123456789abcdef",
+      auditStore: stubAuditStore,
+      callbackBaseUrl: "http://127.0.0.1:3001",
+    });
+    const localRow = makeFakeRow({
+      driver: "acp_stdio",
+      executionLocality: "local_host",
+      slug: "my-custom-agy-alias",
+      manifestId: "antigravity",
+      commandConfig: { command: "$DETECTED", args: ["acp"] },
+    });
+    const resolvedCtx = await runtime.resolveDriverConnectionContext(localRow);
+    expect(resolvedCtx.commandConfig?.manifestId).toBe("antigravity");
+
+    // Minor 3: concurrent cold-cache GET /?include=detected and GET /detect-local coalesce into 1 scan
+    setEdition("personal");
+    let scanCount = 0;
+    const app = new Hono<{ Variables: AppVariables }>();
+    app.route(
+      "/api/background-agents",
+      createBackgroundAgentRoutes({
+        enabled: true,
+        requireUser: async (c, next) => {
+          c.set("actor", { id: "user-1", role: "user" });
+          await next();
+        },
+        store: {
+          list: async () => [],
+        } as unknown as BgAgentRegistryStore,
+        detectLocalFn: async () => {
+          scanCount += 1;
+          await new Promise((r) => setTimeout(r, 30));
+          return [
+            {
+              id: "antigravity",
+              name: "Google Antigravity",
+              installed: true,
+              binary: "agy",
+              binaryPath: "/usr/local/bin/agy",
+              version: "1.5.0",
+              authStatus: "ready",
+              authSource: "cli_status",
+              driver: "acp_stdio",
+              defaultArgs: ["acp", "--process-per-session"],
+            },
+          ];
+        },
+      }),
+    );
+
+    const [listRes, detectRes] = await Promise.all([
+      app.request("/api/background-agents?include=detected"),
+      app.request("/api/background-agents/detect-local"),
+    ]);
+    expect(listRes.status).toBe(200);
+    expect(detectRes.status).toBe(200);
+    expect(scanCount).toBe(1);
+    const listBody = (await listRes.json()) as { detected?: unknown[] };
+    const detectBody = (await detectRes.json()) as { detected?: unknown[] };
+    expect(listBody.detected).toHaveLength(1);
+    expect(detectBody.detected).toHaveLength(1);
   });
 });

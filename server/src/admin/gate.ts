@@ -137,7 +137,12 @@ export const GATED_ROUTES: Rule[] = [
       if (
         locality === "local_host" ||
         locality === "desktop_bridge" ||
-        driver === "desktop_acp"
+        driver === "desktop_acp" ||
+        driver === "acp_stdio" ||
+        driver === "cli_jsonl" ||
+        driver === "codex_app_server" ||
+        driver === "claude_native" ||
+        driver === "pi_rpc"
       ) {
         needed.push("localComputer");
       }

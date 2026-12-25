@@ -35,6 +35,57 @@ export const EXECUTION_LOCALITIES = [
 export const ExecutionLocalitySchema = z.enum(EXECUTION_LOCALITIES);
 export type ExecutionLocality = z.infer<typeof ExecutionLocalitySchema>;
 
+/**
+ * Authoritative driver <-> execution locality compatibility matrix shared across
+ * API route guards, store persistence, pre-save probe, and runtime.
+ *
+ * - `cli_jsonl`, `codex_app_server`, `claude_native`, and `pi_rpc` ALWAYS spawn local host
+ *   subprocesses directly and are strictly restricted to `local_host`.
+ * - `acp_stdio` supports local host stdio, Desktop outbox bridge, and container sandbox exec.
+ * - `desktop_acp` supports Desktop outbox bridge and sandbox.
+ * - Remote-only protocol drivers (`acp_remote`, `a2a_http`, `hermes_gateway`,
+ *   `openclaw_gateway`, `http_async`) are strictly restricted to `remote_http`.
+ */
+export const ALLOWED_LOCALITIES_BY_DRIVER: Readonly<
+  Record<BackgroundAgentDriverId, readonly ExecutionLocality[]>
+> = {
+  acp_stdio: ["local_host", "desktop_bridge", "sandbox"],
+  desktop_acp: ["desktop_bridge", "sandbox"],
+  acp_remote: ["remote_http"],
+  a2a_http: ["remote_http"],
+  http_async: ["remote_http"],
+  cli_jsonl: ["local_host"],
+  hermes_gateway: ["remote_http"],
+  openclaw_gateway: ["remote_http"],
+  codex_app_server: ["local_host"],
+  claude_native: ["local_host"],
+  pi_rpc: ["local_host"],
+};
+
+export const LOCAL_HOST_SUBPROCESS_DRIVERS: readonly BackgroundAgentDriverId[] =
+  ["acp_stdio", "cli_jsonl", "codex_app_server", "claude_native", "pi_rpc"];
+
+export const LOCAL_ONLY_HOST_DRIVERS: readonly BackgroundAgentDriverId[] = [
+  "cli_jsonl",
+  "codex_app_server",
+  "claude_native",
+  "pi_rpc",
+];
+
+export function isDriverLocalityCompatible(
+  driver: BackgroundAgentDriverId,
+  locality: ExecutionLocality,
+): boolean {
+  return ALLOWED_LOCALITIES_BY_DRIVER[driver].includes(locality);
+}
+
+export function driverRunsHostSubprocess(
+  driver: BackgroundAgentDriverId,
+  locality: ExecutionLocality,
+): boolean {
+  return locality === "local_host" || LOCAL_ONLY_HOST_DRIVERS.includes(driver);
+}
+
 export const MANIFEST_LOCALITIES = [...EXECUTION_LOCALITIES, "hybrid"] as const;
 export const ManifestLocalitySchema = z.enum(MANIFEST_LOCALITIES);
 export type ManifestLocality = z.infer<typeof ManifestLocalitySchema>;
@@ -572,6 +623,21 @@ export type BackgroundAgentCommandConfig = z.infer<
   typeof BackgroundAgentCommandConfigSchema
 >;
 
+const HTTP_HEADER_NAME_REGEX = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]{1,128}$/;
+const HttpHeaderNameSchema = z
+  .string()
+  .regex(
+    HTTP_HEADER_NAME_REGEX,
+    "Header name must be a valid HTTP token without whitespace or control characters.",
+  );
+const HttpHeaderValueSchema = z
+  .string()
+  .max(4096)
+  .refine(
+    (value) => !/[\r\n\0]/.test(value),
+    "Header value must not contain CR, LF, or NUL control characters.",
+  );
+
 /**
  * Persisted JSONB shape for `background_agents.remote_config` (ZERO secrets).
  */
@@ -591,7 +657,16 @@ export const BackgroundAgentRemoteConfigSchema = z.object({
     .optional(),
   modelOverride: z.string().min(1).max(128).optional(),
   permissionMode: PermissionModeSchema.optional(),
+  a2aVersion: z.enum(["1.0", "0.3", "auto"]).optional(),
   allowTokenOnlyPush: z.boolean().optional(),
+  httpFallbackOnly: z.boolean().optional(),
+  customHeaders: z
+    .record(HttpHeaderNameSchema, HttpHeaderValueSchema)
+    .refine(
+      (headers) => Object.keys(headers).length <= 32,
+      "customHeaders may contain at most 32 entries.",
+    )
+    .optional(),
   endpoints: RemoteHttpEndpointSpecSchema.optional(),
 });
 export type BackgroundAgentRemoteConfig = z.infer<

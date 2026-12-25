@@ -2595,4 +2595,123 @@ describe("Verifier Adversarial Regressions (3 Blockers & 6 Majors)", () => {
       customHeaders: { "X-Custom-Tenant": "acme" },
     });
   });
+
+  test("Major 3 & Major 4 PG17 regressions: per-session listSessions never starves low-seq pendingDecision behind high-seq chatty sessions, and store persists a2aVersion/httpFallbackOnly/customHeaders", async () => {
+    const { actor, botId, agent } = await seedFixture();
+
+    // 1. Major 3: Seed a chatty session with 60 progress messages (seq 1..60) AND a low-seq session (seq 1..2)
+    //    parked on a Tier-2 permission request. Verify listSessions hydrates BOTH cleanly without starvation!
+    const chattySession = await runtime.createSession({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_chatty_starvation",
+      title: "Chatty high-seq session",
+    });
+    const chattyRun = await runtime.startRun({
+      actor,
+      sessionId: chattySession.id,
+      prompt: "Spam 60 progress events",
+    });
+    for (let i = 1; i <= 60; i += 1) {
+      await runtime.recordEvent({
+        sessionId: chattySession.id,
+        runId: chattyRun.run.id,
+        event: {
+          type: "tool.activity",
+          callId: `call_${i}`,
+          name: "read_file",
+          phase: "completed",
+          output: `Step ${i} output`,
+          ts: Date.now() + i,
+        },
+        externalEventId: `chatty_evt_${i}`,
+      });
+    }
+
+    const lowSeqSession = await runtime.createSession({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_low_seq_perm",
+      title: "Low-seq pending permission session",
+    });
+    const lowSeqRun = await runtime.startRun({
+      actor,
+      sessionId: lowSeqSession.id,
+      prompt: "Run migration",
+    });
+    await runtime.recordEvent({
+      sessionId: lowSeqSession.id,
+      runId: lowSeqRun.run.id,
+      event: {
+        type: "permission.requested",
+        requestId: "req_low_seq_tier2",
+        toolName: "bash",
+        kind: "command",
+        title: "Drop staging table",
+        command: "psql -c 'DROP TABLE tmp_cache'",
+        options: [
+          { id: "allow_once", label: "Allow once", kind: "allow_once" },
+          { id: "deny", label: "Deny", kind: "deny" },
+        ],
+        ts: Date.now(),
+      },
+    });
+
+    const listed = await runtime.listSessions(actor);
+    const hydratedLow = listed.find((s) => s.id === lowSeqSession.id);
+    expect(hydratedLow).toBeDefined();
+    expect(hydratedLow?.status).toBe("waiting_permission");
+    expect(hydratedLow?.pendingDecision).toMatchObject({
+      requestId: "req_low_seq_tier2",
+      kind: "permission",
+      commandOrDetail: "psql -c 'DROP TABLE tmp_cache'",
+    });
+    expect(hydratedLow?.pendingDecision?.options).toHaveLength(2);
+    expect(hydratedLow?.backgroundAgentName).toBe(agent.name);
+    expect(typeof hydratedLow?.botName).toBe("string");
+    expect(typeof hydratedLow?.startedAt).toBe("string");
+
+    // 2. Major 4: store.create & store.update persist a2aVersion, httpFallbackOnly, customHeaders round-trip!
+    const createdRemote = await registryStore.create(actor, {
+      name: "Remote Config Persist",
+      slug: `remote-cfg-${randomUUID().slice(0, 6)}`,
+      driver: "a2a_http",
+      executionLocality: "remote_http",
+      endpointUrl: "https://example.com/a2a",
+      authMode: "service_token",
+      remoteConfig: {
+        a2aVersion: "1.0",
+        httpFallbackOnly: true,
+        customHeaders: { "X-Team-Env": "staging" },
+      },
+    });
+    expect(createdRemote.agent.remoteConfig).toMatchObject({
+      a2aVersion: "1.0",
+      httpFallbackOnly: true,
+      customHeaders: { "X-Team-Env": "staging" },
+    });
+    const fetchedRemote = await registryStore.get(
+      actor,
+      createdRemote.agent.id,
+    );
+    expect(fetchedRemote.remoteConfig).toMatchObject({
+      a2aVersion: "1.0",
+      httpFallbackOnly: true,
+      customHeaders: { "X-Team-Env": "staging" },
+    });
+
+    // Store also rejects incompatible driver + locality pairs!
+    await expect(
+      registryStore.create(actor, {
+        name: "Bad Pairing",
+        slug: `bad-pair-${randomUUID().slice(0, 6)}`,
+        driver: "codex_app_server",
+        executionLocality: "remote_http",
+        endpointUrl: "https://example.com/spoof",
+        authMode: "api_key",
+      }),
+    ).rejects.toThrow(/not compatible/i);
+  });
 });

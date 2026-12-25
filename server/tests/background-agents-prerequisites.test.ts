@@ -500,6 +500,22 @@ describe("admin/gate.ts Background Agents capability rules", () => {
       }),
     ).toEqual(["useBots"]);
 
+    // Local subprocess drivers MUST require `localComputer` even when payload spoofs `remote_http`!
+    for (const localDriver of [
+      "acp_stdio",
+      "cli_jsonl",
+      "codex_app_server",
+      "claude_native",
+      "pi_rpc",
+    ]) {
+      expect(
+        await requiredCapabilities("POST", "/api/background-agents/probe", {
+          executionLocality: "remote_http",
+          driver: localDriver,
+        }),
+      ).toEqual(["useBots", "localComputer"]);
+    }
+
     expect(
       await requiredCapabilities("POST", "/api/background-agents", {
         visibility: "private",
