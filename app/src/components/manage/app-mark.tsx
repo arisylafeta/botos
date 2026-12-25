@@ -2,6 +2,7 @@ import { IconBrandGoogleDrive, IconBrandNotion } from "@tabler/icons-react";
 import type * as React from "react";
 import { useState } from "react";
 import { Monogram, surface } from "@/components/manage/liquid-parts";
+import { markFor } from "@/lib/marks";
 import { cn } from "@/lib/utils";
 
 /**
@@ -54,7 +55,9 @@ export function AppMark({
       </span>
     );
   }
-  if (logo && failedUrl !== logo) {
+  const effectiveLogo =
+    logo || markFor(id) || markFor(id.replace(/-authenticated$/, ""));
+  if (effectiveLogo && failedUrl !== effectiveLogo) {
     return (
       <span
         className={cn(
@@ -68,9 +71,9 @@ export function AppMark({
           alt=""
           className={cn("object-contain", dims.image)}
           loading="lazy"
-          onError={() => setFailedUrl(logo)}
+          onError={() => setFailedUrl(effectiveLogo)}
           referrerPolicy="no-referrer"
-          src={logo}
+          src={effectiveLogo}
         />
       </span>
     );
