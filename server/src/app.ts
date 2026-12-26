@@ -10,6 +10,7 @@
  *    `ServerModule[]` pipeline.
  */
 import { Hono } from "hono";
+import type { AppVariables } from "./auth/guards";
 import {
   buildCreateAppOptionsFromLegacy,
   unpackLegacyArgs,
@@ -24,7 +25,7 @@ import { UPLOAD_BODY_LIMIT_BYTES } from "./boot/routes-coworker";
 import type { DeploymentConfig } from "./config";
 import type { AppEnv } from "./transport/factory";
 
-export type { CreateAppOptions, ServerModule };
+export type { AppVariables, CreateAppOptions, ServerModule };
 export { UPLOAD_BODY_LIMIT_BYTES };
 
 function isDeclarativeOptions(

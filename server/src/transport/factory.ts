@@ -1,4 +1,10 @@
-import type { Env, Hono, Schema, ValidationTargets } from "hono";
+import {
+  type Env,
+  Hono,
+  type MiddlewareHandler,
+  type Schema,
+  type ValidationTargets,
+} from "hono";
 import { createFactory } from "hono/factory";
 import type { HonoBase } from "hono/hono-base";
 import { validator } from "hono/validator";
@@ -51,7 +57,7 @@ export interface RouteModule {
   readonly publicApi?: boolean;
   readonly selfGuarded?: boolean;
   readonly router: MountableRouter;
-  readonly mount: (app: Hono<AppEnv>) => void;
+  readonly mount: (app: Hono<AppEnv>, guard?: MiddlewareHandler) => void;
 }
 
 export const factory = createFactory<AppEnv>();
@@ -92,7 +98,14 @@ export function defineRouteModule<
       ? { selfGuarded: spec.selfGuarded }
       : {}),
     router: spec.router,
-    mount: (app: Hono<AppEnv>) => {
+    mount: (app: Hono<AppEnv>, guard?: MiddlewareHandler) => {
+      if (guard) {
+        const guarded = new Hono<AppEnv>();
+        guarded.use("*", guard);
+        guarded.route("/", spec.router);
+        app.route(spec.basePath, guarded);
+        return;
+      }
       app.route(spec.basePath, spec.router);
     },
   });
@@ -113,15 +126,22 @@ export function zodValidator<
       const detail = issue
         ? `${fieldPath}${issue.message}`
         : "Request validation failed.";
+      const issues = parsed.error.issues.map((item) => ({
+        path: item.path.join("."),
+        message: item.message,
+      }));
       return context.json(
         {
           type: "about:blank",
           title: "Bad Request",
           status: 400,
+          code: "invalid_request",
           detail,
           error: detail,
+          issues,
         },
         400,
+        { "content-type": "application/problem+json; charset=utf-8" },
       );
     }
     return parsed.data;

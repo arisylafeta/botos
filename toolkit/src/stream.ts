@@ -54,7 +54,24 @@ export function createEventStream<T>(
         ? { next: observerOrNext, error: errorFn, complete: completeFn }
         : (obsObj ?? {});
     let closed = false;
-    let teardown: (() => void) | undefined;
+    const teardowns: Array<() => void> = [];
+    const runTeardowns = () => {
+      for (const fn of teardowns.splice(0)) {
+        try {
+          fn();
+        } catch {}
+      }
+    };
+    const addTeardown = (td: AgUiSubscription | (() => void)) => {
+      const fn = typeof td === "function" ? td : () => td.unsubscribe();
+      if (closed) {
+        try {
+          fn();
+        } catch {}
+      } else {
+        teardowns.push(fn);
+      }
+    };
     const sub: AgUiSubscription = {
       get closed() {
         return closed;
@@ -62,7 +79,7 @@ export function createEventStream<T>(
       unsubscribe() {
         if (closed) return;
         closed = true;
-        teardown?.();
+        runTeardowns();
       },
     };
     obsObj?.add?.(sub);
@@ -79,23 +96,36 @@ export function createEventStream<T>(
         error(err) {
           if (closed) return;
           closed = true;
+          runTeardowns();
           sink.error?.(err);
         },
         complete() {
           if (closed) return;
           closed = true;
+          runTeardowns();
           sink.complete?.();
         },
+        add: addTeardown,
       });
       if (typeof cleanup === "function") {
-        teardown = () => {
+        addTeardown(() => {
           cleanup();
-        };
-        if (closed) teardown();
+        });
+      } else if (
+        cleanup &&
+        typeof cleanup === "object" &&
+        "unsubscribe" in cleanup &&
+        typeof cleanup.unsubscribe === "function"
+      ) {
+        const unsub = cleanup.unsubscribe.bind(cleanup);
+        addTeardown(() => {
+          unsub();
+        });
       }
     } catch (err) {
       if (!closed) {
         closed = true;
+        runTeardowns();
         sink.error?.(err);
       }
     }

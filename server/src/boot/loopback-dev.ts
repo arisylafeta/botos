@@ -155,7 +155,7 @@ export function resolveLoopbackOrFailClosed(
   }
   if (!strictlyLoopback) {
     throw new Error(
-      `[Non-loopback bind host "${bindHost}" missing required secrets: ${missingSecrets.join(", ")}] — 0-env loopback dev only permits 127.0.0.1 or ::1; binding "${bindHost}" exposes the server beyond this machine — Fix: bind SUPABOTS_HOST=127.0.0.1 for local dev, or set KEY_ENCRYPTION_KEY="$(openssl rand -base64 32)", DATABASE_URL, and an identity provider.`,
+      `[Non-loopback bind host "${bindHost}" missing required secrets: ${missingSecrets.join(", ")}] — 0-env loopback dev only permits 127.0.0.1 or ::1; binding "${bindHost}" exposes the server beyond this machine — Fix: bind SUPABOTS_BIND_HOST=127.0.0.1 (or SUPABOTS_HOST=127.0.0.1) for local dev, or set KEY_ENCRYPTION_KEY="$(openssl rand -base64 32)", DATABASE_URL, and an identity provider.`,
     );
   }
   if (publicUrl) {
@@ -189,9 +189,6 @@ export function resolveLoopbackOrFailClosed(
     tenantPackageDirectory,
     demoLlmFallback,
   });
-  if (!options.silentBanner) {
-    console.warn(banner);
-  }
 
   return {
     kind: "loopback-dev",

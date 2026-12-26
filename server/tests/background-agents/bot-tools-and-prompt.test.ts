@@ -9,7 +9,7 @@ import {
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   type AgUiAbstractAgent as AbstractAgent,
-  createStream,
+  createEventStream,
 } from "@openbot/toolkit/turn";
 import { eq } from "drizzle-orm";
 import postgres from "postgres";
@@ -612,7 +612,7 @@ describe("agent-builder.ts slot reservation & agent-resolver.ts check-in / group
         systemPrompt: opts?.systemPrompt ?? "",
       });
       void input;
-      return createStream((obs) => {
+      return createEventStream((obs) => {
         obs.complete();
       });
     };

@@ -31,6 +31,10 @@ import { createModelCompleter, routingModelFor } from "../routing/model";
 import type { PiProviderId } from "../runtime/provider-auth";
 import { modelKeyOf } from "../setup/checklist";
 import { createTeamBots } from "../team-bots/team-bots";
+import {
+  type FauxDemoProviderHandle,
+  registerFauxDemoProvider,
+} from "./faux-demo-provider";
 import type { BootBindings } from "./wire-bindings";
 import type { CoreServices } from "./wire-core";
 import type { GovernanceServices } from "./wire-governance";
@@ -60,6 +64,11 @@ export async function wireModelsAndMemory(
   } = core;
   const { approvalService } = gov;
   const { pluginStore } = plugins;
+
+  const fauxDemoProvider: FauxDemoProviderHandle | undefined = config
+    .loopbackDev?.demoLlmFallback
+    ? registerFauxDemoProvider()
+    : undefined;
 
   const intentRouter = createIntentRouter({
     complete: createModelCompleter({
@@ -335,6 +344,7 @@ export async function wireModelsAndMemory(
     authoriseDeliveryScope,
     memoryRuntime,
     wakeUpStore,
+    fauxDemoProvider,
   };
 }
 

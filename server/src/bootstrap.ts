@@ -27,6 +27,9 @@ import { initLangfuseTelemetry, shutdownLangfuse } from "./telemetry/langfuse";
 
 export async function bootServer(): Promise<void> {
   const config = loadConfig();
+  if (config.loopbackDev?.banner) {
+    console.warn(config.loopbackDev.banner);
+  }
   initLangfuseTelemetry();
   setEdition(config.edition);
   if (config.singleUser) {
@@ -110,6 +113,7 @@ export async function bootServer(): Promise<void> {
     name: "runtime-lifecycle",
     sweeps,
     stop: async () => {
+      mm.fauxDemoProvider?.unregister();
       mm.webProviderOAuth.dispose();
       workers.backgroundAgentRunners.stop();
       await Promise.allSettled([

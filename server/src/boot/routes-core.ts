@@ -11,7 +11,6 @@ import type { AppVariables, AuthService, RoleRepository } from "../auth/guards";
 import type { IdentityProviderStore } from "../auth/identity-provider-store";
 import { desktopAuthPage } from "../auth/native-browser";
 import { configuredAuthProviders, type DeploymentConfig } from "../config";
-import { createEditionGate } from "../edition-routes";
 import { createReleaseStatusRoutes } from "../release-status";
 import { defineRouteModule, type RouteModule } from "../transport/factory";
 import {
@@ -184,9 +183,6 @@ export function createEditionAndAuthModule(deps: {
 
   return {
     name: "edition-and-auth",
-    middleware: [
-      { path: "/api/*", handler: createEditionGate(config.edition) },
-    ],
     routes: [
       defineRouteModule({
         name: "auth",

@@ -1,4 +1,4 @@
-import type { Env, MiddlewareHandler, Schema } from "hono";
+import { type Env, Hono, type MiddlewareHandler, type Schema } from "hono";
 import { computerAccessCheck } from "../agents/computer-access";
 import type { BotAccessCheck } from "../agents/profile-policy";
 import { createReviewerGuidanceRoutes } from "../approvals/reviewer-guidance";
@@ -235,14 +235,16 @@ export function createDomainModules(
       push({
         name: "event-triggers",
         basePath: "/api/events/triggers",
-        trustTier: "public-allowlisted",
+        trustTier: "machine-callback",
+        selfGuarded: true,
         router: coworker.responsibilities.triggers.ingressRoutes,
       });
       if (coworker.responsibilities.triggers.emailRoutes) {
         push({
           name: "event-email",
           basePath: "/api/events/email",
-          trustTier: "public-allowlisted",
+          trustTier: "machine-callback",
+          selfGuarded: true,
           router: coworker.responsibilities.triggers.emailRoutes,
         });
       }
@@ -250,7 +252,8 @@ export function createDomainModules(
     push({
       name: "event-github",
       basePath: "/api/events/github",
-      trustTier: "public-allowlisted",
+      trustTier: "machine-callback",
+      selfGuarded: true,
       router: createGithubResponsibilityRoutes({
         bindingFor: bindings.githubBindingFor,
         ingest: (event) => engine.ingest(event),
@@ -320,6 +323,28 @@ export function createDomainModules(
         composio,
         coworker?.shared,
       ),
+    });
+  }
+
+  if (deps._legacySandboxedStore) {
+    const retiredSandboxed = new Hono<{ Variables: AppVariables }>().all(
+      "*",
+      requireUser,
+      (c) =>
+        c.json(
+          {
+            error:
+              "Legacy sandboxed components have been retired in favor of Workspace Artifacts (/api/artifacts).",
+          },
+          410,
+        ),
+    );
+    push({
+      name: "sandboxed-retired",
+      basePath: "/api/sandboxed",
+      trustTier: "authenticated",
+      selfGuarded: true,
+      router: retiredSandboxed,
     });
   }
 

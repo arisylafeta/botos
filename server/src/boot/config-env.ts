@@ -70,7 +70,12 @@ export function botosModel(environment: Environment): string | undefined {
 }
 
 export function bindHostOf(environment: Environment): string {
-  const raw = firstOf(environment, "SUPABOTS_HOST", "HOST");
+  const raw = firstOf(
+    environment,
+    "SUPABOTS_BIND_HOST",
+    "SUPABOTS_HOST",
+    "HOST",
+  );
   return raw ? raw.toLowerCase() : "127.0.0.1";
 }
 

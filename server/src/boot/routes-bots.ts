@@ -45,7 +45,8 @@ export function createBotsAndDeliveryModule(
     push({
       name: "delivery-webhooks",
       basePath: "/api/delivery/webhooks",
-      trustTier: "public-allowlisted",
+      trustTier: "machine-callback",
+      selfGuarded: true,
       router: createDeliveryWebhookRoutes(coworker.delivery.webhooks),
     });
     push({

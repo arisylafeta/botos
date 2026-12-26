@@ -1,5 +1,6 @@
 import type { Hono, MiddlewareHandler } from "hono";
 import type { DeploymentConfig } from "../config";
+import { createEditionGate } from "../edition-routes";
 import publicAllowlistData from "../security/public-routes.allowlist.json";
 import {
   type AppEnv,
@@ -39,15 +40,13 @@ export interface CreateAppOptions {
   readonly modules: readonly ServerModule[];
   readonly trustGuards: {
     readonly originGuard: MiddlewareHandler;
-    readonly singleUserGate?: MiddlewareHandler;
+    readonly singleUserGate: MiddlewareHandler;
   };
   readonly authMiddleware: Record<
     Exclude<RouteTrustTier, "public-allowlisted">,
     MiddlewareHandler
   >;
   readonly publicAllowlist?: readonly PublicRouteAllowlistEntry[];
-  readonly onConfigurePreRoutes?: (app: Hono<AppEnv>) => void;
-  readonly onConfigurePostRoutes?: (app: Hono<AppEnv>) => void;
 }
 
 const DEFAULT_PUBLIC_ALLOWLIST: readonly PublicRouteAllowlistEntry[] =
@@ -97,12 +96,6 @@ export function validateRouteModule(
   }
 }
 
-function tierPatternFor(basePath: string): readonly string[] {
-  const normalized = normalizeBasePath(basePath);
-  if (normalized === "/") return ["/*"];
-  return [normalized, `${normalized}/*`];
-}
-
 export function mountServerModules(
   app: Hono<AppEnv>,
   options: CreateAppOptions,
@@ -116,30 +109,23 @@ export function mountServerModules(
     }
   }
 
-  // Mandatory front-door trust guards ahead of `/api/*`.
+  // Mandatory front-door trust guards and edition gate ahead of `/api/*`.
   app.use("/api/*", options.trustGuards.originGuard);
-  if (options.trustGuards.singleUserGate) {
-    app.use("/api/*", options.trustGuards.singleUserGate);
-  }
-
-  options.onConfigurePreRoutes?.(app);
+  app.use("/api/*", options.trustGuards.singleUserGate);
+  app.use("/api/*", createEditionGate(options.config.edition));
 
   for (const mod of options.modules) {
     for (const mw of mod.middleware ?? []) {
       app.use(mw.path, mw.handler);
     }
     for (const route of mod.routes ?? []) {
-      if (route.trustTier !== "public-allowlisted" && !route.selfGuarded) {
-        const guard = options.authMiddleware[route.trustTier];
-        for (const pattern of tierPatternFor(route.basePath)) {
-          app.use(pattern, guard);
-        }
-      }
-      route.mount(app);
+      const guard =
+        route.trustTier !== "public-allowlisted" && !route.selfGuarded
+          ? options.authMiddleware[route.trustTier]
+          : undefined;
+      route.mount(app, guard);
     }
   }
-
-  options.onConfigurePostRoutes?.(app);
 }
 
 export interface StartedModules {
@@ -173,8 +159,11 @@ export async function startServerModules(
     throw error;
   }
 
+  let stopped = false;
   return {
     async stop() {
+      if (stopped) return;
+      stopped = true;
       for (const sweep of [...runningSweeps].reverse()) {
         try {
           sweep.stop();

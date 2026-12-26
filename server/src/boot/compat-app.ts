@@ -1,4 +1,4 @@
-import type { Hono, MiddlewareHandler } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { createDevRequireUser } from "../auth/dev-actor";
 import {
   type AppVariables,
@@ -33,7 +33,7 @@ const SINGLE_USER_PUBLIC_PREFIXES = [
   "/api/delivery/webhooks",
   "/api/events/",
   "/api/desktop/connection-failure",
-  "/api/provider-oauth/",
+  "/api/model-provider/",
 ];
 
 function isSingleUserGateExempt(request: Request): boolean {
@@ -166,7 +166,38 @@ export function buildCreateAppOptionsFromLegacy(
 
   const passthrough: MiddlewareHandler = async (_c, next) => next();
 
+  const machineCallbackRoutes = [];
+  if (deps.desktopHostToken) {
+    const desktopRouter = new Hono<AppEnv>();
+    mountDesktopConnectionFailure(desktopRouter, deps.desktopHostToken);
+    machineCallbackRoutes.push(
+      defineRouteModule({
+        name: "desktop-connection-failure",
+        basePath: "/",
+        trustTier: "machine-callback",
+        selfGuarded: true,
+        router: desktopRouter,
+      }),
+    );
+  }
+  if (deps.modelProviderProxy) {
+    const proxyRouter = new Hono<AppEnv>();
+    mountProviderOAuthProxy(proxyRouter, deps.modelProviderProxy);
+    machineCallbackRoutes.push(
+      defineRouteModule({
+        name: "provider-oauth-proxy",
+        basePath: "/",
+        trustTier: "machine-callback",
+        selfGuarded: true,
+        router: proxyRouter,
+      }),
+    );
+  }
+
   const modules: ServerModule[] = [
+    ...(machineCallbackRoutes.length > 0
+      ? [{ name: "machine-callbacks", routes: machineCallbackRoutes }]
+      : []),
     createPublicCoreModule({
       config,
       identityProviders: deps.identityProviders,
@@ -264,24 +295,15 @@ export function buildCreateAppOptionsFromLegacy(
     modules,
     trustGuards: {
       originGuard: createOriginGuard(config),
-      ...(config.singleUser
-        ? {
-            singleUserGate: createSingleUserGate(
-              config.singleUserAccess,
-              isSingleUserGateExempt,
-            ),
-          }
-        : {}),
+      singleUserGate: config.singleUser
+        ? createSingleUserGate(config.singleUserAccess, isSingleUserGateExempt)
+        : passthrough,
     },
     authMiddleware: {
       authenticated: requireUser,
       "org-scoped": requireUser,
       "admin-only": requireAdminMiddleware,
       "machine-callback": passthrough,
-    },
-    onConfigurePreRoutes: (app) => {
-      mountDesktopConnectionFailure(app, deps.desktopHostToken);
-      mountProviderOAuthProxy(app, deps.modelProviderProxy);
     },
   };
 }
