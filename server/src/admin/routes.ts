@@ -1,10 +1,3 @@
-/**
- * `/api/admin/enterprise`: the screen behind Admin > Enterprise controls.
- *
- * Every write is administrator-only, validated, saved with a NOTIFY (see settings-store.ts) and put
- * on the audit trail with who made it. `GET /me` is the one read any signed-in person may make: the
- * capabilities that apply to them, so the app can hide what they may not use.
- */
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { recordAuditEvent } from "../audit";
@@ -30,18 +23,8 @@ import {
 } from "./capabilities";
 import { ACTION_RECORD_RETENTION_DAYS, enterpriseControls } from "./controls";
 import { parseMetricsDays, proactiveMetrics } from "./proactive-metrics";
-import type { EnterpriseSettings } from "./settings-store";
+import { parseSettingEntry, persistSetting } from "./route-settings";
 
-/**
- * Strict readers for the two paged enterprise GETs, matching the shared `parsePageLimit`
- * rule every other paged list follows: a run of digits is clamped into range, anything
- * else is a 400 naming the parameter rather than a silently coerced page.
- *
- * `GET /models/usage?days=` used `Number(raw) || 30`, so `?days=abc`, `?days=12abc`
- * and `?days=` all quietly returned the 30-day view, and `?days=3.9` averaged a
- * fractional window. `GET /actions?limit=` did the same with the 100-row default.
- * Exported pure so the 400 paths are unit-tested without standing up the controls.
- */
 export const ENTERPRISE_DAYS_ERROR =
   'Query parameter "days" must be a positive integer.';
 
@@ -79,11 +62,6 @@ const networkInput = z.strictObject({
   mode: z.enum(["allow_all", "defaults_plus_allowlist", "allowlist_only"]),
   rules: z.array(z.unknown()).max(5_000),
   locked: z.boolean().default(false),
-  /**
-   * Where the list came from when it was not typed: a sentence in plain English that the
-   * deployment's model wrote as the list the admin then saved (admin/network-translate.ts). Recorded
-   * with the save, as a boundary's and a team approval rule's are.
-   */
   authoring: z
     .strictObject({
       source: z.literal("english"),
@@ -91,38 +69,6 @@ const networkInput = z.strictObject({
     })
     .optional(),
 });
-
-const MODEL = z.string().trim().min(1).max(200);
-const SERVER = z.string().trim().min(1).max(200);
-const DAILY_RUNS_ERROR = "Enter a whole number of check-ins from 1 to 1440.";
-
-const settingInputs: {
-  [K in keyof EnterpriseSettings]: z.ZodType<EnterpriseSettings[K]>;
-} = {
-  ssoRequired: z.boolean(),
-  actionRecording: z.boolean(),
-  inactiveComputerDays: z.number().int().min(0).max(3650),
-  modelAllowlist: z.strictObject({
-    enabled: z.boolean(),
-    models: z.array(MODEL).max(500),
-  }),
-  mcpAllowlist: z.strictObject({
-    enabled: z.boolean(),
-    servers: z.array(SERVER).max(500),
-  }),
-  skillSharing: z.boolean(),
-  modelSelection: z.boolean(),
-  /*
-   * At least one. Stopping check-ins altogether is the Check-ins switch, which tells the people it
-   * covers that an admin turned them off; a cap of none would tell them their Bot used its day. At
-   * most one a minute, the sweep's own pace.
-   */
-  proactiveDailyRuns: z
-    .number({ error: DAILY_RUNS_ERROR })
-    .int({ error: DAILY_RUNS_ERROR })
-    .min(1, { error: DAILY_RUNS_ERROR })
-    .max(1440, { error: DAILY_RUNS_ERROR }),
-};
 
 export function createEnterpriseAdminRoutes(
   requireUser: MiddlewareHandler<{ Variables: AppVariables }>,
@@ -160,7 +106,6 @@ export function createEnterpriseAdminRoutes(
   routes.get("/", async (context) => {
     const controls = enterpriseControls();
     if (!controls) return unavailable(context);
-    // Sequential: see the note in controls.ts about concurrent statements on one connection.
     const rows = await controls.store.capabilityRows();
     const settings = await controls.store.settings();
     const groups = await controls.store.groups();
@@ -241,7 +186,6 @@ export function createEnterpriseAdminRoutes(
       targetType: "capability",
       targetId: input.capability,
       actorUserId: context.var.actor.id,
-      // The permission by its title, so the trail reads which switch without a lookup.
       payload: {
         ...input,
         title: isCapability(input.capability)
@@ -256,23 +200,15 @@ export function createEnterpriseAdminRoutes(
   routes.put("/settings/:key", async (context) => {
     const controls = enterpriseControls();
     if (!controls) return unavailable(context);
-    const key = context.req.param("key") as keyof EnterpriseSettings;
-    const schema = settingInputs[key];
-    if (!schema) return context.json({ error: "Unknown setting." }, 400);
     const raw = (await context.req.json().catch(() => null)) as {
       value?: unknown;
     } | null;
-    const parsed = schema.safeParse(raw?.value);
-    if (!parsed.success) {
-      return context.json(
-        { error: parsed.error.issues[0]?.message ?? "Invalid value." },
-        400,
-      );
-    }
-    // Requiring SSO with nothing to sign in through leaves only the break-glass addresses able to.
+    const checked = parseSettingEntry(context.req.param("key"), raw?.value);
+    if (!checked.ok) return context.json({ error: checked.error }, 400);
+    const { entry } = checked;
     if (
-      key === "ssoRequired" &&
-      parsed.data === true &&
+      entry.key === "ssoRequired" &&
+      entry.value === true &&
       !(await hasIdentityProvider(controls.deps.database))
     )
       return context.json(
@@ -282,35 +218,22 @@ export function createEnterpriseAdminRoutes(
         },
         409,
       );
-    const before = (await controls.store.settings())[key];
-    await controls.store.setSetting(
-      key,
-      parsed.data as never,
-      context.var.actor.email,
-    );
+    const before = (await controls.store.settings())[entry.key];
+    await persistSetting(controls.store, entry, context.var.actor.email);
     await controls.refresh();
     await recordAuditEvent(controls.deps.auditStore, {
       eventType: "enterprise.setting_changed",
       targetType: "enterprise_setting",
-      targetId: key,
+      targetId: entry.key,
       actorUserId: context.var.actor.id,
       payload: {
-        setting: key,
+        setting: entry.key,
         before,
-        after: parsed.data,
+        after: entry.value,
         by: context.var.actor.email,
       },
     });
-    // Sign-in is checked only when a session is made, so turning SSO-required on must end the
-    // sessions made before it, or everyone already signed in another way stays in. Every time it is
-    // saved on, not only on the change: a failed attempt is then put right by saving again.
-    if (key === "ssoRequired" && parsed.data === true) {
-      /*
-       * Their browsers' Recorders end with their sessions, and first: a Recorder outlives any session it was made from
-       * while it is used, so one left standing would go on recording as somebody who can no longer sign in. Asked of
-       * everybody holding one, not of the sessions, so saving again finishes a save that failed here after the
-       * sessions had gone. When one cannot be ended, the save says so and no session has ended yet.
-       */
+    if (entry.key === "ssoRequired" && entry.value === true) {
       const recorders = controls.deps.recorders;
       if (recorders) {
         const signingOut = await peopleWithoutSso(
@@ -340,12 +263,12 @@ export function createEnterpriseAdminRoutes(
       await recordAuditEvent(controls.deps.auditStore, {
         eventType: "auth.sessions_revoked",
         targetType: "enterprise_setting",
-        targetId: key,
+        targetId: entry.key,
         actorUserId: context.var.actor.id,
         payload: { reason: "sso_required", ended },
       });
     }
-    return context.json({ key, value: parsed.data });
+    return context.json({ key: entry.key, value: entry.value });
   });
 
   routes.put("/network", async (context) => {
@@ -428,9 +351,7 @@ export function createEnterpriseAdminRoutes(
     const controls = enterpriseControls();
     if (!controls) return unavailable(context);
     const parsedDays = parseEnterpriseDays(context.req.query("days") ?? null);
-    if (!parsedDays.ok) {
-      return context.json({ error: parsedDays.error }, 400);
-    }
+    if (!parsedDays.ok) return context.json({ error: parsedDays.error }, 400);
     const days = parsedDays.days;
     const summary = await controls.store.modelUsageSummary(days);
     const recent = await controls.store.recentModelUsage(50);
@@ -453,9 +374,7 @@ export function createEnterpriseAdminRoutes(
     const parsedLimit = parseEnterpriseActionsLimit(
       context.req.query("limit") ?? null,
     );
-    if (!parsedLimit.ok) {
-      return context.json({ error: parsedLimit.error }, 400);
-    }
+    if (!parsedLimit.ok) return context.json({ error: parsedLimit.error }, 400);
     return context.json({
       actions: await controls.store.actions(parsedLimit.limit),
     });
@@ -466,10 +385,7 @@ export function createEnterpriseAdminRoutes(
     if (!controls) return unavailable(context);
     const result = await controls.terminateMemberComputers(
       context.req.param("userId"),
-      {
-        id: context.var.actor.id,
-        email: context.var.actor.email,
-      },
+      { id: context.var.actor.id, email: context.var.actor.email },
     );
     return context.json(result);
   });
@@ -489,12 +405,6 @@ export function createEnterpriseAdminRoutes(
   return routes;
 }
 
-/**
- * `/api/admin/proactive`: the numbers behind Admin, Check-ins (`proactive-metrics.ts`). Admins only.
- * The switch and the daily cap it shows are enterprise controls, changed through the routes above
- * (`PUT /api/admin/enterprise/capabilities` with `proactive`, and
- * `PUT /api/admin/enterprise/settings/proactiveDailyRuns`), so they are audited like every other.
- */
 export function createProactiveAdminRoutes(
   requireUser: MiddlewareHandler<{ Variables: AppVariables }>,
 ) {
@@ -512,7 +422,6 @@ export function createProactiveAdminRoutes(
       );
     const parsed = parseMetricsDays(context.req.query("days") ?? null);
     if (!parsed.ok) return context.json({ error: parsed.error }, 400);
-    // Sequential: see the note in controls.ts about concurrent statements on one connection.
     const capabilityRows = await controls.store.capabilityRows();
     const admins = await controls.store.adminIds();
     const settings = await controls.store.settings();

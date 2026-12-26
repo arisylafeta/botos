@@ -486,10 +486,9 @@ describe("approvals invariants: fail-closed defaults and prompt/preview guards",
         }),
       });
 
-    // KNOWN_DEFECT_PHASE5: In server/src/approvals/policy.ts:1029-1057, when keyword safetyRequirement is undefined
-    // and auto-review reports a non-"none" safety category with verdict "hand_off"/"needs_approval", a personal
-    // kind-scoped allow returns "allow" BEFORE lines 1058-1077 enforce review.verdict === "hand_off".
-    expect((await runWith("payments")).behaviour).toBe("allow");
+    // Fixed KNOWN_DEFECT_PHASE5 #1: auto-review hand_off/needs_approval with a non-"none" safety
+    // category MUST NEVER be short-circuited by a personal kind-scoped allow (strictness monotonicity).
+    expect((await runWith("payments")).behaviour).toBe("hand_off");
     expect(await runWith("none")).toMatchObject({
       behaviour: "hand_off",
       source: "auto_review",

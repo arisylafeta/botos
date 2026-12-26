@@ -20,51 +20,25 @@ import {
   users,
 } from "../db/schema";
 import { currentEdition, PERSONAL_ENTERPRISE_SETTINGS } from "../edition";
-import type { CapabilityRow, Member } from "./capabilities";
+import {
+  type CapabilityRow,
+  type CapabilitySwitch,
+  DEFAULT_ENTERPRISE_SETTINGS,
+  type EnterpriseSettings,
+  type Member,
+  type ModelUsageSummary,
+  type NetworkPolicyRow,
+} from "./capability-types";
+
+export {
+  type CapabilitySwitch,
+  DEFAULT_ENTERPRISE_SETTINGS,
+  type EnterpriseSettings,
+  type ModelUsageSummary,
+  type NetworkPolicyRow,
+};
 
 export const ENTERPRISE_TOPIC = "enterprise_settings_changed";
-
-export type EnterpriseSettings = {
-  /** Only a registered enterprise identity provider may sign anybody in. */
-  ssoRequired: boolean;
-  /** Record scrubbed shell commands Bots run, kept 90 days. */
-  actionRecording: boolean;
-  /** Stop computers nobody has used for this many days. 0 turns it off. */
-  inactiveComputerDays: number;
-  modelAllowlist: { enabled: boolean; models: string[] };
-  mcpAllowlist: { enabled: boolean; servers: string[] };
-  /**
-   * People may open the Skills learned from their own recordings to every Bot (Settings, Learning). Off by default:
-   * an opened Skill puts one person's recorded and narrated text in front of everybody's Bots, so an administrator
-   * decides whether this deployment's people trust each other's recordings that far. Off, nobody can open one and a
-   * Skill opened while it was on reaches no other person's Bot (learning/runtime.ts).
-   */
-  skillSharing: boolean;
-  /**
-   * How many check-ins each Bot may run for one person in any 24 hours (Admin, Check-ins). Skipped
-   * check-ins do not count; one past it is skipped as `capped` before any model call. 24 is hourly,
-   * the most often a Bot checks on its own, so the default only stops Run now pressed all day.
-   */
-  proactiveDailyRuns: number;
-  /**
-   * People may pick the model a built-in Bot answers on, per conversation (Admin, Models). Off by
-   * default: which model a deployment pays for is the admin's call until they hand it over. Off, the
-   * picker is hidden and every run uses the configured model; picks already saved are kept for when
-   * it is turned back on.
-   */
-  modelSelection: boolean;
-};
-
-export const DEFAULT_ENTERPRISE_SETTINGS: EnterpriseSettings = {
-  ssoRequired: false,
-  actionRecording: false,
-  inactiveComputerDays: 30,
-  modelAllowlist: { enabled: false, models: [] },
-  mcpAllowlist: { enabled: false, servers: [] },
-  skillSharing: false,
-  proactiveDailyRuns: 24,
-  modelSelection: false,
-};
 
 const SETTING_KEYS = {
   ssoRequired: "sso_required",
@@ -76,25 +50,6 @@ const SETTING_KEYS = {
   proactiveDailyRuns: "proactive_daily_runs",
   modelSelection: "model_selection",
 } as const satisfies Record<keyof EnterpriseSettings, string>;
-
-export type NetworkPolicyRow = {
-  scopeKind: "organization" | "group";
-  scopeId: string;
-  mode: "allow_all" | "defaults_plus_allowlist" | "allowlist_only";
-  rules: unknown[];
-  locked: boolean;
-  updatedBy: string | null;
-  updatedAt: string;
-};
-
-export type ModelUsageSummary = {
-  model: string;
-  source: string;
-  runs: number;
-  refused: number;
-  people: number;
-  lastUsedAt: string;
-};
 
 /**
  * Settings this deployment fixes whatever is stored. Set once at startup (`fixSettings`).
@@ -148,11 +103,6 @@ function unwrap<K extends keyof EnterpriseSettings>(
 async function announce(database: Pick<Database, "execute">) {
   await database.execute(sql`select pg_notify(${ENTERPRISE_TOPIC}, '')`);
 }
-
-/** One capability switch to write. `allowed: null` removes it. */
-export type CapabilitySwitch = Omit<CapabilityRow, "allowed"> & {
-  allowed: boolean | null;
-};
 
 async function writeCapability(
   tx: Pick<Database, "insert" | "delete">,
@@ -317,8 +267,16 @@ export function createEnterpriseStore(database: Database) {
         .select({ name: scimGroups.displayName })
         .from(scimGroups);
       const names = new Set<string>();
-      for (const row of fromPeople as unknown as { name: string }[]) {
-        if (row.name) names.add(row.name);
+      for (const row of Array.isArray(fromPeople) ? fromPeople : []) {
+        if (
+          row &&
+          typeof row === "object" &&
+          "name" in row &&
+          typeof row.name === "string" &&
+          row.name
+        ) {
+          names.add(row.name);
+        }
       }
       for (const row of provisioned) names.add(row.name);
       return [...names].sort((a, b) => a.localeCompare(b));

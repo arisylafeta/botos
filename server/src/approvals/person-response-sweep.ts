@@ -2,145 +2,164 @@ import type { TurnRunner } from "@openbot/toolkit/turn-types";
 import { z } from "zod";
 import type { RunAssertion } from "../agents/callback-token";
 import type { AgentActor } from "../agents/profile-types";
+import { PERSON_INITIATOR } from "../audit";
 import type { ChannelStore } from "../channels/routes";
 import type { DeliveryScope } from "../delivery/types";
-import type { ResponsibilityStore } from "../responsibilities/types";
+import type {
+  Responsibility,
+  ResponsibilityStore,
+} from "../responsibilities/types";
 import type { WorkQueue } from "../work/queue";
-import { resumePersonQuestion } from "./question-resume";
+import { PERSON_QUESTION_WAITING } from "./question-resume";
 import {
   type PersonQuestion,
   personQuestionSchema,
   questionConversationBot,
+  questionResponseMessage,
 } from "./questions";
 import { ApprovalRefusedError } from "./types";
 
-/**
- * One pass of the person-response loop: claim a person's answer to a Bot's question, check the
- * question still belongs where it was asked, resume the turn that asked it, and post the reply
- * back to the channel the question came from.
- *
- * Moved out of index.ts verbatim. `notify` is taken as a function because index.ts assigns
- * delivery after this loop is created: the loop reads it when it runs, never when it is built.
- */
-export function createPersonResponseTick(deps: {
+const pay = z.object({
+  ownerUserId: z.string().min(1),
+  question: personQuestionSchema,
+  response: z.string().min(1).max(6000),
+});
+export function createPersonResponseTick(d: {
   approvalQueue: WorkQueue;
   personResponseOwner: string;
-  authoriseQuestion: (question: PersonQuestion) => Promise<unknown>;
+  authoriseQuestion: (q: PersonQuestion) => Promise<unknown>;
   approvalContinuationRunner: TurnRunner;
   responsibilityStore: ResponsibilityStore;
-  responsibilityAnswerTurn: NonNullable<
-    Parameters<typeof resumePersonQuestion>[0]["responsibilityTurn"]
-  >;
+  responsibilityAnswerTurn: (g: {
+    responsibility: Responsibility;
+    responsibilityRunId: string | undefined;
+  }) => TurnRunner;
   sourceForCoordinationRun: (
-    run: RunAssertion,
+    r: RunAssertion,
   ) => Promise<{ channelId: string } | null | undefined>;
   channelStore: ChannelStore;
-  actorFor: (ownerUserId: string) => Promise<AgentActor>;
+  actorFor: (u: string) => Promise<AgentActor>;
   notify: (
-    scope: DeliveryScope,
-    input: { id: string; text: string; kind: "reply" },
+    s: DeliveryScope,
+    i: { id: string; text: string; kind: "reply" },
   ) => Promise<void>;
 }): () => Promise<void> {
-  const {
-    approvalQueue,
-    personResponseOwner,
-    authoriseQuestion,
-    approvalContinuationRunner,
-    responsibilityStore,
-    responsibilityAnswerTurn,
-    sourceForCoordinationRun,
-    channelStore,
-    actorFor,
-  } = deps;
   return async () => {
     try {
-      const [item] = await approvalQueue.claim({
+      const [item] = await d.approvalQueue.claim({
         kind: "person.response",
-        owner: personResponseOwner,
-        leaseMs: 10 * 60_000,
+        owner: d.personResponseOwner,
+        leaseMs: 600_000,
         limit: 1,
         maxAttempts: 1,
       });
       if (!item) return;
       try {
-        const payload = z
-          .object({
-            ownerUserId: z.string().min(1),
-            // The saved question, initiator included, so the answer resumes the turn that asked.
-            question: personQuestionSchema,
-            response: z.string().min(1).max(6000),
-          })
-          .parse(item.payload);
-        if (payload.ownerUserId !== payload.question.actorId)
+        const p = pay.parse(item.payload);
+        if (p.ownerUserId !== p.question.actorId)
           throw new ApprovalRefusedError(
             "The saved question owner does not match.",
           );
-        await authoriseQuestion(payload.question);
-        const outcome = await resumePersonQuestion({
-          ownerUserId: payload.ownerUserId,
-          question: payload.question,
-          response: payload.response,
-          messageId: `person-response:${item.key}`,
-          runTurn: approvalContinuationRunner,
-          responsibilities: responsibilityStore,
-          responsibilityTurn: responsibilityAnswerTurn,
-        });
-        const source = await sourceForCoordinationRun({
-          ...payload.question,
-          botId: questionConversationBot(payload.question),
+        await d.authoriseQuestion(p.question);
+        const msgId = `person-response:${item.key}`;
+        const botId = questionConversationBot(p.question);
+        const userMessage = questionResponseMessage(
+          p.question,
+          p.response,
+          msgId,
+        );
+        const init = p.question.initiator ?? PERSON_INITIATOR;
+        let out: { replyText: string };
+        if (init.kind === "responsibility") {
+          const resp = await d.responsibilityStore.get(p.ownerUserId, init.id);
+          if (resp.threadId !== p.question.threadId || resp.agentId !== botId)
+            throw new ApprovalRefusedError(
+              "That answer does not belong to this goal's conversation.",
+            );
+          const [lat] = await d.responsibilityStore.listRuns(
+            p.ownerUserId,
+            resp.id,
+          );
+          if (
+            lat?.status === "waiting" &&
+            lat.waiting?.kind === PERSON_QUESTION_WAITING
+          ) {
+            await d.responsibilityStore.resumeWaiting(p.ownerUserId, lat.id, {
+              content: `The person answered: ${p.response}`,
+            });
+            out = { replyText: "" };
+          } else {
+            out = await d.responsibilityAnswerTurn({
+              responsibility: resp,
+              responsibilityRunId: lat?.id,
+            })({
+              ownerUserId: p.ownerUserId,
+              routineId: resp.id,
+              agentId: botId,
+              threadId: p.question.threadId,
+              initiator: init,
+              instruction: "",
+              userMessage,
+            });
+          }
+        } else {
+          out = await d.approvalContinuationRunner({
+            ownerUserId: p.ownerUserId,
+            routineId: "person-response",
+            agentId: botId,
+            threadId: p.question.threadId,
+            initiator: init,
+            instruction: "",
+            userMessage,
+          });
+        }
+        const src = await d.sourceForCoordinationRun({
+          ...p.question,
+          botId,
           depth: 0,
         });
-        if (source && outcome.replyText)
-          await channelStore.recordActivity(
-            await actorFor(payload.ownerUserId),
-            source.channelId,
-            {
-              text: outcome.replyText,
-              agentId: questionConversationBot(payload.question),
-              at: new Date(),
-            },
-            { id: `person-response:${item.key}` },
+        if (src && out.replyText) {
+          await d.channelStore.recordActivity(
+            await d.actorFor(p.ownerUserId),
+            src.channelId,
+            { text: out.replyText, agentId: botId, at: new Date() },
+            { id: msgId },
           );
-        if (source && outcome.replyText)
-          await deps.notify(
+          await d.notify(
             {
-              ownerUserId: payload.ownerUserId,
-              channelId: source.channelId,
-              agentId: questionConversationBot(payload.question),
-              threadId: payload.question.threadId,
+              ownerUserId: p.ownerUserId,
+              channelId: src.channelId,
+              agentId: botId,
+              threadId: p.question.threadId,
             },
-            {
-              id: `person-response:${item.key}`,
-              text: outcome.replyText,
-              kind: "reply",
-            },
+            { id: msgId, text: out.replyText, kind: "reply" },
           );
+        }
         if (
-          !(await approvalQueue.finish({
+          !(await d.approvalQueue.finish({
             kind: item.kind,
             key: item.key,
-            owner: personResponseOwner,
+            owner: d.personResponseOwner,
           }))
         )
           throw new Error(
             "The question response lease was lost before completion.",
           );
-      } catch (error) {
-        await approvalQueue.release({
+      } catch (e) {
+        await d.approvalQueue.release({
           kind: item.kind,
           key: item.key,
-          owner: personResponseOwner,
+          owner: d.personResponseOwner,
           delayMs: 0,
-          reason: error instanceof Error ? error.message : String(error),
+          reason: e instanceof Error ? e.message : String(e),
         });
-        throw error;
+        throw e;
       }
-    } catch (error) {
+    } catch (e) {
       console.error(
         JSON.stringify({
           type: "person-response-error",
-          error: error instanceof Error ? error.message : String(error),
-          timestamp: new Date().toISOString(),
+          error: e instanceof Error ? e.message : String(e),
         }),
       );
     }

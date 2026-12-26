@@ -8,14 +8,12 @@ import { isApprovalRecheck } from "./service";
 import {
   type ApprovalAction,
   type ApprovalCandidate,
-  type ApprovalContinuation,
   ApprovalRefusedError,
   parseApprovalContinuation,
 } from "./types";
 
-/** What carrying out an approved action needs from the deployment. Injected so it can be tested. */
+type ToolRes = { text: string; isError: boolean };
 export type ApprovedActionDependencies = {
-  /** The conversation the action came from, if this Bot and person can still reach it. */
   sourceFor(run: {
     actorId: string;
     botId: string;
@@ -24,183 +22,119 @@ export type ApprovedActionDependencies = {
     depth: number;
     initiator: AuditInitiator;
   }): Promise<unknown>;
-  gate(candidate: ApprovalCandidate): Promise<unknown>;
+  gate(c: ApprovalCandidate): Promise<unknown>;
   computerTools(
-    actorId: string,
-    botId: string,
-    initiator: AuditInitiator,
+    a: string,
+    b: string,
+    i: AuditInitiator,
   ): Promise<HeadlessTool[]>;
-  hostTools(input: {
+  hostTools(i: {
     actorId: string;
     botId: string;
     initiator: AuditInitiator;
   }): GrantedTool[];
-  callTool(input: {
+  callTool(i: {
     ref: string;
     args: Record<string, unknown>;
     botId: string;
     actorId: string;
     initiator: AuditInitiator;
     credentialActorId?: string;
-    /** The conversation the approved action was asked in, as the live call would have known it. */
     threadId?: string;
-  }): Promise<{ text: string; isError: boolean }>;
-  /**
-   * Whose connected account a call goes out on: the live call path's rule (a Team Bot reaches its
-   * owner's account, a teammate's own only with consent), applied again here so an approved call
-   * does not go out on the approver's own account instead.
-   */
-  credentialActorFor(
-    actorId: string,
-    botId: string,
-    ref: string,
-  ): Promise<string>;
-  /** A hand-off or question tool (`bot/...`), run as the coordination tools run it live. */
-  coordinationCall(input: {
+  }): Promise<ToolRes>;
+  credentialActorFor(a: string, b: string, ref: string): Promise<string>;
+  coordinationCall(i: {
     name: string;
     args: Record<string, unknown>;
     run: RunAssertion;
-  }): Promise<{ text: string; isError: boolean } | null>;
-  /** The signed run carried in the continuation, so a resumed hand-off keeps its original depth. */
-  readRun?(forwardedProps: unknown): RunAssertion | null;
-  answer(result: { text: string; isError: boolean }): string;
+  }): Promise<ToolRes | null>;
+  readRun?(fwd: unknown): RunAssertion | null;
+  answer(r: ToolRes): string;
   privateShareToolRef: string;
   refusalMarker: string;
   personInitiator: AuditInitiator;
 };
 
-/**
- * Carry out one approved action as its own tool would have, so the action's own gate sees the
- * approval and lets it through. Also run under `validateReentry`, where that gate reports the action
- * it would have asked about instead of acting.
- */
-export function createApprovedActionExecutor(deps: ApprovedActionDependencies) {
-  return async (action: ApprovalAction): Promise<unknown> => {
-    const snapshot: ApprovalContinuation = parseApprovalContinuation(
-      action.continuation,
-    );
-    const initiator = snapshot.initiator ?? deps.personInitiator;
-    const source = await deps.sourceFor({
-      actorId: action.actorId,
-      botId: action.botId,
-      threadId: action.threadId,
-      runId: action.runId,
+export function createApprovedActionExecutor(d: ApprovedActionDependencies) {
+  return async (a: ApprovalAction): Promise<unknown> => {
+    const s = parseApprovalContinuation(a.continuation);
+    const init = s.initiator ?? d.personInitiator;
+    const base = {
+      actorId: a.actorId,
+      botId: a.botId,
+      threadId: a.threadId,
+      runId: a.runId,
       depth: 0,
-      initiator,
-    });
-    if (!source)
+      initiator: init,
+    };
+    if (!(await d.sourceFor(base)))
       throw new ApprovalRefusedError(
         "That conversation is no longer available to this Bot and person.",
       );
-    // A private-information share the person allowed: the approval is the whole action, and the Bot
-    // is told to send again, which the share check then passes. Gated so re-entry validation sees it.
-    if (action.toolRef === deps.privateShareToolRef) {
-      await deps.gate({
-        actorId: action.actorId,
-        botId: action.botId,
-        toolRef: action.toolRef,
-        effect: action.effect,
-        scope: action.scope,
-        args: action.args,
-        target: action.target,
-        continuation: snapshot,
-      });
+    if (a.toolRef === d.privateShareToolRef) {
+      await d.gate({ ...a, continuation: s });
       return "The person allowed this share. Send it again now, unchanged.";
     }
-    const computer = await deps.computerTools(
-      action.actorId,
-      action.botId,
-      initiator,
-    );
-    if (snapshot.toolName.startsWith("computer_")) {
-      const tool = computer.find(
-        (tool) => tool.definition.name === snapshot.toolName,
-      );
-      if (!tool)
+    const comp = await d.computerTools(a.actorId, a.botId, init);
+    if (s.toolName.startsWith("computer_")) {
+      const t = comp.find((x) => x.definition.name === s.toolName);
+      if (!t)
         throw new ApprovalRefusedError(
           "That computer tool is no longer available.",
         );
-      return tool.execute(snapshot.args, {
-        toolCallId: snapshot.toolCallId,
+      return t.execute(s.args, {
+        toolCallId: s.toolCallId,
         signal: new AbortController().signal,
       });
     }
-    if (snapshot.toolName.startsWith("host_")) {
-      const tool = deps
-        .hostTools({ actorId: action.actorId, botId: action.botId, initiator })
-        .find((tool) => tool.name === snapshot.toolName);
-      if (!tool)
+    if (s.toolName.startsWith("host_")) {
+      const t = d
+        .hostTools({ actorId: a.actorId, botId: a.botId, initiator: init })
+        .find((x) => x.name === s.toolName);
+      if (!t)
         throw new ApprovalRefusedError(
           "That host tool is no longer available.",
         );
-      const result = await tool.execute(snapshot.args);
-      if (result.startsWith(deps.refusalMarker))
-        throw new ApprovalRefusedError(result);
-      return result;
+      const res = await t.execute(s.args);
+      if (res.startsWith(d.refusalMarker)) throw new ApprovalRefusedError(res);
+      return res;
     }
-    const args = z.record(z.string(), z.unknown()).parse(snapshot.args);
-    // A hand-off is not a connector call: sent to the connector path, it was refused as not
-    // granted, so "Allow once" on a hand-off could never be carried out.
-    if (action.toolRef.startsWith("bot/")) {
-      const forwarded = snapshot.forwardedProps;
-      const signed =
-        forwarded && typeof forwarded === "object" && "openbotRun" in forwarded
-          ? (deps.readRun?.(forwarded.openbotRun) ?? null)
+    const args = z.record(z.string(), z.unknown()).parse(s.args);
+    if (a.toolRef.startsWith("bot/")) {
+      const f = s.forwardedProps;
+      const sig =
+        f && typeof f === "object" && "openbotRun" in f
+          ? (d.readRun?.(f.openbotRun) ?? null)
           : null;
       const run: RunAssertion =
-        signed &&
-        signed.actorId === action.actorId &&
-        signed.botId === action.botId
-          ? signed
-          : {
-              actorId: action.actorId,
-              botId: action.botId,
-              runId: action.runId,
-              threadId: action.threadId,
-              depth: 0,
-              initiator,
-            };
-      const answered = await deps.coordinationCall({
-        name: snapshot.toolName,
-        args,
-        run,
-      });
-      if (!answered)
+        sig?.actorId === a.actorId && sig.botId === a.botId ? sig : base;
+      const ans = await d.coordinationCall({ name: s.toolName, args, run });
+      if (!ans)
         throw new ApprovalRefusedError(
           "That coordination tool is no longer available.",
         );
-      if (answered.isError) throw new ApprovalRefusedError(answered.text);
-      return answered.text;
+      if (ans.isError) throw new ApprovalRefusedError(ans.text);
+      return ans.text;
     }
-    // A refused call (the grant was removed, a teammate's consent is missing) is an answer for the
-    // Bot. Left as the connector's own error, the approval sweep retried it until it gave up.
-    let result: { text: string; isError: boolean };
     try {
-      // The re-check stops at the gate before the call is made, so it must not resolve the account:
-      // that spends a teammate's one-time consent, and the real run would then be refused.
-      const credentialActorId = isApprovalRecheck()
-        ? action.actorId
-        : await deps.credentialActorFor(
-            action.actorId,
-            action.botId,
-            action.toolRef,
-          );
-      result = await deps.callTool({
-        ref: action.toolRef,
+      const ca = isApprovalRecheck()
+        ? a.actorId
+        : await d.credentialActorFor(a.actorId, a.botId, a.toolRef);
+      const res = await d.callTool({
+        ref: a.toolRef,
         args,
-        botId: action.botId,
-        actorId: action.actorId,
-        initiator,
-        ...(credentialActorId === action.actorId ? {} : { credentialActorId }),
-        // Carried explicitly: an approved call may run from a sweep, long after its run ended.
-        threadId: action.threadId,
+        botId: a.botId,
+        actorId: a.actorId,
+        initiator: init,
+        ...(ca === a.actorId ? {} : { credentialActorId: ca }),
+        threadId: a.threadId,
       });
-    } catch (error) {
-      if (error instanceof PluginRefusedError)
-        throw new ApprovalRefusedError(error.message);
-      throw error;
+      if (res.isError) throw new Error(res.text);
+      return d.answer(res);
+    } catch (e) {
+      if (e instanceof PluginRefusedError)
+        throw new ApprovalRefusedError(e.message);
+      throw e;
     }
-    if (result.isError) throw new Error(result.text);
-    return deps.answer(result);
   };
 }
