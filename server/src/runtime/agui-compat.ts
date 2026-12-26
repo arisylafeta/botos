@@ -40,7 +40,12 @@ export interface AgHost {
   unconsumedSteers: string[];
   yielded: boolean;
 }
-type Sub<E> = { next?: (e: E) => void; complete?: () => void };
+type Sub<E> = {
+  closed?: boolean;
+  next?: (e: E) => void;
+  complete?: () => void;
+  add?: (teardown: unknown) => void;
+};
 type Tc = { id?: string; name?: string; s: boolean; a: boolean; e: boolean };
 
 export const newHost = (): AgHost => ({ unconsumedSteers: [], yielded: false });
@@ -64,12 +69,12 @@ export function getModelInfo(o: Pick<AgRunOpts, "provider" | "model">) {
   const i = m?.indexOf("/") ?? -1;
   if (m && i > 0)
     return { provider: o.provider ?? m.slice(0, i), model: m.slice(i + 1) };
-  const out: { provider?: string; model?: string } = {};
-  if (o.provider) out.provider = o.provider;
-  if (m) out.model = m;
-  return out;
+  return {
+    ...(o.provider ? { provider: o.provider } : {}),
+    ...(m ? { model: m } : {}),
+  };
 }
-export function cloneOpts<O extends object>(
+export const cloneOpts = <O extends object>(
   a: {
     agentId?: string;
     description?: string;
@@ -79,22 +84,20 @@ export function cloneOpts<O extends object>(
     debug?: unknown;
   },
   o: O,
-) {
-  return {
-    ...o,
-    agentId: a.agentId,
-    description: a.description,
-    threadId: a.threadId,
-    initialMessages: [...a.messages],
-    initialState: a.state,
-    debug: a.debug,
-  };
-}
-export function copyMw<A extends object>(src: object, dst: A): A {
+) => ({
+  ...o,
+  agentId: a.agentId,
+  description: a.description,
+  threadId: a.threadId,
+  initialMessages: [...a.messages],
+  initialState: a.state,
+  debug: a.debug,
+});
+export const copyMw = <A extends object>(src: object, dst: A): A => {
   const mw = Reflect.get(src, "middlewares");
   if (Array.isArray(mw)) Reflect.set(dst, "middlewares", [...mw]);
   return dst;
-}
+};
 
 export function runStream<S extends object, E>(
   shell: S,
@@ -113,10 +116,12 @@ export function runStream<S extends object, E>(
         _e?: unknown,
         comp?: () => void,
       ) => {
+        const obsObj =
+          obs && typeof obs === "object" ? (obs as Sub<E>) : undefined;
         const s: Sub<E> =
           typeof obs === "function"
             ? { next: obs, complete: comp }
-            : (obs ?? {});
+            : (obsObj ?? {});
         let closed = false;
         const ac = new AbortController();
         let local: PiCore.Agent | undefined;
@@ -129,8 +134,22 @@ export function runStream<S extends object, E>(
         };
         if (opts.signal?.aborted) ac.abort();
         else opts.signal?.addEventListener("abort", stop, { once: true });
+        const unsub = {
+          get closed() {
+            return closed;
+          },
+          unsubscribe() {
+            if (closed) return;
+            closed = true;
+            stop();
+            opts.signal?.removeEventListener("abort", stop);
+          },
+        };
+        obsObj?.add?.(unsub);
         const emit = (ev: R) => {
-          if (!closed) s.next?.(ev as E);
+          if (closed) return;
+          s.next?.(ev as E);
+          if (obsObj?.closed) unsub.unsubscribe();
         };
         const setA = (a: PiCore.Agent | undefined) => {
           local = a;
@@ -153,17 +172,7 @@ export function runStream<S extends object, E>(
             s.complete?.();
           }
         });
-        return {
-          get closed() {
-            return closed;
-          },
-          unsubscribe() {
-            if (closed) return;
-            closed = true;
-            stop();
-            opts.signal?.removeEventListener("abort", stop);
-          },
-        };
+        return unsub;
       };
     },
   });
@@ -335,6 +344,10 @@ async function runTurn(
         ev("CUSTOM", { name: item.name, value: item.value });
         continue;
       }
+      if (item.type === "error") {
+        err ??= { message: item.message, code: item.code };
+        continue;
+      }
       if (item.type !== "agent_event") continue;
       const e = item.event;
       if (e.type === "message_start") {
@@ -350,19 +363,17 @@ async function runTurn(
         }
       } else if (e.type === "message_update") {
         const s = e.assistantMessageEvent;
-        if (s.type === "thinking_start" || s.type === "text_start")
-          useSpan(s.type[0] === "t" && s.type[1] === "h" ? "reas" : "text");
+        const k = s.type.startsWith("thinking") ? "reas" : "text";
+        if (s.type === "thinking_start" || s.type === "text_start") useSpan(k);
         else if (
           (s.type === "thinking_delta" || s.type === "text_delta") &&
           s.delta
-        ) {
-          const k = s.type.startsWith("thinking") ? "reas" : "text";
+        )
           ev(
             k === "reas" ? "REASONING_MESSAGE_CONTENT" : "TEXT_MESSAGE_CONTENT",
             { messageId: useSpan(k), delta: s.delta },
           );
-        } else if (s.type === "thinking_end" || s.type === "text_end")
-          endSpan(s.type.startsWith("thinking") ? "reas" : "text");
+        else if (s.type === "thinking_end" || s.type === "text_end") endSpan(k);
         else if (s.type === "toolcall_start") track(s.contentIndex, s.partial);
         else if (s.type === "toolcall_delta") {
           const t = track(s.contentIndex, s.partial);
@@ -442,7 +453,6 @@ async function runTurn(
     const c =
       e &&
       typeof e === "object" &&
-      "code" in e &&
       typeof (e as { code?: unknown }).code === "string"
         ? (e as { code: string }).code
         : ab

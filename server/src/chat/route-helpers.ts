@@ -3,9 +3,8 @@ import type { RunErrorCategory } from "@openbot/shared/run-error";
 import type { MiddlewareHandler } from "hono";
 import type { AppVariables } from "../auth/guards";
 import type { ModelCatalogueReader } from "../model-catalogue";
-import type { InspectAppForConnect } from "./pause-tools";
+import type { InspectAppForConnect, PauseToolVerifier } from "./pause-tools";
 import type { ChatRunnerDeps, runChannelTurn } from "./runner";
-import { UI_MESSAGE_STREAM_HEADERS } from "./sse-stream";
 import {
   type ChatStore,
   RunAlreadyActiveError,
@@ -24,7 +23,7 @@ import type {
   RunContext,
 } from "./types";
 
-const sseEncoder = new TextEncoder();
+export { createSseReplayResponse } from "./sse-stream";
 
 export type ChatRunErrorReportEvent = {
   type: "chat-run-error-report";
@@ -53,6 +52,7 @@ export type ChatRouteDeps = {
     ids: readonly string[];
   }) => Promise<void>;
   inspectApp?: InspectAppForConnect;
+  pauseToolVerifier?: PauseToolVerifier;
   onErrorReport?: (event: ChatRunErrorReportEvent) => void;
   modelCatalogue?: Pick<ModelCatalogueReader, "allows" | "effortsFor">;
   onChannelStreamAttached?: (
@@ -244,108 +244,6 @@ export function wrapStreamWithCleanup(
     async cancel(reason) {
       release();
       await reader.cancel(reason).catch(() => {});
-    },
-  });
-}
-
-export function createSseReplayResponse(
-  streamBus: StreamBus,
-  threadId: string,
-  keepaliveMs: number,
-  signal: AbortSignal,
-  onClose?: () => void,
-): Response | null {
-  let closed = false;
-  let pingTimer: ReturnType<typeof setInterval> | undefined;
-  let unsubscribe = () => {};
-  let controllerRef: ReadableStreamDefaultController<Uint8Array> | null = null;
-  const queued: Uint8Array[] = [];
-
-  const cleanup = () => {
-    if (closed) return;
-    closed = true;
-    clearInterval(pingTimer);
-    signal.removeEventListener("abort", cleanup);
-    unsubscribe();
-    onClose?.();
-    try {
-      controllerRef?.close();
-    } catch {}
-    controllerRef = null;
-  };
-
-  const enqueueFrame = (frame: Uint8Array) => {
-    if (closed) return;
-    if (!controllerRef) {
-      queued.push(frame);
-      return;
-    }
-    try {
-      controllerRef.enqueue(frame);
-    } catch {
-      cleanup();
-    }
-  };
-
-  const subscription = streamBus.subscribeWithReplay(
-    threadId,
-    (envelope) => {
-      enqueueFrame(
-        sseEncoder.encode(`data: ${JSON.stringify(envelope.chunk)}\n\n`),
-      );
-    },
-    () => {
-      enqueueFrame(sseEncoder.encode("data: [DONE]\n\n"));
-      cleanup();
-    },
-  );
-
-  if (!subscription) return null;
-  unsubscribe = subscription.unsubscribe;
-
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controllerRef = controller;
-      if (subscription.truncated) {
-        enqueueFrame(
-          sseEncoder.encode(
-            `data: ${JSON.stringify({ type: "data-truncated", data: { refetch: true } })}\n\n`,
-          ),
-        );
-      }
-      for (const frame of queued.splice(0)) {
-        if (closed) return;
-        try {
-          controller.enqueue(frame);
-        } catch {
-          cleanup();
-          return;
-        }
-      }
-      if (closed || signal.aborted) {
-        cleanup();
-        return;
-      }
-      pingTimer = setInterval(() => {
-        if (closed) return;
-        try {
-          controller.enqueue(sseEncoder.encode(": ping\n\n"));
-        } catch {
-          cleanup();
-        }
-      }, keepaliveMs);
-      signal.addEventListener("abort", cleanup, { once: true });
-    },
-    cancel() {
-      cleanup();
-    },
-  });
-
-  return new Response(stream, {
-    status: 200,
-    headers: {
-      ...UI_MESSAGE_STREAM_HEADERS,
-      "cache-control": "no-store",
     },
   });
 }

@@ -13,7 +13,6 @@ import {
 import {
   type ChatRouteDeps,
   type ChatRunErrorReportEvent,
-  createSseReplayResponse,
   decideRetryPersistence,
   findToolPart,
   parseErrorReportBody,
@@ -23,7 +22,10 @@ import {
   wrapStreamWithCleanup,
 } from "./route-helpers";
 import { createChunkStreamFromSubscription, runChannelTurn } from "./runner";
-import { createUiMessageSseResponse } from "./sse-stream";
+import {
+  createSseReplayResponse,
+  createUiMessageSseResponse,
+} from "./sse-stream";
 import { RunAlreadyActiveError } from "./store";
 import { isInMemoryRunHub, SubscriberLimitError } from "./stream-bus";
 import {
@@ -164,6 +166,7 @@ export function createChatRoutes(deps: ChatRouteDeps) {
           actorUserId: context.var.actor.id,
           agentId,
           inspectApp: deps.inspectApp,
+          verifier: deps.pauseToolVerifier,
         });
       }
 
@@ -360,6 +363,7 @@ export function createChatRoutes(deps: ChatRouteDeps) {
       : subscribed.stream;
 
     return createUiMessageSseResponse(outputStream, {
+      signal: context.req.raw.signal,
       headers: {
         "cache-control": "no-store",
         "x-botos-run-id": runId,

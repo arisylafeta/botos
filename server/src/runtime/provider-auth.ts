@@ -72,13 +72,13 @@ const normOai = (s: string) => {
 };
 const normAnt = (s: string) =>
   s.trim().replace(/\/+$/, "").replace(/\/v1$/i, "");
-function readEnv(env: Env, ks: readonly string[]) {
+const readEnv = (env: Env, ks: readonly string[]) => {
   for (const key of ks) {
     const value = env[key]?.trim();
     if (value) return { key, value };
   }
   return undefined;
-}
+};
 
 export function omitDisabledThinking(payload: unknown, model: M): unknown {
   if (!payload || typeof payload !== "object") return undefined;
@@ -127,6 +127,7 @@ for (const id of Reg.PI_KEY_PROVIDER_IDS)
   for (const a of [id, ...(Reg.PI_KEY_PROVIDER_REGISTRY[id].aliases ?? [])])
     ALIAS[a] = id;
 
+const SKIP = new Set(["openrouter", "opencode", "opencode-go", "xai"]);
 const ORDER: PiProviderId[] = [
   "anthropic",
   "google",
@@ -137,15 +138,18 @@ const ORDER: PiProviderId[] = [
   "opencode",
   "opencode-go",
   "xai",
-  ...Reg.PI_KEY_PROVIDER_IDS.filter(
-    (k) => !["openrouter", "opencode", "opencode-go", "xai"].includes(k),
-  ),
+  ...Reg.PI_KEY_PROVIDER_IDS.filter((k) => !SKIP.has(k)),
 ];
 const SLASH = new Set<PiProviderId>(
   Reg.PI_KEY_PROVIDER_IDS.filter(
     (id) => Reg.PI_KEY_PROVIDER_REGISTRY[id].slashModelIds,
   ),
 );
+const BASE_ENV: Partial<Record<PiProviderId, readonly string[]>> = {
+  ollama: ["OLLAMA_BASE_URL", "OLLAMA_HOST", "OPENAI_BASE_URL"],
+  openai: ["OPENAI_BASE_URL"],
+  anthropic: ["ANTHROPIC_BASE_URL"],
+};
 
 export const normalizePiProvider = (raw?: string): PiProviderId | undefined =>
   raw?.trim() ? ALIAS[raw.trim().toLowerCase()] : undefined;
@@ -202,15 +206,7 @@ export function resolvePiModel(
       "SUPABOTS_OPENAI_API",
       "COPILOTKIT_OPENAI_API",
     ])?.value.toLowerCase() === "responses";
-  const envB =
-    p === "ollama"
-      ? readEnv(env, ["OLLAMA_BASE_URL", "OLLAMA_HOST", "OPENAI_BASE_URL"])
-          ?.value
-      : p === "openai"
-        ? readEnv(env, ["OPENAI_BASE_URL"])?.value
-        : p === "anthropic"
-          ? readEnv(env, ["ANTHROPIC_BASE_URL"])?.value
-          : undefined;
+  const envB = BASE_ENV[p] ? readEnv(env, BASE_ENV[p] ?? [])?.value : undefined;
   const rawBase = o?.baseUrl ?? envB;
   if (p !== "ollama") {
     let cat: M | undefined;
@@ -312,37 +308,34 @@ export async function resolvePiProviderAuth(
       env,
     });
     if (x?.gB) {
-      const hdr: Record<string, string> = {
-        ...model.headers,
-        Authorization: `Bearer ${x.gB}`,
+      model = {
+        ...model,
+        headers: {
+          ...model.headers,
+          Authorization: `Bearer ${x.gB}`,
+          ...(x.gP ? { "x-goog-user-project": x.gP } : {}),
+        },
       };
-      if (x.gP) hdr["x-goog-user-project"] = x.gP;
-      model = { ...model, headers: hdr };
       if (x.web === "google" && input.resolveWebOAuthToken) {
         const rw = input.resolveWebOAuthToken;
         attachGoogleOAuthTokenResolver(model, () => rw("google"));
       }
     }
-    const out: ResolvedPiRuntimeConfig = {
+    return {
       provider: p,
       modelId: model.id,
       model,
       apiKey,
       authMethod,
       authSource,
+      ...(model.baseUrl ? { baseUrl: model.baseUrl } : {}),
+      ...(x?.upd ? { updatedOAuthCredentials: x.upd } : {}),
+      ...(x?.web ? { webOAuthProvider: x.web } : {}),
     };
-    if (model.baseUrl) out.baseUrl = model.baseUrl;
-    if (x?.upd) out.updatedOAuthCredentials = x.upd;
-    if (x?.web) out.webOAuthProvider = x.web;
-    return out;
   };
 
   if (provider === "ollama") {
-    const def = readEnv(env, [
-      "OLLAMA_BASE_URL",
-      "OLLAMA_HOST",
-      "OPENAI_BASE_URL",
-    ])?.value;
+    const def = readEnv(env, BASE_ENV.ollama ?? [])?.value;
     const ke = readEnv(env, ["OLLAMA_API_KEY"]);
     return done(
       "ollama",
@@ -420,7 +413,10 @@ export async function resolvePiProviderAuth(
           isG ? undefined : o.apiKey,
           "oauth",
           `oauth:${ck}`,
-          { gB: isG ? o.apiKey : undefined, upd: o.newCredentials },
+          {
+            gB: isG ? o.apiKey : undefined,
+            upd: o.newCredentials,
+          },
         );
     }
   }

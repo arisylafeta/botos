@@ -1,9 +1,10 @@
 import type { AgentTool, AgentToolResult } from "@mariozechner/pi-agent-core";
-import { type TextContent, type TSchema, Type } from "@mariozechner/pi-ai";
+import * as Pi from "@mariozechner/pi-ai";
 import type * as Tk from "@openbot/toolkit/tool";
 import { z } from "zod";
 
 type R = Record<string, unknown>;
+type ErrHook = (toolCallId: string, error: unknown) => void;
 export type AnyToolSpec = Tk.CompiledToolSpec<Tk.ToolInput, never, unknown>;
 export interface RuntimeToolContext<D = Record<string, never>> {
   readonly scope: Tk.VerifiedOrgScope;
@@ -31,22 +32,46 @@ export interface ClientToolDef {
   readonly parameters: unknown;
 }
 
-export function toTypeBoxSchema(p: unknown): TSchema {
-  if (!p || typeof p !== "object") return Type.Object({});
+const Z = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+export const zeroUsage = (): Pi.Usage => ({
+  ...Z,
+  totalTokens: 0,
+  cost: { ...Z, total: 0 },
+});
+export const emptyAssistant = (
+  m: Pi.Model<Pi.Api>,
+  stopReason: Pi.StopReason = "stop",
+): Pi.AssistantMessage => ({
+  role: "assistant",
+  content: [],
+  api: m.api,
+  provider: m.provider,
+  model: m.id,
+  usage: zeroUsage(),
+  stopReason,
+  timestamp: Date.now(),
+});
+export const errText = (e: unknown): string =>
+  e instanceof Error ? e.message : typeof e === "string" ? e : String(e);
+
+export function toTypeBoxSchema(p: unknown): Pi.TSchema {
+  if (!p || typeof p !== "object") return Pi.Type.Object({});
   const zFn = (p as { safeParse?: unknown }).safeParse;
-  if (!("_zod" in p) && typeof zFn !== "function") return Type.Unsafe(p as R);
+  if (!("_zod" in p) && typeof zFn !== "function")
+    return Pi.Type.Unsafe(p as R);
   try {
-    return Type.Unsafe(z.toJSONSchema(p as z.ZodType) as R);
+    return Pi.Type.Unsafe(z.toJSONSchema(p as z.ZodType) as R);
   } catch {
-    return Type.Object({});
+    return Pi.Type.Object({});
   }
 }
+
 export function formatToolExecutionResult(r: unknown): string {
   if (typeof r === "string") return r;
   if (r == null) return "";
   const c = typeof r === "object" && "content" in r ? r.content : null;
   if (Array.isArray(c)) {
-    const t = c.filter((i): i is TextContent => i?.type === "text");
+    const t = c.filter((i): i is Pi.TextContent => i?.type === "text");
     if (t.length) return t.map((i) => i.text).join("\n");
   }
   try {
@@ -55,6 +80,7 @@ export function formatToolExecutionResult(r: unknown): string {
     return String(r);
   }
 }
+
 export function toAgentToolResult(r: unknown): AgentToolResult<unknown> {
   if (
     r &&
@@ -63,33 +89,79 @@ export function toAgentToolResult(r: unknown): AgentToolResult<unknown> {
     Array.isArray(r.content)
   ) {
     const t = r as AgentToolResult<unknown>;
-    const details = "details" in t ? t.details : t;
-    const out: AgentToolResult<unknown> = { content: t.content, details };
+    const out: AgentToolResult<unknown> = {
+      content: t.content,
+      details: "details" in t ? t.details : t,
+    };
     if (t.terminate) out.terminate = true;
     return out;
   }
   const text = formatToolExecutionResult(r);
   return { content: [{ type: "text", text }], details: r };
 }
-export const compileToPiTool = <I extends Tk.ToolInput, D, Res>(
-  spec: Tk.CompiledToolSpec<I, D, Res>,
-  ctx: RuntimeToolContext<D>,
+
+const mk = (
+  name: string,
+  label: string,
+  description: string,
+  ps: unknown,
+  fn: AgentTool["execute"],
+  onErr?: ErrHook,
 ): AgentTool => ({
-  ...{ name: spec.name, label: spec.label },
-  description: spec.description,
-  parameters: toTypeBoxSchema(spec.input),
-  execute: async (_id, params, sig) => {
-    const signal = sig ?? new AbortController().signal;
-    const out = await spec.execute(spec.input.parse(params), {
-      ...ctx,
-      signal,
-    });
-    return {
-      content: [{ type: "text", text: out.content }],
-      details: out.details,
-    };
+  ...{ name, label },
+  description,
+  parameters: toTypeBoxSchema(ps),
+  execute: async (id, p, sig, onUpdate) => {
+    try {
+      return await fn(id, p, sig, onUpdate);
+    } catch (e) {
+      onErr?.(id, e);
+      throw e;
+    }
   },
 });
+
+export const compileToPiTool = <I extends Tk.ToolInput, D, Res>(
+  s: Tk.CompiledToolSpec<I, D, Res>,
+  ctx: RuntimeToolContext<D>,
+  onErr?: ErrHook,
+): AgentTool =>
+  mk(
+    s.name,
+    s.label,
+    s.description,
+    s.input,
+    async (_id, p, sig) => {
+      const signal = sig ?? new AbortController().signal;
+      const out = await s.execute(s.input.parse(p ?? {}), { ...ctx, signal });
+      return {
+        content: [{ type: "text", text: out.content }],
+        details: out.details,
+      };
+    },
+    onErr,
+  );
+
+export const adaptRuntimeTool = (
+  t: PiRuntimeTool,
+  emit?: (n: string, v: unknown) => void,
+  onErr?: ErrHook,
+): AgentTool =>
+  mk(
+    t.name,
+    t.name,
+    t.description,
+    t.parameters,
+    async (id, p, sig) =>
+      toAgentToolResult(
+        await t.execute(p, {
+          toolCallId: id,
+          abortSignal: sig,
+          emitCustomEvent: emit,
+        }),
+      ),
+    onErr,
+  );
 
 export const assembleTurnTools = (cfg: {
   coreTools: readonly AnyToolSpec[];
@@ -101,6 +173,7 @@ export const assembleTurnTools = (cfg: {
   onClientToolYield?: () => void;
   scope: Tk.VerifiedOrgScope;
   emit: (n: string, v: unknown) => void;
+  onErr?: ErrHook;
 }) => {
   const wait = cfg.waitingToolNames;
   const def = new Set((cfg.deferredTools ?? []).map((t) => t.name));
@@ -113,48 +186,31 @@ export const assembleTurnTools = (cfg: {
     safeFetch: cfg.toolContext?.safeFetch ?? fetch,
     emitCustomEvent: cfg.emit,
   };
-  const add = (
-    name: string,
-    description: string,
-    params: unknown,
-    execute: AgentTool["execute"],
-  ) =>
-    map.set(name, {
-      ...{ name, label: name },
-      description,
-      parameters: toTypeBoxSchema(params),
-      execute,
-    });
   for (const s of cfg.coreTools) {
-    if (s.deferred || wait?.has(s.name) || def.has(s.name)) continue;
-    map.set(s.name, compileToPiTool(s, ctx));
     trust.set(s.name, s.dataTrust);
+    if (!s.deferred && !wait?.has(s.name) && !def.has(s.name))
+      map.set(s.name, compileToPiTool(s, ctx, cfg.onErr));
   }
   for (const s of cfg.deferredTools ?? []) trust.set(s.name, s.dataTrust);
   for (const t of cfg.runtimeTools ?? []) {
-    if (wait?.has(t.name) || def.has(t.name)) continue;
-    add(t.name, t.description, t.parameters, async (id, p, sig) =>
-      toAgentToolResult(
-        await t.execute(p, {
-          toolCallId: id,
-          abortSignal: sig,
-          emitCustomEvent: cfg.emit,
-        }),
-      ),
-    );
     if (t.dataTrust) trust.set(t.name, t.dataTrust);
     if (t.ref) refs.set(t.name, t.ref);
+    if (!wait?.has(t.name) && !def.has(t.name))
+      map.set(t.name, adaptRuntimeTool(t, cfg.emit, cfg.onErr));
   }
   for (const t of cfg.clientTools ?? []) {
     if (map.has(t.name) || wait?.has(t.name)) continue;
-    add(t.name, t.description, t.parameters, async () => {
-      cfg.onClientToolYield?.();
-      return {
-        content: [{ type: "text", text: "Delegated to AG-UI client." }],
-        details: { delegatedToClient: true },
-        terminate: true,
-      };
-    });
+    map.set(
+      t.name,
+      mk(t.name, t.name, t.description, t.parameters, async () => {
+        cfg.onClientToolYield?.();
+        return {
+          content: [{ type: "text", text: "Delegated to AG-UI client." }],
+          details: { delegatedToClient: true },
+          terminate: true,
+        };
+      }),
+    );
   }
   return { tools: [...map.values()], trust, refs };
 };

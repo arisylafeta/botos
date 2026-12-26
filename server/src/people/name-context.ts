@@ -16,9 +16,11 @@ export const PROFILE_CONTEXT = `Supabots account owner profile. ${GUIDANCE}`;
 
 type RunStream = ReturnType<AbstractAgent["run"]>;
 type Sub = {
+  closed?: boolean;
   next?: (event: BaseEvent) => void;
   error?: (err: unknown) => void;
   complete?: () => void;
+  add?: (teardown: unknown) => void;
 };
 
 const SHELL = transformHttpEventStream(
@@ -39,19 +41,32 @@ export class NameContextMiddleware extends Middleware {
           err?: (e: unknown) => void,
           comp?: () => void,
         ) => {
+          const isObj = Boolean(obs) && typeof obs === "object";
+          const obsObj = isObj ? (obs as Sub) : undefined;
           const s: Sub =
             typeof obs === "function"
               ? { next: obs, error: err, complete: comp }
-              : (obs ?? {});
+              : (obsObj ?? {});
           let closed = false;
           let inner: { unsubscribe: () => void } | undefined;
+          const teardown = {
+            get closed() {
+              return closed;
+            },
+            unsubscribe() {
+              if (closed) return;
+              closed = true;
+              inner?.unsubscribe();
+            },
+          };
+          obsObj?.add?.(teardown);
           void this.loadName()
             .catch(() => {
               console.error({ error: "profile_name_read_failed" });
               return null;
             })
             .then((raw) => {
-              if (closed) return;
+              if (closed || obsObj?.closed) return;
               const name = raw?.trim();
               const valid =
                 name &&
@@ -81,7 +96,9 @@ export class NameContextMiddleware extends Middleware {
               );
               inner = nextStream.subscribe({
                 next: (event) => {
-                  if (!closed) s.next?.(event);
+                  if (closed || obsObj?.closed) return;
+                  s.next?.(event);
+                  if (obsObj?.closed) teardown.unsubscribe();
                 },
                 error: (error) => {
                   if (!closed) {
@@ -96,17 +113,10 @@ export class NameContextMiddleware extends Middleware {
                   }
                 },
               });
+              obsObj?.add?.(inner);
+              if (closed || obsObj?.closed) inner.unsubscribe();
             });
-          return {
-            get closed() {
-              return closed;
-            },
-            unsubscribe() {
-              if (closed) return;
-              closed = true;
-              inner?.unsubscribe();
-            },
-          };
+          return teardown;
         };
       },
     });

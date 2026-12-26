@@ -66,9 +66,11 @@ export function isModelAuthenticationError(error: unknown): boolean {
 
 type ModelEventLike = { type: string; code?: unknown; message?: unknown };
 type ObserverLike<T> = {
+  closed?: boolean;
   next?: (value: T) => void;
   error?: (err: unknown) => void;
   complete?: () => void;
+  add?: (teardown: unknown) => void;
 };
 type SubscribableStream = {
   subscribe: (...args: never[]) => unknown;
@@ -126,11 +128,17 @@ export function observeModelConnection<
         errorFn?: (err: unknown) => void,
         completeFn?: () => void,
       ) => {
+        const isObj =
+          Boolean(observerOrNext) && typeof observerOrNext === "object";
+        const obsObj = isObj
+          ? (observerOrNext as ObserverLike<TEvent>)
+          : undefined;
         const obs: ObserverLike<TEvent> =
           typeof observerOrNext === "function"
             ? { next: observerOrNext, error: errorFn, complete: completeFn }
-            : (observerOrNext ?? {});
-        return Reflect.apply(
+            : (obsObj ?? {});
+        let inner: { unsubscribe?: () => void } | undefined;
+        const sub = Reflect.apply(
           target.subscribe as (o: ObserverLike<TEvent>) => unknown,
           target,
           [
@@ -138,6 +146,7 @@ export function observeModelConnection<
               next: (event: TEvent) => {
                 handleModelEvent(event);
                 obs.next?.(event);
+                if (obsObj?.closed) inner?.unsubscribe?.();
               },
               error: (error: unknown) => {
                 handleModelError(error);
@@ -149,6 +158,12 @@ export function observeModelConnection<
             },
           ],
         );
+        if (sub && typeof sub === "object") {
+          inner = sub as { unsubscribe?: () => void };
+          obsObj?.add?.(sub);
+          if (obsObj?.closed) inner.unsubscribe?.();
+        }
+        return sub;
       };
     },
   });

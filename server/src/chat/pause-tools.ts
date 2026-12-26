@@ -81,8 +81,17 @@ export type InspectAppForConnect = (input: {
 export interface PauseToolVerifier {
   verifyAppConnect(
     actorId: string,
-    args: unknown,
-  ): Promise<{ verified: boolean; reason?: string }>;
+    args: {
+      readonly agentId: string;
+      readonly app: string;
+      readonly rawOutput: unknown;
+    },
+  ): Promise<{
+    verified: boolean;
+    serverId?: string;
+    status?: "requested" | "unknown_app" | "unavailable";
+    reason?: string;
+  }>;
 }
 
 function unavailableReasonMessage(
@@ -127,6 +136,7 @@ export async function verifyRequestAppConnectOutput(input: {
   actorUserId: string;
   agentId: string;
   inspectApp?: InspectAppForConnect;
+  verifier?: PauseToolVerifier;
 }): Promise<RequestAppConnectOutput> {
   const inputRecord = isPlainRecord(input.toolInput)
     ? input.toolInput
@@ -152,6 +162,32 @@ export async function verifyRequestAppConnectOutput(input: {
   }
   if (!app) {
     return { status: "unknown_app", app: "" };
+  }
+  if (!input.inspectApp && input.verifier) {
+    try {
+      const checked = await input.verifier.verifyAppConnect(input.actorUserId, {
+        agentId: input.agentId,
+        app,
+        rawOutput: input.rawOutput,
+      });
+      if (checked.verified && checked.serverId) {
+        return { status: "connected", app, serverId: checked.serverId };
+      }
+      if (checked.status === "requested") return { status: "requested", app };
+      if (checked.status === "unknown_app")
+        return { status: "unknown_app", app };
+      return {
+        status: "unavailable",
+        app,
+        reason: checked.reason ?? `${app} is not connected yet.`,
+      };
+    } catch {
+      return {
+        status: "unavailable",
+        app,
+        reason: "Could not verify app status right now.",
+      };
+    }
   }
   if (!input.inspectApp) {
     return {

@@ -4,13 +4,14 @@ import { redactSecrets } from "@openbot/shared/run-error";
 import * as Ref from "@openbot/toolkit/refusal";
 import * as Tk from "@openbot/toolkit/tool";
 import { scrubCommand } from "../telemetry/scrub";
-import { markUntrusted } from "../untrusted-content";
+import { isMarkedUntrusted, markUntrusted } from "../untrusted-content";
 import * as Auth from "./provider-auth";
 import { REGISTERED_PROVIDERS } from "./providers/registry.generated";
 import * as Adp from "./tool-adapter";
 
 export { isModelObject, resolveRuntimeAuth } from "./provider-auth";
 export {
+  adaptRuntimeTool,
   type ClientToolDef,
   type PiRuntimeTool,
   type PiToolExecutionContext,
@@ -18,6 +19,11 @@ export {
 } from "./tool-adapter";
 export const MAX_TOOL_ERROR_CHARS = 2048;
 type M = Pi.Model<Pi.Api>;
+type Susp = (
+  e: unknown,
+  meta: { toolCallId: string; toolName: string },
+) => { content?: string; fatal?: boolean } | undefined;
+
 export interface ToolChokepoint {
   beforeToolCall(c: {
     readonly toolName: string;
@@ -42,7 +48,9 @@ export type TurnEvent =
       toolName: string;
       kind: Ref.RefusalKind;
       reason: string;
-    };
+    }
+  | { type: "error"; message: string; code: string; cause?: unknown }
+  | { type: "done" };
 export interface PiTurnConfig {
   readonly systemPrompt: string;
   readonly model: M;
@@ -64,23 +72,19 @@ export interface PiTurnConfig {
   readonly shouldContinue?: boolean;
   readonly onAgent?: (agent: PiCore.Agent) => void;
   readonly onClientToolYield?: () => void;
+  readonly onSuspension?: Susp;
 }
 
 const THINKS = new Set(["off", "minimal", "low", "medium", "high", "xhigh"]);
-const C0 = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
-export const ZERO_USAGE: Pi.Usage = {
-  input: 0,
-  output: 0,
-  cacheRead: 0,
-  cacheWrite: 0,
-  totalTokens: 0,
-  cost: C0,
-};
+export const ZERO_USAGE: Pi.Usage = Adp.zeroUsage();
 const DEF_SCOPE = Tk.brandOrgScope({
   orgId: "default",
   actorId: "system",
   role: "user",
 });
+const INT_CONTENT: Pi.TextContent[] = [
+  { type: "text", text: "[Tool execution was interrupted before completing.]" },
+];
 let registered = false;
 
 export function ensurePiProvidersRegistered() {
@@ -96,16 +100,48 @@ export function normalizeThinkingLevel(raw?: string): PiCore.ThinkingLevel {
   if (n === "max") return "xhigh";
   return n && THINKS.has(n) ? (n as PiCore.ThinkingLevel) : "off";
 }
-export function capToolError(raw: string, max = MAX_TOOL_ERROR_CHARS) {
+export const safeSliceEnd = (s: string, i: number) => {
+  const e = Math.max(0, Math.min(s.length, i));
+  const c = e > 0 && e < s.length ? s.charCodeAt(e - 1) : 0;
+  return c >= 0xd800 && c <= 0xdbff ? e - 1 : e;
+};
+export const safeSliceStart = (s: string, i: number) => {
+  const a = Math.max(0, Math.min(s.length, i));
+  const c = a > 0 && a < s.length ? s.charCodeAt(a) : 0;
+  return c >= 0xdc00 && c <= 0xdfff ? a + 1 : a;
+};
+export function capToolError(raw: string, max = MAX_TOOL_ERROR_CHARS): string {
   const s = redactSecrets(scrubCommand(raw));
   if (s.length <= max) return s;
-  const hi = s.charCodeAt(max - 1);
-  return s.slice(0, hi >= 0xd800 && hi <= 0xdbff ? max - 1 : max);
+  if (max <= 0) return "";
+  return max === 1 ? "…" : `${s.slice(0, safeSliceEnd(s, max - 1))}…`;
 }
-const redactAll = (s: string) =>
-  s.length <= 16_384
-    ? redactSecrets(s)
-    : s.replace(/[\s\S]{1,16384}/g, redactSecrets);
+const wrapUntrusted = (raw: string, dt: Tk.ToolDataTrust, n: string) =>
+  dt !== "external-untrusted" ||
+  isMarkedUntrusted(raw, n) ||
+  isMarkedUntrusted(raw, "connector result")
+    ? raw
+    : markUntrusted(raw, n);
+const isSusp = (e: unknown) =>
+  e instanceof Error && e.name === "HeadlessToolSuspension";
+const isAbort = (e: unknown, s?: AbortSignal) =>
+  Boolean(s?.aborted) || (e instanceof Error && e.name === "AbortError");
+const errCode = (e: unknown, s?: AbortSignal) => {
+  const c = e && typeof e === "object" ? (e as { code?: unknown }).code : null;
+  return typeof c === "string"
+    ? c
+    : isAbort(e, s)
+      ? "ABORTED"
+      : "PI_RUNTIME_ERROR";
+};
+const refusalText = (e: unknown): string => {
+  if (Ref.isCorrectedError(e)) return e.steeringText;
+  if (typeof e === "object" && e !== null && "message" in e) {
+    const m = (e as { message?: unknown }).message;
+    if (typeof m === "string") return m;
+  }
+  return Adp.errText(e);
+};
 
 export function createDefaultChokepoint(o?: {
   beforeToolCall?: ToolChokepoint["beforeToolCall"];
@@ -120,16 +156,17 @@ export function createDefaultChokepoint(o?: {
     },
     async afterToolCall(r) {
       if (r.error !== undefined) {
-        const m = r.error instanceof Error ? r.error.message : String(r.error);
+        const m =
+          r.error instanceof Error
+            ? r.error.message
+            : Adp.formatToolExecutionResult(r.error);
         return {
-          content: capToolError(m),
+          content: capToolError(m || "Tool failed."),
           details: r.result?.details,
           isError: true,
         };
       }
-      let c = redactAll(r.result?.content ?? "");
-      if (r.dataTrust === "external-untrusted")
-        c = markUntrusted(c, r.toolName);
+      const c = wrapUntrusted(r.result?.content ?? "", r.dataTrust, r.toolName);
       const next = await o?.afterToolCall?.(r, c);
       return { content: next ?? c, details: r.result?.details, isError: false };
     },
@@ -143,23 +180,16 @@ export function sanitizePiMessageToolPairs(
   let pend = new Map<string, string>();
   const seen = new Set<string>();
   const flush = () => {
-    if (!pend.size) return;
-    const content = [
-      {
-        type: "text" as const,
-        text: "[Tool execution was interrupted before completing.]",
-      },
-    ];
-    for (const [toolCallId, toolName] of pend) {
+    const ts = Date.now();
+    for (const [id, name] of pend)
       out.push({
         role: "toolResult",
-        toolCallId,
-        toolName,
-        content,
+        toolCallId: id,
+        toolName: name,
+        content: INT_CONTENT,
         isError: true,
-        timestamp: Date.now(),
+        timestamp: ts,
       });
-    }
     pend = new Map();
     seen.clear();
   };
@@ -172,16 +202,16 @@ export function sanitizePiMessageToolPairs(
       continue;
     }
     flush();
+    if (
+      m.role === "assistant" &&
+      (m.stopReason === "aborted" || m.stopReason === "error")
+    )
+      continue;
     out.push(m);
-    if (m.role === "assistant" && Array.isArray(m.content)) {
-      pend = new Map();
-      seen.clear();
-      for (const b of m.content) {
-        if (b && typeof b === "object" && b.type === "toolCall" && b.id) {
+    if (m.role === "assistant" && Array.isArray(m.content))
+      for (const b of m.content)
+        if (b && typeof b === "object" && b.type === "toolCall" && b.id)
           pend.set(b.id, b.name || "tool");
-        }
-      }
-    }
   }
   flush();
   return out;
@@ -190,22 +220,27 @@ export function sanitizePiMessageToolPairs(
 export async function* runPiTurn(cfg: PiTurnConfig): AsyncIterable<TurnEvent> {
   ensurePiProvidersRegistered();
   const scope = cfg.scope ?? DEF_SCOPE;
+  const ac = new AbortController();
+  const onExt = () => ac.abort();
+  if (cfg.signal?.aborted) ac.abort();
+  else cfg.signal?.addEventListener("abort", onExt, { once: true });
+
   const q: TurnEvent[] = [];
   let done = false;
+  let fatal: unknown = null;
   let wake: (() => void) | undefined;
-  const kick = () => {
+  const push = (ev: TurnEvent) => {
+    q.push(ev);
     const fn = wake;
     wake = undefined;
     fn?.();
   };
-  const push = (ev: TurnEvent) => {
-    q.push(ev);
-    kick();
-  };
+  const rawErr = new Map<string, unknown>();
   const { tools, trust, refs } = Adp.assembleTurnTools({
     ...cfg,
     scope,
     emit: (name, value) => push({ type: "custom", name, value }),
+    onErr: (id, e) => rawErr.set(id, e),
   });
   const all = sanitizePiMessageToolPairs(cfg.messages);
   const last = all.at(-1);
@@ -218,6 +253,15 @@ export async function* runPiTurn(cfg: PiTurnConfig): AsyncIterable<TurnEvent> {
     : base;
 
   let agent!: PiCore.Agent;
+  const onSusp = (e: unknown, tc: { id: string; name: string }) => {
+    const h = cfg.onSuspension?.(e, { toolCallId: tc.id, toolName: tc.name });
+    if (h?.fatal !== false) {
+      fatal = e;
+      agent.abort();
+    }
+    return h?.content ?? "Tool execution suspended.";
+  };
+
   agent = new PiCore.Agent({
     initialState: {
       systemPrompt: cfg.systemPrompt,
@@ -230,79 +274,107 @@ export async function* runPiTurn(cfg: PiTurnConfig): AsyncIterable<TurnEvent> {
     streamFn,
     onPayload: Auth.omitDisabledThinking,
     getApiKey: () => cfg.getApiKey(),
-    beforeToolCall: async (ctx, sig) => {
+    beforeToolCall: async ({ toolCall: tc, args }, sig) => {
+      const signal = sig ?? ac.signal;
       try {
-        const signal = sig ?? cfg.signal ?? new AbortController().signal;
-        const toolName = ctx.toolCall.name;
         await cfg.chokepoint.beforeToolCall({
-          toolName,
-          toolRef: refs.get(toolName),
-          args: ctx.args,
+          toolName: tc.name,
+          toolRef: refs.get(tc.name),
+          args,
           scope,
           signal,
         });
         return undefined;
       } catch (e) {
+        if (isSusp(e)) return { block: true, reason: onSusp(e, tc) };
+        if (isAbort(e, signal)) {
+          fatal = e;
+          agent.abort();
+          return { block: true, reason: "Aborted" };
+        }
+        const reason = capToolError(refusalText(e));
         if (Ref.isRefusalError(e)) {
           const kind = Ref.getRefusalKind(e) ?? "denied";
-          push({
-            type: "tool_refused",
-            toolName: ctx.toolCall.name,
-            kind,
-            reason: e.message,
-          });
-          return { block: true, reason: e.message };
+          push({ type: "tool_refused", toolName: tc.name, kind, reason });
         }
-        const m = e instanceof Error ? e.message : String(e);
-        return { block: true, reason: capToolError(m) };
+        return { block: true, reason };
       }
     },
-    afterToolCall: async (ctx) => {
+    afterToolCall: async ({ toolCall: tc, result, isError, context }) => {
+      const thrown = rawErr.get(tc.id);
+      rawErr.delete(tc.id);
+      if (thrown !== undefined && isSusp(thrown)) {
+        const text = onSusp(thrown, tc);
+        const content: Pi.TextContent[] = [{ type: "text", text }];
+        return { content, details: { suspended: true }, isError: true };
+      }
+      if (thrown !== undefined && isAbort(thrown, ac.signal)) {
+        fatal = thrown;
+        agent.abort();
+        return { content: [{ type: "text", text: "Aborted" }], isError: true };
+      }
       const mutateActiveTools = (add: readonly PiCore.AgentTool[]) => {
         if (!add.length) return;
         const m = new Map(agent.state.tools.map((t) => [t.name, t]));
         for (const t of add) m.set(t.name, t);
         const next = [...m.values()];
         agent.state.tools = next;
-        ctx.context.tools = next;
+        context.tools = next;
       };
-      const raw = Adp.formatToolExecutionResult(ctx.result);
+      const dt = trust.get(tc.name) ?? "internal-trusted";
+      const raw = Adp.formatToolExecutionResult(result);
       const out = await cfg.chokepoint.afterToolCall({
-        toolName: ctx.toolCall.name,
-        dataTrust: trust.get(ctx.toolCall.name) ?? "internal-trusted",
-        ...(ctx.isError ? { error: raw } : {}),
-        result: { content: raw, details: ctx.result.details },
+        toolName: tc.name,
+        dataTrust: dt,
+        ...(isError ? { error: thrown ?? raw } : {}),
+        result: { content: raw, details: result.details },
         mutateActiveTools,
       });
-      const rest = ctx.result.content.filter((c) => c.type !== "text");
-      const content = [{ type: "text" as const, text: out.content }, ...rest];
-      const res: PiCore.AfterToolCallResult = {
-        content,
-        details: out.details ?? ctx.result.details,
-        isError: out.isError ?? ctx.isError,
-      };
-      if (ctx.result.terminate) res.terminate = true;
-      return res;
+      const finErr = out.isError ?? isError;
+      const text = finErr
+        ? capToolError(out.content)
+        : wrapUntrusted(out.content, dt, tc.name);
+      const rest = result.content.filter((c) => c.type !== "text");
+      const content = [{ type: "text" as const, text }, ...rest];
+      const details = out.details !== undefined ? out.details : result.details;
+      const term = result.terminate ? { terminate: true } : {};
+      return { content, details, isError: finErr, ...term };
     },
   });
   cfg.onAgent?.(agent);
   const onAbort = () => agent.abort();
-  if (cfg.signal?.aborted) agent.abort();
-  else cfg.signal?.addEventListener("abort", onAbort, { once: true });
-  const unsub = agent.subscribe((event) =>
-    push({ type: "agent_event", event }),
-  );
+  if (ac.signal.aborted) agent.abort();
+  else ac.signal.addEventListener("abort", onAbort, { once: true });
+  const unsub = agent.subscribe((e) => push({ type: "agent_event", event: e }));
+  const detach = () => {
+    unsub();
+    ac.signal.removeEventListener("abort", onAbort);
+    cfg.signal?.removeEventListener("abort", onExt);
+  };
+  const pushErr = (e: unknown) => {
+    const code = errCode(e, ac.signal);
+    push({ type: "error", message: Adp.errText(e), code, cause: e });
+  };
   const runP = (async () => {
     try {
-      if (cfg.signal?.aborted) return;
+      if (ac.signal.aborted) {
+        push({ type: "error", message: "Run aborted", code: "ABORTED" });
+        return;
+      }
       if (cont) await agent.continue();
       else if (last?.role === "user") await agent.prompt(last);
       else await agent.prompt("");
+      if (fatal !== null) pushErr(fatal);
+      else if (agent.state.errorMessage) {
+        const code = ac.signal.aborted ? "ABORTED" : "PI_RUNTIME_ERROR";
+        push({ type: "error", message: agent.state.errorMessage, code });
+      }
+    } catch (e) {
+      pushErr(e);
     } finally {
-      unsub();
-      cfg.signal?.removeEventListener("abort", onAbort);
+      detach();
       done = true;
-      kick();
+      push({ type: "done" });
     }
   })();
   try {
@@ -316,11 +388,11 @@ export async function* runPiTurn(cfg: PiTurnConfig): AsyncIterable<TurnEvent> {
         wake = r;
       });
     }
-    await runP;
   } finally {
+    ac.abort();
     agent.abort();
-    unsub();
-    cfg.signal?.removeEventListener("abort", onAbort);
+    detach();
+    await runP.catch(() => {});
   }
 }
 
