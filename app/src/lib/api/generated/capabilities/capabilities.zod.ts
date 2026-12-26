@@ -631,13 +631,13 @@ export const PreviewCapabilityChangesResponse = zod.object({
                     initiatorKind: zod
                       .string()
                       .describe(
-                        "What started it: person, deployment, routine, responsibility, memory or handoff. Read back as it was written, so an event from a later release may name another.",
+                        "What started it: person, deployment, routine, responsibility, memory, handoff or background_agent. Read back as it was written, so an event from a later release may name another.",
                       ),
                     initiatorId: zod
                       .string()
                       .nullable()
                       .describe(
-                        "Which routine, responsibility, memory or Bot started it. Null when a person or the deployment did.",
+                        "Which routine, responsibility, memory, Bot or background agent started it. Null when a person or the deployment did.",
                       ),
                     eventType: zod
                       .string()
