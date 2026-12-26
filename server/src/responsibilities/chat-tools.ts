@@ -15,8 +15,8 @@
  * goal, against that run.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
-import { currentApprovalContext } from "@openbot/toolkit/continuation";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
+import { currentApprovalContext } from "@openbot/toolkit/turn";
+import type { GrantedTool } from "../agents/granted-tool";
 import type { AuditInitiator } from "../audit";
 import type { ResponsibilityEngine } from "./engine";
 import { repeatingAsItBegins, responsibilityTools } from "./tools";

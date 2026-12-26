@@ -5,9 +5,11 @@
  * remains an acyclic leaf in the module graph. Structurally identical to their domain
  * counterparts (verified at compile time by `server/tests/db/schema-leaf.test.ts`).
  */
-import type { ApprovalContinuation } from "@openbot/toolkit/continuation";
-import type { HeadlessWaiting } from "@openbot/toolkit/headless-tools";
-import type { AuditInitiator } from "@openbot/toolkit/initiator";
+import type {
+  ApprovalContinuation,
+  AuditInitiator,
+  HeadlessWaiting,
+} from "@openbot/toolkit/turn";
 
 /* ------------------------------------------------------------------------------------------------
  * Approvals persisted column types

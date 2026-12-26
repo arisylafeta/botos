@@ -5,8 +5,8 @@ import {
   type ImageAspectRatio,
   type ImageResolution,
 } from "@openbot/shared/provider-registry";
-import type { GrantedTool, ToolExecution } from "@openbot/toolkit/granted-tool";
 import { brandOrgScope, defineTool, z } from "@openbot/toolkit/tool";
+import type { GrantedTool, ToolExecution } from "../../agents/granted-tool";
 import { sniffMimeType } from "../../channels/attachment-mime";
 import type { StoredAttachment } from "../../channels/attachment-parts";
 import {

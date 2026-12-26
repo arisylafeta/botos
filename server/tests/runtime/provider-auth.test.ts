@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { EventType, type RunAgentInput } from "@ag-ui/client";
 import type { Context, Model, OAuthCredentials } from "@mariozechner/pi-ai";
-import { lastValueFrom, toArray } from "rxjs";
+import {
+  AgUiEventType as EventType,
+  type AgUiRunInput as RunAgentInput,
+} from "@openbot/toolkit/turn";
 import {
   buildAgents,
   type RegisteredAgent,
@@ -19,6 +21,7 @@ import {
   resolvePiProviderAuth,
   streamGoogleOAuth,
 } from "../../src/runtime";
+import { collectStream } from "../support/stream";
 
 describe("Pi provider normalization & model parsing", () => {
   test("normalizes provider aliases", () => {
@@ -598,8 +601,8 @@ describe("Pi provider & OAuth credential resolution", () => {
         async (p) =>
           p === "google" ? { accessToken: "ya29.b1-e2e-token" } : null,
       );
-      const googleEvents = await lastValueFrom(
-        googleAgents["bot-1"]!.run(runInput).pipe(toArray()),
+      const googleEvents = await collectStream(
+        googleAgents["bot-1"]!.run(runInput),
       );
       expect(googleEvents.some((e) => e.type === EventType.RUN_FINISHED)).toBe(
         true,
@@ -616,9 +619,7 @@ describe("Pi provider & OAuth credential resolution", () => {
         { provider: "openrouter", defaultModel: "openai/gpt-4.1" },
         "sk-or-b1-key",
       );
-      const orEvents = await lastValueFrom(
-        orAgents["bot-1"]!.run(runInput).pipe(toArray()),
-      );
+      const orEvents = await collectStream(orAgents["bot-1"]!.run(runInput));
       expect(orEvents.some((e) => e.type === EventType.RUN_FINISHED)).toBe(
         true,
       );
@@ -654,9 +655,7 @@ describe("Pi provider & OAuth credential resolution", () => {
         async (p) =>
           p === "github-copilot" ? { accessToken: "gh-copilot-b1" } : null,
       );
-      const ghEvents = await lastValueFrom(
-        ghAgents["bot-1"]!.run(runInput).pipe(toArray()),
-      );
+      const ghEvents = await collectStream(ghAgents["bot-1"]!.run(runInput));
       expect(ghEvents.some((e) => e.type === EventType.RUN_FINISHED)).toBe(
         true,
       );
@@ -670,9 +669,7 @@ describe("Pi provider & OAuth credential resolution", () => {
         { provider: "opencode", defaultModel: "gpt-5.1-codex" },
         "oc-b1-key",
       );
-      const ocEvents = await lastValueFrom(
-        ocAgents["bot-1"]!.run(runInput).pipe(toArray()),
-      );
+      const ocEvents = await collectStream(ocAgents["bot-1"]!.run(runInput));
       expect(ocEvents.some((e) => e.type === EventType.RUN_FINISHED)).toBe(
         true,
       );
@@ -753,18 +750,16 @@ describe("Pi provider & OAuth credential resolution", () => {
         ],
       });
 
-      const events = await lastValueFrom(
-        agent
-          .run({
-            threadId: "t-m4",
-            runId: "r-m4",
-            messages: [{ id: "u-1", role: "user", content: "run ping" }],
-            tools: [],
-            context: [],
-            state: {},
-            forwardedProps: {},
-          })
-          .pipe(toArray()),
+      const events = await collectStream(
+        agent.run({
+          threadId: "t-m4",
+          runId: "r-m4",
+          messages: [{ id: "u-1", role: "user", content: "run ping" }],
+          tools: [],
+          context: [],
+          state: {},
+          forwardedProps: {},
+        }),
       );
       expect(events.some((e) => e.type === EventType.RUN_FINISHED)).toBe(true);
       expect(seenAuthHeaders).toHaveLength(2);
@@ -959,18 +954,16 @@ describe("Pi provider & OAuth credential resolution", () => {
         return stream;
       },
     });
-    const events = await lastValueFrom(
-      agent
-        .run({
-          threadId: "t-m6",
-          runId: "r-m6",
-          messages: [{ id: "m-1", role: "user", content: "think hard" }],
-          tools: [],
-          context: [],
-          state: {},
-          forwardedProps: {},
-        })
-        .pipe(toArray()),
+    const events = await collectStream(
+      agent.run({
+        threadId: "t-m6",
+        runId: "r-m6",
+        messages: [{ id: "m-1", role: "user", content: "think hard" }],
+        tools: [],
+        context: [],
+        state: {},
+        forwardedProps: {},
+      }),
     );
     expect(events.some((e) => e.type === EventType.RUN_FINISHED)).toBe(true);
     expect(seenReasoning).toBe("xhigh");

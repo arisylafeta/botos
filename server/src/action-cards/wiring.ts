@@ -4,7 +4,7 @@ import {
   resolveCardArchetype,
 } from "@openbot/shared/action-card";
 import { sanitizeRunError } from "@openbot/shared/run-error";
-import type { TurnRunner } from "@openbot/toolkit/turn-types";
+import type { TurnRunner } from "@openbot/toolkit/turn";
 import type { ApprovalRecord } from "../approvals/types";
 import { PERSON_INITIATOR } from "../audit";
 import type { ActionCardEventHub } from "./events";

@@ -175,6 +175,7 @@ function frameLetGo(stream: StreamData) {
 
 export function startHttpServer(deps: {
   port: number;
+  hostname?: string;
   config: DeploymentConfig;
   resolveRequestActor: (
     request: Request,
@@ -190,6 +191,7 @@ export function startHttpServer(deps: {
 }): { stop(closeActiveConnections?: boolean): Promise<void> } {
   const {
     port,
+    hostname,
     config,
     resolveRequestActor,
     agentProfileStore,
@@ -234,6 +236,7 @@ export function startHttpServer(deps: {
   // Answered so a test can stop the server it started; the deployment keeps it for its whole life.
   return serve<SocketData>({
     port,
+    ...(hostname ? { hostname } : {}),
     async fetch(request, server) {
       const url = new URL(request.url);
       /*

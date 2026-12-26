@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { EventType } from "@ag-ui/client";
 import { REQUEST_APP_CONNECT_TOOL } from "@openbot/shared/connect-prompt";
 import { MODEL_TOOL_LIMIT } from "@openbot/shared/model-tool-limit";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
-import { lastValueFrom, toArray } from "rxjs";
+import { AgUiEventType as EventType } from "@openbot/toolkit/turn";
 import { z } from "zod";
 import {
   buildAgents,
   extractToolBudgetQuery,
   fitTurnTools,
 } from "../../src/agent-builder";
+import type { GrantedTool } from "../../src/agents/granted-tool";
+import { collectStream } from "../support/stream";
 
 function makeAppTool(
   server: string,
@@ -234,7 +234,7 @@ describe("tool-budget guard (B4: fitToolLimit wired in agent-builder & pi-agent)
         async () => manyTools,
       );
 
-      const events = await lastValueFrom(
+      const events = await collectStream(
         agents["bot-budget"]!.run({
           threadId: "t-budget",
           runId: "r-budget",
@@ -273,7 +273,7 @@ describe("tool-budget guard (B4: fitToolLimit wired in agent-builder & pi-agent)
           context: [],
           state: {},
           forwardedProps: {},
-        }).pipe(toArray()),
+        }),
       );
 
       expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);

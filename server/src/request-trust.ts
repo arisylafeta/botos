@@ -4,7 +4,11 @@ import {
 } from "@openbot/shared/recorder-extension";
 import { isAddressLiteral, isLoopbackHost } from "@openbot/shared/this-machine";
 import type { Context, MiddlewareHandler } from "hono";
-import type { DeploymentConfig, SingleUserAccess } from "./config";
+import type {
+  OwnOriginConfig,
+  SingleUserAccess,
+  TrustOriginConfig,
+} from "./security/trust-types";
 
 /**
  * Which requests this server trusts, before any route asks who is calling.
@@ -74,7 +78,7 @@ export const SINGLE_USER_MACHINE_REFUSAL =
  * extras, the same list `/api/recorder/connections` admits, in both spellings Chrome and Edge use.
  */
 export function trustedOrigin(
-  config: Pick<DeploymentConfig, "browserOrigins" | "recorder">,
+  config: TrustOriginConfig,
 ): (origin: string) => boolean {
   const origins = new Set(config.browserOrigins);
   const extensions = recorderExtensionIds({
@@ -89,7 +93,7 @@ export function trustedOrigin(
  * nothing otherwise, so the runtime sets no CORS headers and the browser keeps its answer from the page.
  */
 export function corsOrigin(
-  config: Pick<DeploymentConfig, "browserOrigins" | "recorder">,
+  config: TrustOriginConfig,
 ): (origin: string) => string | null {
   const trusted = trustedOrigin(config);
   return (origin) => (trusted(origin) ? origin : null);
@@ -152,7 +156,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * and the runtime reads the raw one. A route is exempt only when both name it.
  */
 export function createOriginGuard(
-  config: Pick<DeploymentConfig, "browserOrigins" | "recorder">,
+  config: TrustOriginConfig,
 ): MiddlewareHandler {
   const trusted = trustedOrigin(config);
   return async (context, next) => {
@@ -280,7 +284,7 @@ export function createSingleUserGate(
 export function ownOriginOnThisMachine(
   request: Request,
   caller: NetworkCaller | undefined,
-  config: Pick<DeploymentConfig, "singleUser" | "singleUserAccess">,
+  config: OwnOriginConfig,
 ): string | null {
   if (!caller?.address || !isLoopbackHost(caller.address)) return null;
   if (

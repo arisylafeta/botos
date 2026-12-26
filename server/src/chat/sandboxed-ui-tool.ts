@@ -1,6 +1,6 @@
 import { NOT_SHOWN, NOT_SHOWN_TAIL } from "@openbot/shared/component-markers";
-import type { HeadlessTool } from "@openbot/toolkit/headless-tools";
 import { z } from "zod";
+import type { HeadlessTool } from "./headless-tools";
 
 const MAX_SANDBOXED_UI_BYTES = 64 * 1024;
 const RENDERED_CONFIRMATION = "The interactive UI widget is rendered in chat.";

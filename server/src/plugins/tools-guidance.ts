@@ -4,7 +4,7 @@ import {
   SHOW_APP_ACCESS_TOOL,
 } from "@openbot/shared/connect-prompt";
 import { RESEARCH_TOOLS, type ResearchRole } from "@openbot/shared/research";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
+import type { GrantedTool } from "../agents/granted-tool";
 import { SEARCH_TOOLS, systemOf } from "../agents/tool-search";
 import { currentEdition } from "../edition";
 import type { AppAccess, AppAccessState } from "./app-access";

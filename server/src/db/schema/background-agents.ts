@@ -17,7 +17,7 @@ import type {
   SessionStatus,
   WorktreeState,
 } from "@openbot/shared/background-agents";
-import type { AuditInitiator } from "@openbot/toolkit/initiator";
+import type { AuditInitiator } from "@openbot/toolkit/turn";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,

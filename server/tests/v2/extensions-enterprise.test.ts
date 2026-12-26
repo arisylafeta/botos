@@ -1,11 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
-  AskAuditEventsResponse,
-  AskWhatIfResponse,
-  CheckReviewerGuidanceResponse,
-  CheckWhatIfResponse,
+  AssignTeamBotResponse,
   CreateIdentityProviderResponse,
-  ExplainAuditEventResponse,
   GetAuditEventVocabularyResponse,
   GetReviewerGuidanceReplaySampleResponse,
   GetReviewerGuidanceResponse,
@@ -15,10 +11,7 @@ import {
   ListIdentityProvidersResponse,
   ListTeamBotsResponse,
   ListTeamsResponse,
-  AssignTeamBotResponse,
   PublishTeamBotResponse,
-  ReplaceReviewerGuidanceResponse,
-  ReplayReviewerGuidanceResponse,
 } from "../../../app/src/lib/api/generated/index.zod";
 import {
   ADMIN,
@@ -460,7 +453,7 @@ describe("API v2 enterprise routes — unconfigured fallbacks", () => {
 });
 
 describe("API v2 enterprise routes — V2→V1 delegation", () => {
-  test("audit trail list, export, vocabulary and ask delegate to v1", async () => {
+  test("audit trail list and export delegate to v1; removed audit-ask tombstones fall back cleanly", async () => {
     const { call, calls } = createDelegationHarness();
 
     const list = await expectSchema<{
@@ -484,20 +477,16 @@ describe("API v2 enterprise routes — V2→V1 delegation", () => {
       await call("GET", "/audit-events/vocabulary"),
       GetAuditEventVocabularyResponse,
     );
-    expect(vocab.bots[0]?.id).toBe("bot-1");
+    expect(vocab.bots).toEqual([]);
 
-    const ask = await expectSchema<{
-      answerable: string;
-      filters: { bot?: string };
-    }>(
+    await assertProblem(
       await call("POST", "/audit-events/ask", {
         question: "What did Research Bot do?",
         timeZone: "UTC",
       }),
-      AskAuditEventsResponse,
+      503,
+      "audit_ask_not_configured",
     );
-    expect(ask.answerable).toBe("yes");
-    expect(ask.filters.bot).toBe("bot-1");
   });
 
   test("identity providers list, register (OIDC + SAML without leaking secrets) and delete delegate to v1", async () => {
@@ -587,49 +576,41 @@ describe("API v2 enterprise routes — V2→V1 delegation", () => {
     });
   });
 
-  test("reviewer guidance read, check, save, delete and replay delegate to v1", async () => {
-    const { call, calls } = createDelegationHarness();
-
-    const current = await expectSchema<{ guidance: string | null }>(
-      await call("GET", "/reviewer-guidance"),
-      GetReviewerGuidanceResponse,
-    );
-    expect(current.guidance).toBe("Ask before deleting deals.");
-
-    const checked = await expectSchema<{ check: { ok: boolean } }>(
+  test("retired reviewer guidance routes return 410 gone problems", async () => {
+    const { call } = createDelegationHarness();
+    await assertProblem(await call("GET", "/reviewer-guidance"), 410, "gone");
+    await assertProblem(
       await call("POST", "/reviewer-guidance/check", {
         text: "Ask before deleting deals.",
       }),
-      CheckReviewerGuidanceResponse,
+      410,
+      "gone",
     );
-    expect(checked.check.ok).toBe(true);
-
-    const saved = await expectSchema<{ guidance: string }>(
+    await assertProblem(
       await call("PUT", "/reviewer-guidance", {
         text: "Ask before deleting any deal.",
       }),
-      ReplaceReviewerGuidanceResponse,
+      410,
+      "gone",
     );
-    expect(saved.guidance).toBe("Ask before deleting any deal.");
-
-    const sample = await expectSchema<{ calls: number }>(
+    await assertProblem(
       await call("GET", "/reviewer-guidance/replay?limit=10"),
-      GetReviewerGuidanceReplaySampleResponse,
+      410,
+      "gone",
     );
-    expect(sample.calls).toBe(0);
-
-    const replay = await expectSchema<{ sample: number }>(
+    await assertProblem(
       await call("POST", "/reviewer-guidance/replay", {
         text: "Ask before deleting deals.",
         limit: 5,
       }),
-      ReplayReviewerGuidanceResponse,
+      410,
+      "gone",
     );
-    expect(replay.sample).toBe(0);
-
-    const removed = await call("DELETE", "/reviewer-guidance");
-    expect(removed.status).toBe(204);
-    expect(calls).toContain("guidance.set:null");
+    await assertProblem(
+      await call("DELETE", "/reviewer-guidance"),
+      410,
+      "gone",
+    );
   });
 
   test("team bots list, get, publish, assign, unassign, consent, clear and unpublish delegate to v1", async () => {
@@ -706,33 +687,24 @@ describe("API v2 enterprise routes — V2→V1 delegation", () => {
     expect(calls).toContain(`teamBots.unpublish:${ADMIN.id}:bot-1`);
   });
 
-  test("what-if vocabulary, ask, check and explain delegate to v1", async () => {
+  test("removed what-if tombstone routes return schema-valid empty fallback and 503/404 problems", async () => {
     const { call } = createDelegationHarness();
 
     const vocab = await expectSchema<{
       bots: { id: string }[];
       teams?: unknown[];
     }>(await call("GET", "/what-if/vocabulary"), GetWhatIfVocabularyResponse);
-    expect(vocab.bots[0]?.id).toBe("bot-1");
-    expect(vocab.teams).toEqual([]);
+    expect(vocab.bots).toEqual([]);
 
-    const ask = await expectSchema<{
-      understood: string;
-      action?: { bot: string; app: string; tool: string };
-    }>(
+    await assertProblem(
       await call("POST", "/what-if/ask", {
         question: "Can Research Bot list emails in Gmail?",
       }),
-      AskWhatIfResponse,
+      503,
+      "what_if_not_configured",
     );
-    expect(ask.understood).toBe("yes");
-    if (ask.understood === "yes") {
-      expect(ask.action?.tool).toBe("list_emails");
-    }
 
-    const check = await expectSchema<{
-      result: { outcome: string };
-    }>(
+    await assertProblem(
       await call("POST", "/what-if/check", {
         action: {
           bot: "bot-1",
@@ -749,19 +721,15 @@ describe("API v2 enterprise routes — V2→V1 delegation", () => {
           file: "",
         },
       }),
-      CheckWhatIfResponse,
+      503,
+      "what_if_not_configured",
     );
-    expect(check.result.outcome).toBeDefined();
 
-    const explained = await expectSchema<{
-      recorded: { outcome: string };
-    }>(
+    await assertProblem(
       await call("GET", `/what-if/explanations/${SAMPLE_EVENT_ID}`),
-      ExplainAuditEventResponse,
+      404,
+      "audit_event_not_found",
     );
-    expect(explained.recorded.outcome).toBe("allowed");
-
-    // Also verify missing audit event maps to 404 audit_event_not_found.
     await assertProblem(
       await call("GET", "/what-if/explanations/missing-id"),
       404,

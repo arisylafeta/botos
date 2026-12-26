@@ -1,4 +1,4 @@
-import type { HeadlessWaiting } from "@openbot/toolkit/headless-tools";
+import type { HeadlessWaiting } from "@openbot/toolkit/turn";
 import {
   boolean,
   index,

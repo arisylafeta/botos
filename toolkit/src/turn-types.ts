@@ -1,4 +1,12 @@
-import type { Message } from "@ag-ui/client";
+import type { AgUiMessage as Message } from "./stream";
+
+/** Durable wait metadata carried across headless turns and persisted in JSONB. */
+export type HeadlessWaiting = {
+  kind: string;
+  requestId?: string;
+  [key: string]: unknown;
+};
+
 import type { ApprovalContinuation } from "./continuation";
 import type { AuditInitiator } from "./initiator";
 

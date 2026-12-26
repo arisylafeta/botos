@@ -1,14 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
-  type AbstractAgent,
-  type BaseEvent,
-  EventType,
-  type Message,
-  type RunAgentInput,
-} from "@ag-ui/client";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
-import { EmptyTurnError } from "@openbot/toolkit/turn-types";
-import { from } from "rxjs";
+  type AgUiAbstractAgent as AbstractAgent,
+  type AgUiBaseEvent as BaseEvent,
+  EmptyTurnError,
+  AgUiEventType as EventType,
+  type AgUiMessage as Message,
+  type AgUiRunInput as RunAgentInput,
+} from "@openbot/toolkit/turn";
+import { HeadlessToolSuspension } from "../../src/chat/headless-tools";
 import { createChatTurnRunner } from "../../src/chat/headless-turn";
 import { type ChatStore, RunAlreadyActiveError } from "../../src/chat/store";
 import { InMemoryRunHub } from "../../src/chat/stream-bus";
@@ -17,6 +16,7 @@ import type {
   ChannelRunRecord,
   RunContext,
 } from "../../src/chat/types";
+import { from } from "../support/stream";
 
 function createFakeChatStore() {
   const messages: ChannelMessageRecord[] = [];
@@ -81,7 +81,7 @@ function createFakeChatStore() {
     },
     finishRunCas: async (runId, terminalStatus, error) => {
       const existing = runs.get(runId);
-      if (!existing || existing.status !== "running") return null;
+      if (existing?.status !== "running") return null;
       const updated: ChannelRunRecord = {
         ...existing,
         status: terminalStatus,

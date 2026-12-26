@@ -1,12 +1,14 @@
 import {
-  type AbstractAgent,
-  type BaseEvent,
-  Middleware,
-  type RunAgentInput,
-} from "@ag-ui/client";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
-import { defer, from, type Observable, switchMap } from "rxjs";
+  type AgUiAbstractAgent as AbstractAgent,
+  type AgUiEventStream,
+  type AgUiSubscription,
+  type AgUiBaseEvent as BaseEvent,
+  createEventStream,
+  AgUiMiddleware as Middleware,
+  type AgUiRunInput as RunAgentInput,
+} from "@openbot/toolkit/turn";
 import { z } from "zod";
+import type { GrantedTool } from "../agents/granted-tool";
 import { type Edition, editionHasMemory } from "../edition";
 import { MEMORY_TOOLS_SERVER } from "../plugins/plugin-store/model";
 import {
@@ -35,37 +37,47 @@ export class PersonalMemoryMiddleware extends Middleware {
   ) {
     super();
   }
-  run(input: RunAgentInput, next: AbstractAgent): Observable<BaseEvent> {
-    return defer(() => from(this.load(this.botId))).pipe(
-      switchMap((content) =>
-        this.runNext(
-          {
-            ...input,
-            messages: [
-              ...(content
-                ? [
-                    {
-                      id: "openbot:personal-memory",
-                      role: "system" as const,
-                      content,
-                    },
-                  ]
-                : []),
-              ...input.messages.filter(
-                (message) => message.id !== "openbot:personal-memory",
+  run(input: RunAgentInput, next: AbstractAgent): AgUiEventStream<BaseEvent> {
+    return createEventStream<BaseEvent>((observer) => {
+      let inner: AgUiSubscription | undefined;
+      void this.load(this.botId).then(
+        (content) => {
+          if (observer.closed) return;
+          inner = this.runNext(
+            {
+              ...input,
+              messages: [
+                ...(content
+                  ? [
+                      {
+                        id: "openbot:personal-memory",
+                        role: "system" as const,
+                        content,
+                      },
+                    ]
+                  : []),
+                ...input.messages.filter(
+                  (message) => message.id !== "openbot:personal-memory",
+                ),
+              ],
+              // Inject ONCE in `messages` above; strip any stale duplicate entries from `context`.
+              context: input.context.filter(
+                (entry) =>
+                  entry.description !== "Supabots personal memory" &&
+                  entry.description !== "OpenBot personal memory",
               ),
-            ],
-            // Inject ONCE in `messages` above; strip any stale duplicate entries from `context`.
-            context: input.context.filter(
-              (entry) =>
-                entry.description !== "Supabots personal memory" &&
-                entry.description !== "OpenBot personal memory",
-            ),
-          },
-          next,
-        ),
-      ),
-    );
+            },
+            next,
+          ).subscribe({
+            next: (event) => observer.next?.(event),
+            error: (err) => observer.error?.(err),
+            complete: () => observer.complete?.(),
+          });
+        },
+        (err) => observer.error?.(err),
+      );
+      return () => inner?.unsubscribe();
+    });
   }
 }
 type MemoryToolOptions = {

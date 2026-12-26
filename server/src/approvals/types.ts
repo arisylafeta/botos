@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { RunAgentInputSchema } from "@ag-ui/core/schemas";
+import type { AgUiMessage, ApprovalContinuation } from "@openbot/toolkit/turn";
 import {
-  type ApprovalContinuation,
+  AgUiRunInputSchema,
   currentApprovalContext,
   withApprovalContext,
-} from "@openbot/toolkit/continuation";
+} from "@openbot/toolkit/turn";
 import type { AuditInitiator } from "../audit";
 import { cutAtCodeUnits } from "../channels/text";
 import type {
@@ -257,7 +257,7 @@ export function parseApprovalContinuation(v: unknown): ApprovalContinuation {
     throw new ApprovalRefusedError(
       "The interrupted tool identity is unavailable.",
     );
-  const p = RunAgentInputSchema.safeParse({ ...i, tools: [] });
+  const p = AgUiRunInputSchema.safeParse({ ...i, tools: [] });
   if (!p.success)
     throw new ApprovalRefusedError("The interrupted conversation is invalid.");
   const { runId, threadId, messages, state, context, forwardedProps } = p.data;
@@ -267,7 +267,7 @@ export function parseApprovalContinuation(v: unknown): ApprovalContinuation {
     toolCallId: i.toolCallId,
     toolName: i.toolName,
     args: i.args,
-    messages,
+    messages: messages as AgUiMessage[],
     state,
     context,
     forwardedProps,

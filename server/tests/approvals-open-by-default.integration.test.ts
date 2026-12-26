@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { offersStandingRule } from "@openbot/shared/standing-rule";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { createApprovalService } from "../src/approvals/service";
 import { createApprovalStore } from "../src/approvals/store";
@@ -9,6 +8,7 @@ import {
   type ApprovalCandidate,
   withApprovalContext,
 } from "../src/approvals/types";
+import { HeadlessToolSuspension } from "../src/chat/headless-tools";
 import { createDatabase } from "../src/db/client";
 import {
   approvalConversationGrants,

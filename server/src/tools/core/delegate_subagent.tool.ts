@@ -3,12 +3,12 @@ import type * as PiCore from "@mariozechner/pi-agent-core";
 import * as Pi from "@mariozechner/pi-ai";
 import type * as Dock from "@openbot/shared/bot-dock";
 import { redactSecrets, sanitizeRunError } from "@openbot/shared/run-error";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import {
   brandOrgScope,
   defineTool,
   type ToolContext,
 } from "@openbot/toolkit/tool";
+import { HeadlessToolSuspension } from "../../chat/headless-tools";
 import * as Turn from "../../runtime/pi-turn";
 import * as P from "./subagent-policy";
 import { DELEGATE_SUBAGENT_TOOL } from "./subagent-policy";

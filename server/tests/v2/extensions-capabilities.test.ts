@@ -382,11 +382,11 @@ describe("API v2 Capabilities — permission switches", () => {
     expect(body.problems).toEqual([{ row: 0 }]);
   });
 
-  test("translate without enterprise controls is a 503 problem, never a 404", async () => {
+  test("retired translate route returns 410 gone problem, never a 404", async () => {
     const { call } = createExtensionHarness();
     await assertProblem(
       await call("POST", "/capabilities/translate", { text: "x" }),
-      503,
+      410,
     );
   });
 

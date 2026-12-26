@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
-import type { TurnRunner } from "@openbot/toolkit/turn-types";
+import type { TurnRunner } from "@openbot/toolkit/turn";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import {
   type AuditInitiator,
@@ -9,6 +7,7 @@ import {
   recordAuditEvent,
 } from "../audit";
 import type { AgentChannel } from "../channels/routes";
+import { HeadlessToolSuspension } from "../chat/headless-tools";
 import type { Database } from "../db/client";
 import { workItems } from "../db/schema/work";
 import {
@@ -18,6 +17,7 @@ import {
   WAKE_UP_MIN_DELAY_MS,
 } from "../tools/bots/wake_up.tool";
 import type { WorkQueue } from "../work/queue";
+import type { GrantedTool } from "./granted-tool";
 import { BotPausedError } from "./lifecycle";
 import type { AgentActor } from "./profile-types";
 

@@ -1,4 +1,4 @@
-import type { AuditInitiator } from "@openbot/toolkit/initiator";
+import type { AuditInitiator } from "@openbot/toolkit/turn";
 
 /**
  * Canonical audit event taxonomy, initiator vocabulary, and read/write wire contracts.

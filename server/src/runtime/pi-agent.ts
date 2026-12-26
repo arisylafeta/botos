@@ -1,46 +1,50 @@
-import * as Ag from "@ag-ui/client";
+import {
+  AgUiAbstractAgent,
+  type AgUiAgentConfig,
+  type AgUiBaseEvent,
+  type AgUiEventStream,
+  AgUiEventType,
+  type AgUiMessage,
+  type AgUiRunInput,
+  type AgUiTool,
+  createEventStream,
+  type StreamSubscribeFn,
+} from "@openbot/toolkit/turn";
 import * as C from "./agui-compat";
 import type { PiRuntimeTool } from "./pi-turn";
 
 export * from "./pi-turn";
 
-export type AgUiAgent = Ag.AbstractAgent;
-export const AgUiAbstractAgent = Ag.AbstractAgent;
-export const AgUiEventType = Ag.EventType;
-export type AgUiBaseEvent = Ag.BaseEvent;
-export type AgUiRunInput = Ag.RunAgentInput;
-export type AgUiMessage = Ag.Message;
-export type AgUiRunStream = ReturnType<Ag.AbstractAgent["run"]>;
-type RunStream = AgUiRunStream;
+export type AgUiAgent = AgUiAbstractAgent;
+export type { AgUiBaseEvent, AgUiMessage, AgUiRunInput };
+export { AgUiAbstractAgent, AgUiEventType };
+export type AgUiRunStream = AgUiEventStream<AgUiBaseEvent>;
 export type PiAgUiAgentHooks = C.AgHooks<
-  Ag.Message,
-  Ag.RunAgentInput,
-  RunStream
+  AgUiMessage,
+  AgUiRunInput,
+  AgUiRunStream
 >;
-export type PiAgUiAgentOptions = Ag.AgentConfig &
+export type PiAgUiAgentOptions = AgUiAgentConfig &
   Omit<C.AgRunOpts, "hooks"> & { hooks?: PiAgUiAgentHooks };
 
-const SHELL = Ag.transformHttpEventStream(
-  Ag.runHttpRequest(() => Promise.resolve(new Response(null))),
-);
-const asTool = (tool: Ag.Tool) => ({
+const asTool = (tool: AgUiTool) => ({
   name: tool.name,
   description: tool.description,
   parameters: tool.parameters,
 });
 
-/** Emits AG-UI events on an RxJS-compatible stream without callers importing `rxjs` or `@ag-ui/client`. */
+/** Emits AG-UI events on a native zero-RxJS stream. */
 export const createAgUiEventStream = (
-  subscribeFn: C.StreamSubscribeFn<Ag.BaseEvent>,
-): RunStream => C.proxyStream<RunStream, Ag.BaseEvent>(SHELL, subscribeFn);
+  subscribeFn: StreamSubscribeFn<AgUiBaseEvent>,
+): AgUiRunStream => createEventStream<AgUiBaseEvent>(subscribeFn);
 
-export const createAgUiErrorStream = (message: string): RunStream =>
+export const createAgUiErrorStream = (message: string): AgUiRunStream =>
   createAgUiEventStream((obs) => {
-    obs.next?.({ type: Ag.EventType.RUN_ERROR, message });
+    obs.next?.({ type: AgUiEventType.RUN_ERROR, message });
     obs.complete?.();
   });
 
-export class PiAgUiAgent extends Ag.AbstractAgent {
+export class PiAgUiAgent extends AgUiAbstractAgent {
   private readonly options: PiAgUiAgentOptions;
   private readonly host = C.newHost();
   constructor(options: PiAgUiAgentOptions = {}) {
@@ -64,14 +68,8 @@ export class PiAgUiAgent extends Ag.AbstractAgent {
   override clone(): PiAgUiAgent {
     return C.copyMw(this, new PiAgUiAgent(C.cloneOpts(this, this.options)));
   }
-  override run(input: Ag.RunAgentInput): RunStream {
-    const raw = C.runStream<RunStream, Ag.BaseEvent>(
-      SHELL,
-      this.options,
-      input,
-      this.host,
-      asTool,
-    );
+  override run(input: AgUiRunInput): AgUiRunStream {
+    const raw = C.runStream(this.options, input, this.host, asTool);
     return this.options.hooks?.observe?.(raw) ?? raw;
   }
 }

@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { AbstractAgent, EventType, type Message } from "@ag-ui/client";
+import {
+  AgUiAbstractAgent as AbstractAgent,
+  AgUiEventType as EventType,
+  type AgUiMessage as Message,
+} from "@openbot/toolkit/turn";
 import { eq, sql } from "drizzle-orm";
-import { of } from "rxjs";
 import { createChatTurnRunner } from "../../src/chat/headless-turn";
 import { toThreadMessages } from "../../src/chat/pause-tools";
 import { runChannelTurn } from "../../src/chat/runner";
@@ -20,6 +23,7 @@ import {
   users,
 } from "../../src/db/schema/core";
 import { TEST_POOL, testDatabaseUrl } from "../support/database";
+import { of } from "../support/stream";
 
 const database = createDatabase(testDatabaseUrl(), TEST_POOL);
 const store = createChatStore(database);

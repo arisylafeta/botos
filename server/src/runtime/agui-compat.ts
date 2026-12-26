@@ -1,7 +1,14 @@
-import type * as Ag from "@ag-ui/core";
 import type * as PiCore from "@mariozechner/pi-agent-core";
 import type * as Pi from "@mariozechner/pi-ai";
-import { sanitizeSeededHistory } from "@openbot/toolkit/history-sanitize";
+import {
+  type AgUiBaseEvent,
+  type AgUiEventStream,
+  type AgUiMessage,
+  type AgUiRunInput,
+  type AgUiTool,
+  createEventStream,
+  sanitizeSeededHistory,
+} from "@openbot/toolkit/turn";
 import { agMessagesToPi, getAgMessageText } from "./agui-messages";
 import * as T from "./pi-turn";
 import type * as Auth from "./provider-auth";
@@ -9,8 +16,8 @@ import { formatToolExecutionResult } from "./tool-adapter";
 import type { ToolLoadout } from "./tool-loadout";
 
 type R = Record<string, unknown>;
-type Msg = Ag.Message;
-type Inp = Ag.RunAgentInput & { resume?: Array<{ interruptId: string }> };
+type Msg = AgUiMessage;
+type Inp = AgUiRunInput;
 type RT = T.PiRuntimeTool;
 type AuthFn = (
   i: Auth.PiProviderAuthInput,
@@ -42,13 +49,6 @@ export interface AgHost {
   unconsumedSteers: string[];
   yielded: boolean;
 }
-type Sub<E> = {
-  closed?: boolean;
-  next?: (e: E) => void;
-  error?: (e: unknown) => void;
-  complete?: () => void;
-  add?: (t: unknown) => void;
-};
 type Tc = { id?: string; name?: string; s: boolean; a: boolean; e: boolean };
 
 export const newHost = (): AgHost => ({ unconsumedSteers: [], yielded: false });
@@ -102,79 +102,15 @@ export const copyMw = <A extends object>(src: object, dst: A): A => {
   return dst;
 };
 
-export type StreamSubscribeFn<E> =
-  | ((obs: Sub<E>) => () => void)
-  | ((obs: Sub<E>) => void);
-
-export function proxyStream<S extends object, E>(
-  shell: S,
-  subscribeFn: StreamSubscribeFn<E>,
-): S {
-  return new Proxy(shell, {
-    get(target, prop) {
-      if (prop !== "subscribe") return Reflect.get(target, prop);
-      return (
-        obs?: Sub<E> | ((e: E) => void),
-        err?: (e: unknown) => void,
-        comp?: () => void,
-      ) => {
-        const obsObj =
-          obs && typeof obs === "object" ? (obs as Sub<E>) : undefined;
-        const s: Sub<E> =
-          typeof obs === "function"
-            ? { next: obs, error: err, complete: comp }
-            : (obsObj ?? {});
-        let closed = false;
-        let td: (() => void) | undefined;
-        const unsub = {
-          get closed() {
-            return closed;
-          },
-          unsubscribe() {
-            if (closed) return;
-            closed = true;
-            td?.();
-          },
-        };
-        obsObj?.add?.(unsub);
-        const res = subscribeFn({
-          get closed() {
-            return closed || Boolean(obsObj?.closed);
-          },
-          next: (v) => {
-            if (closed) return;
-            s.next?.(v);
-            if (obsObj?.closed) unsub.unsubscribe();
-          },
-          error: (e) => {
-            if (closed) return;
-            closed = true;
-            s.error?.(e);
-          },
-          complete: () => {
-            if (closed) return;
-            closed = true;
-            s.complete?.();
-          },
-        });
-        td = typeof res === "function" ? res : undefined;
-        if (closed) td?.();
-        return unsub;
-      };
-    },
-  });
-}
-
-export function runStream<S extends object, E>(
-  shell: S,
+export function runStream(
   rawOpts: object,
   rawInput: Inp,
   host: AgHost,
-  mapTool: (t: Ag.Tool) => T.ClientToolDef,
-): S {
+  mapTool: (t: AgUiTool) => T.ClientToolDef,
+): AgUiEventStream<AgUiBaseEvent> {
   const opts = rawOpts as AgRunOpts;
   const tools = rawInput.tools?.map(mapTool);
-  return proxyStream<S, E>(shell, (s) => {
+  return createEventStream<AgUiBaseEvent>((s) => {
     const ac = new AbortController();
     let local: PiCore.Agent | undefined;
     host.activeAbort = ac;
@@ -191,7 +127,7 @@ export function runStream<S extends object, E>(
       if (a) host.activeAgent = a;
       else if (host.activeAgent === local) host.activeAgent = undefined;
     };
-    const emit = (ev: R) => s.next?.(ev as E);
+    const emit = (ev: R) => s.next?.(ev as AgUiBaseEvent);
     void runTurn(opts, rawInput, tools, emit, ac.signal, setA, host).finally(
       () => {
         opts.signal?.removeEventListener("abort", stop);

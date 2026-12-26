@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import { z } from "zod";
+import type { GrantedTool } from "../src/agents/granted-tool";
 import type { ApprovalRecord } from "../src/approvals/types";
 import { repeatOf } from "../src/proactive/engine";
 import { pingText } from "../src/proactive/ping";

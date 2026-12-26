@@ -1,6 +1,6 @@
 import { untitledLine } from "@openbot/shared/conversation-title";
-import type { HeadlessWaiting } from "@openbot/toolkit/headless-tools";
 import { oneLine } from "../channels/text";
+import type { HeadlessWaiting } from "../chat/headless-tools";
 import type { Database } from "../db/client";
 import type { routines } from "../db/schema";
 import { nextOccurrence, ScheduleRefusedError } from "./schedule";

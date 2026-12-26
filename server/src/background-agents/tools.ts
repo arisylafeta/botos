@@ -1,4 +1,4 @@
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
+import type { GrantedTool } from "../agents/granted-tool";
 import type { BackgroundAgentRow } from "../db/schema";
 import type { BgSessionSummaryDto } from "./runtime/types";
 import { executeDispatchAction } from "./tools/dispatch-action";

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { Message, RunAgentInput } from "@ag-ui/client";
 import type { AuditInitiator } from "./initiator";
+import type { AgUiMessage, AgUiRunInput } from "./stream";
 
 /**
  * Everything needed to pick a turn up again at the tool call it stopped on, once a person has
@@ -12,9 +12,9 @@ export type ApprovalContinuation = {
   toolCallId: string;
   toolName: string;
   args: unknown;
-  messages: Message[];
+  messages: AgUiMessage[];
   state: unknown;
-  context: RunAgentInput["context"];
+  context: AgUiRunInput["context"];
   forwardedProps: unknown;
   initiator?: AuditInitiator;
 };

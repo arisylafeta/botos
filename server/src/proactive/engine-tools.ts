@@ -2,9 +2,10 @@
  * Check-in repeat detection, prompt context shaping, outcome classification, catalogue lookup,
  * and per-run check-in headless actions (`suggest_next_step`, `clear_next_step`, `form_memory`).
  */
-import type { HeadlessTool } from "@openbot/toolkit/headless-tools";
-import { EmptyTurnError } from "@openbot/toolkit/turn-types";
+
+import { EmptyTurnError } from "@openbot/toolkit/turn";
 import { z } from "zod";
+import type { HeadlessTool } from "../chat/headless-tools";
 import type { MemoryStore } from "../memory/store";
 import { REFUSAL_MARKER } from "../plugins/tools";
 import {

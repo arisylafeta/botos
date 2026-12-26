@@ -13,7 +13,6 @@ import {
   type Model,
   type ToolCall,
 } from "@mariozechner/pi-ai";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import {
   CorrectedError,
   DeniedError,
@@ -22,6 +21,7 @@ import {
 } from "@openbot/toolkit/refusal";
 import { brandOrgScope, defineTool } from "@openbot/toolkit/tool";
 import { z } from "zod";
+import { HeadlessToolSuspension } from "../../src/chat/headless-tools";
 import {
   type PauseToolVerifier,
   verifyRequestAppConnectOutput,

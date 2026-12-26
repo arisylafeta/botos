@@ -1,23 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import { AbstractAgent, type BaseEvent, EventType } from "@ag-ui/client";
 import {
-  answerMessageId,
   answeredBy,
+  answerMessageId,
   HANDED_OVER,
   HANDOFF_INPUT_PREFIX,
   handedOffBy,
   handoffInputMessageId,
 } from "@openbot/shared/handoff-markers";
-import { from, Observable } from "rxjs";
-import { createAuditStore } from "../src/audit";
+import {
+  AgUiAbstractAgent as AbstractAgent,
+  type AgUiBaseEvent as BaseEvent,
+  AgUiEventType as EventType,
+} from "@openbot/toolkit/turn";
 import { createHandoffDesk } from "../src/agents/handoff";
 import { createHandoffDelivery } from "../src/agents/handoff-delivery";
 import { handoffTool } from "../src/agents/handoff-tool";
+import type { createAuditStore } from "../src/audit";
 import { runChannelTurn } from "../src/chat/runner";
 import type { ChatStore } from "../src/chat/store";
 import { InMemoryRunHub } from "../src/chat/stream-bus";
 import type { ChannelMessageRecord, RunContext } from "../src/chat/types";
 import type { WorkQueue } from "../src/work/queue";
+import { from, TestObservable as Observable } from "./support/stream";
 
 function makeFakeAgent() {
   return new (class extends AbstractAgent {
@@ -255,21 +259,21 @@ describe("handoff delivery to real target direct channel", () => {
             persistedInputMessages: request.persistedInputMessages,
           });
           return new Observable<BaseEvent>((subscriber) => {
-            subscriber.next({
+            subscriber.next?.({
               type: EventType.TEXT_MESSAGE_START,
               messageId: "m-1",
               role: "assistant",
             } as BaseEvent);
-            subscriber.next({
+            subscriber.next?.({
               type: EventType.TEXT_MESSAGE_CONTENT,
               messageId: "m-1",
               delta: "Done.",
             } as BaseEvent);
-            subscriber.next({
+            subscriber.next?.({
               type: EventType.TEXT_MESSAGE_END,
               messageId: "m-1",
             } as BaseEvent);
-            subscriber.complete();
+            subscriber.complete?.();
           });
         },
       },

@@ -1,9 +1,8 @@
 import type { ComputerGuidance } from "@openbot/shared/bot-prompt";
 import { getPiKeyProviderEntry } from "@openbot/shared/provider-registry";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
-import type { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
 import type { AuditInitiator } from "../audit";
+import type { HeadlessToolSuspension } from "../chat/headless-tools";
 import type { Database } from "../db/client";
 import {
   agentProfiles,
@@ -22,6 +21,7 @@ import type {
 } from "../runtime/provider-auth";
 import type { ToolLoadout } from "../runtime/tool-loadout";
 import { teamBotAccess } from "../team-bots/access";
+import type { GrantedTool } from "./granted-tool";
 import type { AgentActor } from "./profile-types";
 import type { RefusingProvider } from "./provider-refusal";
 import {

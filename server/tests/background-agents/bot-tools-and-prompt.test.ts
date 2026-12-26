@@ -7,13 +7,16 @@ import {
   test,
 } from "bun:test";
 import { randomBytes, randomUUID } from "node:crypto";
-import type { AbstractAgent } from "@ag-ui/client";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
+import {
+  type AgUiAbstractAgent as AbstractAgent,
+  createEventStream,
+} from "@openbot/toolkit/turn";
 import { eq } from "drizzle-orm";
 import postgres from "postgres";
 import { z } from "zod";
 import { buildAgents } from "../../src/agent-builder";
 import { createActorAgentResolver } from "../../src/agents/agent-resolver";
+import type { GrantedTool } from "../../src/agents/granted-tool";
 import { createHandoffDesk } from "../../src/agents/handoff";
 import { ApprovalRefusedError } from "../../src/approvals/types";
 import type { AuditEventInput, AuditStore } from "../../src/audit";
@@ -609,11 +612,9 @@ describe("agent-builder.ts slot reservation & agent-resolver.ts check-in / group
         systemPrompt: opts?.systemPrompt ?? "",
       });
       void input;
-      return new (require("rxjs").Observable)(
-        (obs: { complete: () => void }) => {
-          obs.complete();
-        },
-      );
+      return createEventStream((obs) => {
+        obs.complete();
+      });
     };
 
     try {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { Message } from "@ag-ui/client";
 import { sanitizeSeededHistory } from "../src/history-sanitize";
+import type { AgUiMessage as Message } from "../src/stream";
 
 /**
  * The filter itself, asserted as a function rather than through either turn path.

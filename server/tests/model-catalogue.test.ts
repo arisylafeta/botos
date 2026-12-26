@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { EventType, type RunAgentInput } from "@ag-ui/client";
+import {
+  AgUiEventType as EventType,
+  type AgUiRunInput as RunAgentInput,
+} from "@openbot/toolkit/turn";
 import type { MiddlewareHandler } from "hono";
-import { lastValueFrom, toArray } from "rxjs";
 import { builtInModelFor } from "../src/admin/controls";
 import {
   buildAgents,
@@ -29,6 +31,7 @@ import {
   reportModelRejected,
 } from "../src/model-catalogue";
 import { testEnvironment } from "./support/environment";
+import { collectStream } from "./support/stream";
 
 const KEY = "sk-proj-not-a-real-key-0123456789";
 
@@ -2332,9 +2335,7 @@ describe("multi-provider catalogue across all connected providers", () => {
         state: {},
         forwardedProps: {},
       };
-      const events = await lastValueFrom(
-        agents["bot-cross"]!.run(runInput).pipe(toArray()),
-      );
+      const events = await collectStream(agents["bot-cross"]!.run(runInput));
       expect(events.some((e) => e.type === EventType.RUN_FINISHED)).toBe(true);
       expect(recorded[0]?.url).toContain("generativelanguage.googleapis.com");
       expect(recorded[0]?.headers.authorization).toBe(
@@ -2785,7 +2786,7 @@ describe("multi-provider catalogue across all connected providers", () => {
             p === "google" ? { accessToken: "ya29.next-gen-oauth" } : null,
           async () => null,
         );
-        const events = await lastValueFrom(
+        const events = await collectStream(
           agents["bot-gemini-next"]!.run({
             threadId: `t-${picked.expectedId}`,
             runId: `r-${picked.expectedId}`,
@@ -2794,7 +2795,7 @@ describe("multi-provider catalogue across all connected providers", () => {
             context: [],
             state: {},
             forwardedProps: {},
-          }).pipe(toArray()),
+          }),
         );
         expect(events.some((e) => e.type === EventType.RUN_FINISHED)).toBe(
           true,

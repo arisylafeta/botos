@@ -1,5 +1,5 @@
 import { runTimeZone } from "@openbot/shared/person-time-zone";
-import { currentApprovalContext } from "@openbot/toolkit/continuation";
+import { currentApprovalContext } from "@openbot/toolkit/turn";
 import { cutAtCodeUnits } from "../channels/text";
 import { appsPage } from "../edition";
 import {

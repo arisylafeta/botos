@@ -2,8 +2,8 @@ import {
   connectAppRefusal,
   SHOW_APP_ACCESS_TOOL,
 } from "@openbot/shared/connect-prompt";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import { z } from "zod";
+import type { GrantedTool } from "../agents/granted-tool";
 import { currentEdition } from "../edition";
 import type { AppAccess, AppAccessState } from "./app-access";
 import { ownerAppsAllowed } from "./owner-grants";

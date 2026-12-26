@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { AbstractAgent, EventType } from "@ag-ui/client";
+import {
+  AgUiAbstractAgent as AbstractAgent,
+  AgUiEventType as EventType,
+} from "@openbot/toolkit/turn";
 import { and, eq, inArray } from "drizzle-orm";
-import { of } from "rxjs";
 import { InMemoryRunHub } from "../src/chat/stream-bus";
 import { createDatabase } from "../src/db/client";
 import { agents, users } from "../src/db/schema/core";
@@ -11,6 +13,7 @@ import { workItems } from "../src/db/schema/work";
 import { createResponsibilityStore } from "../src/responsibilities/store";
 import { createServerResponsibilityEngine } from "../src/responsibilities/wiring";
 import { TEST_POOL, testDatabaseUrl } from "./support/database";
+import { of } from "./support/stream";
 
 /**
  * A goal's run started while another run has its conversation.

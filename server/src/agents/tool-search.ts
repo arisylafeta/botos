@@ -1,8 +1,8 @@
 import { SEARCH_TOOLS } from "@openbot/shared/tool-search";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import { z } from "zod";
 import { researchRoleFor } from "../plugins/catalogue";
 import { isAlwaysOn } from "../plugins/personal-defaults";
+import type { GrantedTool } from "./granted-tool";
 
 export { SEARCH_TOOLS };
 

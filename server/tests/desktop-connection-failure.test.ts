@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { EventType } from "@ag-ui/client";
+import { AgUiEventType as EventType } from "@openbot/toolkit/turn";
 import { Hono } from "hono";
-import { firstValueFrom, of, throwError } from "rxjs";
 import {
   clearDesktopConnectionFailure,
   isModelAuthenticationError,
@@ -9,6 +8,7 @@ import {
   observeModelConnection,
   recordDesktopConnectionFailure,
 } from "../src/desktop-connection-failure";
+import { firstValueFrom, of, throwError } from "./support/stream";
 
 function clearFailures() {
   for (const connection of ["model", "intelligence", "organization"] as const)

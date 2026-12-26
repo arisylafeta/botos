@@ -1,4 +1,4 @@
-import type { TurnRunner } from "@openbot/toolkit/turn-types";
+import type { TurnRunner } from "@openbot/toolkit/turn";
 import type { AgentActor } from "../../agents/profile-types";
 import { PERSON_INITIATOR } from "../../audit";
 import type { ChannelActivityPort } from "../../automation/channel-port";

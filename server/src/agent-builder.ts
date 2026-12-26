@@ -4,7 +4,7 @@ import {
 } from "@openbot/shared/connect-prompt";
 import { MODEL_TOOL_LIMIT } from "@openbot/shared/model-tool-limit";
 import { runTimeZone } from "@openbot/shared/person-time-zone";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
+import type { GrantedTool } from "./agents/granted-tool";
 import { sayingProviderRefusals } from "./agents/provider-refusal";
 import {
   appendSteerMessages,

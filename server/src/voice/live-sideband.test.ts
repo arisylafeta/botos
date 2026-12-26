@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { type BaseEvent, EventType } from "@ag-ui/client";
-import { Observable } from "rxjs";
+import {
+  type AgUiBaseEvent as BaseEvent,
+  createEventStream,
+  AgUiEventType as EventType,
+} from "@openbot/toolkit/turn";
 import {
   type MockWsSocket,
   startMockWsServer,
@@ -113,37 +116,37 @@ describe("LiveSidebandSession Langfuse tracer integration", () => {
 
     const brainRunner = createPiVoiceBrainRunner(() => ({
       run() {
-        return new Observable<BaseEvent>((subscriber) => {
+        return createEventStream<BaseEvent>((subscriber) => {
           fakeNow += 50;
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.TOOL_CALL_START,
             toolCallId: "tc-1",
             toolCallName: "web_search",
           } as BaseEvent);
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.TOOL_CALL_ARGS,
             toolCallId: "tc-1",
             delta: '{"query":"sprint summary"}',
           } as BaseEvent);
           fakeNow += 40;
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.TOOL_CALL_END,
             toolCallId: "tc-1",
           } as BaseEvent);
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.TOOL_CALL_RESULT,
             toolCallId: "tc-1",
             content: "Everything in the sprint is green.",
           } as BaseEvent);
           fakeNow += 60;
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.TEXT_MESSAGE_CONTENT,
             delta: "Everything in the sprint is green.",
           } as BaseEvent);
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.RUN_FINISHED,
           } as BaseEvent);
-          subscriber.complete();
+          subscriber.complete?.();
         });
       },
     }));

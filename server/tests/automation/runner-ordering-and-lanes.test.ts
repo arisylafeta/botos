@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import {
   createAutomationRunner,
   enqueueAutomationTrigger,
   RESPONSIBILITY_WORK_KIND,
   ROUTINE_WORK_KIND,
 } from "../../src/automation";
+import { HeadlessToolSuspension } from "../../src/chat/headless-tools";
 import { proactiveInitiator } from "../../src/proactive/initiator";
 import { createTaskTurn } from "../../src/proactive/tasks/turn";
 import { RESPONSIBILITY_RUN_KIND } from "../../src/responsibilities/engine";

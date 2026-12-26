@@ -3,22 +3,18 @@
  */
 import { randomUUID } from "node:crypto";
 import { frameFiring } from "@openbot/shared/routine-firing";
-import {
-  type HeadlessTool,
-  HeadlessToolSuspension,
-  HeadlessToolsMiddleware,
-  type HeadlessWaiting,
-  OPENBOT_WAITING_METADATA,
-} from "@openbot/toolkit/headless-tools";
-import { sanitizeSeededHistory } from "@openbot/toolkit/history-sanitize";
-import type { AuditInitiator } from "@openbot/toolkit/initiator";
-import { TURN_LIMITS } from "@openbot/toolkit/limits";
-import type { ComponentCatalog, TurnAdmission } from "@openbot/toolkit/ports";
+import type {
+  AuditInitiator,
+  ComponentCatalog,
+  TurnAdmission,
+} from "@openbot/toolkit/turn";
 import {
   EmptyTurnError,
   PICKED_SKILL_PROP,
+  sanitizeSeededHistory,
+  TURN_LIMITS,
   type TurnRunner,
-} from "@openbot/toolkit/turn-types";
+} from "@openbot/toolkit/turn";
 import { PiAgUiAgent } from "../runtime/pi-agent";
 import {
   acquireRunWithWait,
@@ -34,6 +30,13 @@ import {
   type TurnRunnerInput,
 } from "./headless-context";
 import { streamAgentEvents } from "./headless-stream";
+import {
+  type HeadlessTool,
+  HeadlessToolSuspension,
+  HeadlessToolsMiddleware,
+  type HeadlessWaiting,
+  OPENBOT_WAITING_METADATA,
+} from "./headless-tools";
 import { toAgUiMessages } from "./pause-tools";
 import { type ChatRunnerDeps, runChannelTurn } from "./runner";
 import type { ChatStore } from "./store";

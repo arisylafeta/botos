@@ -6,7 +6,6 @@ import {
   UpdateActionCardInputSchema,
 } from "@openbot/shared/action-card";
 import { sanitizeRunError } from "@openbot/shared/run-error";
-import type { HeadlessTool } from "@openbot/toolkit/headless-tools";
 import {
   brandOrgScope,
   type CompiledToolSpec,
@@ -14,6 +13,7 @@ import {
   type ToolInput,
   z,
 } from "@openbot/toolkit/tool";
+import type { HeadlessTool } from "../chat/headless-tools";
 import type { ActionCardEventHub } from "./events";
 import type { ChannelPresenceTracker } from "./presence";
 import type { ActionCardStore } from "./store";

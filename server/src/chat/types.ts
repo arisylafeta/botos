@@ -1,4 +1,4 @@
-import type { AuditInitiator } from "@openbot/toolkit/initiator";
+import type { AuditInitiator } from "@openbot/toolkit/turn";
 import type {
   ChannelMessagePart,
   ChannelMessageRole,

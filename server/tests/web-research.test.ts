@@ -6,8 +6,8 @@ import {
   researchRoleOfToolName,
   RESEARCH_TOOLS as SHARED_RESEARCH_TOOLS,
 } from "@openbot/shared/research";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import { z } from "zod";
+import type { GrantedTool } from "../src/agents/granted-tool";
 import {
   CATALOGUE,
   catalogueEntry,

@@ -1,5 +1,5 @@
-import type { AbstractAgent } from "@ag-ui/client";
 import type { ComputerGuidance } from "@openbot/shared/bot-prompt";
+import type { AgUiAbstractAgent as AbstractAgent } from "@openbot/toolkit/turn";
 import {
   type AsksEveryStepForRun,
   type BackgroundAgentToolsForRun,

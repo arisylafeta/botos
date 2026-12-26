@@ -1,5 +1,4 @@
 import { HANDED_OVER } from "@openbot/shared/handoff-markers";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import { brandOrgScope } from "@openbot/toolkit/tool";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -25,6 +24,7 @@ import {
   escalationTool,
   PUT_TO,
 } from "./escalation";
+import type { GrantedTool } from "./granted-tool";
 import { HANDOFF_KIND, type HandoffCaps, type HandoffDesk } from "./handoff";
 import type { HandoffWork } from "./handoff-types";
 
