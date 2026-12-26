@@ -1,7 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import type { BaseEvent } from "@ag-ui/client";
 import type { Env, Hono } from "hono";
-import { type Observable, tap } from "rxjs";
 import {
   isModelUnavailableMessage,
   reportModelRejected,
@@ -38,8 +36,8 @@ export function mountDesktopConnectionFailure<T extends Env>(
   if (!expected) return;
   app.get("/api/desktop/connection-failure", (context) => {
     const offered = context.req.header("x-openbot-desktop-host-token") ?? "";
-    const a = Buffer.from(offered),
-      b = Buffer.from(expected);
+    const a = Buffer.from(offered);
+    const b = Buffer.from(expected);
     if (a.length !== b.length || !timingSafeEqual(a, b))
       return context.json({ error: "unauthorised" }, 401);
     context.header("Cache-Control", "no-store");
@@ -66,50 +64,92 @@ export function isModelAuthenticationError(error: unknown): boolean {
   );
 }
 
-export function observeModelConnection(
-  stream: Observable<BaseEvent>,
-): Observable<BaseEvent> {
-  return stream.pipe(
-    tap({
-      next: (event) => {
-        if (
-          event.type === "RUN_ERROR" &&
-          event.code === "OPENBOT_MODEL_AUTH_REQUIRED"
-        ) {
-          recordDesktopConnectionFailure({
-            connection: "model",
-            code: "provider_authentication_failed",
-          });
-        } else if (
-          event.type === "RUN_ERROR" &&
-          isModelUnavailableMessage(
-            String((event as { message?: unknown }).message ?? ""),
-          )
-        ) {
-          // The provider no longer serves this model to this credential: read the listing again
-          // now rather than at the next scheduled refresh, so the picker and the default drop it.
-          reportModelRejected();
-        } else if (
-          event.type === "TEXT_MESSAGE_CONTENT" ||
-          event.type === "TOOL_CALL_START"
-        ) {
-          clearDesktopConnectionFailure("model");
-        }
-      },
-      error: (error: unknown) => {
-        if (isModelAuthenticationError(error))
-          recordDesktopConnectionFailure({
-            connection: "model",
-            code: "provider_authentication_failed",
-          });
-        else if (
-          error instanceof Error &&
-          isModelUnavailableMessage(
-            `${error.message} ${error.cause instanceof Error ? error.cause.message : ""}`,
-          )
-        )
-          reportModelRejected();
-      },
-    }),
-  );
+type ModelEventLike = { type: string; code?: unknown; message?: unknown };
+type ObserverLike<T> = {
+  next?: (value: T) => void;
+  error?: (err: unknown) => void;
+  complete?: () => void;
+};
+type SubscribableStream = {
+  subscribe: (...args: never[]) => unknown;
+};
+
+function handleModelEvent(event: ModelEventLike): void {
+  if (
+    event.type === "RUN_ERROR" &&
+    event.code === "OPENBOT_MODEL_AUTH_REQUIRED"
+  ) {
+    recordDesktopConnectionFailure({
+      connection: "model",
+      code: "provider_authentication_failed",
+    });
+  } else if (
+    event.type === "RUN_ERROR" &&
+    isModelUnavailableMessage(String(event.message ?? ""))
+  ) {
+    reportModelRejected();
+  } else if (
+    event.type === "TEXT_MESSAGE_CONTENT" ||
+    event.type === "TOOL_CALL_START"
+  ) {
+    clearDesktopConnectionFailure("model");
+  }
+}
+
+function handleModelError(error: unknown): void {
+  if (isModelAuthenticationError(error)) {
+    recordDesktopConnectionFailure({
+      connection: "model",
+      code: "provider_authentication_failed",
+    });
+  } else if (
+    error instanceof Error &&
+    isModelUnavailableMessage(
+      `${error.message} ${error.cause instanceof Error ? error.cause.message : ""}`,
+    )
+  ) {
+    reportModelRejected();
+  }
+}
+
+export function observeModelConnection<
+  TEvent extends ModelEventLike,
+  TStream extends SubscribableStream,
+>(stream: TStream): TStream {
+  return new Proxy(stream, {
+    get(target, prop, receiver) {
+      if (prop !== "subscribe") {
+        return Reflect.get(target, prop, receiver);
+      }
+      return (
+        observerOrNext?: ObserverLike<TEvent> | ((value: TEvent) => void),
+        errorFn?: (err: unknown) => void,
+        completeFn?: () => void,
+      ) => {
+        const obs: ObserverLike<TEvent> =
+          typeof observerOrNext === "function"
+            ? { next: observerOrNext, error: errorFn, complete: completeFn }
+            : (observerOrNext ?? {});
+        return Reflect.apply(
+          target.subscribe as (o: ObserverLike<TEvent>) => unknown,
+          target,
+          [
+            {
+              next: (event: TEvent) => {
+                handleModelEvent(event);
+                obs.next?.(event);
+              },
+              error: (error: unknown) => {
+                handleModelError(error);
+                obs.error?.(error);
+              },
+              complete: () => {
+                obs.complete?.();
+              },
+            },
+          ],
+        );
+      };
+    },
+  });
 }

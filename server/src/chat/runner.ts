@@ -5,18 +5,18 @@ import {
   sanitizeRunError,
 } from "@openbot/shared/run-error";
 import { createAgUiEventNormalizer } from "./ag-ui-normalizer";
+import { createMessagePartAccumulator } from "./part-accumulator";
 import type { ChatStore } from "./store";
 import { isInMemoryRunHub, type StreamBus } from "./stream-bus";
-import {
-  type ChannelMessagePart,
-  type ChannelMessageRecord,
-  type ChannelMessageToolPart,
-  type ChatStreamChunk,
-  PAUSE_TOOLS,
-  type RunContext,
-  type TerminalRunStatus,
+import type {
+  ChannelMessagePart,
+  ChannelMessageRecord,
+  ChatStreamChunk,
+  RunContext,
+  TerminalRunStatus,
 } from "./types";
 
+export { createMessagePartAccumulator } from "./part-accumulator";
 export type { RunContext } from "./types";
 
 export const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
@@ -33,9 +33,7 @@ export type ResolvedAgentExecution = (
       allowBuiltInDockEvents?: boolean;
     }
 ) & {
-  /** Optional provider identifier for structured analytics/error logging. */
   provider?: string;
-  /** Optional model identifier for structured analytics/error logging. */
   model?: string;
 };
 
@@ -55,7 +53,6 @@ export type ChatRunErrorLogEvent = {
 export type ChatRunnerDeps = {
   store: ChatStore;
   streamBus: StreamBus;
-  /** Resolve how to execute a turn for the given `RunContext` (embedded Pi agent). */
   resolveExecution: (input: {
     ctx: RunContext;
     runId: string;
@@ -64,9 +61,7 @@ export type ChatRunnerDeps = {
   }) => Promise<ResolvedAgentExecution>;
   heartbeatIntervalMs?: number;
   generateId?: () => string;
-  /** Optional structured error logger for failed turns (defaults to JSON `console.error`). */
   logError?: (event: ChatRunErrorLogEvent) => void;
-  /** Optional fire-and-forget hook invoked after a turn persists and finishes streaming. */
   onTurnComplete?: (event: {
     ctx: RunContext;
     runId: string;
@@ -75,7 +70,6 @@ export type ChatRunnerDeps = {
     parts: ChannelMessagePart[];
     assistantText: string;
     error: string | null;
-    /** True when the underlying AG-UI run ended with an interrupt / headless waiting suspension. */
     interrupted?: boolean;
   }) => void | Promise<void>;
 };
@@ -85,10 +79,6 @@ export type RunChannelTurnInput = {
   workerId: string;
   messages: ChannelMessageRecord[];
   abortController?: AbortController;
-  /**
-   * Explicit id for the persisted assistant message (e.g. `answerMessageId(fromBotId, runId)`
-   * for trusted server-side `SpokenAnswer` relays). Defaults to `deps.generateId()`.
-   */
   assistantMessageId?: string;
 };
 
@@ -121,172 +111,6 @@ function splitModelSpec(spec?: string): {
   return { provider: null, model: trimmed };
 }
 
-/**
- * Accumulates `ChannelMessagePart[]` from streamed AI SDK `UIMessageChunk`s
- * so completed, paused (`waiting_input`), and stopped turns persist cleanly.
- */
-export function createMessagePartAccumulator() {
-  const parts: ChannelMessagePart[] = [];
-  const textPartIndex = new Map<string, number>();
-  const reasoningPartIndex = new Map<string, number>();
-  const toolPartIndex = new Map<string, number>();
-
-  return {
-    parts,
-    push(chunk: ChatStreamChunk): void {
-      switch (chunk.type) {
-        case "text-start": {
-          if (textPartIndex.has(chunk.id)) return;
-          textPartIndex.set(chunk.id, parts.length);
-          parts.push({ type: "text", text: "", state: "streaming" });
-          return;
-        }
-        case "text-delta": {
-          let idx = textPartIndex.get(chunk.id);
-          if (idx === undefined) {
-            idx = parts.length;
-            textPartIndex.set(chunk.id, idx);
-            parts.push({ type: "text", text: "", state: "streaming" });
-          }
-          const part = parts[idx];
-          if (part?.type === "text") {
-            part.text += chunk.delta;
-          }
-          return;
-        }
-        case "text-end": {
-          const idx = textPartIndex.get(chunk.id);
-          if (idx === undefined) return;
-          const part = parts[idx];
-          if (part?.type === "text") part.state = "done";
-          return;
-        }
-        case "reasoning-start": {
-          if (reasoningPartIndex.has(chunk.id)) return;
-          reasoningPartIndex.set(chunk.id, parts.length);
-          parts.push({ type: "reasoning", text: "", state: "streaming" });
-          return;
-        }
-        case "reasoning-delta": {
-          let idx = reasoningPartIndex.get(chunk.id);
-          if (idx === undefined) {
-            idx = parts.length;
-            reasoningPartIndex.set(chunk.id, idx);
-            parts.push({ type: "reasoning", text: "", state: "streaming" });
-          }
-          const part = parts[idx];
-          if (part?.type === "reasoning") {
-            part.text += chunk.delta;
-          }
-          return;
-        }
-        case "reasoning-end": {
-          const idx = reasoningPartIndex.get(chunk.id);
-          if (idx === undefined) return;
-          const part = parts[idx];
-          if (part?.type === "reasoning") part.state = "done";
-          return;
-        }
-        case "file": {
-          parts.push({
-            type: "file",
-            mediaType: chunk.mediaType,
-            url: chunk.url,
-            ...(chunk.filename ? { filename: chunk.filename } : {}),
-          });
-          return;
-        }
-        case "tool-input-start": {
-          if (toolPartIndex.has(chunk.toolCallId)) return;
-          toolPartIndex.set(chunk.toolCallId, parts.length);
-          parts.push({
-            type: `tool-${chunk.toolName}`,
-            toolCallId: chunk.toolCallId,
-            state: "input-streaming",
-          });
-          return;
-        }
-        case "tool-input-available": {
-          const idx = toolPartIndex.get(chunk.toolCallId);
-          if (idx !== undefined) {
-            const existing = parts[idx];
-            if (existing?.type.startsWith("tool-")) {
-              parts[idx] = {
-                type: `tool-${chunk.toolName}`,
-                toolCallId: chunk.toolCallId,
-                state: "input-available",
-                input: chunk.input,
-              };
-              return;
-            }
-          }
-          toolPartIndex.set(chunk.toolCallId, parts.length);
-          parts.push({
-            type: `tool-${chunk.toolName}`,
-            toolCallId: chunk.toolCallId,
-            state: "input-available",
-            input: chunk.input,
-          });
-          return;
-        }
-        case "tool-output-available": {
-          const idx = toolPartIndex.get(chunk.toolCallId);
-          if (idx === undefined) return;
-          const existing = parts[idx] as ChannelMessageToolPart | undefined;
-          if (!existing?.type.startsWith("tool-")) return;
-          parts[idx] = {
-            ...existing,
-            state: "output-available",
-            output: chunk.output,
-          };
-          return;
-        }
-        case "tool-output-error": {
-          const idx = toolPartIndex.get(chunk.toolCallId);
-          if (idx === undefined) return;
-          const existing = parts[idx] as ChannelMessageToolPart | undefined;
-          if (!existing?.type.startsWith("tool-")) return;
-          parts[idx] = {
-            ...existing,
-            state: "output-error",
-            errorText: chunk.errorText,
-          };
-          return;
-        }
-        case "tool-output-denied": {
-          const idx = toolPartIndex.get(chunk.toolCallId);
-          if (idx === undefined) return;
-          const existing = parts[idx] as ChannelMessageToolPart | undefined;
-          if (!existing?.type.startsWith("tool-")) return;
-          parts[idx] = {
-            ...existing,
-            state: "output-denied",
-          };
-          return;
-        }
-        default:
-          return;
-      }
-    },
-    finalize(finalState: "done" | "streaming" = "done"): void {
-      for (const part of parts) {
-        if (part.type === "text" || part.type === "reasoning") {
-          part.state = finalState;
-        }
-      }
-    },
-    hasPendingPauseTool(): boolean {
-      return parts.some(
-        (part) =>
-          part.type.startsWith("tool-") &&
-          "state" in part &&
-          part.state === "input-available" &&
-          PAUSE_TOOLS.has(part.type.slice("tool-".length)),
-      );
-    },
-  };
-}
-
 async function* normalizeExecutionChunks(
   execution: ResolvedAgentExecution,
   onInterrupt?: () => void,
@@ -313,12 +137,6 @@ async function* normalizeExecutionChunks(
   }
 }
 
-/**
- * Unified server-side turn pipeline over embedded Pi agents.
- * Decoupled from client HTTP disconnects: keeps streaming into `StreamBus`,
- * refreshes `channel_runs.heartbeat_at`, persists completed/paused/partial
- * `channel_messages`, and CAS-transitions `channel_runs` at completion.
- */
 export async function runChannelTurn(
   ctx: RunContext,
   input: RunChannelTurnInput,
@@ -340,9 +158,7 @@ export async function runChannelTurn(
   const heartbeatIntervalMs =
     deps.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
   const heartbeatTimer = setInterval(() => {
-    void deps.store.heartbeatRun(input.runId, input.workerId).catch(() => {
-      // Heartbeat failure is logged/recovered by lease sweep; never crash the run loop.
-    });
+    void deps.store.heartbeatRun(input.runId, input.workerId).catch(() => {});
   }, heartbeatIntervalMs);
 
   let terminalStatus: TerminalRunStatus = "completed";
@@ -376,8 +192,6 @@ export async function runChannelTurn(
       if (chunk.type === "error") {
         terminalStatus = "failed";
         runError = sanitizeRunError(chunk.errorText);
-        // Defer publishing the SSE error chunk until after `finishRunCas` transitions
-        // the DB row out of `running` so an immediate client refetch never sees a stale active run.
         continue;
       }
       accumulator.push(chunk);
@@ -460,7 +274,6 @@ export async function runChannelTurn(
       persistedMessageId = assistantMessageId;
     }
 
-    // CAS-fenced: if /stop already transitioned this run to 'stopped', this is a safe no-op.
     const casUpdated = await deps.store.finishRunCas(
       input.runId,
       terminalStatus,
@@ -513,9 +326,7 @@ export async function runChannelTurn(
         error: runError,
         ...(hadInterrupt ? { interrupted: true } : {}),
       }),
-    ).catch(() => {
-      // Never let notification/observer hooks fail or delay a chat turn.
-    });
+    ).catch(() => {});
   }
 
   return {
@@ -529,8 +340,7 @@ export async function runChannelTurn(
 
 /**
  * Wraps a `StreamBus` subscription into a `ReadableStream<ChatStreamChunk>`
- * for AI SDK's `createUIMessageStreamResponse` without cancelling the server run
- * when a browser tab disconnects.
+ * for `createUiMessageSseResponse` without cancelling the server run on tab disconnect.
  */
 export function createChunkStreamFromSubscription(
   streamBus: StreamBus,
@@ -554,9 +364,7 @@ export function createChunkStreamFromSubscription(
     unsubscribe();
     try {
       streamController?.close();
-    } catch {
-      // Already closed by downstream consumer.
-    }
+    } catch {}
     streamController = null;
   };
 
@@ -604,12 +412,9 @@ export function createChunkStreamFromSubscription(
           return;
         }
       }
-      if (pendingEnd) {
-        safeClose();
-      }
+      if (pendingEnd) safeClose();
     },
     cancel() {
-      // Detach only this HTTP subscriber — never abort the underlying run!
       closed = true;
       unsubscribe();
       streamController = null;

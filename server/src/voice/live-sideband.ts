@@ -1,20 +1,74 @@
 import {
-  type AgentSubscriber,
-  type BaseEvent,
-  type Context,
-  EventType,
-  type Message,
-  type RunAgentInput,
-  type Tool,
-} from "@ag-ui/client";
-import type { Observable } from "rxjs";
-import {
   createVoiceCallTracer,
   type DelegationTraceHandle,
   type VoiceCallTracer,
 } from "../telemetry/langfuse";
 import { loadVoicePrompt, type VoicePromptVars } from "./prompts";
 import { VoiceError } from "./provider";
+
+type VoiceEventLike = { type: string; [key: string]: unknown };
+type VoiceContextLike = { description: string; value: string };
+type VoiceToolLike = {
+  name: string;
+  description: string;
+  parameters?: unknown;
+};
+type VoiceCoreMessage =
+  | { id: string; role: "system"; content: string }
+  | { id: string; role: "user"; content: string };
+type VoiceMessageLike =
+  | {
+      id: string;
+      role: "assistant";
+      content?: string;
+      toolCalls?: Array<{
+        id: string;
+        type: "function";
+        function: { name: string; arguments: string };
+      }>;
+    }
+  | {
+      id: string;
+      role: "user";
+      content: string | Array<{ type: string; text?: string }>;
+    }
+  | {
+      id: string;
+      role: "tool";
+      toolCallId: string;
+      content: string;
+      error?: string;
+    }
+  | { id: string; role: "system" | "developer"; content: string };
+type VoiceRunInputLike<TMsg = VoiceMessageLike> = {
+  threadId: string;
+  runId: string;
+  state?: unknown;
+  messages: Array<TMsg | VoiceCoreMessage>;
+  tools: VoiceToolLike[];
+  context: VoiceContextLike[];
+  forwardedProps?: unknown;
+};
+type VoiceEventCb = (params: { event: VoiceEventLike }) => void;
+type VoiceSubscriberLike = {
+  onEvent?: VoiceEventCb;
+  onTextMessageContentEvent?: VoiceEventCb;
+  onTextMessageEndEvent?: VoiceEventCb;
+  onReasoningMessageContentEvent?: VoiceEventCb;
+  onToolCallStartEvent?: VoiceEventCb;
+  onToolCallArgsEvent?: VoiceEventCb;
+  onToolCallEndEvent?: VoiceEventCb;
+  onToolCallResultEvent?: VoiceEventCb;
+  onRunErrorEvent?: VoiceEventCb;
+  onRunFinishedEvent?: VoiceEventCb;
+};
+type VoiceEventStreamLike = {
+  subscribe: (observer: {
+    next?: (event: VoiceEventLike) => void;
+    error?: (error: unknown) => void;
+    complete?: () => void;
+  }) => { unsubscribe: () => void };
+};
 
 export type LiveVoiceState =
   | "IDLE"
@@ -136,27 +190,27 @@ export type VoiceCompletedToolCall = {
   result: string;
 };
 
-export interface PiVoiceAgentLike {
+export interface PiVoiceAgentLike<TMsg = VoiceMessageLike> {
   threadId?: string;
-  run(input: RunAgentInput): Observable<BaseEvent>;
-  setMessages?: (messages: Message[]) => void;
+  run(input: VoiceRunInputLike<TMsg>): VoiceEventStreamLike;
+  setMessages?: (messages: Array<TMsg | VoiceCoreMessage>) => void;
   runAgent?: (
     parameters?: {
       runId?: string;
-      tools?: Tool[];
-      context?: Context[];
+      tools?: VoiceToolLike[];
+      context?: VoiceContextLike[];
       forwardedProps?: Record<string, unknown>;
     },
-    subscriber?: AgentSubscriber,
+    subscriber?: VoiceSubscriberLike,
   ) => Promise<unknown>;
   abortRun?: () => void;
 }
 
-export type PiVoicePreparedRun = {
-  agent: PiVoiceAgentLike;
+export type PiVoicePreparedRun<TMsg = VoiceMessageLike> = {
+  agent: PiVoiceAgentLike<TMsg>;
   threadId?: string;
-  priorMessages?: Message[];
-  tools?: Tool[];
+  priorMessages?: TMsg[];
+  tools?: VoiceToolLike[];
   /**
    * Called once a delegation finishes with text, with every tool call it ran to a result, in order.
    * Resolving (with anything but `false`) means the exchange is in the thread; `false` means there was
@@ -168,14 +222,14 @@ export type PiVoicePreparedRun = {
   ) => Promise<boolean | undefined> | boolean | undefined;
 };
 
-export type CreatePiVoiceAgent = (params: {
+export type CreatePiVoiceAgent<TMsg = VoiceMessageLike> = (params: {
   systemPrompt: string;
   signal: AbortSignal;
   spokenUserText?: string;
 }) =>
-  | PiVoiceAgentLike
-  | PiVoicePreparedRun
-  | Promise<PiVoiceAgentLike | PiVoicePreparedRun>;
+  | PiVoiceAgentLike<TMsg>
+  | PiVoicePreparedRun<TMsg>
+  | Promise<PiVoiceAgentLike<TMsg> | PiVoicePreparedRun<TMsg>>;
 
 export type TranscriptRole = "user" | "assistant";
 
@@ -214,9 +268,9 @@ function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
 
-function isPreparedRun(
-  value: PiVoiceAgentLike | PiVoicePreparedRun,
-): value is PiVoicePreparedRun {
+function isPreparedRun<TMsg>(
+  value: PiVoiceAgentLike<TMsg> | PiVoicePreparedRun<TMsg>,
+): value is PiVoicePreparedRun<TMsg> {
   return "agent" in value && typeof value.agent?.run === "function";
 }
 
@@ -453,8 +507,8 @@ export class TranscriptRingBuffer {
 /** How long a finished delegation waits for its exchange to persist before speaking anyway. */
 const PERSIST_BUDGET_MS = 5_000;
 
-export function createPiVoiceBrainRunner(
-  createAgent: CreatePiVoiceAgent,
+export function createPiVoiceBrainRunner<TMsg = VoiceMessageLike>(
+  createAgent: CreatePiVoiceAgent<TMsg>,
   options: { dispose?: () => void } = {},
 ): VoiceBrainRunner {
   const runner: VoiceBrainRunner = (
@@ -466,7 +520,7 @@ export function createPiVoiceBrainRunner(
 
     return new Promise<string>((resolve, reject) => {
       let settled = false;
-      let activeAgent: PiVoiceAgentLike | undefined;
+      let activeAgent: PiVoiceAgentLike<TMsg> | undefined;
       let subscription: { unsubscribe: () => void } | undefined;
 
       const finish = (fn: () => void) => {
@@ -484,13 +538,15 @@ export function createPiVoiceBrainRunner(
 
       input.signal.addEventListener("abort", onAbort, { once: true });
 
-      const startRun = (created: PiVoiceAgentLike | PiVoicePreparedRun) => {
+      const startRun = (
+        created: PiVoiceAgentLike<TMsg> | PiVoicePreparedRun<TMsg>,
+      ) => {
         if (settled || input.signal.aborted) {
           finish(() => reject(createAbortError("Delegation aborted")));
           return;
         }
 
-        const prepared: PiVoicePreparedRun = isPreparedRun(created)
+        const prepared: PiVoicePreparedRun<TMsg> = isPreparedRun(created)
           ? created
           : { agent: created };
         const agent = prepared.agent;
@@ -500,7 +556,7 @@ export function createPiVoiceBrainRunner(
           prepared.threadId !== undefined ||
           prepared.priorMessages !== undefined;
 
-        const messages: Message[] = [
+        const messages: Array<TMsg | VoiceCoreMessage> = [
           ...(includeVoiceSystemMessage
             ? [
                 {
@@ -518,7 +574,7 @@ export function createPiVoiceBrainRunner(
           },
         ];
 
-        const runInput: RunAgentInput = {
+        const runInput: VoiceRunInputLike<TMsg> = {
           threadId: prepared.threadId ?? `voice-${crypto.randomUUID()}`,
           runId: `run-${crypto.randomUUID()}`,
           state: {},
@@ -609,11 +665,11 @@ export function createPiVoiceBrainRunner(
           finish(() => resolve(finalText));
         };
 
-        const handleEvent = (event: BaseEvent) => {
+        const handleEvent = (event: VoiceEventLike) => {
           if (settled || input.signal.aborted) return;
 
           switch (event.type) {
-            case EventType.TEXT_MESSAGE_CONTENT: {
+            case "TEXT_MESSAGE_CONTENT": {
               const delta = (event as { delta?: unknown }).delta;
               if (typeof delta === "string" && delta.length > 0) {
                 currentSpan += delta;
@@ -621,14 +677,14 @@ export function createPiVoiceBrainRunner(
               }
               break;
             }
-            case EventType.REASONING_MESSAGE_CONTENT: {
+            case "REASONING_MESSAGE_CONTENT": {
               const delta = (event as { delta?: unknown }).delta;
               if (typeof delta === "string" && delta.length > 0) {
                 input.onThinkingDelta?.(delta);
               }
               break;
             }
-            case EventType.TEXT_MESSAGE_END: {
+            case "TEXT_MESSAGE_END": {
               const trimmed = currentSpan.trim();
               if (trimmed.length > 0) {
                 completedSpans.push(trimmed);
@@ -636,7 +692,7 @@ export function createPiVoiceBrainRunner(
               currentSpan = "";
               break;
             }
-            case EventType.TOOL_CALL_START: {
+            case "TOOL_CALL_START": {
               const rawToolName = (event as { toolCallName?: unknown })
                 .toolCallName;
               const rawToolCallId = (event as { toolCallId?: unknown })
@@ -685,7 +741,7 @@ export function createPiVoiceBrainRunner(
               }
               break;
             }
-            case EventType.TOOL_CALL_ARGS: {
+            case "TOOL_CALL_ARGS": {
               const rawToolCallId = (event as { toolCallId?: unknown })
                 .toolCallId;
               const delta = (event as { delta?: unknown }).delta;
@@ -703,7 +759,7 @@ export function createPiVoiceBrainRunner(
               }
               break;
             }
-            case EventType.TOOL_CALL_RESULT: {
+            case "TOOL_CALL_RESULT": {
               const rawToolCallId = (event as { toolCallId?: unknown })
                 .toolCallId;
               const content = (event as { content?: unknown }).content;
@@ -741,12 +797,12 @@ export function createPiVoiceBrainRunner(
               }
               break;
             }
-            case EventType.TOOL_CALL_END: {
+            case "TOOL_CALL_END": {
               // Keep entry until TOOL_CALL_RESULT arrives; any tool without a result
               // event is flushed on RUN_FINISHED / completion.
               break;
             }
-            case EventType.RUN_ERROR: {
+            case "RUN_ERROR": {
               const message = (event as { message?: unknown }).message;
               const safeMsg =
                 typeof message === "string" && message.trim().length > 0
@@ -756,7 +812,7 @@ export function createPiVoiceBrainRunner(
               finish(() => reject(new Error(safeMsg)));
               break;
             }
-            case EventType.RUN_FINISHED: {
+            case "RUN_FINISHED": {
               const finalText =
                 currentSpan.trim() ||
                 completedSpans[completedSpans.length - 1] ||
@@ -777,7 +833,7 @@ export function createPiVoiceBrainRunner(
             }
             agent.setMessages?.(messages);
 
-            const subscriber: AgentSubscriber = {
+            const subscriber: VoiceSubscriberLike = {
               onTextMessageContentEvent: ({ event }) => {
                 handleEvent(event);
               },
@@ -868,16 +924,19 @@ export function createPiVoiceBrainRunner(
           created &&
           typeof (created as Promise<unknown>).then === "function"
         ) {
-          void (created as Promise<PiVoiceAgentLike | PiVoicePreparedRun>).then(
-            startRun,
-            (err: unknown) => {
-              finish(() =>
-                reject(err instanceof Error ? err : new Error(String(err))),
-              );
-            },
-          );
+          void (
+            created as Promise<
+              PiVoiceAgentLike<TMsg> | PiVoicePreparedRun<TMsg>
+            >
+          ).then(startRun, (err: unknown) => {
+            finish(() =>
+              reject(err instanceof Error ? err : new Error(String(err))),
+            );
+          });
         } else {
-          startRun(created as PiVoiceAgentLike | PiVoicePreparedRun);
+          startRun(
+            created as PiVoiceAgentLike<TMsg> | PiVoicePreparedRun<TMsg>,
+          );
         }
       } catch (err) {
         finish(() =>
@@ -1144,15 +1203,10 @@ export class LiveSidebandSession {
   private openSocket(isInitial: boolean): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       let settled = false;
-      const BunWebSocket = WebSocket as unknown as new (
-        url: string,
-        options: { headers?: Record<string, string> },
-      ) => WebSocket;
-      const ws = new BunWebSocket(this.buildWsUrl(), {
-        headers: {
-          Authorization: `Bearer ${this.apiKey}`,
-        },
-      });
+      const ws: WebSocket = Reflect.construct(WebSocket, [
+        this.buildWsUrl(),
+        { headers: { Authorization: `Bearer ${this.apiKey}` } },
+      ]);
       this.ws = ws;
 
       const clearOpenTimer = () => {
