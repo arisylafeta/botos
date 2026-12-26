@@ -50,12 +50,9 @@ signed in with an earlier release gets its key on its next Start. A `COMPOSIO_AP
 it. Individual apps still require their own account consent after an administrator enables them.
 See [Desktop install](../desktop-install.md#apps-through-composio) for where each part lives.
 
-The source-checkout flow below requires a compatible published CopilotKit CLI.
-
-After `npx --yes copilotkit@latest login`, `bash scripts/start.sh` provisions Composio before
-starting services. This step is best-effort, like Learning setup. If it cannot complete,
-`start.sh` prints the helper's reason and starts OpenBot with apps unavailable. To prepare only
-this connection, or to retry, run:
+To configure Composio directly on a self-hosted checkout, set `COMPOSIO_API_KEY` in `.env`
+(see [`.env.production.example`](../../.env.production.example)). If you use the optional helper to
+prepare or retry a project connection, run:
 
 ```sh
 bun run setup:composio

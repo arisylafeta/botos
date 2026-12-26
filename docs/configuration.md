@@ -1,33 +1,29 @@
 # Configuration
 
-OpenBot is configured with environment variables and a tenant package. The API server validates both at startup.
+SupaBots is configured with environment variables and a workspace seed package. The API server
+validates both at startup.
 
 ## Environment setup
 
+For local development, start from the slim quickstart [`.env.example`](../.env.example) (`<= 15`
+variables). For full production, SSO/OAuth, voice, image, and broker knobs, see
+[`.env.production.example`](../.env.production.example).
+
 ```sh
 cp .env.example .env
-```
-
-Fill the required values, then run:
-
-```sh
-bash scripts/start.sh
+bun run dev
 ```
 
 ## Required API server variables
 
-| Variable                      | Meaning                                                                                               |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                | PostgreSQL connection string.                                                                         |
-| `KEY_ENCRYPTION_KEY`          | Base64-encoded 32-byte key for encrypted stored credentials. Generate with `openssl rand -base64 32`. |
-| `INTELLIGENCE_API_URL`        | Intelligence API URL. This fork's Compose default is `intelligence-lite` on the data network; a host process uses `http://127.0.0.1:7100`. |
-| `INTELLIGENCE_GATEWAY_WS_URL` | Intelligence realtime gateway URL. Phoenix appends `/runner` and `/client`. The host default is `ws://127.0.0.1:7100`. |
-| `CPK_INTELLIGENCE_API_KEY` | Bearer key shared with Intelligence. Preferred when non-empty. Compose's development default is `openbot-dev-intelligence-key`. |
-| `INTELLIGENCE_API_KEY` | Legacy runtime key; used when `CPK_INTELLIGENCE_API_KEY` is empty or absent. |
+| Variable | Meaning |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL 17 (`pgvector`) connection string. |
+| `KEY_ENCRYPTION_KEY` | Base64-encoded 32-byte key for encrypted stored credentials (`openssl rand -base64 32`). Production refuses the example key. |
+| Model provider key | At least one of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, or `OLLAMA_BASE_URL` (optional in local dev). |
 
-All five above stop server startup if missing. The three `INTELLIGENCE_` values are additionally
-checked as a set, so a partial set is refused as a misconfiguration rather than treated as
-unconfigured.
+The server runs its embedded thread/WebSocket engine (`server/src/threads/`), Pi runtime,
+migrations, and routine sweeps in-process with zero external cloud services.
 
 **One address.** The browser opens the Intelligence gateway's socket itself, at the address the
 server gives it, and an Intelligence that runs beside OpenBot is reached at OpenBot's own address,
@@ -1170,13 +1166,11 @@ what the Bot appears to be, where Web Bot Auth says what it is. They can be used
 Every OpenBot image `docker-compose.yml` names is published by a release, so a machine can run the
 stack without a toolchain and without waiting for Chromium to build.
 
-| Service           | Setting             | Published image                            |
-| ----------------- | ------------------- | ------------------------------------------ |
-| `agent-computer`  | `COMPUTER_IMAGE`    | `ghcr.io/copilotkit/openbot`, the same image as the server |
-| `supervisor`      | `SUPERVISOR_IMAGE`  | `ghcr.io/copilotkit/openbot-supervisor`     |
-| `agent-langgraph-agui` | `LANGGRAPH_IMAGE` | `ghcr.io/copilotkit/openbot-agent-langgraph-agui` |
-| `agent-langgraph-ts` | `LANGGRAPH_TS_IMAGE` | `ghcr.io/copilotkit/openbot-agent-langgraph-ts` |
-| `server`          | `SERVER_IMAGE`      | `ghcr.io/copilotkit/openbot` |
+| Service | Setting | Image |
+| --- | --- | --- |
+| `server` (`supabots`) | `SUPABOTS_IMAGE` | `ghcr.io/arisylafeta/supabots:latest` (built from `server/Dockerfile`) |
+| `agent-computer` | `SUPABOTS_COMPUTER_IMAGE` | `ghcr.io/arisylafeta/supabots-agent-computer:latest` (built from `agent-computer/Dockerfile`) |
+| `supervisor` | `SUPERVISOR_IMAGE` | Built locally from `supervisor/Dockerfile` |
 
 The server, the computer and the supervisor are never built from a checkout. Unset, each is pulled
 at one tag, `SUPABOTS_BACKEND_TAG`, which `backend-images.env` names and `scripts/start.sh` hands to

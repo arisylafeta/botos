@@ -19,8 +19,7 @@ step involves a terminal, a tag pushed by hand, or an image built on somebody's 
    `## Unreleased` heading to `## X.Y.Z`, moves the desktop Cargo package/lockfile to the same
    version, and pins `backend-images.env` to `vX.Y.Z`, so a checkout of the release runs the
    OpenBot server, computer and supervisor images of that release. Those images must be published
-   at `vX.Y.Z` before it merges, with their release files (`ghcr.io/copilotkit/openbot:charts-vX.Y.Z`),
-   which carry the two Helm charts and the name of the last migration. Tauri reads its version directly from the root `package.json`.
+   at `vX.Y.Z` before it merges (`ghcr.io/arisylafeta/supabots:vX.Y.Z`). Tauri reads its version directly from the root `package.json`.
 5. Merge it. That is the publish. After a stable release, the publish workflow opens a PR that puts
    `main` back in `backend-images.env`, so main runs the images built from main again; merge it
    once its checks pass.
@@ -436,8 +435,8 @@ gh workflow run internal-build.yml --ref my-branch -f backend_tag=v1.0.3
 
 The run builds the Bot images for that commit, then a Mac (Apple Silicon) installer and a Windows
 (x64) installer. The Bot images are pushed tagged `sha-<commit>` and never `latest`, so the release
-images stay where they are. The OpenBot images (`ghcr.io/copilotkit/openbot`, which runs the server
-and every Bot's computer, and `openbot-supervisor`) are the published ones at `backend_tag`: `main`
+images stay where they are. The SupaBots images (`ghcr.io/arisylafeta/supabots`, which runs the server
+and web UI, and `ghcr.io/arisylafeta/supabots-agent-computer`) are the published ones at `backend_tag`: `main`
 unless you choose another, such as a version (`v1.0.3`) or a `test-<date>-<run>` tag.
 
 Each installer is pinned to what the run built:
@@ -1006,12 +1005,11 @@ Then, in order:
 - the commit is checked, as described under [What has to be green](#what-has-to-be-green): the full
   CI suite, or, when the release PR changed only the release files on a commit main's CI passed,
   that run and the checks that read the release files
-- the OpenBot images, `ghcr.io/copilotkit/openbot` (the server and every Bot's computer) and
-  `openbot-supervisor`, are taken at the tag `backend-images.env` names, the release's version,
-  and pinned by digest in `container-images.json`, where `openbot`, `server` and `agent-computer`
-  all name the one image. The run stops if one is missing or lacks an architecture it needs
-- the Bots and harnesses in this tree are built from the commit and published, one image each, at
-  `ghcr.io/copilotkit/openbot-<name>`. Those are `linux/amd64` and `linux/arm64`, built on native
+- the SupaBots images, `ghcr.io/arisylafeta/supabots` (server + web UI) and
+  `ghcr.io/arisylafeta/supabots-agent-computer`, are tagged and pinned by digest in
+  `container-images.json`. The run stops if one is missing or lacks an architecture it needs
+- optional satellite images built from this tree are published at
+  `ghcr.io/arisylafeta/supabots-<name>`. Those are `linux/amd64` and `linux/arm64`, built on native
   runners of each architecture and joined into one manifest list, because the machines pulling them
   are laptops as well as servers. `.github/published-images.json` is the list, and CI fails if it
   stops matching the Dockerfiles in the tree
@@ -1087,9 +1085,8 @@ own key, whose public half is [cosign.pub](cosign.pub), and every Bot image this
 carries its own attestation:
 
 ```sh
-cosign verify --key docs/cosign.pub --insecure-ignore-tlog=true ghcr.io/copilotkit/openbot:main
-cosign verify --key docs/cosign.pub --insecure-ignore-tlog=true ghcr.io/copilotkit/openbot-supervisor:main
-gh attestation verify oci://ghcr.io/copilotkit/openbot-agent-langgraph-agui:v1.0.3 -R CopilotKit/OpenBot
+cosign verify --key docs/cosign.pub --insecure-ignore-tlog=true ghcr.io/arisylafeta/supabots:latest
+cosign verify --key docs/cosign.pub --insecure-ignore-tlog=true ghcr.io/arisylafeta/supabots-agent-computer:latest
 ```
 
 The OpenBot images of releases up to 1.0.3 carry an attestation, checked the way the Bot image is.

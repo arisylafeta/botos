@@ -1,37 +1,32 @@
 # Deployment
 
-OpenBot ships as one container. It carries the app, the API that serves it, and the browser the Bots
-drive, and it can carry its own PostgreSQL as well. It does what it does on a laptop.
+SupaBots ships as a self-hosted container stack built directly from this repository (`postgres` +
+`supabots`, plus optional `caddy` HTTPS and `agent-computer` sandbox profiles in
+[`infra/compose.yaml`](../infra/compose.yaml)). Everything runs with zero proprietary cloud
+dependencies or license tokens.
 
 ```sh
-# Every release publishes this image, so a deployment needs no clone and no build.
-# `latest` is the most recent; a version tag such as `:v1.0.1` pins one.
-image=ghcr.io/copilotkit/openbot:latest
+# Build the unified server + web app image from source:
+docker build -f server/Dockerfile -t supabots:latest .
 
-# A database you already run.
+# Or pull a published SupaBots release image:
+image=ghcr.io/arisylafeta/supabots:latest
+
+# Run against an external Postgres 17 (pgvector) database:
 docker run -p 3001:3001 --env-file .env "$image"
-
-# Or one inside the container. Nothing else to provision.
-docker run -p 3001:3001 --env-file .env \
-  -e EMBEDDED_POSTGRES=on -v openbot-data:/var/lib/postgresql "$image"
 ```
 
-The image is published, for `linux/amd64` and `linux/arm64`, and a deployment pulls it; this tree
-does not build it. What a release publishes is digest-pinned in its `container-images.json`, and deploying those digests rather than a
-moving tag is what [releasing.md](releasing.md) recommends.
+For single-host Docker Compose deployment with automatic TLS via Caddy, see
+[`infra/README.md`](../infra/README.md) and [`infra/compose.yaml`](../infra/compose.yaml).
 
 ## Checking an image's signature
 
-OpenBot's images are signed with OpenBot's own key. The public half is [cosign.pub](cosign.pub), and
-[cosign](https://docs.sigstore.dev/cosign/) checks an image against it before you deploy:
+Release images published from this repository can be verified against [cosign.pub](cosign.pub)
+before deployment:
 
 ```sh
-cosign verify --key docs/cosign.pub --insecure-ignore-tlog=true ghcr.io/copilotkit/openbot:main
+cosign verify --key docs/cosign.pub --insecure-ignore-tlog=true ghcr.io/arisylafeta/supabots:latest
 ```
-
-The same command checks `ghcr.io/copilotkit/openbot-supervisor`, at any tag published from now on; images from v1.0.2 and earlier carry no
-signature. The signatures are not recorded in a public transparency log, which is what
-`--insecure-ignore-tlog=true` tells cosign to expect. The key is what proves the image is OpenBot's.
 
 ## What is in the image, and what is not
 
@@ -115,17 +110,10 @@ and the fix would not be available.
 | an identity provider | `GOOGLE_OAUTH_*`, `MICROSOFT_OAUTH_*` or `OKTA_OAUTH_*`, with `BETTER_AUTH_URL`, `BETTER_AUTH_SECRET` and `INITIAL_ADMIN_EMAILS`. See the README |
 | `EMBEDDED_POSTGRES` | `on` to run the database inside the container. Off by default |
 | `KEY_ENCRYPTION_KEY` | base64 32 bytes. `openssl rand -base64 32`. The example key is refused in production |
-| `INTELLIGENCE_API_URL`, `INTELLIGENCE_GATEWAY_WS_URL`, `CPK_INTELLIGENCE_API_KEY` | CopilotKit Intelligence. A free plan is available and it can be self-hosted. The older `INTELLIGENCE_API_KEY` is still read |
-| `COPILOTKIT_LICENSE_TOKEN` | optional. Managed Intelligence issues none; set it for a self-hosted Intelligence, which needs the same license on its own deployment too |
-| a model key | `OPENAI_API_KEY`, or the provider you configured |
+| a model key | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, or `OLLAMA_BASE_URL` |
 
-**A license, or a key Intelligence accepts, is required.** The server checks before it starts. With
-`COPILOTKIT_LICENSE_TOKEN` set, the license must be valid and current; one that is not refuses to
-start and never falls back to the key. With none set, the server asks the Intelligence at
-`INTELLIGENCE_API_URL` whether it accepts the project key, waiting while that Intelligence is still
-starting, and refuses to start when the key is missing or refused, or the address never answers.
-Each refusal is one sentence that names the variable to fix. It then refuses an Intelligence older
-than 0.16.0-rc.12, which lacks operations the server calls.
+SupaBots runs its embedded thread/WebSocket engine and Pi agent runtime directly inside the server
+process — no external Intelligence service or license token is required.
 
 `COMPUTER_TOKEN` is generated at start if you do not set one. Both processes that need it are inside
 the container, so there is nothing to share it with.

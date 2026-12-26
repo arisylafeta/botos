@@ -1,6 +1,7 @@
-# OpenBot docs
+# SupaBots docs
 
-Start with [How OpenBot works](how-openbot-works.md): what a Bot has, and where you set each part for one Bot, every Bot or everyone. Then the root [README](../README.md), and these references:
+Start with [CONTRIBUTING.md](../CONTRIBUTING.md) (15-minute contributor quickstart & 1-file
+extension playbooks), the root [README](../README.md), and [How SupaBots works](how-openbot-works.md):
 
 - [Architecture](architecture.md): services, ports, browser governance, computers, components, plugins, knowledge, and security boundaries.
 - [Configuration](configuration.md): environment variables and tenant package YAML.
@@ -12,7 +13,7 @@ Start with [How OpenBot works](how-openbot-works.md): what a Bot has, and where 
 - [Background Agents](background-agents.md): delegating long-running work to local coding CLIs and remote agent gateways (ACP, A2A, Hermes, OpenClaw, MCP callbacks), security boundaries, and the [1-file manifest registry](../shared/background-agents/README.md).
 - [Approvals](approvals.md): which actions a Bot asks before, the order that decides it, and what an admin can close.
 - [Routines](routines.md): the one list of routines, goals and check-ins, how the server fires them, and who they run as.
-- [Automatic Learning](automatic-learning.md): which Bots contribute conversations to a Learning container, and receive its published skills.
+- [Skills & Learning](automatic-learning.md): 1-file Markdown skills and self-hosted learning roadmap.
 - [Public-web research](web-research.md): search and page reading through Parallel, Exa or Firecrawl.
 - Plugins, one connector per page — what an administrator registers, what each person consents to, and what the failures mean:
   - [Composio](plugins/composio.md): a broker, and so a catalogue of apps rather than a single connector.
@@ -20,8 +21,8 @@ Start with [How OpenBot works](how-openbot-works.md): what a Bot has, and where 
   - [Google Drive](plugins/google-drive.md)
   - [Notion](plugins/notion.md)
   - [MCP servers added by URL](plugins/mcp-by-url.md)
-- [Deployment](deployment.md): the container, what is in the image, minimum sizes, and the platform notes.
-- Kubernetes: the two Helm charts published with each release, `openbot-bundle` (OpenBot and Intelligence together, on one PostgreSQL server) and `openbot` (OpenBot alone, pointed at an Intelligence that already runs). Each chart's guide (`helm show readme`) covers what a cluster needs before it and the values that differ per cloud.
+- [Deployment](deployment.md): self-hosted container builds, minimum sizes, and platform notes.
+- [Infra](../infra/README.md): single-host Docker Compose (`postgres` + `supabots` + optional `caddy` & `agent-computer`) and Terraform.
 - [Releasing](releasing.md): how a release is proposed, reviewed and published.
 - [Releases and upstream integration](upstream-upgrades.md): integrating upstream into customer source, kept separate from deploying an accepted release.
 - [Explicit local updates](local-updates.md): `bun scripts/update.ts local`, which updates a known source checkout at a maintenance boundary.
