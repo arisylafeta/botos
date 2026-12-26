@@ -3395,6 +3395,57 @@ describe("Verifier Adversarial Regressions (3 Blockers & 6 Majors)", () => {
     expect(reproposedPg.created).toBe(true);
     expect(reproposedPg.card.id).not.toBe(pgToolCard.id);
 
+    // 1b. Postgres `listForOwner` with `scopeSummaryToBot: true` excludes other Bots' counts
+    const secondBotId = `bot_rt_b2_${randomUUID().slice(0, 8)}`;
+    await database.insert(agents).values({
+      id: secondBotId,
+      name: "Second Bot",
+      type: "built_in",
+      configuration: {},
+    });
+    await database.insert(agentProfiles).values({
+      agentId: secondBotId,
+      ownerUserId: actor.id,
+      title: "Helper",
+      roleDescription: "Secondary bot.",
+      avatarSeed: secondBotId,
+      visibility: "private",
+    });
+    createdBotIds.push(secondBotId);
+
+    const { card: secondBotCard } = await actionCardStore.upsertCard({
+      ownerUserId: actor.id,
+      botId: secondBotId,
+      sourceKind: "tool",
+      kind: "briefing",
+      status: "working",
+      stopReason: "stalled",
+      headline: "Bot 2 working card",
+      summary: "Only visible to Bot 2.",
+      ctaLabel: "Acknowledge",
+      rows: [],
+    });
+
+    const bot2Scoped = await actionCardStore.listForOwner(actor.id, {
+      botId: secondBotId,
+      scopeSummaryToBot: true,
+    });
+    expect(bot2Scoped.cards.map((c) => c.id)).toEqual([secondBotCard.id]);
+    expect(bot2Scoped.summary).toEqual({
+      needsYou: 0,
+      ready: 0,
+      failed: 0,
+      working: 1,
+      doneToday: 0,
+    });
+    // Default (`scopeSummaryToBot` unset) preserves owner-wide board counts
+    const ownerWide = await actionCardStore.listForOwner(actor.id, {
+      botId: secondBotId,
+    });
+    expect(ownerWide.summary.needsYou).toBe(1);
+    expect(ownerWide.summary.ready).toBe(1);
+    expect(ownerWide.summary.working).toBe(1);
+
     // 2. Session MCP `request_human_decision` enforces 2–4 choices & Wave 2 schema alignment
     const session = await runtime.createSession({
       actor,
@@ -3842,5 +3893,138 @@ describe("Verifier Adversarial Regressions (3 Blockers & 6 Majors)", () => {
     expect((await sendBurst(1)).status).toBe(200);
     expect((await sendBurst(2)).status).toBe(200);
     expect((await sendBurst(3)).status).toBe(429);
+
+    // Gate F: Soft-deleted `defaultBotId`, inaccessible private Bot owned by another user,
+    // and failing `resolveDirectThread` all fail closed + audit `bg_agent.callback_refused`!
+    const softDeletedBotId = `bot_rt_del_${randomUUID().slice(0, 8)}`;
+    await database.insert(agents).values({
+      id: softDeletedBotId,
+      name: "Deleted Bot",
+      type: "built_in",
+      configuration: {},
+    });
+    await database.insert(agentProfiles).values({
+      agentId: softDeletedBotId,
+      ownerUserId: actor.id,
+      title: "Retired",
+      roleDescription: "Soft-deleted bot.",
+      avatarSeed: softDeletedBotId,
+      visibility: "private",
+      deletedAt: new Date(),
+    });
+    createdBotIds.push(softDeletedBotId);
+
+    // F1: Soft-deleted defaultBotId rejected
+    await database
+      .update(backgroundAgents)
+      .set({ defaultBotId: softDeletedBotId })
+      .where(eq(backgroundAgents.id, agent.id));
+    const cardsBeforeSoftDel = (
+      await actionCardStore.listForOwner(actor.id, { includeResolved: true })
+    ).cards.length;
+    const auditBeforeSoftDel = auditLog.length;
+    const softDelRes = await callConnMcp("p-soft-del", "tools/call", {
+      name: "post_action_card",
+      arguments: {
+        kind: "briefing",
+        headline: "Should fail for deleted bot",
+        summary: "Soft-deleted defaultBotId must fail closed.",
+      },
+    });
+    expect(softDelRes.body.result?.isError).toBe(true);
+    expect(
+      (await actionCardStore.listForOwner(actor.id, { includeResolved: true }))
+        .cards.length,
+    ).toBe(cardsBeforeSoftDel);
+    expect(
+      auditLog
+        .slice(auditBeforeSoftDel)
+        .some(
+          (ev) =>
+            ev.eventType === "bg_agent.callback_refused" &&
+            ev.payload?.reason === "inaccessible_default_bot",
+        ),
+    ).toBe(true);
+
+    // F2: Private Bot owned by another user rejected
+    await database
+      .update(backgroundAgents)
+      .set({ defaultBotId: otherFixture.botId })
+      .where(eq(backgroundAgents.id, agent.id));
+    const foreignBotRes = await callConnMcp("p-foreign-bot", "tools/call", {
+      name: "post_action_card",
+      arguments: {
+        kind: "briefing",
+        headline: "Should fail for foreign private bot",
+        summary: "Private bot owned by another user must fail closed.",
+      },
+    });
+    expect(foreignBotRes.body.result?.isError).toBe(true);
+    expect(
+      (await actionCardStore.listForOwner(actor.id, { includeResolved: true }))
+        .cards.length,
+    ).toBe(cardsBeforeSoftDel);
+
+    // F3: Failing `resolveDirectThread` returns null -> fails closed without creating card
+    await database
+      .update(backgroundAgents)
+      .set({ defaultBotId: botId })
+      .where(eq(backgroundAgents.id, agent.id));
+    const failDirectRuntime = createBackgroundAgentRuntime({
+      database,
+      queue,
+      driverRegistry,
+      encryptionKey,
+      auditStore,
+      actionCards: { store: actionCardStore, events: actionCardEvents },
+      callbackBaseUrl: "http://127.0.0.1:3001",
+      resolveDirectThread: async () => null,
+    });
+    const failDirectIngress = createBgCallbackIngress({
+      runtime: failDirectRuntime,
+      isOwnerActive: async () => true,
+    });
+    const failDirectMcp = createMcpCallbackServer({
+      runtime: failDirectRuntime,
+      ingress: failDirectIngress,
+      databaseUrl,
+    });
+    try {
+      const failDirectOut = await failDirectMcp.handleConnectionMcp({
+        backgroundAgentId: agent.id,
+        rawBody: JSON.stringify({
+          jsonrpc: "2.0",
+          id: "p-no-direct",
+          method: "tools/call",
+          params: {
+            name: "post_action_card",
+            arguments: {
+              kind: "briefing",
+              headline: "Should fail when direct thread missing",
+              summary:
+                "Must fail closed when resolveDirectThread returns null.",
+            },
+          },
+        }),
+        headers: new Headers({
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${callbackToken}`,
+        }),
+      });
+      const failDirectResult = failDirectOut.body.result as {
+        isError?: boolean;
+      };
+      expect(failDirectResult.isError).toBe(true);
+      expect(
+        (
+          await actionCardStore.listForOwner(actor.id, {
+            includeResolved: true,
+          })
+        ).cards.length,
+      ).toBe(cardsBeforeSoftDel);
+    } finally {
+      await failDirectMcp.close();
+      await failDirectRuntime.disposeAll();
+    }
   });
 });

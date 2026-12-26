@@ -58,6 +58,7 @@ export type ActionCardListFilters = {
   status?: ActionCardStatus;
   stopReason?: ActionCardStopReason;
   botId?: string;
+  scopeSummaryToBot?: boolean;
   includeResolved?: boolean;
   limit?: number;
 };
@@ -404,6 +405,11 @@ export function createActionCardStore(
         conditions.push(eq(actionCards.botId, filters.botId));
       }
 
+      const summaryConditions = [eq(actionCards.ownerUserId, owner)];
+      if (filters.scopeSummaryToBot && filters.botId) {
+        summaryConditions.push(eq(actionCards.botId, filters.botId));
+      }
+
       const [filteredRows, summaryRows] = await Promise.all([
         database
           .select()
@@ -418,7 +424,7 @@ export function createActionCardStore(
             updatedAt: actionCards.updatedAt,
           })
           .from(actionCards)
-          .where(eq(actionCards.ownerUserId, owner)),
+          .where(and(...summaryConditions)),
       ]);
 
       return {
@@ -846,7 +852,11 @@ export function createInMemoryActionCardStore(
         .filter((entry) => entry.ownerUserId === owner)
         .map((entry) => entry.card);
 
-      const summary = computeAwaySummary(owned, now());
+      const summarySource =
+        filters.scopeSummaryToBot && filters.botId
+          ? owned.filter((card) => card.botId === filters.botId)
+          : owned;
+      const summary = computeAwaySummary(summarySource, now());
 
       const filtered = owned
         .filter((card) => {

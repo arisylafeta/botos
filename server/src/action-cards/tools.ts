@@ -168,6 +168,7 @@ export function createActionCardTools(
           }
           const { cards, summary } = await store.listForOwner(ownerUserId, {
             botId,
+            scopeSummaryToBot: true,
             ...(parsed.data.status ? { status: parsed.data.status } : {}),
             includeResolved: parsed.data.includeResolved,
             limit: parsed.data.limit,

@@ -13,6 +13,8 @@ import { redactSecrets } from "@openbot/shared/run-error";
 import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { recordAuditEvent } from "../../audit";
 import {
+  agentProfiles,
+  agents,
   type BackgroundAgentMessageRow,
   type BackgroundAgentRow,
   type BackgroundAgentRunRow,
@@ -22,6 +24,7 @@ import {
   backgroundAgentSessions,
   backgroundAgents,
 } from "../../db/schema";
+import { BgAgentForbiddenError } from "../errors";
 import {
   BG_AGENT_CALLBACK_KIND,
   BG_AGENT_CONTROL_KIND,
@@ -218,7 +221,11 @@ export function createBudgetAndLimits(core: RuntimeCore) {
       stopReason: input.stopReason,
       headline:
         clipText(input.headline, ACTION_CARD_LIMITS.headlineMax) ||
-        `${input.agent.name} update`,
+        clipText(
+          `${input.agent.name} update`,
+          ACTION_CARD_LIMITS.headlineMax,
+        ) ||
+        "Background agent update",
       summary:
         clipText(redactSecrets(input.summary), ACTION_CARD_LIMITS.summaryMax) ||
         "Review update.",
@@ -287,6 +294,44 @@ export function createBudgetAndLimits(core: RuntimeCore) {
 
     const ownerUserId = input.agent.ownerUserId;
     const botId = input.agent.defaultBotId;
+
+    const [bot] = await database
+      .select({
+        id: agents.id,
+        type: agents.type,
+        ownerUserId: agentProfiles.ownerUserId,
+        visibility: agentProfiles.visibility,
+        deletedAt: agentProfiles.deletedAt,
+      })
+      .from(agents)
+      .leftJoin(agentProfiles, eq(agentProfiles.agentId, agents.id))
+      .where(eq(agents.id, botId))
+      .limit(1);
+
+    if (bot?.type !== "built_in" || bot.deletedAt !== null) {
+      throw new BgAgentForbiddenError(
+        "The default Bot bound to this Background Agent is unavailable or has been deleted.",
+      );
+    }
+    if (bot.visibility === "private" && bot.ownerUserId !== ownerUserId) {
+      throw new BgAgentForbiddenError(
+        "The default Bot bound to this Background Agent is not accessible to the owner.",
+      );
+    }
+
+    let channelId: string | null = null;
+    if (core.resolveDirectThread) {
+      const direct = await core
+        .resolveDirectThread(ownerUserId, botId)
+        .catch(() => null);
+      if (!direct) {
+        throw new BgAgentForbiddenError(
+          "Could not resolve the canonical direct conversation for default_bot_id.",
+        );
+      }
+      channelId = direct.channelId;
+    }
+
     const rawToken = input.sourceRefToken?.trim() ?? "";
     const safeToken =
       rawToken.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 80) || randomUUID();
@@ -296,14 +341,10 @@ export function createBudgetAndLimits(core: RuntimeCore) {
       ACTION_CARD_LIMITS.sourceRefMax,
     );
 
-    const direct = core.resolveDirectThread
-      ? await core.resolveDirectThread(ownerUserId, botId).catch(() => null)
-      : null;
-
     const { card, created } = await actionCards.store.upsertCard({
       ownerUserId,
       botId,
-      channelId: direct?.channelId ?? null,
+      channelId,
       sourceKind: "background_agent",
       sourceRef: forcedSourceRef,
       kind: input.kind,
@@ -311,7 +352,11 @@ export function createBudgetAndLimits(core: RuntimeCore) {
       stopReason: input.stopReason,
       headline:
         clipText(input.headline, ACTION_CARD_LIMITS.headlineMax) ||
-        `${input.agent.name} update`,
+        clipText(
+          `${input.agent.name} update`,
+          ACTION_CARD_LIMITS.headlineMax,
+        ) ||
+        "Background agent update",
       summary:
         clipText(redactSecrets(input.summary), ACTION_CARD_LIMITS.summaryMax) ||
         "Review update.",

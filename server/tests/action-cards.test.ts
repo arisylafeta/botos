@@ -1679,12 +1679,34 @@ describe("action card management (list, delete, SSE card.deleted) and interactiv
     expect(listAll.cards.map((c) => c.id)).toContain(bot1Done.id);
     expect(listAll.cards.map((c) => c.id)).not.toContain(bot2Card.id);
 
-    // Bot 2 sees ONLY Bot 2's card
+    // Bot 2 sees ONLY Bot 2's card AND Bot 2's summary excludes Bot 1's counts
     const bot2Listed = (await bot2List.execute({}, ctx)) as {
       ok: boolean;
       cards: Array<{ id: string }>;
+      summary: {
+        needsYou: number;
+        ready: number;
+        failed: number;
+        working: number;
+        doneToday: number;
+      };
     };
     expect(bot2Listed.cards.map((c) => c.id)).toEqual([bot2Card.id]);
+    expect(bot2Listed.summary).toEqual({
+      needsYou: 1,
+      ready: 0,
+      failed: 0,
+      working: 0,
+      doneToday: 0,
+    });
+    // Bot 1's summary reflects Bot 1's cards only (4 open needs_you + 1 doneToday, excluding Bot 2's card)
+    expect(listOpen.summary).toEqual({
+      needsYou: 4,
+      ready: 0,
+      failed: 0,
+      working: 0,
+      doneToday: 1,
+    });
 
     // Security: Bot 2 cannot delete Bot 1's card; Bot 1 cannot delete approval/background_agent/routine cards
     for (const forbidden of [

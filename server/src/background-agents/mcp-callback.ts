@@ -12,6 +12,7 @@ import { z } from "zod";
 import { recordAuditEvent } from "../audit";
 import { backgroundAgentMessages, backgroundAgentSessions } from "../db/schema";
 import type { BgCallbackIngress } from "./callbacks";
+import { BgAgentForbiddenError } from "./errors";
 import {
   type BackgroundAgentRuntime,
   BG_REPLY_NOTIFY_CHANNEL,
@@ -1245,6 +1246,19 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
           icons,
         });
       } catch (error) {
+        if (error instanceof BgAgentForbiddenError) {
+          await recordAuditEvent(runtime.auditStore, {
+            eventType: "bg_agent.callback_refused",
+            targetType: "background_agent_callback",
+            targetId: auth.agent.id,
+            actorUserId: auth.agent.ownerUserId,
+            payload: {
+              channel: "mcp_connection",
+              tool: "post_action_card",
+              reason: "inaccessible_default_bot",
+            },
+          }).catch(() => {});
+        }
         return {
           status: 200,
           body: jsonRpcResult(
