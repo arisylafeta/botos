@@ -548,9 +548,7 @@ describe("BackgroundAgentsView (/background-agents)", () => {
     const view = renderPage({ initialAddOpen: true, edition: "personal" });
 
     await waitFor(() => {
-      expect(
-        view.getByRole("heading", { name: "Add background agent" }),
-      ).toBeTruthy();
+      expect(view.getByRole("heading", { name: "Add agent" })).toBeTruthy();
     });
 
     // Local CLI: personal edition pre-checks Bots & defaults worktree switch ON
@@ -610,7 +608,7 @@ describe("BackgroundAgentsView (/background-agents)", () => {
     const view = renderPage({ agents: [], detected: [], sessions: [] });
 
     await waitFor(() => {
-      expect(view.getByText("No background agents connected yet")).toBeTruthy();
+      expect(view.getByText("No agents connected yet")).toBeTruthy();
     });
   });
 
@@ -683,9 +681,7 @@ describe("BackgroundAgentsView (/background-agents)", () => {
       setExternalState?.({ tab: "runs", addOpen: true });
     });
     await waitFor(() => {
-      expect(
-        view.getByRole("heading", { name: "Add background agent" }),
-      ).toBeTruthy();
+      expect(view.getByRole("heading", { name: "Add agent" })).toBeTruthy();
     });
   });
 
@@ -705,9 +701,7 @@ describe("BackgroundAgentsView (/background-agents)", () => {
     });
 
     await waitFor(() => {
-      expect(
-        view.getByRole("heading", { name: "Add background agent" }),
-      ).toBeTruthy();
+      expect(view.getByRole("heading", { name: "Add agent" })).toBeTruthy();
     });
 
     // Remote A2A: failed probe must NOT show "A2A Agent Card Ready"
@@ -908,9 +902,7 @@ describe("BackgroundAgentsView (/background-agents)", () => {
 
     const view = render(<RouterProvider router={router} />);
     await waitFor(() => {
-      expect(
-        view.getByRole("heading", { name: "Add background agent" }),
-      ).toBeTruthy();
+      expect(view.getByRole("heading", { name: "Add agent" })).toBeTruthy();
     });
 
     const sheet = view.container.ownerDocument.querySelector(
@@ -990,9 +982,7 @@ describe("BackgroundAgentsView (/background-agents)", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Set up" }));
 
     await waitFor(() => {
-      expect(
-        view.getByRole("heading", { name: "Add background agent" }),
-      ).toBeTruthy();
+      expect(view.getByRole("heading", { name: "Add agent" })).toBeTruthy();
     });
 
     const sheet = view.container.ownerDocument.querySelector(
@@ -1015,5 +1005,52 @@ describe("BackgroundAgentsView (/background-agents)", () => {
     expect(created[0]?.manifestId).toBe("codex");
     expect(created[0]?.name).not.toBe("Claude Code");
     expect(created[0]?.commandConfig?.command).not.toBe("claude");
+  });
+
+  test("Quick start template cards omit descriptions & transport badges, and desktop_only scope explains hosted Team scanning", async () => {
+    const view = renderPage({
+      agents: [],
+      detected: [],
+      detectScope: "desktop_only",
+    });
+
+    await waitFor(() => {
+      expect(
+        view.container.querySelector(
+          '[data-slot="quick-start-templates"] [data-template-id]',
+        ),
+      ).toBeTruthy();
+    });
+
+    const templateCard = view.container.querySelector(
+      '[data-slot="quick-start-templates"] [data-template-id]',
+    ) as HTMLElement;
+    expect(within(templateCard).queryByText("Local CLI")).toBeNull();
+    expect(within(templateCard).queryByText("Local · Remote")).toBeNull();
+    expect(templateCard.querySelector("p")).toBeNull();
+
+    fireEvent.click(view.getAllByRole("button", { name: "Add agent" })[0]!);
+    await waitFor(() => {
+      expect(view.getByRole("heading", { name: "Add agent" })).toBeTruthy();
+    });
+    const sheet = view.container.ownerDocument.querySelector(
+      '[data-slot="add-agent-sheet"]',
+    ) as HTMLElement;
+    expect(
+      within(sheet).getByText(
+        /Local CLI scanning is off on hosted Team servers/i,
+      ),
+    ).toBeTruthy();
+    expect(within(sheet).queryByText(/0 binaries found/i)).toBeNull();
+  });
+
+  test("typing into the Agents search bar filters connected workers cleanly", async () => {
+    const view = renderPage();
+    const searchInput = await view.findByLabelText("Search agents");
+    fireEvent.change(searchInput, { target: { value: "Claude" } });
+    await waitFor(() => {
+      expect(view.getByText("Claude Code")).toBeTruthy();
+      expect(view.queryByText("Hermes Gateway")).toBeNull();
+    });
   });
 });

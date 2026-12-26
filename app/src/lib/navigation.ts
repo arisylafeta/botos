@@ -10,28 +10,28 @@ import { primitive } from "@/lib/primitives";
 /**
  * Canonical navigation registry for Supabots.
  *
- * Home sits at the top of the sidebar roster; Capabilities (Connections, Skills, Routines,
- * Memory, Background Agents, Voice chats) live in a collapsible sidebar accordion above Settings.
+ * Home sits at the top of the sidebar roster; Capabilities (Agents, Connections, Skills,
+ * Routines, Memory, Voice chats) live in a collapsible sidebar accordion above Settings.
  * Bots live directly in the sidebar roster rather than a separate directory page.
  */
 export type NavigationItem = {
   id:
     | "board"
+    | "background-agents"
     | "connections"
     | "skills"
     | "routines"
     | "memory"
-    | "background-agents"
     | "voice-chats"
     | "settings";
   label: string;
   to:
     | "/board"
+    | "/background-agents"
     | "/connections"
     | "/skills"
     | "/routines"
     | "/memory"
-    | "/background-agents"
     | "/voice-chats"
     | "/settings";
   icon: Icon;
@@ -44,6 +44,13 @@ export const NAVIGATION: readonly NavigationItem[] = [
     label: "Home",
     to: "/board",
     icon: IconHome,
+    section: "primary",
+  },
+  {
+    id: "background-agents",
+    label: "Agents",
+    to: "/background-agents",
+    icon: IconTerminal2,
     section: "primary",
   },
   {
@@ -72,13 +79,6 @@ export const NAVIGATION: readonly NavigationItem[] = [
     label: primitive("memory").label,
     to: "/memory",
     icon: primitive("memory").icon,
-    section: "primary",
-  },
-  {
-    id: "background-agents",
-    label: "Background Agents",
-    to: "/background-agents",
-    icon: IconTerminal2,
     section: "primary",
   },
   {

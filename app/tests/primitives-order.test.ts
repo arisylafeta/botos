@@ -23,13 +23,25 @@ test("the main menu and Settings sidebar keep canonical primitives in order", ()
     ...SETTINGS_SIDEBAR_ITEMS.map((item) => item.title),
   ];
   expect(titles).toContain("Routines");
-  expect(titles).toContain("Background Agents");
+  expect(titles).toContain("Agents");
   expect(titles).toContain("Skills");
   expect(titles).toContain("Memory");
   expect(titles).toContain("Connections");
-  expect(titles).toContain("Browser");
   expect(titles).toContain("Computer");
   expect(titles).toContain("Approvals");
+
+  // Capabilities order: Agents, Connections, Skills, Routines, Memory, Voice chats
+  const primaryLabels = NAVIGATION.filter(
+    (item) => item.section === "primary" && item.id !== "board",
+  ).map((item) => item.label);
+  expect(primaryLabels).toEqual([
+    "Agents",
+    "Connections",
+    "Skills",
+    "Routines",
+    "Memory",
+    "Voice chats",
+  ]);
 });
 
 test("the check fails a list that swaps two of the eight", () => {

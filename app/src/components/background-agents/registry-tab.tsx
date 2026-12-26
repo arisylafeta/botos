@@ -16,7 +16,7 @@ import {
   driverTransportLabel,
   OFFICIAL_ACP_REGISTRY_PREFIX,
 } from "@/lib/background-agents";
-import { AgentMarkPlate, inferMarkForAgent, TransportChip } from "./bg-parts";
+import { AgentMarkPlate, inferMarkForAgent } from "./bg-parts";
 
 export interface RegistryTabProps {
   manifests: readonly BackgroundAgentManifest[];
@@ -105,7 +105,7 @@ export function RegistryTab({
         <PageEmpty icon={IconSearch} title="No matching manifests">
           Clear your search or paste a custom{" "}
           <code className="font-mono text-[12px]">agent.json</code> in Add
-          background agent.
+          agent.
         </PageEmpty>
       ) : (
         <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
@@ -123,19 +123,9 @@ export function RegistryTab({
                 name={item.name}
                 size="md"
               />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="truncate font-semibold text-[13.5px] text-foreground">
-                    {item.name}
-                  </span>
-                  <TransportChip>
-                    {driverTransportLabel(item.driver)}
-                  </TransportChip>
-                </div>
-                <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
-                  {item.description}
-                </p>
-              </div>
+              <span className="min-w-0 flex-1 truncate font-semibold text-[13.5px] text-foreground">
+                {item.name}
+              </span>
               <Button
                 className="shrink-0"
                 onClick={() => onImportManifest(item)}

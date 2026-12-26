@@ -120,7 +120,7 @@ export function BotBackgroundAgentsView({
       data-slot="bot-background-agents-section"
     >
       <div className="flex h-6 items-center justify-between gap-2">
-        <h2 className={SECTION_LABEL}>Background Agents</h2>
+        <h2 className={SECTION_LABEL}>Agents</h2>
         <Link className={SECTION_LINK} to="/background-agents">
           Manage
           <IconArrowUpRight aria-hidden className="size-3" stroke={2} />
@@ -262,7 +262,7 @@ export function BotBackgroundAgentsView({
         variant="ghost"
       >
         <IconPlus aria-hidden className="size-3.5" stroke={1.75} />
-        <span>Connect background agent</span>
+        <span>Connect agent</span>
       </Button>
     </section>
   );
@@ -306,7 +306,7 @@ export function BackgroundAgentsSection({ agentId }: { agentId: string }) {
             title:
               err instanceof Error
                 ? err.message
-                : "Couldn't update Background Agent grant.",
+                : "Couldn't update agent grant.",
             type: "error",
           }),
       },

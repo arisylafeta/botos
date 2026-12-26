@@ -58,6 +58,7 @@ export interface AddAgentSheetProps {
   initialTemplate?: BackgroundAgentManifest | null;
   edition?: "personal" | "team";
   detected: readonly DetectedLocalAgent[];
+  detectScope?: "local_host" | "desktop_only";
   bots: readonly GrantableBot[];
   registryManifests: readonly BackgroundAgentManifest[];
   submitting?: boolean;
@@ -127,6 +128,7 @@ export function AddAgentSheet({
   initialTemplate = null,
   edition = "personal",
   detected,
+  detectScope,
   bots,
   registryManifests,
   submitting = false,
@@ -589,9 +591,7 @@ export function AddAgentSheet({
       >
         <SheetHeader className="shrink-0 gap-3 border-hairline border-b px-5 pt-4 pb-3.5">
           <SheetTitle className="pr-10 font-semibold text-[16px] tracking-[-0.015em]">
-            {createdResult
-              ? "Background agent connected"
-              : "Add background agent"}
+            {createdResult ? "Agent connected" : "Add agent"}
           </SheetTitle>
           {!createdResult ? (
             <SegmentedTabs
@@ -625,6 +625,7 @@ export function AddAgentSheet({
               {tab === "local" ? (
                 <AddLocalCliPanel
                   bots={bots}
+                  detectScope={detectScope}
                   detected={detected}
                   onSelectLocalId={setSelectedLocalId}
                   onToggleBot={toggleBot}
