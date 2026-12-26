@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { currentEdition, itsAppPage } from "../edition";
 import { brokeredProvenance } from "./access";
-import { type Decides, type SchemeKind, schemeKind } from "./broker";
+import { type Decides, type SchemeKind, schemeKind } from "./connector-types";
 
 /**
  * Whose account a brokered call reaches, decided in one place.

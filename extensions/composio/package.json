@@ -1,0 +1,17 @@
+{
+  "name": "@openbot/extension-composio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "@composio/core": "^0.18.1"
+  },
+  "peerDependenciesMeta": {
+    "@composio/core": {
+      "optional": true
+    }
+  }
+}

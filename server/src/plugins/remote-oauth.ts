@@ -6,11 +6,13 @@ import {
   registerClient,
   startAuthorization,
 } from "@modelcontextprotocol/sdk/client/auth.js";
-import type {
-  AuthorizationServerMetadata,
-  OAuthClientInformationMixed,
-  OAuthClientMetadata,
-  OAuthTokens,
+import {
+  type AuthorizationServerMetadata,
+  type OAuthClientInformationMixed,
+  type OAuthClientMetadata,
+  OAuthMetadataSchema,
+  type OAuthTokens,
+  OpenIdProviderDiscoveryMetadataSchema,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { checkResourceAllowed } from "@modelcontextprotocol/sdk/shared/auth-utils.js";
 import type { RemoteOAuthConfig } from "../db/schema/remote-oauth-config";
@@ -28,25 +30,6 @@ import type { OAuthClient } from "./plugin-store/model";
 
 export type { RemoteOAuthConfig };
 
-/**
- * Signing a person in to an MCP server somebody added by its address.
- *
- * The catalogue's OAuth vendors have their endpoints reviewed and pinned in code. A server added by
- * URL has none of that, so this follows the MCP authorization spec instead: the server's 401 names
- * its protected resource metadata (RFC 9728), that names the authorization server, whose own
- * metadata (RFC 8414 or OpenID discovery) names the endpoints. OpenBot registers itself there (RFC
- * 7591), sends the person to consent with PKCE (S256) and the `resource` parameter (RFC 8707), and
- * redeems the code on the server side.
- *
- * Every one of those steps is the official MCP TypeScript SDK's own (`client/auth.js`), not a copy of
- * it. What this module adds is the part the SDK leaves to its caller: every address it is asked to
- * fetch on the server side is held to the same floor as the server's own address
- * ({@link customUrlRefusal}), and nothing follows a redirect. Discovery hands OpenBot addresses that
- * somebody else's server chose, so without the floor "add a server" would become a way to make this
- * deployment fetch whatever its network can reach.
- */
-
-/** Why a server could not be added or signed in to, in a sentence a person reads. */
 export class RemoteServerRefusedError extends Error {
   constructor(message: string) {
     super(message);
@@ -54,13 +37,14 @@ export class RemoteServerRefusedError extends Error {
   }
 }
 
-/**
- * `fetch`, held to the address floor, with no redirect followed and a deadline.
- *
- * A redirect is left as the response rather than followed: a 3xx from a discovery or token endpoint
- * is somebody else deciding where this deployment sends its next request, which is exactly the
- * choice the floor exists to take away.
- */
+function safeHost(address: string): string {
+  try {
+    return new URL(address).host || "an address";
+  } catch {
+    return "an address";
+  }
+}
+
 export const guardedFetch = async (
   url: string | URL,
   init?: RequestInit,
@@ -79,24 +63,11 @@ export const guardedFetch = async (
   });
 };
 
-function safeHost(address: string): string {
-  try {
-    return new URL(address).host || "an address";
-  } catch {
-    return "an address";
-  }
-}
-
-/** What a server said when OpenBot first asked it something, with no credential at all. */
 export type RemoteProbe =
-  /** It answered. Nothing to sign in to. */
   | { kind: "open" }
-  /** It asked for a sign-in, and said where. */
   | { kind: "oauth"; config: RemoteOAuthConfig }
-  /** It refused and named no sign-in, so it wants a key. */
   | { kind: "key" };
 
-/** The `initialize` request every MCP client opens with, as the probe sends it. */
 const PROBE_BODY = JSON.stringify({
   jsonrpc: "2.0",
   id: 1,
@@ -108,14 +79,6 @@ const PROBE_BODY = JSON.stringify({
   },
 });
 
-/**
- * Ask the server, with no credential, whether it needs one and which kind.
- *
- * A 401 or 403 with a Bearer challenge is the MCP authorization spec's answer; whatever the challenge
- * names (or the well-known addresses, where it names none) is followed to an authorization server.
- * A refusal that leads to no authorization server is a server that wants a key. Anything else that is
- * not a success means the address is not an MCP server OpenBot can talk to.
- */
 export async function probeRemoteServer(
   url: string,
   fetchFn: typeof guardedFetch = guardedFetch,
@@ -137,9 +100,7 @@ export async function probeRemoteServer(
       `Couldn't reach ${host}. Check the address and try again.`,
     );
   }
-  // The body is not read past this point; release it.
   void response.body?.cancel().catch(() => {});
-
   if (response.ok) return { kind: "open" };
   if (response.status !== 401 && response.status !== 403) {
     throw new RemoteServerRefusedError(
@@ -148,7 +109,6 @@ export async function probeRemoteServer(
         : `${host} didn't answer as an MCP server (it said ${response.status}). Check the address and try again.`,
     );
   }
-
   const challenge = extractWWWAuthenticateParams(response);
   let info: Awaited<ReturnType<typeof discoverOAuthServerInfo>>;
   try {
@@ -164,23 +124,12 @@ export async function probeRemoteServer(
   }
   const metadata = info.authorizationServerMetadata;
   if (!metadata) return { kind: "key" };
-  /*
-   * The metadata has to be the authorization server's own (RFC 8414 section 3.3): its `issuer` is
-   * the address it was fetched for. The SDK does not check this, so it is checked here. A trailing
-   * slash is the only difference forgiven, since issuers are written both ways.
-   */
   const trimmed = (value: string) => value.replace(/\/+$/, "");
   if (trimmed(metadata.issuer) !== trimmed(info.authorizationServerUrl)) {
     throw new RemoteServerRefusedError(
       `${host}'s sign-in details don't match the server that published them, so Supabots won't use them.`,
     );
   }
-
-  /*
-   * The resource a token is asked for. The server's own metadata names it, and the SDK's rule decides
-   * whether that name may stand for this address: a resource metadata document naming some other
-   * server would otherwise have a person consent to a token for that server.
-   */
   let resource = url;
   if (info.resourceMetadata?.resource) {
     if (
@@ -195,9 +144,6 @@ export async function probeRemoteServer(
     }
     resource = info.resourceMetadata.resource;
   }
-
-  // The endpoints this deployment fetches from itself are held to the floor now, at add, so a server
-  // whose sign-in could never work is refused with a reason rather than at somebody's first Connect.
   for (const endpoint of [
     metadata.token_endpoint,
     metadata.registration_endpoint,
@@ -208,8 +154,6 @@ export async function probeRemoteServer(
       );
     }
   }
-  // The authorization endpoint is opened in the person's browser, never fetched here, but it is still
-  // an address OpenBot sends somebody to, so it has to be a web address and not a script.
   if (!/^https?:$/.test(new URL(metadata.authorization_endpoint).protocol)) {
     throw new RemoteServerRefusedError(
       `${host} names a sign-in page Supabots can't open.`,
@@ -220,17 +164,15 @@ export async function probeRemoteServer(
       `${host} signs people in, but it doesn't let apps like Supabots register themselves, so Supabots can't connect to it yet.`,
     );
   }
-
   const scope =
     challenge.scope ??
     (info.resourceMetadata?.scopes_supported?.length
       ? info.resourceMetadata.scopes_supported.join(" ")
       : undefined);
-
   return {
     kind: "oauth",
     config: {
-      metadata: metadata as unknown as Record<string, unknown>,
+      metadata: { ...metadata },
       authorizationServer: info.authorizationServerUrl,
       resource,
       ...(scope ? { scope } : {}),
@@ -238,10 +180,21 @@ export async function probeRemoteServer(
   };
 }
 
-const metadataOf = (config: RemoteOAuthConfig) =>
-  config.metadata as unknown as AuthorizationServerMetadata;
+function metadataOf(config: RemoteOAuthConfig): AuthorizationServerMetadata {
+  const raw = config.metadata;
+  const oidc = OpenIdProviderDiscoveryMetadataSchema.safeParse(raw);
+  if (oidc.success) return oidc.data;
+  const oauth = OAuthMetadataSchema.safeParse(raw);
+  if (oauth.success) return oauth.data;
+  const fallback = OAuthMetadataSchema.safeParse({
+    issuer: config.authorizationServer,
+    response_types_supported: ["code"],
+    ...raw,
+  });
+  if (fallback.success) return fallback.data;
+  throw new RemoteServerRefusedError("Stored OAuth metadata is incomplete.");
+}
 
-/** The SDK's shape for the client this deployment registered. */
 function clientInformation(client: OAuthClient): OAuthClientInformationMixed {
   return {
     client_id: client.clientId,
@@ -252,12 +205,6 @@ function clientInformation(client: OAuthClient): OAuthClientInformationMixed {
   } as OAuthClientInformationMixed;
 }
 
-/**
- * Register OpenBot as a client of the server's authorization server (RFC 7591).
- *
- * A public client proving itself with PKCE where the server allows one; otherwise a confidential one,
- * whose secret the server issues and this deployment keeps in the vault like any other.
- */
 export async function registerRemoteClient(input: {
   config: RemoteOAuthConfig;
   redirectUri: string;
@@ -281,7 +228,6 @@ export async function registerRemoteClient(input: {
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
     token_endpoint_auth_method: method,
-    // Required by the current MCP authorization spec for a registration request.
     application_type: loopback ? "native" : "web",
   } as OAuthClientMetadata;
   try {
@@ -311,13 +257,6 @@ export async function registerRemoteClient(input: {
   }
 }
 
-/**
- * The consent page to send a person to, and the PKCE verifier that redeems what comes back.
- *
- * The SDK builds the address (with `resource` and the server's scope) and mints the verifier. The
- * `state` it is given is a placeholder: the caller seals the verifier into the real state and puts
- * it on the address itself, because the state has to carry the very verifier this call produces.
- */
 export async function startRemoteAuthorization(input: {
   config: RemoteOAuthConfig;
   client: OAuthClient;
@@ -337,12 +276,6 @@ export async function startRemoteAuthorization(input: {
   };
 }
 
-/**
- * Whether the `iss` a consent came back with is the authorization server it was sent to (RFC 9207).
- *
- * Required where the server says it sends one; checked whenever one arrives. It is what stops a code
- * minted by one authorization server being redeemed at another's token endpoint.
- */
 export function issuerMatches(
   config: RemoteOAuthConfig,
   iss: string | undefined,
@@ -357,21 +290,12 @@ export function issuerMatches(
   return typeof metadata.issuer === "string" && metadata.issuer === iss;
 }
 
-/**
- * One person's tokens for one server, as the vault holds them.
- *
- * The catalogue's vendors are held as a refresh token alone, because each of them issues one. A
- * server added by URL may issue only an access token, or one that lasts an hour, so the whole set is
- * kept and the access token is used until it is about to expire.
- */
 export type RemoteTokenSet = {
   accessToken: string;
   refreshToken?: string;
-  /** Epoch milliseconds. Absent when the server gave no lifetime. */
   expiresAt?: number;
 };
 
-/** How early an access token is treated as expired, so it does not lapse in flight. */
 const EXPIRY_MARGIN_MS = 60_000;
 
 export function tokenSetFrom(
@@ -398,7 +322,6 @@ export function serializeTokenSet(set: RemoteTokenSet): string {
   });
 }
 
-/** A stored set, or null for anything that is not one. */
 export function parseTokenSet(raw: string): RemoteTokenSet | null {
   try {
     const value = JSON.parse(raw) as Partial<RemoteTokenSet> & { v?: number };
@@ -417,7 +340,6 @@ export function parseTokenSet(raw: string): RemoteTokenSet | null {
   }
 }
 
-/** Whether the access token in a set can still be presented. */
 export function accessTokenLive(
   set: RemoteTokenSet,
   now: number = Date.now(),
@@ -426,11 +348,9 @@ export function accessTokenLive(
 }
 
 export type RedeemedRemoteCode = RemoteTokenSet & {
-  /** Best-effort display label extracted from id_token, token response metadata, or OIDC userinfo. */
   accountLabel?: string | null;
 };
 
-/** Redeem the code a consent came back with, at the server's own token endpoint. */
 export async function redeemRemoteCode(input: {
   config: RemoteOAuthConfig;
   client: OAuthClient;
@@ -449,13 +369,10 @@ export async function redeemRemoteCode(input: {
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
           rawTokenBody = parsed as Record<string, unknown>;
         }
-      } catch {
-        // Non-JSON or unreadable clone: ignore for best-effort label extraction.
-      }
+      } catch {}
     }
     return response;
   };
-
   const tokens = await exchangeAuthorization(input.config.authorizationServer, {
     metadata: metadataOf(input.config),
     clientInformation: clientInformation(input.client),
@@ -466,9 +383,8 @@ export async function redeemRemoteCode(input: {
     fetchFn: capturingFetch,
   });
   const set = tokenSetFrom(tokens);
-
   let accountLabel = extractAccountLabelFromTokenResponse(
-    rawTokenBody ?? (tokens as unknown as Record<string, unknown>),
+    rawTokenBody ?? { ...tokens },
   );
   const userinfoEndpoint = (
     input.config.metadata as { userinfo_endpoint?: unknown }
@@ -482,19 +398,15 @@ export async function redeemRemoteCode(input: {
     accountLabel = await fetchAccountLabelFromUserinfo({
       userinfoUrl: userinfoEndpoint,
       accessToken: set.accessToken,
-      fetchFn: input.fetchFn
-        ? (baseFetch as unknown as typeof fetch)
-        : undefined,
+      fetchFn: input.fetchFn ? baseFetch : undefined,
     });
   }
-
   return {
     ...set,
     ...(accountLabel ? { accountLabel } : {}),
   };
 }
 
-/** Thrown when the server no longer honours a person's refresh token: they have to connect again. */
 export class RemoteGrantEndedError extends Error {
   constructor() {
     super("The server no longer honours this sign-in.");
@@ -502,7 +414,6 @@ export class RemoteGrantEndedError extends Error {
   }
 }
 
-/** A fresh access token for a set whose own has expired. */
 export async function refreshRemoteTokens(input: {
   config: RemoteOAuthConfig;
   client: OAuthClient;
@@ -531,34 +442,26 @@ export async function refreshRemoteTokens(input: {
   }
 }
 
-/**
- * A server added by URL that signs people in, described in the catalogue's own words for a vendor
- * that does: a `user-oauth` server that registers itself. Every reader that asks "is this reached on
- * the person's own grant, and does anybody have to set a client up first" then answers the same for
- * both, rather than each learning a second shape.
- */
 export function remoteOAuthAuth(
   config: RemoteOAuthConfig,
 ): Extract<CatalogueAuth, { kind: "user-oauth" }> {
-  const metadata = metadataOf(config);
+  const raw = config.metadata;
+  const str = (key: string): string => {
+    const value = raw[key];
+    return typeof value === "string" ? value : "";
+  };
+  const registrationUrl = str("registration_endpoint");
   return {
     kind: "user-oauth",
-    authorizationUrl: metadata.authorization_endpoint,
-    tokenUrl: metadata.token_endpoint,
-    revokeUrl:
-      (metadata as { revocation_endpoint?: string }).revocation_endpoint ?? "",
+    authorizationUrl: str("authorization_endpoint"),
+    tokenUrl: str("token_endpoint"),
+    revokeUrl: str("revocation_endpoint"),
     scopes: config.scope ? config.scope.split(" ").filter(Boolean) : [],
     clientRegistration: "dynamic",
-    ...(metadata.registration_endpoint
-      ? { registrationUrl: metadata.registration_endpoint }
-      : {}),
+    ...(registrationUrl ? { registrationUrl } : {}),
   };
 }
 
-/**
- * How a server is reached, as the catalogue would describe it: its entry's own auth, or for a server
- * added by URL that signs people in, {@link remoteOAuthAuth}. Null for any other server added by URL.
- */
 export function authOf(
   entry: CatalogueEntry | null,
   row: { oauth?: RemoteOAuthConfig | null },
