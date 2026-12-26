@@ -556,18 +556,24 @@ export function VoiceCallDetail({
           </p>
         ) : (
           <>
-            <ol aria-label="Transcript" className="mt-2 flex flex-col gap-0.5">
+            <ol
+              aria-label="Transcript"
+              className="mt-3 divide-y divide-border/35 border-t border-border/35"
+            >
               {visibleTurns.map((turn, index) => {
                 const user = turn.role === "user";
                 const speaker = speakerOf(call, turn.role);
+                const sameAsPrev =
+                  index > 0 && visibleTurns[index - 1]?.role === turn.role;
                 const key = `turn:${turn.id}`;
                 const isActive = activeTurnId === turn.id;
                 return (
                   <li
                     className={cn(
-                      "group/turn -mx-2 rounded-[10px] px-2 py-1.5 transition-colors duration-150 hover:bg-foreground/[0.025] motion-reduce:transition-none",
+                      "group/turn -mx-2 grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-baseline gap-x-3 rounded-md px-2 py-2.5 transition-colors duration-150 hover:bg-foreground/[0.03] motion-reduce:transition-none",
+                      sameAsPrev && "border-t-0 pt-1",
                       isActive &&
-                        "bg-[color-mix(in_oklab,var(--primary)_12%,transparent)]",
+                        "bg-[color-mix(in_oklab,var(--primary)_10%,transparent)]",
                     )}
                     key={turn.id}
                     ref={(node) => {
@@ -578,40 +584,32 @@ export function VoiceCallDetail({
                       }
                     }}
                   >
-                    <div className="flex h-5 items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "size-1.5 shrink-0 rounded-full",
-                          user ? "bg-muted-foreground/45" : "bg-primary",
-                        )}
-                      />
-                      <span
-                        className={cn(
-                          "min-w-0 truncate font-medium text-[12px] leading-4",
-                          user ? "text-muted-foreground" : "text-foreground",
-                        )}
-                      >
-                        {speaker}
-                      </span>
-                      <span className="text-[11px] text-muted-foreground/60 tabular-nums">
-                        #{index + 1}
-                      </span>
-                      <Button
-                        aria-label={`Copy turn ${index + 1}`}
-                        className="ml-auto text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/turn:opacity-100 [@media(hover:none)]:opacity-100"
-                        onClick={() =>
-                          void copy(key, `${speaker}: ${turn.text}`, "Turn")
-                        }
-                        size="icon-xs"
-                        variant="ghost"
-                      >
-                        {copied === key ? <IconCheck /> : <IconCopy />}
-                      </Button>
-                    </div>
-                    <p className="mt-0.5 whitespace-pre-wrap text-pretty break-words pl-3.5 text-[13px] leading-[20px]">
+                    <span
+                      aria-hidden={sameAsPrev || undefined}
+                      className={cn(
+                        "min-w-0 truncate text-[12px] leading-[20px]",
+                        user
+                          ? "font-normal text-muted-foreground"
+                          : "font-medium text-foreground",
+                      )}
+                      title={sameAsPrev ? undefined : speaker}
+                    >
+                      {sameAsPrev ? "" : speaker}
+                    </span>
+                    <p className="min-w-0 whitespace-pre-wrap text-pretty break-words text-[13px] leading-[20px] text-foreground/90">
                       <Highlight query={query} text={turn.text} />
                     </p>
+                    <Button
+                      aria-label={`Copy turn ${index + 1}`}
+                      className="shrink-0 self-start text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/turn:opacity-100 [@media(hover:none)]:opacity-100"
+                      onClick={() =>
+                        void copy(key, `${speaker}: ${turn.text}`, "Turn")
+                      }
+                      size="icon-xs"
+                      variant="ghost"
+                    >
+                      {copied === key ? <IconCheck /> : <IconCopy />}
+                    </Button>
                   </li>
                 );
               })}
