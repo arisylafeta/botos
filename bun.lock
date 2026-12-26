@@ -164,6 +164,7 @@
         "@opentelemetry/core": "^2.6.0",
         "@types/web-push": "^3.6.4",
         "drizzle-kit": "^0.31.10",
+        "eventsource": "3.0.7",
       },
     },
     "shared": {
