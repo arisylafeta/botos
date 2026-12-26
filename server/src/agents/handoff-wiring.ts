@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
-import type { BaseEvent, RunAgentInput } from "@ag-ui/client";
 import {
   answerMessageId,
   handoffInputMessageId,
 } from "@openbot/shared/handoff-markers";
 import { workOwner } from "@openbot/shared/work-owner";
 import { eq, inArray } from "drizzle-orm";
-import { Observable } from "rxjs";
-import { type AuditStore, handoffInitiator } from "../audit";
+import {
+  type AuditInitiator,
+  type AuditStore,
+  handoffInitiator,
+} from "../audit";
 import { cloneAttachmentsToChannel } from "../channels/attachments";
 import type { GroupConversations } from "../channels/group";
 import type { ChannelStore } from "../channels/routes";
@@ -32,6 +34,12 @@ import {
   groupBotThreads,
   intelligenceChannelMappings,
 } from "../db/schema";
+import {
+  type AgUiAgent,
+  type AgUiBaseEvent,
+  type AgUiRunInput,
+  createAgUiEventStream,
+} from "../runtime/pi-agent";
 import { repeatAfterEach } from "../work/loop";
 import {
   createWorkQueue,
@@ -40,19 +48,12 @@ import {
 } from "../work/queue";
 import { HANDOFF_KIND } from "./handoff";
 import { createHandoffDelivery } from "./handoff-delivery";
-import { createHandoffRunner, type HandoffWork } from "./handoff-runner";
+import { createHandoffRunner } from "./handoff-runner";
 import { signHandoffDeliveryRun } from "./handoff-signing";
+import type { HandoffWork } from "./handoff-types";
 import type { AgentActor } from "./profile-types";
 import { serverTurnAdmission } from "./turn-admission";
 
-/**
- * Why a hop waiting on its busy conversation has nowhere left to go, read from this deployment's
- * own rows, or null while it does.
- *
- * Only a hop that answers in a conversation (`answerIn`) waits on one. Gone means positively gone:
- * the Bot that would speak was deleted, or the conversation the thread belongs to was. A thread this
- * cannot place is waited for, since a lock nobody renews lapses on its own within two minutes.
- */
 export function answerGoneFrom(database: Database) {
   return async (work: HandoffWork): Promise<string | null> => {
     const threadId = work.answerIn;
@@ -80,16 +81,12 @@ export function answerGoneFrom(database: Database) {
           .innerJoin(channels, eq(channels.id, groupBotThreads.channelId))
           .where(eq(groupBotThreads.threadId, threadId))
           .limit(1);
-    if ((direct ?? group)?.deletedAt)
-      return "the conversation it was going to was deleted";
-    return null;
+    return (direct ?? group)?.deletedAt
+      ? "the conversation it was going to was deleted"
+      : null;
   };
 }
 
-/**
- * The display names of these Bots, by id, read from this deployment's own rows. A Bot that is gone
- * is left out, and the caller says "another Bot" for it.
- */
 export function botNamesFrom(database: Database) {
   return async (
     botIds: readonly string[],
@@ -100,17 +97,14 @@ export function botNamesFrom(database: Database) {
           .select({ id: agents.id, name: agents.name })
           .from(agents)
           .where(inArray(agents.id, [...botIds]))
-      ).map((row) => [row.id, row.name]),
+      ).map((r) => [r.id, r.name]),
     );
 }
 
-/**
- * Handing work between Bots, started on this replica: the runner that claims hops, the delivery
- * that runs the addressed Bot, and the loop and queue wake-up that drive them.
- *
- * Moved out of index.ts verbatim. Returns the queue's wake-up listener, which index.ts holds so its
- * shutdown can give the connection back. Called only where handing work between Bots is on.
- */
+function toBaseEvent(ev: Record<string, unknown>): AgUiBaseEvent {
+  return ev as AgUiBaseEvent;
+}
+
 export async function startHandoffDelivery(deps: {
   config: DeploymentConfig;
   database: Database;
@@ -120,9 +114,9 @@ export async function startHandoffDelivery(deps: {
     agentFor: (input: {
       actor: AgentActor;
       botId: string;
-      initiator?: import("../audit").AuditInitiator;
+      initiator?: AuditInitiator;
       depth?: number;
-    }) => Promise<import("@ag-ui/client").AbstractAgent>;
+    }) => Promise<AgUiAgent>;
   };
   chatStore: ChatStore;
   chatStreamBus: StreamBus;
@@ -149,13 +143,8 @@ export async function startHandoffDelivery(deps: {
     queue: createWorkQueue(database),
     owner: workOwner("handoff"),
     auditStore: bootAuditStore,
-    /*
-     * The signed statement of the run the addressed Bot is about to start, carrying how deep the
-     * chain has gone. Minted here, where the key lives, and one deeper than the run that asked.
-     */
     sign: (work, claim) =>
       signHandoffDeliveryRun(work, config.keyEncryptionKey, undefined, claim),
-    // The asking conversation, told what it is waiting on once the queue has moved for a hop.
     onSettled: (work) => channelStore.signalWork(work.threadId),
     answerGone: answerGoneFrom(database),
     delivery: createHandoffDelivery({
@@ -164,11 +153,6 @@ export async function startHandoffDelivery(deps: {
         return input;
       },
       admission: serverTurnAdmission,
-      /*
-       * Built as the person, WITH THEIR ROLE. The desk resolved it to decide the hop was allowed; a
-       * delivery that then rebuilt them as an ordinary user could not find the Bot the desk had just
-       * agreed to, and the person was told it never answered.
-       */
       agentFor: async ({ actorId, botId, fromBotId, initiator }) => {
         const actor = await actorFor(actorId).catch(() => null);
         if (!actor) {
@@ -201,15 +185,14 @@ export async function startHandoffDelivery(deps: {
           }
         },
         renew: async ({ runId }) => {
-          const ok = await chatStore.heartbeatRun(runId, chatWorkerId);
-          if (!ok) {
-            const err = new Error(
-              "Handoff run lock is no longer held.",
-            ) as Error & {
-              status: number;
-            };
-            err.name = "PlatformRequestError";
-            err.status = 409;
+          if (!(await chatStore.heartbeatRun(runId, chatWorkerId))) {
+            const err = Object.assign(
+              new Error("Handoff run lock is no longer held."),
+              {
+                name: "PlatformRequestError",
+                status: 409,
+              },
+            );
             throw err;
           }
         },
@@ -219,59 +202,39 @@ export async function startHandoffDelivery(deps: {
             .catch(() => {});
         },
       },
-      /*
-       * A scratch thread of the addressed Bot's own, one per hop.
-       *
-       * An Intelligence thread has exactly one agent, so a second Bot cannot answer inside the first
-       * Bot's conversation however it asks. Its turn runs here instead, unmapped to any channel, and
-       * what it said comes back to the conversation that asked through the relay, written there
-       * word for word as its own message. Minted with the deployment's own identity, like every
-       * thread this deployment starts.
-       */
       mintThreadId: () => threadIdentity.mint(),
-      /*
-       * Resolve Bot B's real direct channel with `actorId` via the advisory-locked
-       * `channelStore.direct(actor, work.toBotId)` so both Bot A's and Bot B's real chats
-       * record the exchange in `channel_messages` (instead of an unmapped scratch thread).
-       */
       resolveTargetThread: async (work) => {
-        const actor = await actorFor(work.actorId);
-        const channel = await channelStore.direct(actor, work.toBotId);
+        const channel = await channelStore.direct(
+          await actorFor(work.actorId),
+          work.toBotId,
+        );
         return { threadId: channel.threadId, channelId: channel.id };
       },
-      /*
-       * Copy-on-handoff attachments, idempotent on `inputMessageId`: if a prior attempt already
-       * persisted `bot-handoff:<fromBotId>:<runId>` in Bot B's thread, reuse its existing file
-       * parts instead of re-cloning rows.
-       */
       prepareInputAttachments: async ({
         work,
         targetThreadId,
         targetChannelId,
         inputMessageId,
       }) => {
-        const existingMessages = await chatStore.listMessages(targetThreadId);
-        const existingInput = existingMessages.find(
-          (msg) => msg.id === inputMessageId,
+        const existing = (await chatStore.listMessages(targetThreadId)).find(
+          (m) => m.id === inputMessageId,
         );
-        if (existingInput) {
-          return existingInput.parts
-            .filter(
-              (part): part is ChannelMessageFilePart => part.type === "file",
-            )
-            .map((part) => {
-              const id = part.url.replace(/^\/api\/attachments\//, "");
+        if (existing) {
+          return existing.parts
+            .filter((p): p is ChannelMessageFilePart => p.type === "file")
+            .map((p) => {
+              const id = p.url.replace(/^\/api\/attachments\//, "");
               return {
                 id,
                 sourceId: id,
-                name: part.filename ?? "Attachment",
-                mimeType: part.mediaType,
+                name: p.filename ?? "Attachment",
+                mimeType: p.mediaType,
                 sizeBytes: 0,
-                url: part.url,
+                url: p.url,
               };
             });
         }
-        return await cloneAttachmentsToChannel(
+        return cloneAttachmentsToChannel(
           database,
           {
             actorId: work.actorId,
@@ -281,18 +244,12 @@ export async function startHandoffDelivery(deps: {
           work.attachments ?? [],
         );
       },
-      /*
-       * The roster, told that a forward hop or relayed answer landed. Mapped direct channels emit
-       * clean channel activity; only unmapped group bot threads fall into `announceHandoff`.
-       */
       announce: async (input) => {
         const [mapped] = await database
           .select({ channelId: intelligenceChannelMappings.channelId })
           .from(intelligenceChannelMappings)
           .where(eq(intelligenceChannelMappings.threadId, input.threadId))
           .limit(1);
-        // A Bot's group thread maps to no channel; its answer goes to the shared transcript, marked
-        // as the answering Bot's rather than the thread's own.
         if (!mapped) {
           await groupConversations.announceHandoff({
             threadId: input.threadId,
@@ -310,20 +267,16 @@ export async function startHandoffDelivery(deps: {
           at: new Date(),
         });
       },
-      // The asking conversation shown as working while a hop runs in it. Keyed by thread, resolved
-      // to its channel by the store; a scratch thread maps to none and signals nowhere.
       setBusy: (input) => channelStore.signalBusy(input.threadId, input.busy),
-      // Who answered, for another Bot's answer in the conversation a forward hop quotes.
       botNames: botNamesFrom(database),
       newRunId: () => randomUUID(),
-      // Unified Pi + Postgres + StreamBus turn pipeline for bot-to-bot handoffs.
       runner: {
         run: ({ threadId, agent, input, persistedInputMessages }) => {
-          const runInput = input as RunAgentInput;
+          const runInput = input as AgUiRunInput;
           const runId = runInput.runId;
           const work = workByRunId.get(runId);
           workByRunId.delete(runId);
-          const rawInitiator = handoffInitiator(
+          const rawInit = handoffInitiator(
             work?.fromBotId ?? "unknown",
             work?.initiator,
           );
@@ -331,12 +284,12 @@ export async function startHandoffDelivery(deps: {
             RunContext,
             { kind: "handoff" }
           >["initiator"] =
-            rawInitiator.kind === "handoff"
-              ? rawInitiator
+            rawInit.kind === "handoff"
+              ? rawInit
               : {
                   kind: "handoff",
                   id: work?.fromBotId ?? "unknown",
-                  origin: rawInitiator,
+                  origin: rawInit,
                 };
           const ctx: RunContext = {
             kind: "handoff",
@@ -352,107 +305,91 @@ export async function startHandoffDelivery(deps: {
             ...(work?.initiator ? { origin: work.initiator } : {}),
           };
 
-          return new Observable<BaseEvent>((subscriber) => {
-            const abortController = new AbortController();
+          return createAgUiEventStream((subscriber) => {
+            const ac = new AbortController();
             void (async () => {
               const inputMsgId =
                 work && !work.answerIn
                   ? handoffInputMessageId(work.fromBotId, work.runId)
                   : undefined;
-              const isSpokenRelay = Boolean(
+              const isSpoken = Boolean(
                 work?.answerIn &&
                   typeof work.answer === "string" &&
                   work.answer.trim(),
               );
-              let priorRecords = await chatStore.listMessages(threadId);
-              const existingIds = new Set(priorRecords.map((msg) => msg.id));
-              let appendedAny = false;
-              if (persistedInputMessages?.length) {
-                for (const raw of persistedInputMessages) {
-                  if (!raw || typeof raw !== "object") continue;
-                  const msg = raw as {
-                    id?: unknown;
-                    role?: unknown;
-                    content?: unknown;
-                    files?: unknown;
-                  };
-                  const role = msg.role;
-                  if (
-                    role !== "user" &&
-                    role !== "assistant" &&
-                    role !== "system"
-                  ) {
-                    continue;
-                  }
-                  const msgId =
-                    typeof msg.id === "string" ? msg.id : randomUUID();
-                  // Idempotent retry safety: skip if this deterministic input bubble already exists.
-                  if (existingIds.has(msgId)) continue;
-                  const parts: ChannelMessagePart[] = [];
-                  if (Array.isArray(msg.files)) {
-                    for (const rawFile of msg.files) {
-                      if (!rawFile || typeof rawFile !== "object") continue;
-                      const file = rawFile as {
-                        type?: unknown;
-                        mediaType?: unknown;
-                        url?: unknown;
-                        filename?: unknown;
-                      };
-                      if (
-                        file.type === "file" &&
-                        typeof file.url === "string" &&
-                        typeof file.mediaType === "string"
-                      ) {
-                        parts.push({
-                          type: "file",
-                          mediaType: file.mediaType,
-                          url: file.url,
-                          ...(typeof file.filename === "string"
-                            ? { filename: file.filename }
-                            : {}),
-                        });
-                      }
+              let prior = await chatStore.listMessages(threadId);
+              const seenIds = new Set(prior.map((m) => m.id));
+              let appended = false;
+              for (const raw of persistedInputMessages ?? []) {
+                if (!raw || typeof raw !== "object") continue;
+                const msg = raw as {
+                  id?: unknown;
+                  role?: unknown;
+                  content?: unknown;
+                  files?: unknown;
+                };
+                if (
+                  msg.role !== "user" &&
+                  msg.role !== "assistant" &&
+                  msg.role !== "system"
+                )
+                  continue;
+                const msgId =
+                  typeof msg.id === "string" ? msg.id : randomUUID();
+                if (seenIds.has(msgId)) continue;
+                const parts: ChannelMessagePart[] = [];
+                if (Array.isArray(msg.files)) {
+                  for (const rf of msg.files) {
+                    if (!rf || typeof rf !== "object") continue;
+                    const f = rf as {
+                      type?: unknown;
+                      mediaType?: unknown;
+                      url?: unknown;
+                      filename?: unknown;
+                    };
+                    if (
+                      f.type === "file" &&
+                      typeof f.url === "string" &&
+                      typeof f.mediaType === "string"
+                    ) {
+                      parts.push({
+                        type: "file",
+                        mediaType: f.mediaType,
+                        url: f.url,
+                        ...(typeof f.filename === "string"
+                          ? { filename: f.filename }
+                          : {}),
+                      });
                     }
                   }
-                  const text =
-                    typeof msg.content === "string" ? msg.content : "";
-                  if (text.length > 0 || parts.length === 0) {
-                    parts.push({
-                      type: "text",
-                      text,
-                      state: "done",
-                    });
-                  }
-                  await chatStore.appendMessage({
-                    id: msgId,
-                    threadId,
-                    runId,
-                    role: role as ChannelMessageRole,
-                    parts,
-                    ifNotExists: true,
-                  });
-                  existingIds.add(msgId);
-                  appendedAny = true;
                 }
+                const text = typeof msg.content === "string" ? msg.content : "";
+                if (text.length > 0 || parts.length === 0) {
+                  parts.push({ type: "text", text, state: "done" });
+                }
+                await chatStore.appendMessage({
+                  id: msgId,
+                  threadId,
+                  runId,
+                  role: msg.role as ChannelMessageRole,
+                  parts,
+                  ifNotExists: true,
+                });
+                seenIds.add(msgId);
+                appended = true;
               }
-              if (appendedAny) {
-                priorRecords = await chatStore.listMessages(threadId);
-              }
-              // Keep Bot B's prior conversation history, but exclude the newly persisted
-              // `bot-handoff:<fromBotId>:<runId>` record so the current handoff prompt is not
-              // double-injected alongside `handoff-delivery.ts`'s full attributed envelope.
+              if (appended) prior = await chatStore.listMessages(threadId);
               const historyForTurn = inputMsgId
-                ? priorRecords.filter((msg) => msg.id !== inputMsgId)
-                : priorRecords;
-
+                ? prior.filter((m) => m.id !== inputMsgId)
+                : prior;
               const result = await runChannelTurn(
                 ctx,
                 {
                   runId,
                   workerId: chatWorkerId,
                   messages: historyForTurn,
-                  abortController,
-                  ...(isSpokenRelay && work
+                  abortController: ac,
+                  ...(isSpoken && work
                     ? {
                         assistantMessageId: answerMessageId(
                           work.fromBotId,
@@ -476,7 +413,7 @@ export async function startHandoffDelivery(deps: {
                           chunks: [],
                         });
                         for await (const event of stream) {
-                          subscriber.next(event as unknown as BaseEvent);
+                          subscriber.next?.(toBaseEvent(event));
                           yield event;
                         }
                       },
@@ -485,22 +422,16 @@ export async function startHandoffDelivery(deps: {
                 },
               );
               if (result.status === "failed") {
-                subscriber.error(
+                subscriber.error?.(
                   new Error(result.error ?? "Handoff turn failed."),
                 );
                 return;
               }
-              subscriber.complete();
-            })().catch((error: unknown) => {
-              subscriber.error(error);
-            });
-
+              subscriber.complete?.();
+            })().catch((err: unknown) => subscriber.error?.(err));
             return () => {
-              if (!abortController.signal.aborted) {
-                abortController.abort(
-                  new Error("Handoff subscription closed."),
-                );
-              }
+              if (!ac.signal.aborted)
+                ac.abort(new Error("Handoff subscription closed."));
             };
           });
         },
@@ -513,26 +444,6 @@ export async function startHandoffDelivery(deps: {
     }),
   });
 
-  const sweep = async () => {
-    try {
-      const report = await runner.sweep();
-      if (report.delivered.length > 0 || report.skipped.length > 0) {
-        console.info(JSON.stringify({ type: "bot-handoff", ...report }));
-      }
-    } catch (error) {
-      // A sweep that failed must not take the loop with it: the next one may find the database back.
-      console.warn(
-        "[handoff] a sweep could not run:",
-        error instanceof Error ? error.message : error,
-      );
-    }
-  };
-
-  /*
-   * ONE SWEEP AT A TIME ON THIS REPLICA, from both callers below. A sweep poked while one is
-   * running is remembered rather than started, and runs once the current one ends — a wake-up
-   * that arrived mid-sweep may be for a hop the running sweep's claim already missed.
-   */
   let sweeping = false;
   let sweepAgain = false;
   const kick = async () => {
@@ -544,22 +455,22 @@ export async function startHandoffDelivery(deps: {
     try {
       do {
         sweepAgain = false;
-        await sweep();
+        try {
+          const report = await runner.sweep();
+          if (report.delivered.length > 0 || report.skipped.length > 0) {
+            console.info(JSON.stringify({ type: "bot-handoff", ...report }));
+          }
+        } catch (err) {
+          console.warn(
+            "[handoff] a sweep could not run:",
+            err instanceof Error ? err.message : err,
+          );
+        }
       } while (sweepAgain);
     } finally {
       sweeping = false;
     }
   };
-
-  /*
-   * Woken by the queue itself, from any replica: a person is waiting through every hop, and the
-   * poll below would spend up to two seconds per leg doing nothing. The poll stays as the
-   * backstop — a notification is a latency optimisation, and one lost in transit costs one
-   * interval, never the work. See repeatAfterEach for why an interval must not be used: an
-   * interval would start another sweep every two seconds while a five-minute delivery runs, each
-   * claiming a different batch, and this replica's concurrent agent runs would grow with the
-   * backlog rather than stopping at the limit it was asked for.
-   */
   const listener = await startWorkOfferedListener(
     config.databaseUrl,
     (kind) => {

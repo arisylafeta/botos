@@ -30,18 +30,16 @@ const DECIDED_AT_RUN_TIME: Record<string, string> = {
     "A Bot's own tools, and its learned skills, handed on to the Pi runtime. Each is registered, and checked, where it is made.",
   "server/src/runtime/pi-agent.ts: tool.name":
     "Server and client tools adapted into Pi AgentTool instances. Each is registered, and checked, where it is made.",
+  "server/src/runtime/tool-adapter.ts: s.name":
+    "Declarative ToolSpec manifests adapted into Pi AgentTool instances. Each manifest's name is statically checked.",
   "server/src/web/tinyfish-tools.ts: tool.definition.name":
     "TinyFish web_search and web_fetch HeadlessTools adapted to GrantedTools in the same file.",
   "server/src/index.ts: tool.name":
     "A responsibility run's tools handed to the headless runner. Each is registered, and checked, where it is made.",
   "server/src/index.ts: tool.definition.name":
     "Computer tools forwarded to subagent runs. Each computer tool is registered, and checked, where it is made.",
-  "server/src/runtime/subagent-tool.ts: tool.name":
-    "Runtime tools adapted into Pi AgentTool instances for subagent runs. Each is registered, and checked, where it is made.",
   "server/src/responsibilities/wiring.ts: tool.name":
     "A responsibility run's tools handed to the headless runner. Each is registered, and checked, where it is made.",
-  "server/src/agents/plan-model.ts: tool.name":
-    "The tools of the run it plans for, handed through unchanged.",
   "server/src/proactive/restriction.ts: name":
     "A hidden refusal standing in for a tool a check-in was not given. The tool itself is registered elsewhere.",
   "server/src/components/headless.ts: spec.name":

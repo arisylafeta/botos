@@ -5,8 +5,8 @@ import { z } from "zod";
 
 type R = Record<string, unknown>;
 type ErrHook = (toolCallId: string, error: unknown) => void;
-export type AnyToolSpec = Tk.CompiledToolSpec<Tk.ToolInput, never, unknown>;
-export interface RuntimeToolContext<D = Record<string, never>> {
+export type AnyToolSpec = Tk.CompiledToolSpec<Tk.ToolInput, R, unknown>;
+export interface RuntimeToolContext<D = R> {
   readonly scope: Tk.VerifiedOrgScope;
   readonly deps: D;
   readonly safeFetch: Tk.SafeFetchFn;
@@ -96,8 +96,10 @@ export function toAgentToolResult(r: unknown): AgentToolResult<unknown> {
     if (t.terminate) out.terminate = true;
     return out;
   }
-  const text = formatToolExecutionResult(r);
-  return { content: [{ type: "text", text }], details: r };
+  return {
+    content: [{ type: "text", text: formatToolExecutionResult(r) }],
+    details: r,
+  };
 }
 
 const mk = (
@@ -108,7 +110,8 @@ const mk = (
   fn: AgentTool["execute"],
   onErr?: ErrHook,
 ): AgentTool => ({
-  ...{ name, label },
+  name,
+  label,
   description,
   parameters: toTypeBoxSchema(ps),
   execute: async (id, p, sig, onUpdate) => {
@@ -212,5 +215,5 @@ export const assembleTurnTools = (cfg: {
       }),
     );
   }
-  return { tools: [...map.values()], trust, refs };
+  return { tools: [...map.values()], trust, refs, ctx };
 };

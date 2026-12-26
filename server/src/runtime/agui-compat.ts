@@ -6,18 +6,21 @@ import { agMessagesToPi, getAgMessageText } from "./agui-messages";
 import * as T from "./pi-turn";
 import type * as Auth from "./provider-auth";
 import { formatToolExecutionResult } from "./tool-adapter";
+import type { ToolLoadout } from "./tool-loadout";
 
 type R = Record<string, unknown>;
 type Msg = Ag.Message;
 type Inp = Ag.RunAgentInput & { resume?: Array<{ interruptId: string }> };
+type RT = T.PiRuntimeTool;
+type AuthFn = (
+  i: Auth.PiProviderAuthInput,
+) => Promise<Auth.ResolvedPiRuntimeConfig>;
+
 export interface AgHooks<M = Msg, I = Inp, S = unknown> {
   inline?: (m: M[], t: string) => Promise<M[]>;
   attribute?: (m: M[]) => M[];
   observe?: (run: S) => S;
-  fitTools?: (
-    t: readonly T.PiRuntimeTool[],
-    i: I,
-  ) => readonly T.PiRuntimeTool[];
+  fitTools?: (t: readonly RT[], i: I) => readonly RT[];
   admitTools?: (n: readonly string[]) => string | undefined;
   waiting?: ReadonlySet<string>;
 }
@@ -25,12 +28,11 @@ export type AgRunOpts = Omit<Auth.PiProviderAuthInput, "model"> & {
   systemPrompt?: string;
   model?: string | Pi.Model<Pi.Api>;
   thinkingLevel?: PiCore.ThinkingLevel | string;
-  tools?: readonly T.PiRuntimeTool[];
+  tools?: readonly RT[];
+  loadout?: ToolLoadout;
   streamFn?: PiCore.StreamFn;
   chokepoint?: T.ToolChokepoint;
-  resolveAuth?: (
-    i: Auth.PiProviderAuthInput,
-  ) => Promise<Auth.ResolvedPiRuntimeConfig>;
+  resolveAuth?: AuthFn;
   signal?: AbortSignal;
   hooks?: AgHooks;
 };
@@ -43,8 +45,9 @@ export interface AgHost {
 type Sub<E> = {
   closed?: boolean;
   next?: (e: E) => void;
+  error?: (e: unknown) => void;
   complete?: () => void;
-  add?: (teardown: unknown) => void;
+  add?: (t: unknown) => void;
 };
 type Tc = { id?: string; name?: string; s: boolean; a: boolean; e: boolean };
 
@@ -99,6 +102,69 @@ export const copyMw = <A extends object>(src: object, dst: A): A => {
   return dst;
 };
 
+export type StreamSubscribeFn<E> =
+  | ((obs: Sub<E>) => () => void)
+  | ((obs: Sub<E>) => void);
+
+export function proxyStream<S extends object, E>(
+  shell: S,
+  subscribeFn: StreamSubscribeFn<E>,
+): S {
+  return new Proxy(shell, {
+    get(target, prop) {
+      if (prop !== "subscribe") return Reflect.get(target, prop);
+      return (
+        obs?: Sub<E> | ((e: E) => void),
+        err?: (e: unknown) => void,
+        comp?: () => void,
+      ) => {
+        const obsObj =
+          obs && typeof obs === "object" ? (obs as Sub<E>) : undefined;
+        const s: Sub<E> =
+          typeof obs === "function"
+            ? { next: obs, error: err, complete: comp }
+            : (obsObj ?? {});
+        let closed = false;
+        let td: (() => void) | undefined;
+        const unsub = {
+          get closed() {
+            return closed;
+          },
+          unsubscribe() {
+            if (closed) return;
+            closed = true;
+            td?.();
+          },
+        };
+        obsObj?.add?.(unsub);
+        const res = subscribeFn({
+          get closed() {
+            return closed || Boolean(obsObj?.closed);
+          },
+          next: (v) => {
+            if (closed) return;
+            s.next?.(v);
+            if (obsObj?.closed) unsub.unsubscribe();
+          },
+          error: (e) => {
+            if (closed) return;
+            closed = true;
+            s.error?.(e);
+          },
+          complete: () => {
+            if (closed) return;
+            closed = true;
+            s.complete?.();
+          },
+        });
+        td = typeof res === "function" ? res : undefined;
+        if (closed) td?.();
+        return unsub;
+      };
+    },
+  });
+}
+
 export function runStream<S extends object, E>(
   shell: S,
   rawOpts: object,
@@ -108,73 +174,35 @@ export function runStream<S extends object, E>(
 ): S {
   const opts = rawOpts as AgRunOpts;
   const tools = rawInput.tools?.map(mapTool);
-  return new Proxy(shell, {
-    get(target, prop) {
-      if (prop !== "subscribe") return Reflect.get(target, prop);
-      return (
-        obs?: Sub<E> | ((e: E) => void),
-        _e?: unknown,
-        comp?: () => void,
-      ) => {
-        const obsObj =
-          obs && typeof obs === "object" ? (obs as Sub<E>) : undefined;
-        const s: Sub<E> =
-          typeof obs === "function"
-            ? { next: obs, complete: comp }
-            : (obsObj ?? {});
-        let closed = false;
-        const ac = new AbortController();
-        let local: PiCore.Agent | undefined;
-        host.activeAbort = ac;
-        host.yielded = false;
-        host.unconsumedSteers = [];
-        const stop = () => {
-          ac.abort();
-          local?.abort();
-        };
-        if (opts.signal?.aborted) ac.abort();
-        else opts.signal?.addEventListener("abort", stop, { once: true });
-        const unsub = {
-          get closed() {
-            return closed;
-          },
-          unsubscribe() {
-            if (closed) return;
-            closed = true;
-            stop();
-            opts.signal?.removeEventListener("abort", stop);
-          },
-        };
-        obsObj?.add?.(unsub);
-        const emit = (ev: R) => {
-          if (closed) return;
-          s.next?.(ev as E);
-          if (obsObj?.closed) unsub.unsubscribe();
-        };
-        const setA = (a: PiCore.Agent | undefined) => {
-          local = a;
-          if (a) host.activeAgent = a;
-          else if (host.activeAgent === local) host.activeAgent = undefined;
-        };
-        void runTurn(
-          opts,
-          rawInput,
-          tools,
-          emit,
-          ac.signal,
-          setA,
-          host,
-        ).finally(() => {
-          opts.signal?.removeEventListener("abort", stop);
-          if (host.activeAbort === ac) host.activeAbort = undefined;
-          if (!closed) {
-            closed = true;
-            s.complete?.();
-          }
-        });
-        return unsub;
-      };
-    },
+  return proxyStream<S, E>(shell, (s) => {
+    const ac = new AbortController();
+    let local: PiCore.Agent | undefined;
+    host.activeAbort = ac;
+    host.yielded = false;
+    host.unconsumedSteers = [];
+    const stop = () => {
+      ac.abort();
+      local?.abort();
+    };
+    if (opts.signal?.aborted) ac.abort();
+    else opts.signal?.addEventListener("abort", stop, { once: true });
+    const setA = (a: PiCore.Agent | undefined) => {
+      local = a;
+      if (a) host.activeAgent = a;
+      else if (host.activeAgent === local) host.activeAgent = undefined;
+    };
+    const emit = (ev: R) => s.next?.(ev as E);
+    void runTurn(opts, rawInput, tools, emit, ac.signal, setA, host).finally(
+      () => {
+        opts.signal?.removeEventListener("abort", stop);
+        if (host.activeAbort === ac) host.activeAbort = undefined;
+        s.complete?.();
+      },
+    );
+    return () => {
+      stop();
+      opts.signal?.removeEventListener("abort", stop);
+    };
   });
 }
 
@@ -290,10 +318,10 @@ async function runTurn(
       return;
     }
     const auth = await T.resolveRuntimeAuth(opts);
-    const ans = new Set((input.resume ?? []).map((r) => r.interruptId));
+    const resumeIds = new Set((input.resume ?? []).map((r) => r.interruptId));
     let hist = sanitizeSeededHistory(
       input.messages as Parameters<typeof sanitizeSeededHistory>[0],
-      ans,
+      resumeIds,
     ) as Msg[];
     if (hooks?.inline) hist = await hooks.inline(hist, input.threadId);
     if (hooks?.attribute) hist = hooks.attribute(hist);
@@ -301,27 +329,29 @@ async function runTurn(
       err = { message: "Run aborted", code: "ABORTED" };
       return;
     }
-    const sys = [
-      opts.systemPrompt?.trim(),
-      ...hist
-        .filter((m) => m.role === "system" || m.role === "developer")
-        .map((m) => getAgMessageText(m.content).trim()),
-    ].filter((x): x is string => Boolean(x));
-    if (input.context?.length)
-      sys.push(
-        `<context>\n${input.context.map((c) => `- ${c.description}: ${c.value}`).join("\n")}\n</context>`,
-      );
+    const sysMsgs = hist
+      .filter((m) => m.role === "system" || m.role === "developer")
+      .map((m) => getAgMessageText(m.content).trim());
+    const sys = [opts.systemPrompt?.trim(), ...sysMsgs].filter(
+      (x): x is string => Boolean(x),
+    );
+    if (input.context?.length) {
+      const ctxLines = input.context
+        .map((c) => `- ${c.description}: ${c.value}`)
+        .join("\n");
+      sys.push(`<context>\n${ctxLines}\n</context>`);
+    }
     const sNames = new Set(sTools.map((t) => t.name));
     const cNames = new Set(
       (cTools ?? []).filter((t) => !sNames.has(t.name)).map((t) => t.name),
     );
-
     const iter = T.runPiTurn({
       systemPrompt: sys.join("\n\n"),
       model: auth.model,
       thinkingLevel: T.normalizeThinkingLevel(opts.thinkingLevel),
       messages: agMessagesToPi(hist, auth.model),
       coreTools: [],
+      ...(opts.loadout ? { loadout: opts.loadout } : {}),
       runtimeTools: sTools,
       clientTools: cTools ?? [],
       waitingToolNames: hooks?.waiting,
@@ -368,12 +398,12 @@ async function runTurn(
         else if (
           (s.type === "thinking_delta" || s.type === "text_delta") &&
           s.delta
-        )
-          ev(
-            k === "reas" ? "REASONING_MESSAGE_CONTENT" : "TEXT_MESSAGE_CONTENT",
-            { messageId: useSpan(k), delta: s.delta },
-          );
-        else if (s.type === "thinking_end" || s.type === "text_end") endSpan(k);
+        ) {
+          const t =
+            k === "reas" ? "REASONING_MESSAGE_CONTENT" : "TEXT_MESSAGE_CONTENT";
+          ev(t, { messageId: useSpan(k), delta: s.delta });
+        } else if (s.type === "thinking_end" || s.type === "text_end")
+          endSpan(k);
         else if (s.type === "toolcall_start") track(s.contentIndex, s.partial);
         else if (s.type === "toolcall_delta") {
           const t = track(s.contentIndex, s.partial);
@@ -401,12 +431,9 @@ async function runTurn(
           }
         } else if (s.type === "error") {
           const ab = s.reason === "aborted";
-          err = {
-            message:
-              s.error.errorMessage ||
-              (ab ? "Run aborted" : "Model stream error"),
-            code: ab ? "ABORTED" : "PI_STREAM_ERROR",
-          };
+          const m =
+            s.error.errorMessage || (ab ? "Run aborted" : "Model stream error");
+          err = { message: m, code: ab ? "ABORTED" : "PI_STREAM_ERROR" };
         }
       } else if (
         e.type === "tool_execution_start" &&
@@ -442,23 +469,18 @@ async function runTurn(
             failMsg(m, "PI_RUNTIME_ERROR", "Agent run failed");
       }
     }
-    if (aRef.cur?.state.errorMessage && !err)
-      err = {
-        message: aRef.cur.state.errorMessage,
-        code: signal.aborted ? "ABORTED" : "PI_RUNTIME_ERROR",
-      };
+    if (aRef.cur?.state.errorMessage && !err) {
+      const code = signal.aborted ? "ABORTED" : "PI_RUNTIME_ERROR";
+      err = { message: aRef.cur.state.errorMessage, code };
+    }
   } catch (e) {
     const ab =
       signal.aborted || (e instanceof Error && e.name === "AbortError");
-    const c =
-      e &&
-      typeof e === "object" &&
-      typeof (e as { code?: unknown }).code === "string"
-        ? (e as { code: string }).code
-        : ab
-          ? "ABORTED"
-          : "PI_RUNTIME_ERROR";
-    err = { message: e instanceof Error ? e.message : String(e), code: c };
+    const raw =
+      e && typeof e === "object" ? (e as { code?: unknown }).code : null;
+    const code =
+      typeof raw === "string" ? raw : ab ? "ABORTED" : "PI_RUNTIME_ERROR";
+    err = { message: e instanceof Error ? e.message : String(e), code };
   } finally {
     endAll();
     setAgent(undefined);

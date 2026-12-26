@@ -186,13 +186,13 @@ export function noFolders(): string {
     : "This Bot has no folders it can read right now. Folder access ends when Supabots stops. An admin gives a Bot a folder with Choose folder in Admin → Computers.";
 }
 
-export function hostAccessTools(options: {
+export const hostAccessTools = (options: {
   broker: HostAccessBroker;
   botId: string;
   actorId: string;
   auditStore?: AuditStore;
   initiator?: AuditInitiator;
-}): GrantedTool[] {
+}): GrantedTool[] => {
   const { broker, botId, actorId } = options;
   const status = broker.statusFor(actorId);
   const grants = status.grants.filter(
@@ -351,4 +351,4 @@ export function hostAccessTools(options: {
   );
 
   return tools.map((tool) => ({ ...tool, initiator: options.initiator }));
-}
+};

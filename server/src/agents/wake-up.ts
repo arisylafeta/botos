@@ -1,19 +1,3 @@
-/**
- * A Bot deciding to come back later, on its own: "I will check the build again in an hour."
- *
- * ONE-SHOT AND BOUNDED. A follow-up is one future turn with a stated reason, no sooner than a
- * minute and no later than a week away, and a Bot may hold only a few at once per person and start
- * only so many a day. A Bot that schedules a follow-up from inside a follow-up is still inside the
- * same caps, so it cannot build itself a loop.
- *
- * THE SAME QUEUE AND THE SAME TURN AS A ROUTINE. The follow-up is a `work_items` row of kind
- * `bot.wakeup`, claimed with a lease like every other durable job here, and it runs through the
- * headless turn runner, which is the normal AG-UI path: the Bot's own tools, its governance, its
- * approvals, and the pause guard at the top of every headless turn.
- *
- * Identities come from the run that scheduled it, never from model arguments: the person and the
- * Bot are bound when the tools are built.
- */
 import { randomUUID } from "node:crypto";
 import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
@@ -32,79 +16,79 @@ import type { AgentActor } from "./profile-types";
 export const WAKE_UP_KIND = "bot.wakeup";
 export const WAKE_UP_MIN_DELAY_MS = 60_000;
 export const WAKE_UP_MAX_DELAY_MS = 7 * 24 * 60 * 60_000;
-/** Follow-ups one Bot may have waiting for one person at once. */
 export const WAKE_UP_MAX_PENDING = 5;
-/** Follow-ups one Bot may schedule for one person in a day, fired or not. */
 export const WAKE_UP_MAX_PER_DAY = 20;
 
+export type WakeUpOutcome = {
+  status: "succeeded" | "failed" | "waiting" | "skipped" | "cancelled";
+  at: string;
+  detail?: string;
+};
 export type WakeUpPayload = {
   ownerUserId: string;
   agentId: string;
   reason: string;
   instruction?: string;
-  /** Where to wake up. Absent means the person's own conversation with this Bot. */
   channelId?: string;
   dueAt: string;
   scheduledAt: string;
-  /** Written when it has run, was cancelled, or was skipped. */
-  outcome?: {
-    status: "succeeded" | "failed" | "waiting" | "skipped" | "cancelled";
-    at: string;
-    detail?: string;
-  };
+  outcome?: WakeUpOutcome;
 };
-
 export type WakeUpRecord = WakeUpPayload & {
   id: string;
   state: "scheduled" | "running" | "done";
 };
-
 export class WakeUpRefusedError extends Error {
   override name = "WakeUpRefusedError";
 }
 
+const minM = WAKE_UP_MIN_DELAY_MS / 60_000;
+const maxM = WAKE_UP_MAX_DELAY_MS / 60_000;
 const scheduleSchema = z
   .object({
     reason: z.string().trim().min(1).max(500),
-    in_minutes: z
-      .number()
-      .int()
-      .min(WAKE_UP_MIN_DELAY_MS / 60_000)
-      .max(WAKE_UP_MAX_DELAY_MS / 60_000)
-      .optional(),
+    in_minutes: z.number().int().min(minM).max(maxM).optional(),
     at: z.string().datetime({ offset: true }).optional(),
     instruction: z.string().trim().max(2000).optional(),
   })
   .strict()
-  .refine(
-    (value) => (value.in_minutes === undefined) !== (value.at === undefined),
-    {
-      message: "Give exactly one of in_minutes or at.",
-    },
-  );
+  .refine((v) => (v.in_minutes === undefined) !== (v.at === undefined), {
+    message: "Give exactly one of in_minutes or at.",
+  });
 
-const keyPrefix = (ownerUserId: string, agentId: string) =>
-  `wake:${JSON.stringify([ownerUserId, agentId])}:`;
-
-const owned = (ownerUserId: string, agentId: string) =>
+const keyPrefix = (u: string, a: string) => `wake:${JSON.stringify([u, a])}:`;
+const owned = (u: string, a: string) =>
   and(
     eq(workItems.kind, WAKE_UP_KIND),
-    sql`${workItems.payload}->>'ownerUserId' = ${ownerUserId}`,
-    sql`${workItems.payload}->>'agentId' = ${agentId}`,
+    sql`${workItems.payload}->>'ownerUserId' = ${u}`,
+    sql`${workItems.payload}->>'agentId' = ${a}`,
   );
+
+function parseWakeUpPayload(raw: unknown): WakeUpPayload | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.ownerUserId !== "string" || typeof r.agentId !== "string")
+    return null;
+  return {
+    ownerUserId: r.ownerUserId,
+    agentId: r.agentId,
+    reason: typeof r.reason === "string" ? r.reason : "",
+    dueAt: typeof r.dueAt === "string" ? r.dueAt : "",
+    scheduledAt: typeof r.scheduledAt === "string" ? r.scheduledAt : "",
+    ...(typeof r.instruction === "string"
+      ? { instruction: r.instruction }
+      : {}),
+    ...(typeof r.channelId === "string" ? { channelId: r.channelId } : {}),
+  };
+}
 
 function toRecord(row: typeof workItems.$inferSelect): WakeUpRecord {
   const payload = row.payload as WakeUpPayload;
+  const live = !row.finishedAt && row.claimedBy !== null;
   const running =
-    !row.finishedAt &&
-    row.claimedBy !== null &&
-    row.leaseUntil !== null &&
-    row.leaseUntil.getTime() > Date.now();
-  return {
-    ...payload,
-    id: row.key,
-    state: row.finishedAt ? "done" : running ? "running" : "scheduled",
-  };
+    live && row.leaseUntil !== null && row.leaseUntil.getTime() > Date.now();
+  const state = row.finishedAt ? "done" : running ? "running" : "scheduled";
+  return { ...payload, id: row.key, state };
 }
 
 export type WakeUpStore = ReturnType<typeof createWakeUpStore>;
@@ -114,43 +98,38 @@ export function createWakeUpStore(
   options: { auditStore?: AuditStore; now?: () => Date } = {},
 ) {
   const now = options.now ?? (() => new Date());
-
   async function audit(
     eventType: "bot.follow_up_scheduled" | "bot.follow_up_cancelled",
-    payload: WakeUpPayload & { id: string },
+    p: WakeUpPayload & { id: string },
     initiator?: AuditInitiator,
   ) {
     if (!options.auditStore) return;
     try {
+      const payload = {
+        bot: p.agentId,
+        followUp: p.id,
+        reason: p.reason.slice(0, 500),
+        dueAt: p.dueAt,
+      };
       await recordAuditEvent(options.auditStore, {
         eventType,
         targetType: "agent",
-        targetId: payload.agentId,
-        actorUserId: payload.ownerUserId,
+        targetId: p.agentId,
+        actorUserId: p.ownerUserId,
         ...(initiator ? { initiator } : {}),
-        payload: {
-          bot: payload.agentId,
-          followUp: payload.id,
-          reason: payload.reason.slice(0, 500),
-          dueAt: payload.dueAt,
-        },
+        payload,
       });
     } catch (error) {
-      console.error(
-        JSON.stringify({
-          type: "follow-up-audit-write-failed",
-          eventType,
-          error: String(error),
-        }),
-      );
+      const log = {
+        type: "follow-up-audit-write-failed",
+        eventType,
+        error: String(error),
+      };
+      console.error(JSON.stringify(log));
     }
   }
 
   return {
-    /**
-     * Schedule one follow-up, inside the caps, as one serialised step per person and Bot so a
-     * model asking five times at once cannot pass a cap of five with six.
-     */
     async schedule(input: {
       ownerUserId: string;
       agentId: string;
@@ -179,15 +158,15 @@ export function createWakeUpStore(
         dueAt: input.dueAt.toISOString(),
         scheduledAt: now().toISOString(),
       };
-      await database.transaction(async (transaction) => {
-        await transaction.execute(
-          sql`select pg_advisory_xact_lock(hashtext(${`${WAKE_UP_KIND}:${input.ownerUserId}:${input.agentId}`}))`,
-        );
-        const [counts] = await transaction
-          .select({
-            pending: sql<number>`count(*) filter (where ${workItems.finishedAt} is null)::int`,
-            today: sql<number>`count(*) filter (where ${workItems.createdAt} > now() - interval '1 day')::int`,
-          })
+      await database.transaction(async (tx) => {
+        const lk = `${WAKE_UP_KIND}:${input.ownerUserId}:${input.agentId}`;
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${lk}))`);
+        const cols = {
+          pending: sql<number>`count(*) filter (where ${workItems.finishedAt} is null)::int`,
+          today: sql<number>`count(*) filter (where ${workItems.createdAt} > now() - interval '1 day')::int`,
+        };
+        const [counts] = await tx
+          .select(cols)
           .from(workItems)
           .where(owned(input.ownerUserId, input.agentId));
         if ((counts?.pending ?? 0) >= WAKE_UP_MAX_PENDING)
@@ -198,12 +177,13 @@ export function createWakeUpStore(
           throw new WakeUpRefusedError(
             `This Bot has scheduled ${WAKE_UP_MAX_PER_DAY} follow-ups today, which is the most it may.`,
           );
-        await transaction.insert(workItems).values({
+        const row = {
           kind: WAKE_UP_KIND,
           key: id,
           runAt: input.dueAt,
           payload,
-        });
+        };
+        await tx.insert(workItems).values(row);
       });
       await audit(
         "bot.follow_up_scheduled",
@@ -212,151 +192,135 @@ export function createWakeUpStore(
       );
       return { ...payload, id, state: "scheduled" };
     },
-
-    /** This person's follow-ups with this Bot: waiting, running, and the last few that are done. */
-    async list(ownerUserId: string, agentId: string): Promise<WakeUpRecord[]> {
-      const rows = await database
-        .select()
-        .from(workItems)
-        .where(owned(ownerUserId, agentId))
-        .orderBy(asc(workItems.runAt))
-        .limit(100);
-      return rows.map(toRecord);
+    async list(u: string, a: string): Promise<WakeUpRecord[]> {
+      const q = database.select().from(workItems).where(owned(u, a));
+      return (await q.orderBy(asc(workItems.runAt)).limit(100)).map(toRecord);
     },
-
-    /** Cancel one that has not started. False when it is not theirs, not there, or already over. */
     async cancel(
-      ownerUserId: string,
-      agentId: string,
+      u: string,
+      a: string,
       id: string,
-      initiator?: AuditInitiator,
+      init?: AuditInitiator,
     ): Promise<boolean> {
+      const cond = and(owned(u, a), eq(workItems.key, id));
       const [row] = await database
         .select()
         .from(workItems)
-        .where(and(owned(ownerUserId, agentId), eq(workItems.key, id)))
+        .where(cond)
         .limit(1);
       if (!row || row.finishedAt) return false;
       const payload = row.payload as WakeUpPayload;
-      const cancelled: WakeUpPayload = {
-        ...payload,
-        outcome: { status: "cancelled", at: now().toISOString() },
+      const outcome: WakeUpOutcome = {
+        status: "cancelled",
+        at: now().toISOString(),
       };
-      const [updated] = await database
+      const patch = {
+        finishedAt: sql`now()`,
+        claimedBy: null,
+        leaseUntil: null,
+        lastError: "Cancelled",
+        payload: { ...payload, outcome },
+        updatedAt: sql`now()`,
+      };
+      const w = and(cond, isNull(workItems.finishedAt));
+      const [upd] = await database
         .update(workItems)
-        .set({
-          finishedAt: sql`now()`,
-          claimedBy: null,
-          leaseUntil: null,
-          lastError: "Cancelled",
-          payload: cancelled,
-          updatedAt: sql`now()`,
-        })
-        .where(
-          and(
-            owned(ownerUserId, agentId),
-            eq(workItems.key, id),
-            isNull(workItems.finishedAt),
-          ),
-        )
+        .set(patch)
+        .where(w)
         .returning({ key: workItems.key });
-      if (!updated) return false;
-      await audit("bot.follow_up_cancelled", { ...payload, id }, initiator);
+      if (!upd) return false;
+      await audit("bot.follow_up_cancelled", { ...payload, id }, init);
       return true;
     },
-
-    /** Cancel every waiting follow-up for the pair. Used by reset. Returns how many. */
-    async cancelAll(ownerUserId: string, agentId: string): Promise<number> {
-      const cancelled = await database
-        .update(workItems)
-        .set({
-          finishedAt: sql`now()`,
-          claimedBy: null,
-          leaseUntil: null,
-          lastError: "Cancelled by reset",
-          updatedAt: sql`now()`,
-        })
-        .where(and(owned(ownerUserId, agentId), isNull(workItems.finishedAt)))
-        .returning({ key: workItems.key });
-      return cancelled.length;
+    cancelAll: async (u: string, a: string) => {
+      const patch = {
+        finishedAt: sql`now()`,
+        claimedBy: null,
+        leaseUntil: null,
+        lastError: "Cancelled by reset",
+        updatedAt: sql`now()`,
+      };
+      const w = and(owned(u, a), isNull(workItems.finishedAt));
+      return (
+        await database
+          .update(workItems)
+          .set(patch)
+          .where(w)
+          .returning({ key: workItems.key })
+      ).length;
     },
-
-    /** Record how a follow-up ended, on its own row. */
-    async settle(id: string, outcome: NonNullable<WakeUpPayload["outcome"]>) {
-      await database
-        .update(workItems)
-        .set({
-          payload: sql`${workItems.payload} || ${JSON.stringify({ outcome })}::jsonb`,
-          updatedAt: sql`now()`,
-        })
-        .where(and(eq(workItems.kind, WAKE_UP_KIND), eq(workItems.key, id)));
+    settle: async (id: string, outcome: WakeUpOutcome) => {
+      const patch = {
+        payload: sql`${workItems.payload} || ${JSON.stringify({ outcome })}::jsonb`,
+        updatedAt: sql`now()`,
+      };
+      const w = and(eq(workItems.kind, WAKE_UP_KIND), eq(workItems.key, id));
+      await database.update(workItems).set(patch).where(w);
     },
   };
 }
 
-/** The Bot's own tools for this, bound to the person and the Bot of the run that is offered them. */
-export function wakeUpTools(options: {
+export const wakeUpTools = (options: {
   store: WakeUpStore;
   ownerUserId: string;
   agentId: string;
   initiator?: AuditInitiator;
   now?: () => Date;
-}): GrantedTool[] {
+}): GrantedTool[] => {
   const { store, ownerUserId, agentId, initiator } = options;
   const now = options.now ?? (() => new Date());
-  function tool<T>(
+  const make = <T>(
     name: string,
     description: string,
     parameters: z.ZodType<T>,
-    execute: (value: T) => Promise<unknown>,
-  ): GrantedTool {
-    return {
-      name,
-      ref: `lifecycle/${name}`,
-      description,
-      parameters,
-      async execute(args) {
-        const value = parameters.safeParse(args);
-        if (!value.success)
-          return `${REFUSAL_MARKER} ${value.error.issues[0]?.message ?? "Invalid follow-up arguments."}`;
-        try {
-          return JSON.stringify(await execute(value.data));
-        } catch (error) {
-          if (error instanceof WakeUpRefusedError)
-            return `${REFUSAL_MARKER} ${error.message}`;
-          throw error;
-        }
-      },
-    };
-  }
+    run: (v: T) => Promise<unknown>,
+  ): GrantedTool => ({
+    name,
+    ref: `lifecycle/${name}`,
+    description,
+    parameters,
+    async execute(args) {
+      const value = parameters.safeParse(args);
+      if (!value.success) {
+        const msg =
+          value.error.issues[0]?.message ?? "Invalid follow-up arguments.";
+        return `${REFUSAL_MARKER} ${msg}`;
+      }
+      try {
+        return JSON.stringify(await run(value.data));
+      } catch (error) {
+        if (error instanceof WakeUpRefusedError)
+          return `${REFUSAL_MARKER} ${error.message}`;
+        throw error;
+      }
+    },
+  });
   return [
-    tool(
+    make(
       "schedule_follow_up",
       `Wake yourself up later to continue this work without the person asking: once, at one moment between 1 minute and 7 days from now. Give the reason (shown to the person) and either in_minutes or an ISO-8601 time in at. At most ${WAKE_UP_MAX_PENDING} may be waiting at once. Use it when something needs checking again later, not to repeat on a schedule (that is a routine).`,
       scheduleSchema,
-      async (value) => {
-        const dueAt =
-          value.at !== undefined
-            ? new Date(value.at)
-            : new Date(now().getTime() + (value.in_minutes ?? 0) * 60_000);
-        const record = await store.schedule({
+      async (v) => {
+        const ms = now().getTime() + (v.in_minutes ?? 0) * 60_000;
+        const dueAt = v.at !== undefined ? new Date(v.at) : new Date(ms);
+        const rec = await store.schedule({
           ownerUserId,
           agentId,
-          reason: value.reason,
+          reason: v.reason,
           dueAt,
-          ...(value.instruction ? { instruction: value.instruction } : {}),
+          ...(v.instruction ? { instruction: v.instruction } : {}),
           ...(initiator ? { initiator } : {}),
         });
-        return { scheduled: record.id, dueAt: record.dueAt };
+        return { scheduled: rec.id, dueAt: rec.dueAt };
       },
     ),
-    tool(
+    make(
       "list_follow_ups",
       "List the follow-ups you have scheduled for yourself with this person.",
       z.object({}).strict(),
       async () =>
         (await store.list(ownerUserId, agentId))
-          .filter((record) => record.state !== "done")
+          .filter((r) => r.state !== "done")
           .map(({ id, reason, dueAt, state }) => ({
             id,
             reason,
@@ -364,7 +328,7 @@ export function wakeUpTools(options: {
             state,
           })),
     ),
-    tool(
+    make(
       "cancel_follow_up",
       "Cancel a follow-up you scheduled that has not started yet.",
       z.object({ id: z.string().min(1).max(400) }).strict(),
@@ -373,15 +337,13 @@ export function wakeUpTools(options: {
       }),
     ),
   ];
-}
+};
 
-/** The message the Bot wakes up to. The reason is its own words, quoted back to it. */
-export function wakeUpInstruction(payload: WakeUpPayload): string {
+export function wakeUpInstruction(p: WakeUpPayload): string {
   const lines = [
-    `You scheduled this follow-up for yourself on ${payload.scheduledAt}. Your reason: ${payload.reason}`,
+    `You scheduled this follow-up for yourself on ${p.scheduledAt}. Your reason: ${p.reason}`,
   ];
-  if (payload.instruction)
-    lines.push(`What you meant to do: ${payload.instruction}`);
+  if (p.instruction) lines.push(`What you meant to do: ${p.instruction}`);
   lines.push(
     "Pick it up now. Tell the person what you found or did, in a sentence or two.",
   );
@@ -400,13 +362,6 @@ export type WakeUpTurn = (input: {
   initiator: AuditInitiator;
 }) => Promise<{ replyText: string }>;
 
-/**
- * Run the follow-ups that are due, one claim at a time.
- *
- * NO RETRY. A follow-up whose turn failed is recorded as failed rather than handed out again: the
- * failed turn may already have called a tool, and a Bot waking twice for one reason is the kind of
- * surprise this feature must not produce.
- */
 export function createWakeUpRunner(options: {
   queue: Pick<WorkQueue, "claim" | "finish" | "purge">;
   store: WakeUpStore;
@@ -418,12 +373,11 @@ export function createWakeUpRunner(options: {
     recordActivity(
       actor: AgentActor,
       channelId: string,
-      activity: { text: string; agentId: string | null; at: Date },
-      source?: { id: string },
+      a: { text: string; agentId: string | null; at: Date },
+      src?: { id: string },
     ): Promise<void>;
   };
   runTurn: WakeUpTurn;
-  /** Tell the person off the web (push, Slack, SMS), subject to their routing. Best effort. */
   notify?: (
     scope: {
       ownerUserId: string;
@@ -440,118 +394,100 @@ export function createWakeUpRunner(options: {
   return {
     async sweep(): Promise<{ ran: string[]; skipped: string[] }> {
       const report = { ran: [] as string[], skipped: [] as string[] };
-      const claimed = await queue.claim({
+      const claim = {
         kind: WAKE_UP_KIND,
         owner,
         leaseMs,
         limit: 1,
         maxAttempts: 1,
-      });
-      for (const item of claimed) {
-        const payload = item.payload as unknown as WakeUpPayload;
-        const at = () => new Date().toISOString();
+      };
+      for (const item of await queue.claim(claim)) {
+        const p = parseWakeUpPayload(item.payload);
         const done = async (
-          outcome: NonNullable<WakeUpPayload["outcome"]>["status"],
+          status: WakeUpOutcome["status"],
           detail?: string,
         ) => {
-          await store.settle(item.key, {
-            status: outcome,
-            at: at(),
+          const out = {
+            status,
+            at: new Date().toISOString(),
             ...(detail ? { detail: detail.slice(0, 500) } : {}),
-          });
+          };
+          await store.settle(item.key, out);
           await queue.finish({ kind: WAKE_UP_KIND, key: item.key, owner });
         };
         try {
-          if (!payload?.ownerUserId || !payload.agentId) {
+          if (!p?.ownerUserId || !p.agentId) {
             await done("skipped", "not a follow-up");
             report.skipped.push(item.key);
             continue;
           }
-          const actor = await actorFor(payload.ownerUserId);
-          const channel =
-            (payload.channelId
-              ? await channels.get(actor, payload.channelId)
-              : null) ?? (await channels.direct(actor, payload.agentId));
-          const initiator: AuditInitiator = {
-            kind: "routine",
-            id: `follow-up:${item.key}`,
-          };
+          const actor = await actorFor(p.ownerUserId);
+          const got = p.channelId
+            ? await channels.get(actor, p.channelId)
+            : null;
+          const ch = got ?? (await channels.direct(actor, p.agentId));
+          const fid = `follow-up:${item.key}`;
+          const rec = (text: string) =>
+            channels.recordActivity(
+              actor,
+              ch.id,
+              { text, agentId: p.agentId, at: new Date() },
+              { id: fid },
+            );
           try {
             const { replyText } = await runTurn({
-              ownerUserId: payload.ownerUserId,
-              routineId: `follow-up:${item.key}`,
+              ownerUserId: p.ownerUserId,
+              routineId: fid,
               telemetry: {
                 trigger: "followup",
-                rootTaskId: `follow-up:${item.key}`,
+                rootTaskId: fid,
                 attempt: item.attempts,
               },
-              agentId: payload.agentId,
-              threadId: channel.threadId,
-              instruction: wakeUpInstruction(payload),
-              initiator,
+              agentId: p.agentId,
+              threadId: ch.threadId,
+              instruction: wakeUpInstruction(p),
+              initiator: { kind: "routine", id: fid },
             });
-            await channels.recordActivity(
-              actor,
-              channel.id,
-              { text: replyText, agentId: payload.agentId, at: new Date() },
-              { id: `follow-up:${item.key}` },
-            );
+            await rec(replyText);
             await done("succeeded");
             report.ran.push(item.key);
-            await notify?.(
-              {
-                ownerUserId: payload.ownerUserId,
-                channelId: channel.id,
-                agentId: payload.agentId,
-                threadId: channel.threadId,
-              },
-              { id: `follow-up:${item.key}`, text: replyText, kind: "reply" },
-            ).catch((error: unknown) =>
-              console.warn("Could not notify about a follow-up.", error),
+            const scope = {
+              ownerUserId: p.ownerUserId,
+              channelId: ch.id,
+              agentId: p.agentId,
+              threadId: ch.threadId,
+            };
+            const msg = { id: fid, text: replyText, kind: "reply" as const };
+            await notify?.(scope, msg).catch((e: unknown) =>
+              console.warn("Could not notify about a follow-up.", e),
             );
           } catch (error) {
             if (error instanceof BotPausedError) {
               await done("skipped", error.message);
               report.skipped.push(item.key);
             } else if (error instanceof HeadlessToolSuspension) {
-              await channels
-                .recordActivity(
-                  actor,
-                  channel.id,
-                  {
-                    text: error.message,
-                    agentId: payload.agentId,
-                    at: new Date(),
-                  },
-                  { id: `follow-up:${item.key}` },
-                )
-                .catch(() => {});
+              await rec(error.message).catch(() => {});
               await done("waiting", error.message);
               report.ran.push(item.key);
             } else {
-              await done(
-                "failed",
-                error instanceof Error ? error.message : String(error),
-              );
+              const msg =
+                error instanceof Error ? error.message : String(error);
+              await done("failed", msg);
               report.skipped.push(item.key);
             }
           }
         } catch (error) {
-          // The channel or the person could not be resolved: over, and said on the row.
-          await done(
-            "failed",
-            error instanceof Error ? error.message : String(error),
-          ).catch(() => {});
+          const msg = error instanceof Error ? error.message : String(error);
+          await done("failed", msg).catch(() => {});
           report.skipped.push(item.key);
         }
       }
       return report;
     },
-    /** Drop follow-ups that ended more than a week ago. */
     reap: () =>
       queue.purge({
         kind: WAKE_UP_KIND,
-        olderThanMs: 7 * 24 * 60 * 60_000,
+        olderThanMs: WAKE_UP_MAX_DELAY_MS,
         maxAttempts: 1,
       }),
   };
