@@ -1,0 +1,23 @@
+import { defineProvider, z } from "@openbot/toolkit/provider";
+
+export default defineProvider({
+  id: "{{SLUG}}",
+  label: "{{LABEL}}",
+  api: "{{SLUG}}-stream",
+  envKeys: ["{{ENV_KEY}}_API_KEY"],
+  allowedBaseUrls: ["https://api.{{SLUG}}.example"],
+  configSchema: z
+    .object({
+      baseUrl: z.string().url().optional(),
+    })
+    .strict(),
+  createApiProvider: (_cfg) => ({
+    api: "{{SLUG}}-stream",
+    stream: async (_model, _context, _options) => {
+      throw new Error("Implement lazy SDK streaming for {{SLUG}}.");
+    },
+    streamSimple: async (_model, _context, _options) => {
+      throw new Error("Implement streamSimple for {{SLUG}}.");
+    },
+  }),
+});

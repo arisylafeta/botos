@@ -1,9 +1,16 @@
 {
+  // Wave 0 active Constitutional strict flags (0 regressions across all workspaces).
+  // Deferred to Wave 4 (A14) once the 99 legacy sites are drained (server: 86, shared: 6, toolkit: 6, cli: 1):
+  //   "noUncheckedIndexedAccess": true,
+  //   "erasableSyntaxOnly": true
   "compilerOptions": {
     "target": "ES2024",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true
   }

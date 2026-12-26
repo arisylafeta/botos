@@ -1,0 +1,13 @@
+import { describe, expect, test } from "bun:test";
+import provider from "./{{SLUG}}.provider";
+
+describe("{{SLUG}} provider", () => {
+  test("declares strict config schema and allowed base URLs", () => {
+    expect(provider.id).toBe("{{SLUG}}");
+    expect(provider.allowedBaseUrls.length).toBeGreaterThan(0);
+    expect(provider.configSchema.safeParse({}).success).toBe(true);
+    expect(
+      provider.configSchema.safeParse({ unexpected: true }).success,
+    ).toBe(false);
+  });
+});

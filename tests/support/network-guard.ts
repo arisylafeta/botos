@@ -318,10 +318,9 @@ if (!liveRun) {
     port: 0,
     socket: {
       data(socket, chunk) {
-        const [method = "", target = ""] = chunk
-          .toString("latin1")
-          .split("\r\n", 1)[0]
-          .split(" ");
+        const [method = "", target = ""] = (
+          chunk.toString("latin1").split("\r\n", 1)[0] ?? ""
+        ).split(" ");
         refuse(
           method === "CONNECT"
             ? `https://${target.replace(/:443$/, "")}`

@@ -1,0 +1,21 @@
+import { defineTool, z } from "@openbot/toolkit/tool";
+
+export default defineTool({
+  name: "{{NAME}}",
+  label: "{{LABEL}}",
+  toolset: "{{TOOLSET}}",
+  description: "Describe what {{LABEL}} does for the Bot.",
+  promptSnippet: "Use {{NAME}} when you need {{LABEL}}.",
+  access: "read",
+  input: z
+    .object({
+      query: z.string().min(1).max(200),
+    })
+    .strict(),
+  async execute({ query }, _ctx) {
+    return {
+      content: `Result for ${query}`,
+      details: { query },
+    };
+  },
+});

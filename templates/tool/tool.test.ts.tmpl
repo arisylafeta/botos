@@ -1,0 +1,14 @@
+import { describe, expect, test } from "bun:test";
+import tool from "./{{NAME}}.tool";
+
+describe("{{NAME}} tool", () => {
+  test("declares strict input schema and read access", () => {
+    expect(tool.name).toBe("{{NAME}}");
+    expect(tool.toolset).toBe("{{TOOLSET}}");
+    expect(tool.access).toBe("read");
+    expect(tool.input.safeParse({ query: "hello" }).success).toBe(true);
+    expect(tool.input.safeParse({ query: "hello", extra: true }).success).toBe(
+      false,
+    );
+  });
+});

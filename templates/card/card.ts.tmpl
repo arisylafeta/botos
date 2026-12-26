@@ -1,0 +1,25 @@
+import { defineActionCard, z } from "@openbot/shared/action-cards";
+
+export default defineActionCard({
+  kind: "{{NAME}}",
+  version: 1,
+  label: "{{LABEL}}",
+  sensitivity: "approval-gate",
+  promptSnippet: "Propose a {{LABEL}} decision for explicit user approval.",
+  payloadSchema: z
+    .object({
+      summary: z.string().min(1).max(200),
+    })
+    .strict(),
+  resolutionSchema: z
+    .object({
+      decision: z.enum(["approve", "reject", "steer"]),
+      note: z.string().max(500).optional(),
+    })
+    .strict(),
+  summarizeForVoice: (payload) => payload.summary.slice(0, 280),
+  summarizeForLlm: (payload, resolution) =>
+    resolution
+      ? `${payload.summary} resolved: ${resolution.decision}`
+      : `Awaiting decision: ${payload.summary}`,
+});
