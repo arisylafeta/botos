@@ -8,9 +8,21 @@ export {
   type BriefingMetric,
 } from "./briefing-card-body";
 export {
+  BrowserControlCardBody,
+  type BrowserControlCardBodyProps,
+} from "./browser-control-card-body";
+export {
   DecisionCardBody,
   type DecisionCardBodyProps,
 } from "./decision-card-body";
+export {
+  MediaCardBody,
+  type MediaCardBodyProps,
+} from "./media-card-body";
+export {
+  MergeCardBody,
+  type MergeCardBodyProps,
+} from "./merge-card-body";
 export {
   type ActionCardQuestion,
   QuestionsCardBody,

@@ -370,6 +370,7 @@ export function ActionBoardView({
                         )}
                         key={card.id}
                         liveSteer={liveSteers[card.id]}
+                        onOpenBotChat={onOpenBotChat}
                         onOpenChat={onOpenChat}
                         onOpenMissionControl={onOpenMissionControl}
                         onResolve={onResolve}
