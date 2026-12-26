@@ -11,42 +11,65 @@ import {
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { useCallback, useState } from "react";
 import * as transport from "@/lib/chat/transport";
+import type { BotChatMessage } from "@/lib/chat/types";
 import {
   isTransientStreamDisconnectError,
   useChannelChat,
 } from "@/lib/chat/use-channel-chat";
 
-let latestUseChatOpts: {
-  onError?: (err: Error) => void;
-} = {};
-let mockChatState = {
-  messages: [] as unknown[],
-  status: "ready" as "ready" | "submitted" | "streaming" | "error",
-  error: undefined as Error | undefined,
+type ChatStatus = "ready" | "submitted" | "streaming" | "error";
+
+type HarnessDriver = {
+  setStatus: (status: ChatStatus) => void;
+  setMessages: (messages: BotChatMessage[]) => void;
+  /** Simulates @ai-sdk/react firing onError BEFORE status commits to "error". */
+  triggerStreamError: (err: Error, priorStatus?: ChatStatus) => void;
 };
+
+let driver: HarnessDriver | null = null;
 const mockResumeStream = mock(async () => {});
-const mockClearError = mock(() => {
-  mockChatState.error = undefined;
-  mockChatState.status = "ready";
-});
-const mockSetMessages = mock((next: unknown[]) => {
-  mockChatState.messages = next;
-});
 const mockStopLocal = mock(async () => {});
+const mockSendMessage = mock(async () => {});
+const mockClearErrorSpy = mock(() => {});
 
 mock.module("@ai-sdk/react", () => ({
   useChat: (opts: { onError?: (err: Error) => void }) => {
-    latestUseChatOpts = opts;
+    const [messages, setMessagesState] = useState<BotChatMessage[]>([]);
+    const [status, setStatus] = useState<ChatStatus>("ready");
+    const [error, setError] = useState<Error | undefined>(undefined);
+
+    const clearError = useCallback(() => {
+      mockClearErrorSpy();
+      setError(undefined);
+      setStatus("ready");
+    }, []);
+
+    driver = {
+      setStatus,
+      setMessages: setMessagesState,
+      triggerStreamError: (
+        err: Error,
+        priorStatus: ChatStatus = "streaming",
+      ) => {
+        setStatus(priorStatus);
+        // Fire onError BEFORE status commits to "error", matching real @ai-sdk/react order
+        opts.onError?.(err);
+        setError(err);
+        setStatus("error");
+      },
+    };
+
     return {
-      messages: mockChatState.messages,
-      status: mockChatState.status,
-      error: mockChatState.error,
-      setMessages: mockSetMessages,
+      messages,
+      status,
+      error,
+      setMessages: setMessagesState,
       resumeStream: mockResumeStream,
-      sendMessage: mock(async () => {}),
+      sendMessage: mockSendMessage,
       regenerate: mock(async () => {}),
-      clearError: mockClearError,
+      clearError,
       stop: mockStopLocal,
     };
   },
@@ -58,11 +81,11 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
-  mockChatState = { messages: [], status: "ready", error: undefined };
+  driver = null;
   mockResumeStream.mockClear();
-  mockClearError.mockClear();
-  mockSetMessages.mockClear();
   mockStopLocal.mockClear();
+  mockSendMessage.mockClear();
+  mockClearErrorSpy.mockClear();
   Object.defineProperty(document, "visibilityState", {
     configurable: true,
     value: "visible",
@@ -85,6 +108,7 @@ function HookHarness({
   return (
     <div
       data-error={state.runError ?? ""}
+      data-msg-count={String(state.messages.length)}
       data-streaming={String(state.isStreaming)}
     />
   );
@@ -92,22 +116,32 @@ function HookHarness({
 
 function renderHarness(threadId: string) {
   let latest: ReturnType<typeof useChannelChat> | null = null;
+  const streamingTransitions: boolean[] = [];
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const handleState = (s: ReturnType<typeof useChannelChat>) => {
+    latest = s;
+    streamingTransitions.push(s.isStreaming);
+  };
   const view = render(
     <QueryClientProvider client={qc}>
-      <HookHarness
-        onState={(s) => {
-          latest = s;
-        }}
-        threadId={threadId}
-      />
+      <HookHarness onState={handleState} threadId={threadId} />
     </QueryClientProvider>,
   );
-  return { view, getLatest: () => latest };
+  return {
+    view,
+    rerenderThread: (nextThreadId: string) =>
+      view.rerender(
+        <QueryClientProvider client={qc}>
+          <HookHarness onState={handleState} threadId={nextThreadId} />
+        </QueryClientProvider>,
+      ),
+    getLatest: () => latest,
+    streamingTransitions,
+  };
 }
 
 describe("useChannelChat mobile background stream resume", () => {
-  it("classifies iOS WebKit / browser stream drops as transient disconnects", () => {
+  it("classifies only genuine browser/OS disconnects as transient (never server errors)", () => {
     expect(isTransientStreamDisconnectError(new TypeError("Load failed"))).toBe(
       true,
     );
@@ -119,28 +153,40 @@ describe("useChannelChat mobile background stream resume", () => {
         new Error("The network connection was lost."),
       ),
     ).toBe(true);
+    const abortErr = new Error("aborted");
+    abortErr.name = "AbortError";
+    expect(isTransientStreamDisconnectError(abortErr)).toBe(true);
+
+    // Server / upstream provider errors must NOT be misclassified as browser socket drops
     expect(
       isTransientStreamDisconnectError(new Error("503 Service Unavailable")),
     ).toBe(false);
+    expect(
+      isTransientStreamDisconnectError(new Error("ECONNRESET from upstream")),
+    ).toBe(false);
+    expect(isTransientStreamDisconnectError(new Error("socket hang up"))).toBe(
+      false,
+    );
+    expect(isTransientStreamDisconnectError(new Error("terminated"))).toBe(
+      false,
+    );
   });
 
-  it("suppresses iOS Load failed while backgrounded, then clears error and resumes live stream on visibilitychange", async () => {
+  it("recovers from a visible mid-stream Load failed even when onError fires before status commits to error", async () => {
     let fetchCount = 0;
     const fetchSpy = spyOn(transport, "fetchChatMessages").mockImplementation(
       async () => {
         fetchCount++;
-        if (fetchCount === 1) {
-          return { messages: [], activeRun: null };
-        }
+        if (fetchCount === 1) return { messages: [], activeRun: null };
         return {
           messages: [
             {
-              id: "m1",
-              threadId: "t-ios",
+              id: "u1",
+              threadId: "t-vis",
               runId: "run-1",
               seq: 1,
               role: "user",
-              parts: [{ type: "text", text: "Check server" }],
+              parts: [{ type: "text", text: "Deploy check" }],
               createdAt: "2026-12-26T15:00:00Z",
             },
           ],
@@ -150,30 +196,63 @@ describe("useChannelChat mobile background stream resume", () => {
     );
 
     try {
+      const { view } = renderHarness("t-vis");
+      await waitFor(() => expect(fetchCount).toBe(1));
+
+      act(() => {
+        driver?.setStatus("streaming");
+      });
+      act(() => {
+        driver?.triggerStreamError(new TypeError("Load failed"), "streaming");
+      });
+
+      await waitFor(() => {
+        expect(fetchCount).toBe(2);
+        expect(mockClearErrorSpy).toHaveBeenCalledTimes(1);
+        expect(mockResumeStream).toHaveBeenCalledTimes(1);
+        expect(
+          view.container
+            .querySelector("[data-error]")
+            ?.getAttribute("data-error"),
+        ).toBe("");
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("suppresses iOS Load failed while backgrounded, then resumes live stream on visibilitychange", async () => {
+    let fetchCount = 0;
+    const fetchSpy = spyOn(transport, "fetchChatMessages").mockImplementation(
+      async () => {
+        fetchCount++;
+        if (fetchCount === 1) return { messages: [], activeRun: null };
+        return {
+          messages: [],
+          activeRun: { id: "run-bg", status: "running" },
+        };
+      },
+    );
+
+    try {
       const { view } = renderHarness("t-ios");
       await waitFor(() => expect(fetchCount).toBe(1));
 
-      // Simulate iOS PWA backgrounding -> WebKit aborts stream with "Load failed"
       Object.defineProperty(document, "visibilityState", {
         configurable: true,
         value: "hidden",
       });
       act(() => {
         document.dispatchEvent(new Event("visibilitychange"));
-        const err = new TypeError("Load failed");
-        mockChatState.status = "error";
-        mockChatState.error = err;
-        latestUseChatOpts.onError?.(err);
+        driver?.triggerStreamError(new TypeError("Load failed"), "streaming");
       });
 
-      // Fake RunErrorCard must NOT flash while hidden/recovering
       expect(
         view.container
           .querySelector("[data-error]")
           ?.getAttribute("data-error"),
       ).toBe("");
 
-      // User returns to the app -> visibilitychange visible triggers silent recovery + resumeStream
       Object.defineProperty(document, "visibilityState", {
         configurable: true,
         value: "visible",
@@ -184,7 +263,7 @@ describe("useChannelChat mobile background stream resume", () => {
 
       await waitFor(() => {
         expect(fetchCount).toBe(2);
-        expect(mockClearError).toHaveBeenCalledTimes(1);
+        expect(mockClearErrorSpy).toHaveBeenCalledTimes(1);
         expect(mockResumeStream).toHaveBeenCalledTimes(1);
       });
     } finally {
@@ -192,56 +271,224 @@ describe("useChannelChat mobile background stream resume", () => {
     }
   });
 
-  it("clears transient Load failed error when the run already completed cleanly while backgrounded", async () => {
+  it("preserves unsent Turn 2 user message and runError when offline in a multi-turn chat", async () => {
+    const turn1Messages = [
+      {
+        id: "u1",
+        threadId: "t-multi",
+        runId: "r1",
+        seq: 1,
+        role: "user" as const,
+        parts: [{ type: "text" as const, text: "First question" }],
+        createdAt: "2026-12-26T15:00:00Z",
+      },
+      {
+        id: "a1",
+        threadId: "t-multi",
+        runId: "r1",
+        seq: 2,
+        role: "assistant" as const,
+        parts: [{ type: "text" as const, text: "First answer" }],
+        createdAt: "2026-12-26T15:00:05Z",
+      },
+    ];
     let fetchCount = 0;
     const fetchSpy = spyOn(transport, "fetchChatMessages").mockImplementation(
       async () => {
         fetchCount++;
-        if (fetchCount === 1) {
-          return { messages: [], activeRun: null };
-        }
-        return {
-          messages: [
-            {
-              id: "m1",
-              threadId: "t-done",
-              runId: "run-2",
-              seq: 1,
-              role: "user",
-              parts: [{ type: "text", text: "Start antigravity" }],
-              createdAt: "2026-12-26T15:00:00Z",
-            },
-            {
-              id: "m2",
-              threadId: "t-done",
-              runId: "run-2",
-              seq: 2,
-              role: "assistant",
-              parts: [{ type: "text", text: "It's up and signed in." }],
-              createdAt: "2026-12-26T15:01:00Z",
-            },
-          ],
-          activeRun: null,
-        };
+        return { messages: turn1Messages, activeRun: null };
       },
     );
 
     try {
-      renderHarness("t-done");
+      const { view, getLatest } = renderHarness("t-multi");
       await waitFor(() => expect(fetchCount).toBe(1));
 
-      // Stream disconnects while visible with "Load failed" right as server finishes
+      // User locally sends Turn 2 (u2), which fails offline before reaching Postgres
       act(() => {
-        const err = new TypeError("Load failed");
-        mockChatState.status = "error";
-        mockChatState.error = err;
-        latestUseChatOpts.onError?.(err);
+        driver?.setMessages([
+          ...(getLatest()?.messages ?? []),
+          {
+            id: "u2-unsent",
+            role: "user",
+            parts: [{ type: "text", text: "Second question while offline" }],
+          },
+        ]);
+      });
+      act(() => {
+        driver?.triggerStreamError(
+          new TypeError("Failed to fetch"),
+          "submitted",
+        );
       });
 
       await waitFor(() => {
         expect(fetchCount).toBe(2);
-        expect(mockClearError).toHaveBeenCalledTimes(1);
-        expect(mockResumeStream).toHaveBeenCalledTimes(0);
+        // Must NOT overwrite u2-unsent or clear the error
+        expect(mockClearErrorSpy).toHaveBeenCalledTimes(0);
+        expect(getLatest()?.messages.map((m) => m.id)).toContain("u2-unsent");
+        expect(
+          view.container
+            .querySelector("[data-error]")
+            ?.getAttribute("data-error"),
+        ).toBe("Failed to fetch");
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("recovers cleanly when online fires during retry window without sticking recoveringStream true", async () => {
+    let fetchCount = 0;
+    const fetchSpy = spyOn(transport, "fetchChatMessages").mockImplementation(
+      async () => {
+        fetchCount++;
+        if (fetchCount === 1) return { messages: [], activeRun: null };
+        if (fetchCount === 2) throw new TypeError("Failed to fetch");
+        return { messages: [], activeRun: { id: "r-rec", status: "running" } };
+      },
+    );
+
+    try {
+      const { view } = renderHarness("t-online");
+      await waitFor(() => expect(fetchCount).toBe(1));
+
+      act(() => {
+        driver?.triggerStreamError(new TypeError("Load failed"), "streaming");
+      });
+      await waitFor(() => expect(fetchCount).toBe(2));
+
+      // Online fires before the 800ms retry timer
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+      });
+
+      await waitFor(() => {
+        expect(fetchCount).toBe(3);
+        expect(mockClearErrorSpy).toHaveBeenCalledTimes(1);
+        expect(mockResumeStream).toHaveBeenCalledTimes(1);
+        expect(
+          view.container
+            .querySelector("[data-error]")
+            ?.getAttribute("data-error"),
+        ).toBe("");
+      });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("does not abort an outgoing submitted send on foreground refocus and does not toggle isStreaming on routine refocus", async () => {
+    let fetchCount = 0;
+    const fetchSpy = spyOn(transport, "fetchChatMessages").mockImplementation(
+      async () => {
+        fetchCount++;
+        return { messages: [], activeRun: null };
+      },
+    );
+
+    try {
+      const { streamingTransitions } = renderHarness("t-refocus");
+      await waitFor(() => expect(fetchCount).toBe(1));
+
+      // Routine refocus (ready, no error): must NOT toggle isStreaming to true
+      streamingTransitions.length = 0;
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "hidden",
+      });
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await waitFor(() => expect(fetchCount).toBe(2));
+      expect(streamingTransitions.every((v) => v === false)).toBe(true);
+
+      // Foregrounding while status === "submitted" must NOT call stopLocal()
+      act(() => {
+        driver?.setStatus("submitted");
+      });
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "hidden",
+      });
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(mockStopLocal).toHaveBeenCalledTimes(0);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("preserves non-transient server errors even when hidden, and cancels in-flight recovery on thread switch", async () => {
+    let aborted = false;
+    let fetchCount = 0;
+    const fetchSpy = spyOn(transport, "fetchChatMessages").mockImplementation(
+      async (_threadId, signal) => {
+        fetchCount++;
+        if (fetchCount === 1) return { messages: [], activeRun: null };
+        if (fetchCount === 2) {
+          return new Promise((_, reject) => {
+            signal?.addEventListener("abort", () => {
+              aborted = true;
+              reject(new DOMException("Aborted", "AbortError"));
+            });
+          });
+        }
+        return { messages: [], activeRun: null };
+      },
+    );
+
+    try {
+      const { view, rerenderThread } = renderHarness("t-cancel-1");
+      await waitFor(() => expect(fetchCount).toBe(1));
+
+      // Real server error while hidden must stay visible (never swallowed)
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "hidden",
+      });
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        driver?.triggerStreamError(
+          new Error("503 Service Unavailable"),
+          "streaming",
+        );
+      });
+      expect(
+        view.container
+          .querySelector("[data-error]")
+          ?.getAttribute("data-error"),
+      ).toBe("503 Service Unavailable");
+
+      // Transient drop starts recovery fetch #2, then switching thread aborts it cleanly
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
+      act(() => {
+        driver?.triggerStreamError(new TypeError("Load failed"), "streaming");
+      });
+      await waitFor(() => expect(fetchCount).toBe(2));
+
+      rerenderThread("t-cancel-2");
+      await waitFor(() => {
+        expect(aborted).toBe(true);
+        expect(fetchCount).toBe(3);
       });
     } finally {
       fetchSpy.mockRestore();
