@@ -15,9 +15,9 @@ import type {
   ApprovalDecision,
   HostCommandPolicy,
   RuleBehaviour,
-} from "../../approvals/types";
+} from "./column-types";
 import { users } from "./core";
-import { jsonb } from "./json";
+import { typedJsonb } from "./json";
 export const approvalPreferences = pgTable(
   "approval_preferences",
   {
@@ -62,8 +62,9 @@ export const approvalTeamSettings = pgTable(
      * The kinds of action the admin closed: `ask` asks every time with Allow once and Deny only,
      * `hand_off` leaves it to the person. A kind not named is open (see approvals/policy.ts).
      */
-    actionKinds: jsonb("action_kinds")
-      .$type<Partial<Record<ActionKind, ActionKindPolicy>>>()
+    actionKinds: typedJsonb<Partial<Record<ActionKind, ActionKindPolicy>>>(
+      "action_kinds",
+    )
       .notNull()
       .default({}),
     /**
@@ -96,13 +97,13 @@ export const approvalRequests = pgTable(
     runId: text("run_id").notNull(),
     toolCallId: text("tool_call_id").notNull(),
     actionDigest: text("action_digest").notNull(),
-    action: jsonb("action").$type<ApprovalAction>().notNull(),
+    action: typedJsonb<ApprovalAction>("action").notNull(),
     status: text("status")
       .$type<"pending" | "approved" | "denied" | "consumed" | "completed">()
       .notNull()
       .default("pending"),
     decision: text("decision").$type<ApprovalDecision>(),
-    result: jsonb("result").$type<{ content: string; error?: string }>(),
+    result: typedJsonb<{ content: string; error?: string }>("result"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

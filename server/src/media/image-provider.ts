@@ -20,7 +20,7 @@ import {
   isImageProviderId,
   PROVIDER_REGISTRY,
 } from "@openbot/shared/provider-registry";
-import { isNeverAllowedHostname } from "../computer/target";
+import { isNeverAllowedHostname, safeFetch } from "../net/safe-fetch";
 
 export const DEFAULT_IMAGE_TIMEOUT_MS = 90_000;
 
@@ -82,6 +82,14 @@ export type ImageAdapterBaseOptions = {
 export type ImageProviderFactory = (
   options: ImageAdapterBaseOptions,
 ) => ImageProviderAdapter;
+
+function defaultImageFetch(allowPrivateHosts: boolean): ImageFetch {
+  return (input, init) =>
+    safeFetch(typeof input === "string" ? input : input.toString(), init, {
+      allowPrivateHosts,
+      maxRedirects: 0,
+    });
+}
 
 function buildTimeoutSignal(
   timeoutMs: number,
@@ -407,7 +415,7 @@ export function createGoogleImageAdapter(
     options.model?.trim() ||
     PROVIDER_REGISTRY.google.defaultModels.image ||
     "gemini-2.5-flash-image";
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? defaultImageFetch(false);
   const timeoutMs = options.timeoutMs ?? DEFAULT_IMAGE_TIMEOUT_MS;
   const baseUrl = (
     options.baseUrl?.trim() || "https://generativelanguage.googleapis.com"
@@ -516,7 +524,7 @@ export function createXaiImageAdapter(
     options.model?.trim() ||
     PROVIDER_REGISTRY.xai.defaultModels.image ||
     "grok-imagine-image-2.0";
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? defaultImageFetch(false);
   const timeoutMs = options.timeoutMs ?? DEFAULT_IMAGE_TIMEOUT_MS;
   const baseUrl = (options.baseUrl?.trim() || "https://api.x.ai").replace(
     /\/+$/,
@@ -646,7 +654,7 @@ export function createOpenAiImageAdapter(
     options.model?.trim() ||
     PROVIDER_REGISTRY.openai.defaultModels.image ||
     "gpt-image-1";
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? defaultImageFetch(false);
   const timeoutMs = options.timeoutMs ?? DEFAULT_IMAGE_TIMEOUT_MS;
   const baseUrl = options.baseUrl?.trim() || "https://api.openai.com";
 
@@ -692,7 +700,7 @@ export function createFalImageAdapter(
     options.editModel?.trim() ||
     PROVIDER_REGISTRY.fal.editModels?.image ||
     "fal-ai/flux-kontext/pro";
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? defaultImageFetch(false);
   const timeoutMs = options.timeoutMs ?? DEFAULT_IMAGE_TIMEOUT_MS;
   const baseUrl = (options.baseUrl?.trim() || "https://fal.run").replace(
     /\/+$/,
@@ -780,11 +788,16 @@ export function createFalImageAdapter(
         );
       }
 
-      const mediaResponse = await performFetch("fal", fetchImpl, rawUrl, {
-        method: "GET",
-        redirect: "error",
-        signal,
-      });
+      const mediaResponse = await performFetch(
+        "fal",
+        options.fetchImpl ?? defaultImageFetch(false),
+        rawUrl,
+        {
+          method: "GET",
+          ...(options.fetchImpl ? { redirect: "error" as const } : {}),
+          signal,
+        },
+      );
       if (!mediaResponse.ok) {
         throw new ImageProviderError(
           "fal",
@@ -825,7 +838,7 @@ export function createCustomImageAdapter(
     options.model?.trim() ||
     PROVIDER_REGISTRY.custom.defaultModels.image ||
     "gpt-image-1";
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? defaultImageFetch(true);
   const timeoutMs = options.timeoutMs ?? DEFAULT_IMAGE_TIMEOUT_MS;
 
   return {

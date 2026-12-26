@@ -9,9 +9,15 @@ import {
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
-import type { MemoryRecord, MemorySource } from "../../memory/types";
+import type {
+  MemoryFormedBy,
+  MemoryKind,
+  MemoryReviewState,
+  MemoryScope,
+  MemorySyncStatus,
+} from "./column-types";
 import { agents, users } from "./core";
-import { jsonb } from "./json";
+import { typedJsonb } from "./json";
 
 export const memorySources = pgTable(
   "memory_sources",
@@ -25,10 +31,10 @@ export const memorySources = pgTable(
       .references(() => agents.id, { onDelete: "cascade" }),
     toolRef: text("tool_ref").notNull(),
     title: text("title").notNull(),
-    args: jsonb("args").$type<Record<string, unknown>>().notNull().default({}),
+    args: typedJsonb<Record<string, unknown>>("args").notNull().default({}),
     enabled: boolean("enabled").notNull().default(true),
     syncStatus: text("sync_status")
-      .$type<MemorySource["syncStatus"]>()
+      .$type<MemorySyncStatus>()
       .notNull()
       .default("idle"),
     syncError: text("sync_error"),
@@ -64,7 +70,7 @@ export const personalMemories = pgTable(
     provenance: text("provenance").notNull(),
     enabled: boolean("enabled").notNull().default(true),
     reviewState: text("review_state")
-      .$type<MemoryRecord["reviewState"]>()
+      .$type<MemoryReviewState>()
       .notNull()
       .default("unreviewed"),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -74,7 +80,7 @@ export const personalMemories = pgTable(
      * was read from (`source_ref`), so revoking the app withdraws the memory with it.
      */
     formedBy: text("formed_by")
-      .$type<MemoryRecord["formedBy"]>()
+      .$type<MemoryFormedBy>()
       .notNull()
       .default("person"),
     formedByAgentId: text("formed_by_agent_id").references(() => agents.id, {
@@ -84,14 +90,8 @@ export const personalMemories = pgTable(
     sourceRef: text("source_ref"),
     sourceLink: text("source_link"),
     observedAt: timestamp("observed_at", { withTimezone: true }),
-    scope: text("scope")
-      .$type<MemoryRecord["scope"]>()
-      .notNull()
-      .default("bot_private"),
-    kind: text("kind")
-      .$type<MemoryRecord["kind"]>()
-      .notNull()
-      .default("semantic"),
+    scope: text("scope").$type<MemoryScope>().notNull().default("bot_private"),
+    kind: text("kind").$type<MemoryKind>().notNull().default("semantic"),
     pinned: boolean("pinned").notNull().default(false),
     supersededBy: text("superseded_by"),
     isActive: boolean("is_active").notNull().default(true),

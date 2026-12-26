@@ -17,6 +17,12 @@ import type { AppVariables } from "../auth/guards";
 import type { RunContext, TerminalRunStatus } from "../chat/types";
 import type { Database } from "../db/client";
 import { users, webPushSubscriptions } from "../db/schema";
+import {
+  canonicalHostname,
+  isLocalhostHostname,
+  isNeverAllowedHostname,
+  isPrivateIp,
+} from "../net/safe-fetch";
 
 export const DEFAULT_VAPID_SUBJECT = "mailto:hello@supabots.si";
 export const MAX_PUSH_ENDPOINT_LENGTH = 2048;
@@ -118,52 +124,6 @@ export function readWebPushConfig(
   };
 }
 
-function isPrivateIpv4(host: string): boolean {
-  const parts = host.split(".").map((segment) => Number.parseInt(segment, 10));
-  if (
-    parts.length !== 4 ||
-    parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)
-  ) {
-    return true;
-  }
-  const [a, b] = parts;
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b !== undefined && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 100 && b !== undefined && b >= 64 && b <= 127) return true;
-  if (a !== undefined && a >= 224) return true;
-  return false;
-}
-
-function isPrivateIpv6(host: string): boolean {
-  const lower = host.toLowerCase();
-  if (lower === "::" || lower === "::1") return true;
-  if (lower.startsWith("fc") || lower.startsWith("fd")) return true;
-  if (
-    lower.startsWith("fe8") ||
-    lower.startsWith("fe9") ||
-    lower.startsWith("fea") ||
-    lower.startsWith("feb")
-  ) {
-    return true;
-  }
-  if (lower.startsWith("ff")) return true;
-  if (lower.startsWith("::ffff:")) {
-    const mapped = lower.slice("::ffff:".length);
-    if (isIP(mapped) === 4) return isPrivateIpv4(mapped);
-    const hexMatch = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(mapped);
-    if (hexMatch?.[1] && hexMatch[2]) {
-      const hi = Number.parseInt(hexMatch[1], 16);
-      const lo = Number.parseInt(hexMatch[2], 16);
-      const ipv4 = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
-      return isPrivateIpv4(ipv4);
-    }
-    return true;
-  }
-  return false;
-}
-
 /** Validate that a browser push endpoint is a public HTTPS URL without credentials or private IPs. */
 export function validatePushEndpoint(
   raw: string,
@@ -184,21 +144,17 @@ export function validatePushEndpoint(
   if (parsed.username || parsed.password) {
     return { ok: false, error: "Push endpoint must not include credentials." };
   }
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const host = canonicalHostname(parsed.hostname);
   if (
     !host ||
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
+    isNeverAllowedHostname(host) ||
+    isLocalhostHostname(host) ||
     host.endsWith(".local") ||
     host.endsWith(".internal")
   ) {
     return { ok: false, error: "Push endpoint host is not allowed." };
   }
-  const ipVersion = isIP(host);
-  if (ipVersion === 4 && isPrivateIpv4(host)) {
-    return { ok: false, error: "Push endpoint must not target a private IP." };
-  }
-  if (ipVersion === 6 && isPrivateIpv6(host)) {
+  if (isIP(host) !== 0 && isPrivateIp(host)) {
     return { ok: false, error: "Push endpoint must not target a private IP." };
   }
   return { ok: true, url: parsed.toString() };

@@ -11,13 +11,11 @@ import {
 } from "drizzle-orm/pg-core";
 import type {
   ProactiveRunOutcome,
+  ProactiveRunStatus,
   ProactiveRunTrigger,
   ProactiveSkipReason,
-} from "../../proactive/contracts";
-import type {
-  ProactiveRunStatus,
   SuggestionStatus,
-} from "../../proactive/types";
+} from "./column-types";
 import { agents, users } from "./core";
 
 /**

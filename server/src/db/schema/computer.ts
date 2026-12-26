@@ -12,8 +12,8 @@ import {
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
-import type { RuleLabel } from "../../computer/policy";
-import { jsonb } from "./json";
+import type { RuleLabel } from "./column-types";
+import { typedJsonb } from "./json";
 
 /**
  * The boundary this deployment is enforcing, kept where a restart cannot lose it.
@@ -37,10 +37,7 @@ export const actionPolicy = pgTable("action_policy", {
   deny: text("deny").array().notNull(),
   allow: text("allow").array().notNull(),
   /** Each rule's name and description, keyed by its text. Display only; see `ActionPolicy.labels`. */
-  labels: jsonb("labels")
-    .$type<Record<string, RuleLabel>>()
-    .notNull()
-    .default({}),
+  labels: typedJsonb<Record<string, RuleLabel>>("labels").notNull().default({}),
   /** Who last changed it, for the Admin page and the trail. */
   updatedBy: text("updated_by"),
   updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -76,7 +73,7 @@ export const computerSnapshot = pgTable("computer_snapshot", {
   /** The page it was taken on, so a rule about the host still has a page to match after a handover. */
   url: text("url").notNull(),
   /** The interactive elements, keyed by ref. The one thing resolve looks a ref up in. */
-  elements: jsonb("elements").notNull(),
+  elements: typedJsonb<Record<string, unknown>>("elements").notNull(),
   takenAt: timestamp("taken_at", { withTimezone: true }).notNull().defaultNow(),
   /**
    * Which run of the computer took it.
