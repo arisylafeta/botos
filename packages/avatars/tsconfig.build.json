@@ -4,8 +4,7 @@
     "noEmit": false,
     "declaration": true,
     "emitDeclarationOnly": true,
-    "outDir": "./dist",
-    "rootDir": "./src"
+    "outDir": "./dist/.dts"
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

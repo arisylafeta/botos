@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { deriveSeededBotAvatarDesign } from "../../../shared/bot-avatar-design";
 import {
   type AgentStatus,
   avatarFromSeed,
@@ -64,6 +65,19 @@ describe("avatarFromSeed — deterministic styling & non-pill invariant", () => 
     expect(overridden.faceStyle).toBe("terminal");
     expect(overridden.topper).toBe("tuft");
     expect(overridden.eyewear).toBe("shades");
+  });
+
+  test("stays in exact 1:1 parity with shared/bot-avatar-design across 200 seeds", () => {
+    for (let i = 0; i < 200; i++) {
+      const seed = `parity-bot-${i}-${i * 19}`;
+      const fromAvatars = avatarFromSeed(seed);
+      const fromShared = deriveSeededBotAvatarDesign(seed);
+      expect(fromAvatars.shape).toBe(fromShared.shape);
+      expect(fromAvatars.color).toBe(fromShared.color);
+      expect(fromAvatars.finish).toBe(fromShared.finish);
+      expect(fromAvatars.eyewear).toBe(fromShared.eyewear);
+      expect(fromAvatars.topper).toBe(fromShared.topper);
+    }
   });
 });
 

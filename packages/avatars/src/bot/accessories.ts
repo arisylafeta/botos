@@ -1,10 +1,10 @@
 import { createElement, type ReactNode } from "react";
-import type { BotFrame } from "./engine";
 import { REST_GAZE } from "./face";
 import { clamp, r2 } from "./math";
 import { DEMI_VIEWBOX } from "./repere";
 import { radiusAtAngle } from "./shape";
 import { mixHex } from "./skins";
+import type { BotFrame } from "./types";
 
 export type EyewearId =
   | "none"

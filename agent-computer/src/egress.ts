@@ -21,8 +21,39 @@ import {
   type IncomingMessage,
   type Server,
 } from "node:http";
-import { BlockList, connect, isIP, type Socket } from "node:net";
+import { connect, isIP, type Socket } from "node:net";
+import {
+  DEFAULT_EGRESS_DESTINATIONS,
+  EGRESS_MODES,
+  EGRESS_REFUSALS,
+  type EgressAudience,
+  type EgressDecision,
+  type EgressMode,
+  type EgressPolicy,
+  type EgressRule,
+  egressDecision,
+  isAlwaysDenied,
+  needsResolution,
+  normalizeEgressHost,
+  parseEgressPolicy,
+  parseEgressRules,
+} from "../../shared/egress";
 import { isPersonBrowserId } from "../../shared/openbot-browser";
+
+export {
+  DEFAULT_EGRESS_DESTINATIONS,
+  EGRESS_MODES,
+  type EgressAudience,
+  type EgressDecision,
+  type EgressMode,
+  type EgressPolicy,
+  type EgressRule,
+  egressDecision,
+  isAlwaysDenied,
+  needsResolution,
+  parseEgressPolicy,
+  parseEgressRules,
+};
 
 /** A proxy as Playwright wants it: credentials separated from the URL. */
 export type Egress = {
@@ -168,395 +199,11 @@ export function egressLabel(
  * ---------------------------------------------------------------------------------------------------
  * Network policy: where a Bot's computer may connect.
  *
- * The same four modes Grok Bot's Network Controls offer (no policy, allow all, defaults plus team
- * allowlist, team allowlist only), plus `deny_all`, which is what a Bot gets when its owner's "Cloud
- * network access" capability is off. The rule engine below is pure and is also what the API server
- * imports to refuse a navigation before it reaches the computer, so the two ends cannot disagree.
- *
- * The filter proxy is what enforces it on the computer itself: the browser is pointed at it through
- * `egressFor`, and shell commands through HTTP(S)_PROXY. A policy pushed to a running computer is
- * consulted on the next connection, so it applies without restarting anything.
- *
- * WHAT THIS CANNOT STOP: a process that ignores proxy variables and opens a raw socket. That is the
- * Kubernetes NetworkPolicy's job, which this narrows rather than replaces.
+ * Pure policy rules and matcher live in `shared/egress.ts` and are re-exported above so the API
+ * server and the computer enforce the exact same decisions. The filter proxy below enforces them on
+ * the computer itself.
  * ---------------------------------------------------------------------------------------------------
  */
-
-/**
- * One thing a policy allows. `ports` narrows either kind to those ports (`443`, `5432,8000-8100`);
- * without it a rule allows every port, which is what every rule meant before domains took ports.
- */
-export type EgressRule =
-  | { type: "domain"; value: string; ports?: string }
-  | { type: "cidr"; value: string; ports?: string };
-
-export type EgressMode =
-  | "allow_all"
-  | "defaults_plus_allowlist"
-  | "allowlist_only"
-  | "deny_all";
-
-export type EgressPolicy = { mode: EgressMode; rules: EgressRule[] };
-
-export const EGRESS_MODES: readonly EgressMode[] = [
-  "allow_all",
-  "defaults_plus_allowlist",
-  "allowlist_only",
-  "deny_all",
-];
-
-/**
- * What "defaults" means in `defaults_plus_allowlist`: the package registries and source hosts a
- * development computer needs to install anything at all.
- */
-export const DEFAULT_EGRESS_DESTINATIONS: readonly string[] = [
-  "github.com",
-  "githubusercontent.com",
-  "ghcr.io",
-  "registry.npmjs.org",
-  "registry.yarnpkg.com",
-  "pypi.org",
-  "files.pythonhosted.org",
-  "crates.io",
-  "static.crates.io",
-  "proxy.golang.org",
-  "sum.golang.org",
-  "deb.debian.org",
-  "security.debian.org",
-  "archive.ubuntu.com",
-  "security.ubuntu.com",
-  "registry-1.docker.io",
-  "auth.docker.io",
-  "production.cloudflare.docker.com",
-];
-
-const DOMAIN =
-  /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
-const PORTS = /^\d{1,5}(-\d{1,5})?(,\d{1,5}(-\d{1,5})?)*$/;
-
-function normalizeHost(host: string): string {
-  return host
-    .trim()
-    .toLowerCase()
-    .replace(/\.$/, "")
-    .replace(/^\[|\]$/g, "");
-}
-
-function parseCidr(
-  value: string,
-): { address: string; prefix: number; family: "ipv4" | "ipv6" } | null {
-  const [address = "", prefixText, ...rest] = value.trim().split("/");
-  // `Number` reads "" as 0 and takes "0x8", so `10.0.0.5/` would allow every address. A zone id
-  // passes `isIP` but `BlockList` throws on it when the rule is first used.
-  if (rest.length > 0 || address.includes("%")) return null;
-  if (prefixText !== undefined && !/^\d{1,3}$/.test(prefixText)) return null;
-  const version = isIP(address);
-  if (version === 0) return null;
-  const max = version === 4 ? 32 : 128;
-  const prefix = prefixText === undefined ? max : Number(prefixText);
-  if (!Number.isInteger(prefix) || prefix < 0 || prefix > max) return null;
-  return { address, prefix, family: version === 4 ? "ipv4" : "ipv6" };
-}
-
-function portsMatch(spec: string | undefined, port: number): boolean {
-  if (!spec?.trim()) return true;
-  return spec.split(",").some((part) => {
-    const [low, high] = part.split("-").map(Number);
-    if (low === undefined) return false;
-    return high === undefined ? port === low : port >= low && port <= high;
-  });
-}
-
-/**
- * A rule's port list with its spaces taken out, absent for none, or why it is not one. Read exactly
- * as an IP range rule's always was, for a domain rule too: anything but text is no port list.
- */
-function portsOf(
-  raw: unknown,
-): { ok: true; ports?: string } | { ok: false; error: string } {
-  if (typeof raw !== "string" || !raw.trim()) return { ok: true };
-  const ports = raw.replaceAll(" ", "");
-  if (!PORTS.test(ports))
-    return {
-      ok: false,
-      error: `"${raw}" is not a port list such as 443 or 5432,8000-8100.`,
-    };
-  return { ok: true, ports };
-}
-
-/** Read a rule list from JSON, refusing anything that is not exactly a rule. */
-export function parseEgressRules(
-  input: unknown,
-): { ok: true; rules: EgressRule[] } | { ok: false; error: string } {
-  if (!Array.isArray(input))
-    return { ok: false, error: "rules must be a list." };
-  const rules: EgressRule[] = [];
-  for (const [index, raw] of input.entries()) {
-    const entry = raw as Record<string, unknown> | null;
-    if (!entry || typeof entry !== "object") {
-      return { ok: false, error: `Rule ${index + 1} is not an object.` };
-    }
-    if (entry.type === "domain" && typeof entry.value === "string") {
-      const value = normalizeHost(entry.value);
-      if (!DOMAIN.test(value)) {
-        return { ok: false, error: `"${entry.value}" is not a domain.` };
-      }
-      const ports = portsOf(entry.ports);
-      if (!ports.ok) return ports;
-      rules.push({
-        type: "domain",
-        value,
-        ...(ports.ports ? { ports: ports.ports } : {}),
-      });
-      continue;
-    }
-    if (entry.type === "cidr" && typeof entry.value === "string") {
-      if (!parseCidr(entry.value)) {
-        return {
-          ok: false,
-          error: `"${entry.value}" is not an IP address or range such as 10.0.0.0/8.`,
-        };
-      }
-      const ports = portsOf(entry.ports);
-      if (!ports.ok) return ports;
-      rules.push({
-        type: "cidr",
-        value: entry.value.trim(),
-        ...(ports.ports ? { ports: ports.ports } : {}),
-      });
-      continue;
-    }
-    return {
-      ok: false,
-      error: `Rule ${index + 1} must be { type: "domain", value, ports? } or { type: "cidr", value, ports? }.`,
-    };
-  }
-  return { ok: true, rules };
-}
-
-export function parseEgressPolicy(
-  input: unknown,
-): { ok: true; policy: EgressPolicy } | { ok: false; error: string } {
-  const candidate = input as { mode?: unknown; rules?: unknown } | null;
-  if (
-    !candidate ||
-    typeof candidate !== "object" ||
-    !EGRESS_MODES.includes(candidate.mode as EgressMode)
-  ) {
-    return {
-      ok: false,
-      error: `mode must be one of ${EGRESS_MODES.join(", ")}.`,
-    };
-  }
-  const rules = parseEgressRules(candidate.rules ?? []);
-  if (!rules.ok) return rules;
-  return {
-    ok: true,
-    policy: { mode: candidate.mode as EgressMode, rules: rules.rules },
-  };
-}
-
-function domainMatches(pattern: string, host: string): boolean {
-  if (pattern.startsWith("*.")) return host.endsWith(pattern.slice(1));
-  return host === pattern || host.endsWith(`.${pattern}`);
-}
-
-function addressMatches(rule: EgressRule, address: string, port: number) {
-  if (rule.type !== "cidr" || !portsMatch(rule.ports, port)) return false;
-  const cidr = parseCidr(rule.value);
-  const version = isIP(address);
-  if (!cidr || version === 0) return false;
-  const list = new BlockList();
-  list.addSubnet(cidr.address, cidr.prefix, cidr.family);
-  return list.check(address, version === 4 ? "ipv4" : "ipv6");
-}
-
-export type EgressDecision = { allowed: boolean; reason: string };
-
-/**
- * Addresses no Bot may reach, whatever its policy says, allow_all included.
- *
- * Link-local is where every cloud keeps the endpoint that hands a machine its credentials:
- * 169.254.169.254 on AWS, Azure, GCP and Oracle, with AWS and GCP also answering on the IPv6
- * addresses below, and Alibaba on 100.100.100.200. The chart's NetworkPolicy cuts out 169.254/16
- * too, but it is off by default and says nothing about IPv6, so this is the guard a default install
- * actually has. It covers the browser and every command that honours the proxy variables.
- */
-const ALWAYS_DENIED: readonly [string, number, "ipv4" | "ipv6"][] = [
-  ["169.254.0.0", 16, "ipv4"],
-  ["100.100.100.200", 32, "ipv4"],
-  ["fe80::", 10, "ipv6"],
-  ["fd00:ec2::254", 128, "ipv6"],
-  ["fd20:ce::254", 128, "ipv6"],
-];
-const alwaysDenied = new BlockList();
-for (const [address, prefix, family] of ALWAYS_DENIED)
-  alwaysDenied.addSubnet(address, prefix, family);
-
-/** The NAT64 well-known prefix. On a network with a NAT64 gateway it reaches the IPv4 address in its last 32 bits. */
-const nat64 = new BlockList();
-nat64.addSubnet("64:ff9b::", 96, "ipv6");
-
-/** The IPv4 address a NAT64 address carries, or null when it is not one. */
-function nat64Ipv4(address: string): string | null {
-  if (isIP(address) !== 6 || !nat64.check(address, "ipv6")) return null;
-  // Let URL spell it in hex groups (`64:ff9b::1.2.3.4` becomes `64:ff9b::102:304`), then expand `::`
-  // so the last two groups are the IPv4 address however the address was written.
-  const hex = new URL(`http://[${address}]/`).hostname.slice(1, -1);
-  const [head = "", tail] = hex.split("::");
-  const groups = (part: string) => (part ? part.split(":") : []);
-  const all =
-    tail === undefined
-      ? groups(head)
-      : [
-          ...groups(head),
-          ...Array(8 - groups(head).length - groups(tail).length).fill("0"),
-          ...groups(tail),
-        ];
-  const high = Number.parseInt(all[6] ?? "0", 16);
-  const low = Number.parseInt(all[7] ?? "0", 16);
-  return [high >> 8, high & 255, low >> 8, low & 255].join(".");
-}
-
-/**
- * True for a metadata or link-local address, including one written as IPv4-mapped IPv6 or reached
- * through the NAT64 prefix.
- */
-export function isAlwaysDenied(addressInput: string): boolean {
-  const address = normalizeHost(addressInput);
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
-  const candidate = mapped ?? nat64Ipv4(address) ?? address;
-  const version = isIP(candidate);
-  if (version === 0) return false;
-  return alwaysDenied.check(candidate, version === 4 ? "ipv4" : "ipv6");
-}
-
-/**
- * Who a refusal is said to. A Bot's computer, which is what most connections here are; a person's own
- * browser (`person-` ids), whose refusal page the person reads in their browser; or `anyone`, when the
- * connection could be either, which is said without naming a Bot or a person.
- */
-export type EgressAudience = "bot" | "person" | "anyone";
-
-/** Why a connection was refused, in the words of whoever is refused. */
-const REFUSALS = {
-  alwaysDenied: {
-    bot: (host: string) =>
-      `${host} is a cloud metadata or link-local address, which no Bot may reach.`,
-    person: (host: string) =>
-      `This browser never opens ${host}: it is a cloud metadata or link-local address, not a website.`,
-    anyone: (host: string) =>
-      `${host} is a cloud metadata or link-local address, which Supabots never opens.`,
-  },
-  off: {
-    bot: "Network access is turned off for this Bot's computer.",
-    person: "Network access is turned off for this browser.",
-    anyone: "Network access is turned off here.",
-  },
-  notAllowed: {
-    bot: (where: string) =>
-      `${where} is not on this deployment's network allowlist.`,
-    person: (where: string) => `This browser may not open ${where}.`,
-    anyone: (where: string) =>
-      `${where} is not on this deployment's network allowlist.`,
-  },
-  unresolved: {
-    bot: (host: string) => `${host} could not be resolved.`,
-    person: (host: string) => `${host} could not be found.`,
-    anyone: (host: string) => `${host} could not be resolved.`,
-  },
-  noPolicy: {
-    bot: "No network policy has reached this computer yet, so nothing may leave it.",
-    person: "This browser cannot reach the network yet. Try again in a moment.",
-    anyone:
-      "No network policy has reached this computer yet, so nothing may leave it.",
-  },
-} as const;
-
-/**
- * A host and port as a person reads them: an IPv6 address in brackets, as in a URL, since `::1:7555`
- * cannot be told apart from an address that ends in `7555`.
- */
-function hostPort(host: string, port: number): string {
-  return `${isIP(host) === 6 ? `[${host}]` : host}:${port}`;
-}
-
-/**
- * May this connection go out?
- *
- * `resolved` is what the host name resolved to, when the caller resolved it. A domain rule matches a
- * name; an IP-range rule matches an address, whether the Bot dialled the address directly or a name
- * that resolved inside the range. Every resolved address must be inside an allowed range, so a name
- * that resolves partly outside is refused rather than connected to whichever address came first.
- * Either kind of rule allows only its `ports` when it names some.
- *
- * `audience` is who a refusal is worded for (see `EgressAudience`); it never changes the decision.
- */
-export function egressDecision(
-  policy: EgressPolicy,
-  hostInput: string,
-  port: number,
-  resolved: readonly string[] = [],
-  audience: EgressAudience = "bot",
-): EgressDecision {
-  const host = normalizeHost(hostInput);
-  const denied = [host, ...resolved].find(isAlwaysDenied);
-  if (denied !== undefined) {
-    return {
-      allowed: false,
-      reason: REFUSALS.alwaysDenied[audience](host),
-    };
-  }
-  if (policy.mode === "allow_all") {
-    return {
-      allowed: true,
-      reason: "The network policy allows all destinations.",
-    };
-  }
-  if (policy.mode === "deny_all") {
-    return { allowed: false, reason: REFUSALS.off[audience] };
-  }
-  const domains: { value: string; ports?: string }[] = [
-    ...(policy.mode === "defaults_plus_allowlist"
-      ? DEFAULT_EGRESS_DESTINATIONS.map((value) => ({ value }))
-      : []),
-    ...policy.rules.flatMap((rule) => (rule.type === "domain" ? [rule] : [])),
-  ];
-  if (
-    isIP(host) === 0 &&
-    domains.some(
-      (rule) => domainMatches(rule.value, host) && portsMatch(rule.ports, port),
-    )
-  ) {
-    return { allowed: true, reason: `${host} is on the allowlist.` };
-  }
-  const addresses = isIP(host) !== 0 ? [host] : [...resolved];
-  if (
-    addresses.length > 0 &&
-    addresses.every((address) =>
-      policy.rules.some((rule) => addressMatches(rule, address, port)),
-    )
-  ) {
-    return {
-      allowed: true,
-      reason: `${hostPort(host, port)} is inside an allowed range.`,
-    };
-  }
-  return {
-    allowed: false,
-    reason: REFUSALS.notAllowed[audience](hostPort(host, port)),
-  };
-}
-
-/** True when deciding needs the host's addresses: a name, and at least one IP-range rule. */
-export function needsResolution(policy: EgressPolicy, host: string): boolean {
-  return (
-    isIP(normalizeHost(host)) === 0 &&
-    policy.mode !== "allow_all" &&
-    policy.mode !== "deny_all" &&
-    policy.rules.some((rule) => rule.type === "cidr")
-  );
-}
 
 /* --------------------------------- the filter on the computer --------------------------------- */
 
@@ -644,7 +291,7 @@ async function decide(
   if (judging === "refuse") {
     return {
       allowed: false,
-      reason: REFUSALS.noPolicy[audienceFor(botId, [])],
+      reason: EGRESS_REFUSALS.noPolicy[audienceFor(botId, [])],
     };
   }
   const audience = audienceFor(
@@ -658,15 +305,18 @@ async function decide(
    * upstream proxy, that proxy resolves on its own network, which may be the only one with DNS, so a
    * name is resolved here only when a range rule needs it.
    */
-  const named = isIP(normalizeHost(host)) === 0;
+  const named = isIP(normalizeEgressHost(host)) === 0;
   if (
     named &&
     (direct || judging.some(([, policy]) => needsResolution(policy, host)))
   ) {
     try {
-      resolved = await resolver(normalizeHost(host));
+      resolved = await resolver(normalizeEgressHost(host));
     } catch {
-      return { allowed: false, reason: REFUSALS.unresolved[audience](host) };
+      return {
+        allowed: false,
+        reason: EGRESS_REFUSALS.unresolved[audience](host),
+      };
     }
   }
   // Checked even with no policy to judge by, which EGRESS_POLICY_REQUIRED=0 allows.
@@ -1042,7 +692,7 @@ export async function startEgressFilter(
       return;
     }
     // The browser asking only so that it holds its credentials: answered here, and nothing is reached.
-    if (asks && normalizeHost(host) === FILTER_CREDENTIALS_HOST) {
+    if (asks && normalizeEgressHost(host) === FILTER_CREDENTIALS_HOST) {
       refuse(client, "Nothing is here: the browser now holds its credentials.");
       return;
     }

@@ -1,6 +1,6 @@
-import { EYE_H, EYE_SPLIT, EYE_W, type HeadGaze, REST_GAZE } from "./face";
+import { EYE_H, EYE_SPLIT, EYE_W, REST_GAZE } from "./face";
 import { lerp } from "./math";
-import type { EyeCfg } from "./states";
+import type { EyeCfg, HeadGaze } from "./types";
 
 /**
  * Expression de repos du bot.

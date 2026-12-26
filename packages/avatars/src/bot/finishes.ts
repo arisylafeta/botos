@@ -1,8 +1,9 @@
 import { createElement, Fragment, type ReactNode } from "react";
-import { type HeadGaze, REST_GAZE } from "./face";
+import { REST_GAZE } from "./face";
 import { r2 } from "./math";
 import { DEMI_VIEWBOX, RAYON } from "./repere";
 import { radiusAtAngle, type Silhouette } from "./shape";
+import type { HeadGaze } from "./types";
 
 /**
  * Pure-vector surface finish identifier.

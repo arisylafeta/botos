@@ -1,6 +1,6 @@
 /**
  * Writes cases.json: signed floors and what every app must decide about each, read by the TypeScript
- * tests (shared/tests/security-floor.test.ts) and OpenBot Desktop's Rust tests
+ * tests (shared/tests/security-floor.test.ts) and Desktop's Rust tests
  * (desktop/src-tauri/src/security_floor.rs), so both verify the same bytes the same way.
  *
  *   bun shared/fixtures/security-floor/generate.ts
@@ -8,11 +8,42 @@
  * Signed with a key made for this run alone and thrown away: no app trusts it, and nothing outside
  * these tests can be signed with it.
  */
-import { generateKeyPairSync } from "node:crypto";
+import {
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  sign,
+} from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { publicKeyOf, signFloor } from "../../../scripts/security-floor-sign";
-import type { SecurityFloor } from "../../security-floor";
+import {
+  SECURITY_FLOOR_KIND,
+  type SecurityFloor,
+  type SignedFloor,
+} from "../../security-floor";
+
+function signFixtureFloor(
+  payloadValue: Record<string, unknown>,
+  privateKeyPem: string,
+): SignedFloor {
+  const key = createPrivateKey(privateKeyPem);
+  const payload = Buffer.from(`${JSON.stringify(payloadValue, null, 2)}\n`);
+  const signature = sign(null, payload, key);
+  return {
+    payload: payload.toString("base64"),
+    signature: signature.toString("base64"),
+  };
+}
+
+function publicKeyOf(privateKeyPem: string): string {
+  const jwk = createPublicKey(createPrivateKey(privateKeyPem)).export({
+    format: "jwk",
+  });
+  if (jwk.crv !== "Ed25519" || typeof jwk.x !== "string") {
+    throw new Error("Fixture signing key is not Ed25519.");
+  }
+  return Buffer.from(jwk.x, "base64url").toString("base64");
+}
 
 function pair() {
   const { privateKey } = generateKeyPairSync("ed25519");
@@ -36,21 +67,21 @@ const floor = (serial: number, release: string): SecurityFloor => ({
 });
 
 const text = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
-const current = signFloor(floor(2, "1.1.2"), trusted.pem);
-const older = signFloor(floor(1, "1.1.1"), trusted.pem);
+const current = signFixtureFloor(
+  { kind: SECURITY_FLOOR_KIND, ...floor(2, "1.1.2") },
+  trusted.pem,
+);
+const older = signFixtureFloor(
+  { kind: SECURITY_FLOOR_KIND, ...floor(1, "1.1.1") },
+  trusted.pem,
+);
 const tamperedPayload = Buffer.from(current.payload, "base64")
   .toString("utf8")
   .replace('"desktop": "1.1.2"', '"desktop": "0.0.1"');
-const wrongKind = (() => {
-  const signed = signFloor(floor(3, "1.1.2"), trusted.pem);
-  const payload = Buffer.from(signed.payload, "base64")
-    .toString("utf8")
-    .replace('"openbot-security-floor"', '"something-else"');
-  return signFloor(
-    JSON.parse(payload) as SecurityFloor,
-    trusted.pem,
-  ) as unknown as Record<string, string>;
-})();
+const wrongKind = signFixtureFloor(
+  { kind: "something-else", ...floor(3, "1.1.2") },
+  trusted.pem,
+);
 
 const cases = {
   $comment:
@@ -94,7 +125,12 @@ const cases = {
     },
     {
       name: "other key",
-      document: text(signFloor(floor(9, "1.1.2"), other.pem)),
+      document: text(
+        signFixtureFloor(
+          { kind: SECURITY_FLOOR_KIND, ...floor(9, "1.1.2") },
+          other.pem,
+        ),
+      ),
       verifies: false,
     },
     {
