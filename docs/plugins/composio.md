@@ -37,65 +37,17 @@ offered](#the-56-that-are-not-offered)). One key does not mean one shared accoun
 Composio keeps people apart by a user id sent with every call, so one person's connections are never
 reachable from another's.
 
-### Automatic project setup
+### Configuration
 
-In OpenBot Desktop, once you sign in to CopilotKit, OpenBot connects this installation's apps.
-The CopilotKit CLI bundled with the app uses its own sign-in to create or reuse the installation's
-isolated Composio project. The app saves the project key in protected local storage and supplies it
-to the server when you start or restart OpenBot. No terminal or key copying is needed. If it fails,
-the Account step offers Connect apps to try again or Continue without apps, and every Start tries
-again by itself; OpenBot starts with apps unavailable until it succeeds. An installation that
-signed in with an earlier release gets its key on its next Start. A `COMPOSIO_API_KEY` you put in
-`.env` or the environment always wins over a provisioned key, and OpenBot never moves or removes
-it. Individual apps still require their own account consent after an administrator enables them.
-See [Desktop install](../desktop-install.md#apps-through-composio) for where each part lives.
+To enable the optional Composio connector on a self-hosted SupaBots deployment, create your own
+Composio project key and set `COMPOSIO_API_KEY` in `.env` (see
+[`.env.production.example`](../../.env.production.example)) or store it in your deployment secret
+manager. Individual apps still require each user's OAuth consent after an administrator enables
+them.
 
-The source-checkout flow below requires a compatible published CopilotKit CLI.
-
-After `npx --yes copilotkit@latest login`, `bash scripts/start.sh` provisions Composio before
-starting services. This step is best-effort, like Learning setup. If it cannot complete,
-`start.sh` prints the helper's reason and starts OpenBot with apps unavailable. To prepare only
-this connection, or to retry, run:
-
-```sh
-bun run setup:composio
-```
-
-The helper persists a fresh `SUPABOTS_INSTALLATION_ID` UUID in private, ignored
-`.env.openbot-installation-id` before invoking the CLI. The CLI uses your existing sign-in to
-create or reuse one isolated Composio project for that installation and writes its project key to
-`.env` as `COMPOSIO_API_KEY`. It prints only completion metadata; OpenBot reloads the saved key.
-Retries reuse the same UUID and project, including when a request finished remotely but the local
-process was interrupted. Concurrent setup attempts share one identity; the CLI serializes its
-environment write and an overlapping attempt may ask you to retry. If an interrupted CLI leaves
-`.env.composio.lock`, remove it only after confirming no provision command is running, then retry.
-
-Keep the identity file when restarting or moving the same installation. A new installation must
-generate its own identity file rather than copy an existing one. You may supply a UUID through
-`SUPABOTS_INSTALLATION_ID` before first setup; a later value must match the saved one. Setup never
-uses `DEPLOYMENT_ID`, whose packaged default can be shared by multiple clones.
-
-A supplied `COMPOSIO_API_KEY` is left intact. `SUPABOTS_BROKER_PROVIDER=arcade`, or an Arcade key
-without an explicit Composio selection, also skips provisioning. Learning setup and container
-creation are independent. No parent Composio organization credential is stored in OpenBot; its
-runtime receives only the provisioned project's key. That key is still deployment-wide: this does
-not create a separate Composio project for each OpenBot organization or person. Enabling an app
-continues to create or reuse that project's app authorization config.
-
-The helper needs a CopilotKit CLI release that supports `integrations composio provision` and a
-CopilotKit deployment with the hosted provisioning service enabled. Missing `npx`, an older CLI,
-an expired sign-in, unavailable provisioning or a network error makes `bun run setup:composio`
-exit with a sanitized action to take, and `start.sh` then starts OpenBot with apps unavailable.
-Sign in again and rerun `bun run setup:composio`; the saved identity is retained. Preparing `.env`
-with your own project key remains supported.
-
-Direct server, container, and Helm launches do not run the laptop helper. Prepare the project key
-on an operator machine first and transfer `COMPOSIO_API_KEY` using your normal secret management
-(`secrets.composioApiKey` for Helm). The identity file belongs with that deployment's operator
-state. With no key, those launches retain the existing disabled Composio state described below.
-
-Nothing validates the key at startup. There is no shape to check it against and no call worth making
-at boot to find out, so the first real request is what says whether it works. `composio:smoke` below
+A supplied `COMPOSIO_API_KEY` is used directly across the deployment (`SUPABOTS_BROKER_PROVIDER=arcade`
+selects Arcade instead). Nothing validates the key at startup — the first live request reports
+whether it works. `composio:smoke` below
 is how an operator asks that question deliberately rather than by watching somebody else fail.
 
 Unset is a supported state for launches without setup. What is on screen with no key is exactly

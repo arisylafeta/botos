@@ -1,0 +1,17 @@
+import { describe, expect, test } from "bun:test";
+import card from "./{{NAME}}.card";
+
+describe("{{NAME}} action card", () => {
+  test("validates strict payload and resolution schemas", () => {
+    expect(card.kind).toBe("{{NAME}}");
+    expect(card.payloadSchema.safeParse({ summary: "Review" }).success).toBe(
+      true,
+    );
+    expect(
+      card.payloadSchema.safeParse({ summary: "Review", extra: 1 }).success,
+    ).toBe(false);
+    expect(
+      card.resolutionSchema.safeParse({ decision: "approve" }).success,
+    ).toBe(true);
+  });
+});

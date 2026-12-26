@@ -1,0 +1,39 @@
+{
+  "$schema": "../../agent.schema.json",
+  "schemaVersion": 1,
+  "id": "{{SLUG}}",
+  "name": "{{LABEL}}",
+  "version": "0.1.0",
+  "description": "Describe what {{LABEL}} specializes in and when Bots should delegate to it.",
+  "maintainer": "community",
+  "category": "coding",
+  "locality": "local_host",
+  "driver": "acp_stdio",
+  "mark": null,
+  "license": "MIT",
+  "supportedAuthModes": ["api_key", "none"],
+  "tosPolicy": {
+    "allowConsumerOAuthInTeam": false
+  },
+  "distribution": {
+    "npx": {
+      "package": "{{SLUG}}-acp@0.1.0",
+      "args": []
+    }
+  },
+  "configFields": [],
+  "capabilities": {
+    "streaming": true,
+    "nativeMidTurnSteer": false,
+    "sessionResume": true,
+    "sessionFork": false,
+    "gitWorktree": true,
+    "interactivePermissions": true,
+    "structuredDiffs": true,
+    "mcpInjection": true,
+    "httpPushHooks": false,
+    "pushWebhooks": false,
+    "costTelemetry": "none",
+    "resumableWatchCursor": false
+  }
+}

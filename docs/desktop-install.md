@@ -6,11 +6,9 @@ behind the design. The code comments named here hold the details; this page is t
 
 ## What the desktop app is
 
-The desktop app installs and runs OpenBot for one person on one computer, with CopilotKit
-Intelligence running on the same computer. The person needs no terminal, no developer tools and no
-container engine of their own. The app is standalone: there is no hosted or self-hosted
-Intelligence option, no organization sign-in and no Bot picker. It installs the default Bot. The
-one other thing it can do is show an OpenBot that already runs somewhere else, described next.
+The desktop app installs and runs SupaBots locally on one computer (using the embedded thread engine
+and Pi runtime inside the SupaBots container) or connects directly to any self-hosted SupaBots
+server URL over HTTPS with zero external cloud account or license requirement.
 
 Installers are published for Apple silicon and Intel Macs and for Windows x64. On an Intel Mac the
 app cannot install Podman, because Podman publishes its Mac installer for Apple silicon only, so
@@ -58,105 +56,23 @@ the person connects to another is stopped first, as Stop stops it.
 
 ## The flow
 
-The window shows four sections: **Account**, **Install**, **AI** and **Start**
-(`desktop/src/Sections.tsx`). Some work runs in parallel behind them.
+The desktop setup flow installs or connects to a self-hosted SupaBots stack in three stages
+(**Install → AI → Start**):
 
-```mermaid
-sequenceDiagram
-  participant P as Person
-  participant W as Window (App.tsx)
-  participant N as Native side (src-tauri)
-  participant C as Intelligence CLI (bundled)
-  P->>W: Install (Welcome)
-  W->>N: prepare_installation (Install starts at once)
-  N->>N: engine, deployment download, image pulls
-  W->>N: sign_in_to_copilotkit (Account opens)
-  N->>C: login (no engine needed; opens the browser)
-  Note over W,N: macOS only, when Podman needs installing: the window says the password prompt<br/>is coming and why, and it comes up by itself a moment later
-  W->>N: local_eval_terms, once an engine answers
-  N->>C: onboard local-terms
-  P->>W: Accept the evaluation agreement
-  Note over W,N: Once the engine answers, Intelligence setup is queued
-  W->>N: set_up_local_eval
-  N->>C: local setup
-  P->>W: Choose an AI provider and key (AI)
-  P->>W: Continue
-  W->>N: connect_local_eval, run_local_eval
-  N->>C: local connect, local start / status
-  W->>N: start_stack
-  W->>N: show_openbot
-  Note over W: The window becomes OpenBot
-```
+1. **Install.** Ensures a local container engine (Docker or Podman) is available, writes the local
+   deployment configuration under `~/OpenBot`, and pulls the self-hosted SupaBots images.
+2. **AI.** Lets the user pick an LLM provider and enter their provider key (or connect directly to
+   an existing self-hosted SupaBots server URL via OAuth PKCE).
+3. **Start.** Starts the local Postgres + SupaBots containers and opens the web app once `/health`
+   answers.
 
-1. **Welcome.** The big downloads start as soon as this screen shows, before any click: the
-   engine machine image, Podman's installer and Compose, the deployment and OpenBot's images, each
-   checked against its pin, into a cache Install then uses (`src-tauri/src/early_downloads.rs`).
-   The first click starts Install in the default folder, `~/OpenBot`. Install needs no account, so
-   it runs while the person signs in.
-2. **Account.** The browser sign-in opens as soon as the step does: the CLI's `login` needs no
-   container engine, and answers at once for a sign-in it already has. Then the person accepts the
-   local evaluation agreement, which the CLI reads only once an engine answers (`onboard
-   local-terms` checks the engine first), so on a new computer the step waits for Install here and
-   says what Install is doing. Nothing licensed is set up before this acceptance.
-3. **Install.** The app makes a container engine answer, lays out the deployment, and pulls the
-   images. The screen shows each image, its size and the download speed
-   (`desktop/src/SetupProgress.tsx`, `src-tauri/src/pull_metrics.rs`). Intelligence setup starts
-   as soon as the engine answers, not after the whole install, because Intelligence runs on the
-   same engine.
-4. **AI.** The person chooses a provider and gives a key or signs in with that provider. If Start
-   is later refused because of the model, the person comes back here and changes it.
-5. **Start.** Continue starts everything in order: connect OpenBot to the local Intelligence, start
-   Intelligence, start OpenBot, then open it. The window becomes OpenBot as soon as the stack
-   answers. There is no question step before the handover.
+A return visit with a recorded local stack goes straight to Start.
 
-A return visit with a recorded local stack goes straight to Start. Any other saved state,
-including an installation that an earlier app connected to a hosted Intelligence, starts at the
-first screen and keeps its finished install.
+## Usage data
 
-## Usage data and account attribution
-
-The last setup screen, Finishing setup, ends with a usage-data checkbox, checked by default. It
-says OpenBot shares diagnostics like errors, hangs, updates and available memory, never any
-content, and links [Desktop telemetry](../desktop/TELEMETRY.md). Once the person signs in, the
-data is linked to their OpenBot account (their CopilotKit sign-in), as that document says. The
-checkbox and **Settings > General > Privacy > Share usage data** are one setting, and either turns
-it off. Off is the same opt-out as launching with `COPILOTKIT_TELEMETRY_DISABLED=1`: it is
-kept for the next launch, the desktop's own events and identity are deleted at once, every CLI call
-gets the variable, no `telemetry link` runs, and the server gets it the next time OpenBot starts.
-With `COPILOTKIT_TELEMETRY_DISABLED` or `DO_NOT_TRACK` set at launch, the switch shows off and
-cannot be turned on.
-
-After a successful CopilotKit sign-in, an existing-account check, app setup, or a successful Start,
-the native shell runs the bundled CLI's `telemetry link --installation-id <UUID> --json` on a
-background worker. The CLI uses its verified Ops session to return an opaque account fingerprint.
-Desktop saves that binding before calling again with `--account-id <hash>`. Ops emits the existing
-identity-link event; the telemetry sink aliases the desktop UUID to the Clerk person in PostHog. The
-desktop never reads CLI credential files or adds email addresses to product events.
-
-The first account keeps the existing installation UUID, so its anonymous setup history can join the
-account. A different account gets a new UUID before linking. A signed-out CLI result clears a
-previous binding and rotates the UUID. Queued events keep the UUID they were recorded under,
-including queues written by older desktop versions. The personal-edition runtime receives the
-current UUID through `CPK_TELEMETRY_ID` when it starts. Only the native desktop launch selects the
-separate telemetry Compose override; shared Compose and Enterprise charts are unchanged. The handoff
-adds no readable PII or user content. Opaque account linking is pseudonymous, not anonymous.
-
-Nothing here can keep OpenBot from opening. Sign-in and Start never wait for `telemetry link`: Start
-hands the runtime the identity as it stands and links afterwards, so an account change found then
-reaches the runtime at the next Start. Required CLI calls preempt optional linking, and duplicate
-hooks do not queue. Each of at most two CLI calls has an eight-second budget plus 250 ms kill grace;
-a failure logs a fixed deferred message and retries at the next hook. Once a link is confirmed for
-an installation and account, later hooks in the same launch skip it until the next sign-in, which
-keeps the CLI's own analytics to one link per account per launch; a terminal logout is noticed at the
-next sign-in or launch. If the optional Compose settings probe fails or a telemetry override cannot
-be written, Start logs it and continues without the override, opted out or not.
-
-A successful CLI response means Ops accepted the authenticated verify request. Aliases are
-best-effort and require the Ops telemetry sink to be enabled. The bundled CLI is pinned to a
-`CLI_ENV=production` build that includes `telemetry link` (`desktop/intelligence-cli.json`).
-Validate a real sign-in, task and restart under one PostHog person, then switch accounts and verify
-that the second person's activity remains separate. Production delivery has not been established by
-the local tests.
+Optional anonymous diagnostics can be disabled via **Settings > General > Privacy > Share usage
+data** or by launching with `COPILOTKIT_TELEMETRY_DISABLED=1` or `DO_NOT_TRACK=1`. No user content
+or credentials are sent, and no external cloud account sign-in is required.
 
 ## Who owns what
 
@@ -164,21 +80,6 @@ the local tests.
 |---|---|
 | Window (`desktop/src`) | Screens, order, what the person reads. Holds no credentials. |
 | Native side (`desktop/src-tauri`) | Engine install, deployment layout, images, Compose, host processes, secrets, Stop and Quit. |
-| Intelligence CLI (`copilotkit`, bundled) | Intelligence topology, sign-in, license, readiness and its endpoints. |
-
-**The CLI owns Intelligence.** The app runs the CLI as a bounded child process
-(`src-tauri/src/local_eval.rs`) and never reads its credential files or probes its containers to
-fill a gap. Three rules hold that boundary:
-
-- **Nothing unverified runs.** The CLI and its Node runtime are bundled into the installer and
-  checked by SHA-256. There is no fallback to `PATH`, `npx` or a global install.
-- **Arguments are fixed.** Only known subcommands, a validated stack id and `--json`, with no
-  shell. The CLI's `resumeCommand` text is never executed. The account sign-in adds
-  `--mode openbot`, so the sign-in page explains OpenBot's setup, only when the CLI's own
-  `login --help` lists it: an older CLI refuses an unknown flag.
-- **Only allowlisted facts cross into the window.** Raw stdout and stderr never reach the window or
-  a log. Readiness and license come only from the exact values of `local status`; anything else
-  reads as unknown, and unknown keeps chat closed.
 
 ## Decisions and the reasons for them
 
@@ -272,8 +173,8 @@ fill a gap. Three rules hold that boundary:
 - **Images download in parallel, with progress.** Four images download at once
   (`IMAGE_PULLS_AT_ONCE`). The screen shows what is downloading and how fast, so a slow network
   looks slow, not stuck.
-- **A dropped download is tried again.** A file that downloads.copilotkit.ai keeps a copy of is
-  asked of it first, once, then of GitHub. A GitHub download whose connection fails, goes 30
+- **A dropped download is tried again.** Release artifacts are fetched directly from GitHub
+  Releases (`arisylafeta/supabots`). A download whose connection fails, goes 30
   seconds without a byte, or whose server answers 5xx or 429, is tried up to six times, waiting
   longer each time, about four minutes at worst (`deployment::get`). A 404 is reported at once.
   `install.rs` still checks the digest of whatever arrives.
@@ -283,8 +184,6 @@ fill a gap. Three rules hold that boundary:
 - **Open as soon as it answers.** An earlier design asked the Bot a test question before the
   handover. It was removed: the stack answering is the signal, and a failure inside OpenBot is
   shown there.
-- **A stale sign-in goes back to Install.** If the saved CopilotKit sign-in no longer works, the
-  app returns the person to the step that can fix it instead of stopping on the AI step.
 - **Changing the AI retries a refused Start.** If Start was refused because of the model, choosing
   another one runs Start again with it.
 - **Failures in two registers.** Every failure has `said`, a sentence a person reads, and
@@ -314,22 +213,9 @@ fill a gap. Three rules hold that boundary:
 
 ## Apps through Composio
 
-A person's own Composio key, in `.env` or the environment, is passed to the server at Start and is
-never moved or rewritten (`src-tauri/src/composio.rs`, `resolve`).
-
-Without one, the app gets this installation's own Composio project from CopilotKit, with the
-CopilotKit sign-in the bundled CLI already holds. The CLI runs `integrations composio provision`
-(`local_eval.rs`, `apps_arguments`): it posts the installation id to Ops with its own session, and
-writes the project key into `~/OpenBot/.openbot-apps/composio.env`, an owner-only folder the app
-removes as soon as it has read the key. The key goes to the protected store as
-`COMPOSIO_PROVISIONED_API_KEY`, never to `.env`, and Start passes it to the server as
-`COMPOSIO_API_KEY`. The app never reads the CLI's session.
-
-It runs on the Account step once the person is signed in, where a failure shows Connect apps and
-Continue, and on every Start of an installation with local Intelligence that still has no key. An
-installation signed in under 0.3.0 gets its key on its next Start. Ops replays the same key for an
-installation, so a retry never makes a second project. A failure never stops Start: OpenBot starts
-with apps unavailable.
+A person's own Composio key (`COMPOSIO_API_KEY`), in `.env` or the environment, is passed to the
+server at Start and is never moved or rewritten (`src-tauri/src/composio.rs`). No hosted
+provisioning account is required; users may also connect MCP servers directly in Settings.
 
 ## Builds
 
@@ -359,7 +245,5 @@ installation on another release to that pin, as it does for a stable app's own r
 - `desktop/src/App.test.tsx` covers the flow screen by screen. Run `bun test src` in `desktop`.
 - Rust: in `desktop/src-tauri`, run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`
   and `cargo test --locked --lib --bins`.
-- To test a real first run, remove what the previous run left: the containers and volumes of the
-  `openbot-desktop` project, the local Intelligence stack the app created (`copilotkit local
-  delete`), `~/OpenBot`, and the CLI sign-in (`copilotkit logout`). Otherwise the app resumes
-  instead of starting fresh.
+- To test a real first run, remove the `openbot-desktop` containers/volumes and `~/OpenBot`
+  so the app starts fresh instead of resuming an existing local install.

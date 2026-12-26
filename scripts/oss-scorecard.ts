@@ -2,6 +2,12 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
+  CONSTITUTIONAL_CHECK_NAMES,
+  type ConstitutionalCheckName,
+  formatConstitutionalSummary,
+  runConstitutionalChecks,
+} from "./scorecard/constitutional-checks";
+import {
   evaluateRatchet,
   formatRatchetFailure,
   formatTable,
@@ -18,6 +24,7 @@ interface CliOptions {
   readonly json: boolean;
   readonly writeBaseline: boolean;
   readonly check: boolean;
+  readonly checkSubcommand: ConstitutionalCheckName | "constitutional" | null;
   readonly help: boolean;
   readonly rootDir: string;
   readonly baselinePath: string;
@@ -25,17 +32,24 @@ interface CliOptions {
 
 const DEFAULT_ROOT = path.resolve(import.meta.dir, "..");
 
+function isConstitutionalCheckName(
+  value: string,
+): value is ConstitutionalCheckName {
+  return (CONSTITUTIONAL_CHECK_NAMES as readonly string[]).includes(value);
+}
+
 function printUsage(): void {
   const usage = [
     "Usage: bun scripts/oss-scorecard.ts [options]",
     "",
     "Options:",
-    "  --json              Emit deterministic JSON report",
-    "  --write-baseline    Write scripts/oss-scorecard.baseline.json (or --baseline)",
-    "  --check             One-way ratchet gate (exit 1 if any metric > baseline)",
-    "  --root <dir>        Repository root to scan (default: repo root)",
-    "  --baseline <path>   Baseline JSON path (default: <root>/scripts/oss-scorecard.baseline.json)",
-    "  -h, --help          Show this help text",
+    "  --json                 Emit deterministic JSON report",
+    "  --write-baseline       Write scripts/oss-scorecard.baseline.json (or --baseline)",
+    "  --check                One-way ratchet gate + constitutional checks on repo root",
+    `  --check=<gate>         Run one constitutional gate (${CONSTITUTIONAL_CHECK_NAMES.join(" | ")} | constitutional)`,
+    "  --root <dir>           Repository root to scan (default: repo root)",
+    "  --baseline <path>      Baseline JSON path (default: <root>/scripts/oss-scorecard.baseline.json)",
+    "  -h, --help             Show this help text",
   ].join("\n");
   console.log(usage);
 }
@@ -44,6 +58,7 @@ function parseArgs(argv: readonly string[]): CliOptions {
   let json = false;
   let writeBaseline = false;
   let check = false;
+  let checkSubcommand: ConstitutionalCheckName | "constitutional" | null = null;
   let help = false;
   let rootDir = DEFAULT_ROOT;
   let baselineOverride: string | null = null;
@@ -57,6 +72,16 @@ function parseArgs(argv: readonly string[]): CliOptions {
       writeBaseline = true;
     } else if (arg === "--check") {
       check = true;
+    } else if (arg.startsWith("--check=")) {
+      const target = arg.slice("--check=".length);
+      if (target === "constitutional" || isConstitutionalCheckName(target)) {
+        check = true;
+        checkSubcommand = target;
+      } else {
+        throw new Error(
+          `Unknown --check gate "${target}". Valid gates: constitutional, ${CONSTITUTIONAL_CHECK_NAMES.join(", ")}`,
+        );
+      }
     } else if (arg === "-h" || arg === "--help") {
       help = true;
     } else if (arg === "--root") {
@@ -86,7 +111,15 @@ function parseArgs(argv: readonly string[]): CliOptions {
     baselineOverride ??
     path.join(rootDir, "scripts", "oss-scorecard.baseline.json");
 
-  return { json, writeBaseline, check, help, rootDir, baselinePath };
+  return {
+    json,
+    writeBaseline,
+    check,
+    checkSubcommand,
+    help,
+    rootDir,
+    baselinePath,
+  };
 }
 
 function loadBaseline(baselinePath: string): BaselineFile | null {
@@ -95,7 +128,7 @@ function loadBaseline(baselinePath: string): BaselineFile | null {
   return parseBaselineFile(raw);
 }
 
-function main(): number {
+async function main(): Promise<number> {
   let options: CliOptions;
   try {
     options = parseArgs(process.argv.slice(2));
@@ -109,6 +142,23 @@ function main(): number {
   if (options.help) {
     printUsage();
     return 0;
+  }
+
+  if (options.checkSubcommand) {
+    const only =
+      options.checkSubcommand === "constitutional"
+        ? undefined
+        : [options.checkSubcommand];
+    const checks = await runConstitutionalChecks(options.rootDir, only);
+    const ok = checks.every((c) => c.ok);
+    if (options.json) {
+      process.stdout.write(stableJsonStringify({ ok, checks }));
+    } else if (ok) {
+      console.log(formatConstitutionalSummary(checks));
+    } else {
+      console.error(formatConstitutionalSummary(checks));
+    }
+    return ok ? 0 : 1;
   }
 
   const startedAt = performance.now();
@@ -137,22 +187,39 @@ function main(): number {
       return 1;
     }
     const result = evaluateRatchet(report, baseline);
+    const runConstitutional =
+      options.rootDir === DEFAULT_ROOT ||
+      existsSync(path.join(options.rootDir, "scripts", "sync-registries.ts"));
+    const constitutional = runConstitutional
+      ? await runConstitutionalChecks(options.rootDir)
+      : [];
+    const constitutionalOk = constitutional.every((c) => c.ok);
+    const allOk = result.ok && constitutionalOk;
+
     if (options.json) {
       process.stdout.write(
         stableJsonStringify({
-          ok: result.ok,
+          ok: allOk,
           regressions: result.regressions,
           improved: result.improved,
+          ...(runConstitutional ? { constitutional } : {}),
           report,
         }),
       );
-      return result.ok ? 0 : 1;
+      return allOk ? 0 : 1;
     }
     if (!result.ok) {
       console.error(formatRatchetFailure(result));
       return 1;
     }
+    if (!constitutionalOk) {
+      console.error(formatConstitutionalSummary(constitutional));
+      return 1;
+    }
     console.log(formatTable(report, baseline, elapsedMs));
+    if (runConstitutional) {
+      console.log(`\n${formatConstitutionalSummary(constitutional)}`);
+    }
     console.log(
       `\nOSS Scorecard Ratchet PASSED (${result.improved.length} improved, 0 regressed).`,
     );
@@ -170,5 +237,5 @@ function main(): number {
 }
 
 if (import.meta.main) {
-  process.exit(main());
+  process.exit(await main());
 }
