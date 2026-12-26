@@ -1,5 +1,3 @@
-import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
 import type { Message } from "@ag-ui/client";
 import {
   ACCEPTED_IMAGE_MIME,
@@ -7,6 +5,11 @@ import {
   mediaTypeOf,
 } from "@openbot/shared/attachments";
 import { sniffMimeType } from "./channels/attachment-mime";
+import {
+  canonicalHostname,
+  SafeFetchRefusedError,
+  safeFetch,
+} from "./net/safe-fetch";
 
 /**
  * The images a tool handed back, put in front of the model as images.
@@ -41,91 +44,37 @@ const MAX_IMAGES_PER_RUN = 4;
 const FETCH_TIMEOUT_MS = 15_000;
 
 /**
- * The hosts a tool's image link may be on: where Composio stages the files its tools return.
- * `storage.composio.dev` is the one `@composio/client` gives for its presigned file links
- * (`resources/files.d.ts`: `https://storage.composio.dev/projects/…`). The Cloudflare R2 name is
- * where a real `GMAIL_GET_ATTACHMENT` put its `s3url` on 2026-11-04 (`…/project_scope/…`): the
- * client's host alone refused every Gmail attachment. Exact names only, no wildcards: any R2
- * customer can serve `*.r2.cloudflarestorage.com`, so a wildcard would let a planted link choose
- * what this server fetches again. A link anywhere else is never fetched and the model is told so.
- * Add a host here only from a link a Composio tool really returned.
+ * Default public storage hosts a tool's image link may target. Exact hostnames only (no wildcards,
+ * no org-specific private bucket hostnames). Callers/deployments may supply additional allowlisted
+ * hosts explicitly via `allowedHosts`.
  */
-export const TOOL_IMAGE_HOSTS: readonly string[] = [
-  "storage.composio.dev",
-  "temp.4d4f16c61d89ec64e760039c4ec50717.r2.cloudflarestorage.com",
-];
+export const TOOL_IMAGE_HOSTS: readonly string[] = ["storage.composio.dev"];
 
 /** Fetches one link, or throws. A seam for tests; the default is {@link safeDownload}. */
 export type ToolImageDownload = (url: URL) => Promise<{ data: Uint8Array }>;
 
 /**
- * The runtime's guarded downloader, held to the limits above. It resolves the name itself, refuses
- * the link when any address it resolves to is not public (private, loopback, link-local and so the
- * metadata service), and connects only to the addresses it checked, so a name that answers
- * differently the second time cannot move the request. It is handed the same host list as the check
- * in {@link refusal}, so the two cannot disagree.
- */
-function isPrivateIp(address: string): boolean {
-  const family = isIP(address);
-  if (family === 4) {
-    const parts = address.split(".").map(Number);
-    const [a, b] = parts;
-    if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b !== undefined && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b !== undefined && b >= 64 && b <= 127) return true;
-    return false;
-  }
-  if (family === 6) {
-    const lower = address.toLowerCase();
-    if (lower === "::" || lower === "::1") return true;
-    if (lower.startsWith("fc") || lower.startsWith("fd")) return true;
-    if (
-      lower.startsWith("fe8") ||
-      lower.startsWith("fe9") ||
-      lower.startsWith("fea") ||
-      lower.startsWith("feb")
-    )
-      return true;
-    if (lower.startsWith("::ffff:")) return isPrivateIp(lower.slice(7));
-    return false;
-  }
-  return true;
-}
-
-/**
- * Guarded HTTPS downloader limited to allowlisted hosts, public IPs only, no redirects,
- * bounded timeout, and bounded byte length. Zero external runtime dependency.
+ * Guarded HTTPS downloader limited to allowlisted hosts, public IPs only (via canonical
+ * `server/src/net/safe-fetch.ts`), no redirects, bounded timeout, and bounded byte length.
  */
 export function safeDownload(
   allowedHosts: readonly string[] = TOOL_IMAGE_HOSTS,
 ): ToolImageDownload {
-  const hostSet = new Set(allowedHosts.map((h) => h.toLowerCase()));
+  const hostSet = new Set(allowedHosts.map((h) => canonicalHostname(h)));
   return async (url) => {
     if (url.protocol !== "https:") {
       throw new Error("Only https image links are allowed.");
     }
-    const hostname = url.hostname.toLowerCase();
+    const hostname = canonicalHostname(url.hostname);
     if (!hostSet.has(hostname)) {
       throw new Error(`Host "${hostname}" is not in the image allowlist.`);
     }
-    const addresses = await lookup(hostname, { all: true, verbatim: true });
-    if (addresses.length === 0) {
-      throw new Error(`Could not resolve "${hostname}".`);
-    }
-    for (const entry of addresses) {
-      if (isPrivateIp(entry.address)) {
-        throw new Error(`Refusing non-public address for "${hostname}".`);
-      }
-    }
-    const response = await fetch(url, {
-      redirect: "manual",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    const response = await safeFetch(url, undefined, {
+      allowPrivateHosts: false,
+      allowedProtocols: ["https:"],
+      maxRedirects: 0,
+      timeoutMs: FETCH_TIMEOUT_MS,
     });
-    if (response.status >= 300 && response.status < 400) {
-      throw new Error("Redirects are not allowed for tool images.");
-    }
     if (!response.ok) {
       throw new Error(`Image download failed with HTTP ${response.status}.`);
     }
@@ -213,6 +162,11 @@ function refusal(raw: string, allowedHosts: readonly string[]): string | null {
 
 /** What the model is told about a download that threw. Never the link: it carries its credential. */
 function failure(error: unknown): string {
+  if (error instanceof SafeFetchRefusedError) {
+    return error.code === "redirect_refused"
+      ? "the download failed"
+      : NOT_FETCHABLE;
+  }
   const { name, message, statusCode } = (error ?? {}) as {
     name?: unknown;
     message?: unknown;
@@ -221,7 +175,9 @@ function failure(error: unknown): string {
   const said = typeof message === "string" ? message : "";
   if (typeof statusCode === "number")
     return `the download answered ${statusCode}`;
-  if (/not a public address|allowed hosts/.test(said)) return NOT_FETCHABLE;
+  if (/not a public address|non-public|allowed hosts|allowlist/.test(said)) {
+    return NOT_FETCHABLE;
+  }
   if (/larger than/.test(said))
     return `it is larger than ${MAX_IMAGE_BYTES / 1024 / 1024} MB`;
   if (/timed out/.test(said) || name === "TimeoutError")
