@@ -99,19 +99,29 @@ test("the image is added straight after the tool result as a picture, typed by i
   });
 });
 
-test("a Gmail attachment on the bucket Composio really answers with is fetched", async () => {
-  // The shape a live GMAIL_GET_ATTACHMENT returned: a presigned link on Composio's R2 bucket, not
-  // on storage.composio.dev. With only the client's host listed, every Gmail picture was refused.
-  const url =
-    "https://temp.4d4f16c61d89ec64e760039c4ec50717.r2.cloudflarestorage.com/project_scope/pr_test/gmail/img.png?X-Amz-Signature=s";
-  const { asked, download } = fakeDownload();
-  const out = await inlineToolImages(
+test("hardcoded private R2 hosts are refused by default and require explicit allowedHosts opt-in", async () => {
+  const r2Host =
+    "temp.4d4f16c61d89ec64e760039c4ec50717.r2.cloudflarestorage.com";
+  const url = `https://${r2Host}/project_scope/pr_test/gmail/img.png?X-Amz-Signature=s`;
+
+  const blocked = fakeDownload();
+  const deniedOut = await inlineToolImages(
     history(attachmentResult(url, "image/png")),
-    { download },
+    { download: blocked.download },
   );
-  expect(asked).toEqual([url]);
-  const parts = out[3]?.content as Part[];
-  expect(parts[1]?.type).toBe("image");
+  expect(blocked.asked).toEqual([]);
+  const deniedParts = deniedOut[3]?.content as Part[];
+  expect(deniedParts).toHaveLength(1);
+  expect(deniedParts[0]?.text).toContain("could not be loaded");
+
+  const optedIn = fakeDownload();
+  const allowedOut = await inlineToolImages(
+    history(attachmentResult(url, "image/png")),
+    { download: optedIn.download, allowedHosts: [r2Host] },
+  );
+  expect(optedIn.asked).toEqual([url]);
+  const allowedParts = allowedOut[3]?.content as Part[];
+  expect(allowedParts[1]?.type).toBe("image");
 });
 test("a link off Composio's storage host, or over http, is never fetched, and says so", async () => {
   for (const url of [

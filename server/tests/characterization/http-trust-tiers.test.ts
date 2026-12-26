@@ -258,10 +258,10 @@ describe("HTTP trust tiers: SSRF private-IP validators across modules", () => {
     )) {
       expect(isPrivateIp(pub)).toBe(false);
     }
-    // KNOWN_DEFECT_PHASE5: server/src/agents/endpoint.ts `isPrivateIp` does not block IPv4 multicast (224.0.0.0/4)
-    // or IPv6 multicast (ff00::/8), diverging from server/src/delivery/web-push.ts which rejects both.
-    expect(isPrivateIp("224.0.0.1")).toBe(false);
-    expect(isPrivateIp("ff02::1")).toBe(false);
+    // Fixed in A03 via canonical server/src/net/safe-fetch.ts (previously KNOWN_DEFECT_PHASE5 #4):
+    // IPv4 multicast (224.0.0.0/4) and IPv6 multicast (ff00::/8) are blocked consistently everywhere.
+    expect(isPrivateIp("224.0.0.1")).toBe(true);
+    expect(isPrivateIp("ff02::1")).toBe(true);
 
     const dnsCases: readonly [DnsLookup, boolean][] = [
       [async () => [{ address: "169.254.169.254" }], true],
@@ -314,10 +314,10 @@ describe("HTTP trust tiers: SSRF private-IP validators across modules", () => {
       expect(isNeverAllowedHostname(meta)).toBe(true);
       expect(checkComputerAddress(`http://${meta}/`).allowed).toBe(false);
     }
-    // KNOWN_DEFECT_PHASE5: server/src/computer/target.ts `isPrivateIpv4` omits CGNAT (100.64.0.0/10, except
-    // 100.100.100.200) and non-zero 0.0.0.0/8 (e.g. 0.0.0.1), unlike agents/endpoint.ts and delivery/web-push.ts.
-    expect(checkNavigationTarget("http://100.64.0.1/").allowed).toBe(true);
-    expect(checkNavigationTarget("http://0.0.0.1/").allowed).toBe(true);
+    // Fixed in A03 via canonical server/src/net/safe-fetch.ts (previously KNOWN_DEFECT_PHASE5 #5):
+    // CGNAT (100.64.0.0/10) and entire 0.0.0.0/8 (including 0.0.0.1) are blocked consistently.
+    expect(checkNavigationTarget("http://100.64.0.1/").allowed).toBe(false);
+    expect(checkNavigationTarget("http://0.0.0.1/").allowed).toBe(false);
 
     for (const badPush of [
       "http://fcm.googleapis.com/push",
@@ -329,9 +329,8 @@ describe("HTTP trust tiers: SSRF private-IP validators across modules", () => {
     ]) {
       expect(validatePushEndpoint(badPush).ok).toBe(false);
     }
-    // KNOWN_DEFECT_PHASE5: server/src/delivery/web-push.ts `validatePushEndpoint` does not strip trailing DNS dots,
-    // does not check `metadata.goog`, and does not unwrap NAT64 (`64:ff9b::/96`) or IPv4-compatible (`::/96`)
-    // IPv6 embeddings — allowing these SSRF bypass spellings through validation.
+    // Fixed in A03 via canonical server/src/net/safe-fetch.ts (previously KNOWN_DEFECT_PHASE5 #6):
+    // trailing DNS dots, metadata.goog, NAT64 (64:ff9b::/96), and IPv4-compatible (::/96) embeddings are blocked.
     for (const bypass of [
       "https://localhost./push",
       "https://metadata.google.internal./push",
@@ -339,7 +338,7 @@ describe("HTTP trust tiers: SSRF private-IP validators across modules", () => {
       "https://[64:ff9b::169.254.169.254]/push",
       "https://[::169.254.169.254]/push",
     ]) {
-      expect(validatePushEndpoint(bypass).ok).toBe(true);
+      expect(validatePushEndpoint(bypass).ok).toBe(false);
     }
 
     const dl = safeDownload(TOOL_IMAGE_HOSTS);
