@@ -7,7 +7,13 @@ import {
 } from "@openbot/shared/action-card";
 import { sanitizeRunError } from "@openbot/shared/run-error";
 import type { HeadlessTool } from "@openbot/toolkit/headless-tools";
-import { z } from "zod";
+import {
+  brandOrgScope,
+  type CompiledToolSpec,
+  defineTool,
+  type ToolInput,
+  z,
+} from "@openbot/toolkit/tool";
 import type { ActionCardEventHub } from "./events";
 import type { ChannelPresenceTracker } from "./presence";
 import type { ActionCardStore } from "./store";
@@ -43,6 +49,11 @@ export type ActionCardToolsDeps = {
   channelId?: string | null;
 };
 
+const StrictProposeInput = ProposeActionCardInputSchema.strict();
+const StrictUpdateInput = UpdateActionCardInputSchema.strict();
+const StrictListInput = ListActionCardsInputSchema.strict();
+const StrictDeleteInput = DeleteActionCardInputSchema.strict();
+
 function formatToolError(error: unknown): { ok: false; error: string } {
   const raw = error instanceof Error ? error.message : String(error);
   return {
@@ -64,177 +75,253 @@ function formatZodValidationError(
   return `${prefix}: ${details || "validation failed"}`;
 }
 
+export const proposeActionCardTool = defineTool<
+  typeof StrictProposeInput,
+  ActionCardToolsDeps
+>({
+  name: "propose_action_card",
+  label: "Propose action card",
+  toolset: "action-cards",
+  deferred: true,
+  access: "write",
+  actionKind: "publishing",
+  promptSnippet:
+    "Emit a scannable Action Card onto the owner's /board for approvals, decisions, questions, merges, media, or briefings.",
+  description:
+    'Emit a crisp, scannable Action Card onto the owner\'s /board. Pick one of 7 archetypes: "approval" (requires preview.type "draft" or "command"), "decision" (requires preview.type "choices" with 2–4 options), "questions" (requires preview.type "questions" with 1–4 items; answered via voice steer), "merge" (requires preview.type "diff"), "media" (requires preview.type "media" with 1–4 items), "browser_control" (requires preview.type "browser_control"), or "briefing" (completed deliverable/report). Keep headline <= 72 chars (4–8 word action title); summary is optional (<= 220 chars, hidden behind a tooltip — omit unless genuinely helpful, never include internal tool/rule notes); rows <= 4. Do NOT use for quick back-and-forth small talk in live chat; pass sourceRef to idempotently update the same logical card.',
+  input: StrictProposeInput,
+  async execute(args, ctx) {
+    const {
+      store,
+      events,
+      presence,
+      notifyPush,
+      ownerUserId,
+      botId,
+      channelId,
+    } = ctx.deps;
+    const { card, created } = await store.upsertCard({
+      ...args,
+      ownerUserId,
+      botId,
+      channelId: channelId ?? null,
+      sourceKind: "tool",
+    });
+    events?.publish(ownerUserId, {
+      type: created ? "card.created" : "card.updated",
+      card,
+    });
+    if (
+      notifyPush &&
+      !presence?.isUserViewingChannel(ownerUserId, card.channelId)
+    ) {
+      try {
+        notifyPush(card, ownerUserId);
+      } catch {
+        // Non-blocking: push errors must never fail tool execution.
+      }
+    }
+    const details = { ok: true as const, created, card };
+    return {
+      content: `${created ? "Created" : "Updated"} action card ${card.ref} (${card.id}): ${card.headline}`,
+      details,
+    };
+  },
+});
+
+export const updateActionCardTool = defineTool<
+  typeof StrictUpdateInput,
+  ActionCardToolsDeps
+>({
+  name: "update_action_card",
+  label: "Update action card",
+  toolset: "action-cards",
+  deferred: true,
+  access: "write",
+  actionKind: "publishing",
+  promptSnippet: "Update an existing tool-authored Action Card in place.",
+  description:
+    "Mutate an existing Action Card in place (status, stopReason, stage, headline, summary, rows, preview, verification, or recommendation) while steering or advancing work.",
+  input: StrictUpdateInput,
+  async execute(args, ctx) {
+    const { store, events, ownerUserId, botId } = ctx.deps;
+    const card = await store.updateCard(ownerUserId, args, {
+      botId,
+      sourceKind: "tool",
+    });
+    events?.publish(ownerUserId, {
+      type: "card.updated",
+      card,
+    });
+    const details = { ok: true as const, card };
+    return {
+      content: `Updated action card ${card.ref} (${card.id}): ${card.status}`,
+      details,
+    };
+  },
+});
+
+export const listActionCardsTool = defineTool<
+  typeof StrictListInput,
+  ActionCardToolsDeps
+>({
+  name: "list_action_cards",
+  label: "List action cards",
+  toolset: "action-cards",
+  deferred: true,
+  access: "read",
+  promptSnippet:
+    "Inspect your open or recent Action Cards on the owner's /board.",
+  description:
+    "Inspect your own open (or recent, with includeResolved: true) Action Cards on the owner's /board so you can check statuses, refs, and resolutions before updating or removing stale cards.",
+  input: StrictListInput,
+  async execute(args, ctx) {
+    const { store, ownerUserId, botId } = ctx.deps;
+    const { cards, summary } = await store.listForOwner(ownerUserId, {
+      botId,
+      scopeSummaryToBot: true,
+      ...(args.status ? { status: args.status } : {}),
+      includeResolved: args.includeResolved,
+      limit: args.limit,
+    });
+    const compact = cards.map((card) => ({
+      id: card.id,
+      ref: card.ref,
+      sourceKind: card.sourceKind,
+      sourceRef: card.sourceRef ?? null,
+      kind: card.kind,
+      status: card.status,
+      stopReason: card.stopReason,
+      headline: card.headline,
+      summary: card.summary,
+      updatedAt: card.updatedAt,
+      resolvedAt: card.resolvedAt ?? null,
+      resolution: card.resolution ?? null,
+    }));
+    const details = { ok: true as const, cards: compact, summary };
+    return {
+      content: `Listed ${compact.length} action card(s).`,
+      details,
+    };
+  },
+});
+
+export const deleteActionCardTool = defineTool<
+  typeof StrictDeleteInput,
+  ActionCardToolsDeps
+>({
+  name: "delete_action_card",
+  label: "Delete action card",
+  toolset: "action-cards",
+  deferred: true,
+  access: "destructive",
+  actionKind: "deleting",
+  promptSnippet:
+    "Delete one of your own obsolete or duplicate tool-authored Action Cards.",
+  description:
+    "Remove one of your own tool-authored Action Cards from the owner's /board when it is obsolete, superseded, or duplicated. Cannot delete approval, background agent, routine, or another Bot's cards.",
+  input: StrictDeleteInput,
+  async execute(args, ctx) {
+    const { store, events, ownerUserId, botId } = ctx.deps;
+    const { card } = await store.deleteCard(ownerUserId, args.cardId, {
+      botId,
+      sourceKind: "tool",
+    });
+    events?.publish(ownerUserId, {
+      type: "card.deleted",
+      cardId: card.id,
+    });
+    const details = { ok: true as const, deleted: true, cardId: card.id };
+    return {
+      content: `Deleted action card ${card.id}.`,
+      details,
+    };
+  },
+});
+
+export const ACTION_CARD_TOOL_SPECS = [
+  proposeActionCardTool,
+  updateActionCardTool,
+  listActionCardsTool,
+  deleteActionCardTool,
+] as const;
+
+const UNREACHABLE_SAFE_FETCH = async () => {
+  throw new Error(
+    "Action card tools do not perform outbound network requests.",
+  );
+};
+
+function bridgeActionCardTool<I extends ToolInput>(
+  spec: CompiledToolSpec<I, ActionCardToolsDeps, unknown>,
+  deps: ActionCardToolsDeps,
+  errorPrefix: string,
+  defaultEmpty: boolean,
+): HeadlessTool {
+  const schema = z.toJSONSchema(spec.input) as Record<string, unknown>;
+  const definition: HeadlessTool["definition"] = Object.assign(
+    { name: spec.name, description: spec.description },
+    { parameters: schema },
+  );
+  return {
+    definition,
+    execute: async (rawArgs) => {
+      try {
+        const parsed = spec.input.safeParse(
+          defaultEmpty ? (rawArgs ?? {}) : rawArgs,
+        );
+        if (!parsed.success) {
+          return {
+            ok: false,
+            error: formatZodValidationError(errorPrefix, parsed.error.issues),
+          };
+        }
+        const scope = brandOrgScope({
+          orgId: "default",
+          actorId: deps.ownerUserId || "system",
+          role: "user",
+        });
+        const result = await spec.execute(parsed.data, {
+          scope,
+          signal: new AbortController().signal,
+          deps,
+          safeFetch: UNREACHABLE_SAFE_FETCH,
+        });
+        return result.details;
+      } catch (error) {
+        return formatToolError(error);
+      }
+    },
+  };
+}
+
 export function createActionCardTools(
   deps: ActionCardToolsDeps,
 ): HeadlessTool[] {
-  const { store, events, presence, notifyPush, ownerUserId, botId, channelId } =
-    deps;
-
   return [
-    {
-      definition: {
-        name: "propose_action_card",
-        description:
-          'Emit a crisp, scannable Action Card onto the owner\'s /board. Pick one of 7 archetypes: "approval" (requires preview.type "draft" or "command"), "decision" (requires preview.type "choices" with 2–4 options), "questions" (requires preview.type "questions" with 1–4 items; answered via voice steer), "merge" (requires preview.type "diff"), "media" (requires preview.type "media" with 1–4 items), "browser_control" (requires preview.type "browser_control"), or "briefing" (completed deliverable/report). Keep headline <= 72 chars (4–8 word action title); summary is optional (<= 220 chars, hidden behind a tooltip — omit unless genuinely helpful, never include internal tool/rule notes); rows <= 4. Do NOT use for quick back-and-forth small talk in live chat; pass sourceRef to idempotently update the same logical card.',
-        parameters: z.toJSONSchema(ProposeActionCardInputSchema),
-      },
-      execute: async (rawArgs) => {
-        try {
-          const parsed = ProposeActionCardInputSchema.safeParse(rawArgs);
-          if (!parsed.success) {
-            return {
-              ok: false,
-              error: formatZodValidationError(
-                "Invalid action card payload",
-                parsed.error.issues,
-              ),
-            };
-          }
-          const { card, created } = await store.upsertCard({
-            ...parsed.data,
-            ownerUserId,
-            botId,
-            channelId: channelId ?? null,
-            sourceKind: "tool",
-          });
-          events?.publish(ownerUserId, {
-            type: created ? "card.created" : "card.updated",
-            card,
-          });
-          if (
-            notifyPush &&
-            !presence?.isUserViewingChannel(ownerUserId, card.channelId)
-          ) {
-            try {
-              notifyPush(card, ownerUserId);
-            } catch {
-              // Non-blocking: push errors must never fail tool execution.
-            }
-          }
-          return { ok: true, created, card };
-        } catch (error) {
-          return formatToolError(error);
-        }
-      },
-    },
-    {
-      definition: {
-        name: "update_action_card",
-        description:
-          "Mutate an existing Action Card in place (status, stopReason, stage, headline, summary, rows, preview, verification, or recommendation) while steering or advancing work.",
-        parameters: z.toJSONSchema(UpdateActionCardInputSchema),
-      },
-      execute: async (rawArgs) => {
-        try {
-          const parsed = UpdateActionCardInputSchema.safeParse(rawArgs);
-          if (!parsed.success) {
-            return {
-              ok: false,
-              error: formatZodValidationError(
-                "Invalid action card update",
-                parsed.error.issues,
-              ),
-            };
-          }
-          const card = await store.updateCard(ownerUserId, parsed.data, {
-            botId,
-            sourceKind: "tool",
-          });
-          events?.publish(ownerUserId, {
-            type: "card.updated",
-            card,
-          });
-          return { ok: true, card };
-        } catch (error) {
-          return formatToolError(error);
-        }
-      },
-    },
-    {
-      definition: {
-        name: "list_action_cards",
-        description:
-          "Inspect your own open (or recent, with includeResolved: true) Action Cards on the owner's /board so you can check statuses, refs, and resolutions before updating or removing stale cards.",
-        parameters: z.toJSONSchema(ListActionCardsInputSchema),
-      },
-      execute: async (rawArgs) => {
-        try {
-          const parsed = ListActionCardsInputSchema.safeParse(rawArgs ?? {});
-          if (!parsed.success) {
-            return {
-              ok: false,
-              error: formatZodValidationError(
-                "Invalid action card list filter",
-                parsed.error.issues,
-              ),
-            };
-          }
-          const { cards, summary } = await store.listForOwner(ownerUserId, {
-            botId,
-            scopeSummaryToBot: true,
-            ...(parsed.data.status ? { status: parsed.data.status } : {}),
-            includeResolved: parsed.data.includeResolved,
-            limit: parsed.data.limit,
-          });
-          return {
-            ok: true,
-            cards: cards.map((card) => ({
-              id: card.id,
-              ref: card.ref,
-              sourceKind: card.sourceKind,
-              sourceRef: card.sourceRef ?? null,
-              kind: card.kind,
-              status: card.status,
-              stopReason: card.stopReason,
-              headline: card.headline,
-              summary: card.summary,
-              updatedAt: card.updatedAt,
-              resolvedAt: card.resolvedAt ?? null,
-              resolution: card.resolution ?? null,
-            })),
-            summary,
-          };
-        } catch (error) {
-          return formatToolError(error);
-        }
-      },
-    },
-    {
-      definition: {
-        name: "delete_action_card",
-        description:
-          "Remove one of your own tool-authored Action Cards from the owner's /board when it is obsolete, superseded, or duplicated. Cannot delete approval, background agent, routine, or another Bot's cards.",
-        parameters: z.toJSONSchema(DeleteActionCardInputSchema),
-      },
-      execute: async (rawArgs) => {
-        try {
-          const parsed = DeleteActionCardInputSchema.safeParse(rawArgs);
-          if (!parsed.success) {
-            return {
-              ok: false,
-              error: formatZodValidationError(
-                "Invalid action card delete request",
-                parsed.error.issues,
-              ),
-            };
-          }
-          const { card } = await store.deleteCard(
-            ownerUserId,
-            parsed.data.cardId,
-            {
-              botId,
-              sourceKind: "tool",
-            },
-          );
-          events?.publish(ownerUserId, {
-            type: "card.deleted",
-            cardId: card.id,
-          });
-          return { ok: true, deleted: true, cardId: card.id };
-        } catch (error) {
-          return formatToolError(error);
-        }
-      },
-    },
+    bridgeActionCardTool(
+      proposeActionCardTool,
+      deps,
+      "Invalid action card payload",
+      false,
+    ),
+    bridgeActionCardTool(
+      updateActionCardTool,
+      deps,
+      "Invalid action card update",
+      false,
+    ),
+    bridgeActionCardTool(
+      listActionCardsTool,
+      deps,
+      "Invalid action card list filter",
+      true,
+    ),
+    bridgeActionCardTool(
+      deleteActionCardTool,
+      deps,
+      "Invalid action card delete request",
+      false,
+    ),
   ];
 }

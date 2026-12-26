@@ -6,149 +6,31 @@ import {
   components,
 } from "../db/schema";
 import { dataFunction } from "./functions";
+import {
+  BUILD,
+  ComponentNotFoundError,
+  type ComponentStore,
+  SandboxedPublicationRequiredError,
+} from "./store-types";
 
-export type ComponentRecord = {
-  name: string;
-  title: string;
-  kind: string;
-  draftDescription: string;
-  publishedDescription: string | null;
-  published: boolean;
-  publishedAt: string | null;
-  updatedBy: string | null;
-  updatedAt: string;
-  /** Whether the draft says something the published version does not. */
-  hasUnpublishedChanges: boolean;
-  /** The Bots held back from this. Every other Bot, including ones added later, may use it. */
-  withheldFrom: string[];
-  /** The data functions this component may call. Empty means it may call none. */
-  functions: string[];
-};
+export type {
+  CatalogueEntry,
+  ComponentDecision,
+  ComponentRecord,
+  ComponentStore,
+  GrantedComponent,
+} from "./store-types";
+export {
+  BUILD,
+  ComponentNotFoundError,
+  SandboxedPublicationRequiredError,
+} from "./store-types";
 
-/** What one Bot may answer with, which is all the app needs to register its tools. */
-export type GrantedComponent = {
-  name: string;
-  /** The published description. A draft is never sent anywhere a model can read it. */
-  description: string;
-};
-
-/**
- * The outcome of asking whether a Bot may use a component right now.
- *
- * `reason` is written to be read by the model and shown to the person, so it says what happened and
- * what it means rather than naming a table.
- */
-export type ComponentDecision =
-  | { allowed: true; description: string }
-  | { allowed: false; reason: string };
-
-export class ComponentNotFoundError extends Error {
-  constructor(name: string) {
-    super(`No component is called ${name}.`);
-    this.name = "ComponentNotFoundError";
-  }
-}
-
-/**
- * The generic publication path found a playground component.
- *
- * Its source is not in this table and a generic write would publish the governance half alone. The
- * route catches this and delegates to the sandboxed store, which owns the two-row transaction.
- */
-export class SandboxedPublicationRequiredError extends Error {
-  constructor(name: string) {
-    super(
-      `${name} is a playground component and must be published from its source.`,
-    );
-    this.name = "SandboxedPublicationRequiredError";
-  }
-}
-
-/** What a build says it can draw. The app announces this; the server keeps no copy of its own. */
-export type CatalogueEntry = {
-  name: string;
-  title: string;
-  kind: string;
-  description: string;
-};
-
-export type ComponentStore = {
-  /**
-   * Learn about components this deployment has not seen before.
-   *
-   * Additive, never overwriting. Any signed-in person's browser announces the catalogue, so nothing
-   * it sends may change a row that already exists: its wording, its grants and whether it is
-   * published were decided here, or are the build's own and kept up to date by
-   * {@link ComponentStore.followBuild}. Safe to call on every page load for that reason.
-   */
-  syncCatalogue(entries: CatalogueEntry[]): Promise<{ added: string[] }>;
-  /**
-   * Bring the rows nobody here has touched up to the build's own title and description.
-   *
-   * `defaults` is the server's own copy of what this build ships (`HEADLESS_COMPONENTS`), never a
-   * page's announcement: a description is what the model reads in every Bot, and a person's browser
-   * is not a source of it. A row an administrator has touched (a draft, a publish, an unpublish set
-   * `updatedBy` to them) is never overwritten. Grants, functions and the published flag are never
-   * touched. A release that rewords a description, as one did when the notice stopped being offered
-   * for every list, reaches the deployments that never chose wording of their own.
-   *
-   * Answers with the rows this call changed, so the caller writes one row per change.
-   */
-  followBuild(
-    defaults: readonly { name: string; title: string; description: string }[],
-  ): Promise<string[]>;
-  list(): Promise<ComponentRecord[]>;
-  /** What this Bot may answer with: everything published, less whatever it has been held back from. */
-  listForAgent(agentId: string): Promise<GrantedComponent[]>;
-  /**
-   * The one decision point. Everything that wants to know whether a Bot may use a component asks
-   * here, so there is a single place where the answer is decided and a single place to audit it.
-   */
-  decide(name: string, agentId: string): Promise<ComponentDecision>;
-  /** Stop holding this Bot back from this component. Takes no actor: it writes no row. */
-  grant(name: string, agentId: string): Promise<void>;
-  /** Hold this Bot back from this one component. Every other Bot is unaffected. */
-  revoke(name: string, agentId: string, by: string): Promise<void>;
-  grantFunction(name: string, functionName: string, by: string): Promise<void>;
-  /**
-   * Gives a component several functions in one statement, and answers with the ones this call gave:
-   * none it already held, and none another call gave first. Two page loads announcing at once give
-   * each function once, so the trail names each grant once.
-   */
-  grantFunctions(
-    name: string,
-    functionNames: readonly string[],
-    by: string,
-  ): Promise<string[]>;
-  revokeFunction(name: string, functionName: string): Promise<void>;
-  /**
-   * May this component call this function?
-   *
-   * Separate from {@link ComponentStore.decide} rather than folded into it, because they answer
-   * different questions and a caller needs both: whether this Bot may use the component at all, and
-   * whether the component may read this data. Answering them together would let a caller satisfy one
-   * and believe it had satisfied the other.
-   */
-  mayCall(name: string, functionName: string): Promise<boolean>;
-  /** Run a data function against this deployment. Permission is the caller's question, not this one's. */
-  callFunction(
-    functionName: string,
-    args: Record<string, unknown>,
-  ): Promise<unknown>;
-  publish(name: string, by: string): Promise<void>;
-  unpublish(name: string, by: string): Promise<void>;
-  saveDraft(name: string, description: string, by: string): Promise<void>;
-};
+const isoString = (value: Date | string): string =>
+  value instanceof Date ? value.toISOString() : value;
 
 const iso = (value: Date | string | null): string | null =>
-  value === null ? null : value instanceof Date ? value.toISOString() : value;
-
-/**
- * Who a row says last changed it when nobody here has: the build that announced it. Every edit an
- * administrator makes (a draft, a publish, an unpublish) writes their own name instead, which is how
- * `followBuild` tells a row it may keep up to date from one it must leave alone.
- */
-export const BUILD = "the build";
+  value === null ? null : isoString(value);
 
 export function createComponentStore(database: Database): ComponentStore {
   async function requireComponent(name: string) {
@@ -187,14 +69,9 @@ export function createComponentStore(database: Database): ComponentStore {
             updatedBy: BUILD,
           })),
         )
-        // Two browsers announcing the same new component at once is ordinary, not a fault: whichever
-        // arrives second must be a no-op rather than a duplicate-key error thrown at a page load.
+        // Concurrent page loads announcing the same new component are no-ops; `returning` reports
+        // only the rows this call won so audit trails never record duplicates.
         .onConflictDoNothing()
-        // What was actually inserted, which after `onConflictDoNothing` is only the rows this call
-        // won the race for. Returning `missing` instead would report the intent: the loser of that
-        // ordinary race would name every component it had tried to insert, and the caller writes an
-        // audit row per name, so a first start with two tabs open recorded all thirteen components
-        // twice. The insert was already protected; the trail was not.
         .returning({ name: components.name });
 
       return { added: inserted.map((row) => row.name) };
@@ -313,7 +190,7 @@ export function createComponentStore(database: Database): ComponentStore {
         published: row.published,
         publishedAt: iso(row.publishedAt),
         updatedBy: row.updatedBy,
-        updatedAt: iso(row.updatedAt) as string,
+        updatedAt: isoString(row.updatedAt),
         hasUnpublishedChanges:
           row.draftDescription !== (row.publishedDescription ?? ""),
         withheldFrom: (byComponent.get(row.name) ?? []).sort(),
@@ -474,12 +351,7 @@ export function createComponentStore(database: Database): ComponentStore {
     },
 
     async revokeFunction(name, functionName) {
-      /*
-       * The only one of the four grant writes that did not ask whether the component exists. A grant
-       * cannot outlive its component (`component_functions.component_name` cascades), so a revoke
-       * against a name nobody has can only delete nothing, and the route then answered
-       * `revoked: true` and wrote `component.function_revoked` for a component that was never there.
-       */
+      // Check existence first so revoking on an unknown component answers 404 rather than a silent no-op.
       await requireComponent(name);
       await database
         .delete(componentFunctions)

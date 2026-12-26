@@ -2,6 +2,7 @@ import type {
   ActionCard,
   AwaySummaryCounts,
 } from "@openbot/shared/action-card";
+import { createKeyedEventHub } from "../lib/event-hub";
 
 export const MAX_ACTION_CARD_SUBSCRIBERS = 32;
 
@@ -69,44 +70,31 @@ export type ActionCardEventHub = {
 export function createActionCardEventHub(
   maxSubscribers = MAX_ACTION_CARD_SUBSCRIBERS,
 ): ActionCardEventHub {
-  const subscribers = new Map<string, Set<ActionCardEventListener>>();
+  const hub = createKeyedEventHub<ActionCardEvent>({
+    maxSubscribersPerKey: maxSubscribers,
+  });
 
   return {
     subscribe(ownerUserId, listener) {
-      let bucket = subscribers.get(ownerUserId);
-      if (!bucket) {
-        bucket = new Set();
-        subscribers.set(ownerUserId, bucket);
-      }
-      if (bucket.size >= maxSubscribers) {
+      if (hub.subscriberCount(ownerUserId) >= maxSubscribers) {
         throw new ActionCardSubscriberLimitError(ownerUserId);
       }
-      bucket.add(listener);
-
-      return () => {
-        const current = subscribers.get(ownerUserId);
-        if (!current) return;
-        current.delete(listener);
-        if (current.size === 0) {
-          subscribers.delete(ownerUserId);
+      try {
+        return hub.subscribe(ownerUserId, listener);
+      } catch (error) {
+        if (error instanceof RangeError) {
+          throw new ActionCardSubscriberLimitError(ownerUserId);
         }
-      };
+        throw error;
+      }
     },
 
     publish(ownerUserId, event) {
-      const bucket = subscribers.get(ownerUserId);
-      if (!bucket || bucket.size === 0) return;
-      for (const listener of [...bucket]) {
-        try {
-          listener(event);
-        } catch {
-          // Isolate one failing subscriber from every other subscriber for this owner.
-        }
-      }
+      hub.publish(ownerUserId, event);
     },
 
     subscriberCount(ownerUserId) {
-      return subscribers.get(ownerUserId)?.size ?? 0;
+      return hub.subscriberCount(ownerUserId);
     },
   };
 }
