@@ -76,7 +76,10 @@ export function bindHostOf(environment: Environment): string {
     "SUPABOTS_HOST",
     "HOST",
   );
-  return raw ? raw.toLowerCase() : "127.0.0.1";
+  if (raw) return raw.toLowerCase();
+  return optional(environment, "SUPABOTS_IN_CONTAINER") === "true"
+    ? "0.0.0.0"
+    : "127.0.0.1";
 }
 
 export function brokerProvider(

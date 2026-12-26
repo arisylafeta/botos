@@ -210,6 +210,36 @@ describe("fail-closed network & production Iron Wall", () => {
     ).toThrow(ACTIONABLE_ERROR_PATTERN);
     expect(existsSync(join(stateDir, "dev.key"))).toBe(false);
   });
+
+  test("binds 0.0.0.0 by default inside a container when required secrets are configured", () => {
+    const stateDir = makeTempStateDir();
+    const config = loadConfig(
+      {
+        SUPABOTS_IN_CONTAINER: "true",
+        DATABASE_URL: "postgres://supabots:secret@postgres:5432/supabots",
+        KEY_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
+        SUPABOTS_SINGLE_USER: "true",
+      },
+      { stateDir },
+    );
+    expect(config.bindHost).toBe("0.0.0.0");
+    expect(config.loopbackDev).toBeUndefined();
+  });
+
+  test("honors explicit SUPABOTS_BIND_HOST inside a container", () => {
+    const stateDir = makeTempStateDir();
+    const config = loadConfig(
+      {
+        SUPABOTS_IN_CONTAINER: "true",
+        SUPABOTS_BIND_HOST: "127.0.0.1",
+        DATABASE_URL: "postgres://supabots:secret@postgres:5432/supabots",
+        KEY_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
+        SUPABOTS_SINGLE_USER: "true",
+      },
+      { stateDir },
+    );
+    expect(config.bindHost).toBe("127.0.0.1");
+  });
 });
 
 describe("declarative RouteModule trustTier, allowlist, and front-door enforcement", () => {
