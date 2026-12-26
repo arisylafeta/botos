@@ -1,4 +1,5 @@
-import { Hono, type MiddlewareHandler } from "hono";
+import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
+import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { type AppVariables, requireAdmin } from "../auth/guards";
 import type { ApprovalService } from "./service";
@@ -11,233 +12,185 @@ import {
   RULE_BEHAVIOURS,
 } from "./types";
 
-const pattern = z.string().trim().min(1).max(300);
-/** An action class: which Bot, which tool or app, which kind of effect, and which target. */
-const ruleInput = z.strictObject({
-  botId: pattern.default("*"),
-  toolRef: pattern,
-  effect: pattern.default("*"),
-  scope: pattern.default("*"),
+const pat = z.string().trim().min(1).max(300);
+const ruleIn = z.strictObject({
+  botId: pat.default("*"),
+  toolRef: pat,
+  effect: pat.default("*"),
+  scope: pat.default("*"),
   behaviour: z.enum(RULE_BEHAVIOURS),
 });
-const hostCommands = z.enum(["ask", "allow", "never"]);
-/** A change to a saved rule: any of its fields, and at least one. */
-const ruleChange = z
+const rulePatch = z
   .strictObject({
-    botId: pattern,
-    toolRef: pattern,
-    effect: pattern,
-    scope: pattern,
+    botId: pat,
+    toolRef: pat,
+    effect: pat,
+    scope: pat,
     behaviour: z.enum(RULE_BEHAVIOURS),
   })
   .partial()
-  .refine(
-    (input) => Object.keys(input).length > 0,
-    "Change at least one field.",
-  );
-
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
+  .refine((v) => Object.keys(v).length > 0, "Change at least one field.");
+const host = z.enum(["ask", "allow", "never"]);
+const prefIn = z.strictObject({
+  enabled: z.boolean().optional(),
+  autoReview: z.boolean().optional(),
+  hostCommands: host.optional(),
+});
+const teamIn = z.strictObject({
+  enforceAutoReview: z.boolean().optional(),
+  customRulesEnabled: z.boolean().optional(),
+  hostCommandsCap: host.optional(),
+  actionKinds: z
+    .partialRecord(z.enum(ACTION_KINDS), z.enum(ACTION_KIND_POLICIES))
+    .optional(),
+});
+const respIn = z.strictObject({
+  response: z.string().trim().min(1).max(6000),
+  inConversation: z.boolean().optional(),
+});
+const decIn = z.strictObject({ decision: z.enum(APPROVAL_DECISIONS) });
+type Ctx = Context<{ Variables: AppVariables }>;
+const uid = (c: Ctx) => c.var.actor.id;
+const pid = (c: Ctx) => c.req.param("id") ?? "";
+const adm = (fn: (c: Ctx) => Promise<Response>) => async (c: Ctx) =>
+  requireAdmin(c) ?? fn(c);
 
 export function createApprovalRoutes(
-  service: ApprovalService,
+  svc: ApprovalService,
   requireUser: MiddlewareHandler<{ Variables: AppVariables }>,
 ) {
-  const routes = new Hono<{ Variables: AppVariables }>();
-  routes.use("*", requireUser);
-  routes.onError((error, context) =>
-    // A body that is not JSON is the caller's mistake, as the delivery routes answer it, not a
-    // 500 carrying the parser's message.
-    error instanceof SyntaxError
-      ? context.json({ error: "Supply a valid request." }, 400)
-      : context.json(
-          { error: error.message },
-          error instanceof ApprovalNotFoundError
+  const r = new Hono<{ Variables: AppVariables }>();
+  r.use("*", requireUser);
+  r.onError((e, c) =>
+    e instanceof SyntaxError
+      ? c.json({ error: "Supply a valid request." }, 400)
+      : c.json(
+          { error: e.message },
+          e instanceof ApprovalNotFoundError
             ? 404
-            : error instanceof ApprovalRefusedError ||
-                error instanceof z.ZodError
+            : e instanceof ApprovalRefusedError || e instanceof z.ZodError
               ? 400
               : 500,
         ),
   );
-  routes.get("/", async (context) =>
-    context.json(await service.inbox(context.var.actor.id)),
-  );
-  /*
-   * Whether this conversation asks before every step: a task's, started from a check-in. The browser
-   * asks before it sends a Bot's look at a page straight to the computer, since a look sent that way
-   * carries no conversation for the gate to ask in. Answered by the rule the gate itself applies
-   * (`asksEveryChange`), for the asker's own conversations only: anybody else's reads as no.
-   */
-  routes.get("/threads/:threadId", async (context) =>
-    context.json({
+  r.get("/", async (c) => c.json(await svc.inbox(uid(c))));
+  r.get("/threads/:threadId", async (c) =>
+    c.json({
       asksEveryStep:
-        (await service.store.asksEveryChange?.(
-          context.var.actor.id,
-          context.req.param("threadId"),
-        )) === true,
+        (await svc.store.asksEveryChange?.(uid(c), c.req.param("threadId"))) ===
+        true,
     }),
   );
-  routes.post("/computer/:botId", async (context) => {
+  r.post("/computer/:botId", async (c) => {
     try {
-      return context.json({
-        result: await service.frontendAction(
-          context.var.actor.id,
-          context.req.param("botId"),
-          await context.req.json(),
+      return c.json({
+        result: await svc.frontendAction(
+          uid(c),
+          c.req.param("botId"),
+          await c.req.json(),
         ),
       });
-    } catch (error) {
-      if (error instanceof HeadlessToolSuspension)
-        return context.json(
-          {
-            waiting: true,
-            approvalId: error.waiting.requestId,
-            reason: error.message,
-          },
+    } catch (e) {
+      if (e instanceof HeadlessToolSuspension)
+        return c.json(
+          { waiting: true, approvalId: e.waiting.requestId, reason: e.message },
           202,
         );
-      throw error;
+      throw e;
     }
   });
-  routes.patch("/preferences", async (context) => {
-    const input = z
-      .strictObject({
-        enabled: z.boolean().optional(),
-        autoReview: z.boolean().optional(),
-        hostCommands: hostCommands.optional(),
-      })
-      .parse(await context.req.json());
-    if (!service.store.policy) {
-      if (input.enabled === undefined)
+  r.patch("/preferences", async (c) => {
+    const i = prefIn.parse(await c.req.json());
+    if (!svc.store.policy) {
+      if (i.enabled === undefined)
         throw new ApprovalRefusedError("Choose whether to ask first.");
-      await service.store.setEnabled(context.var.actor.id, input.enabled);
-      return context.json({ enabled: input.enabled });
+      await svc.store.setEnabled(uid(c), i.enabled);
+      return c.json({ enabled: i.enabled });
     }
-    return context.json(
-      await service.setPreferences(context.var.actor.id, input),
-    );
+    return c.json(await svc.setPreferences(uid(c), i));
   });
-  routes.post("/rules", async (context) =>
-    context.json(
-      {
-        rule: await service.createRule(
-          context.var.actor.id,
-          ruleInput.parse(await context.req.json()),
-        ),
-      },
+  r.post("/rules", async (c) =>
+    c.json(
+      { rule: await svc.createRule(uid(c), ruleIn.parse(await c.req.json())) },
       201,
     ),
   );
-  routes.patch("/rules/:id", async (context) =>
-    context.json({
-      rule: await service.updateRule(
-        context.var.actor.id,
-        context.req.param("id"),
-        ruleChange.parse(await context.req.json()),
+  r.patch("/rules/:id", async (c) =>
+    c.json({
+      rule: await svc.updateRule(
+        uid(c),
+        pid(c),
+        rulePatch.parse(await c.req.json()),
       ),
     }),
   );
-  /** Team rules and settings. Members read them as locked rows in the inbox; only admins change them. */
-  routes.patch("/team", async (context) => {
-    const denied = requireAdmin(context);
-    if (denied) return denied;
-    const input = z
-      .strictObject({
-        enforceAutoReview: z.boolean().optional(),
-        customRulesEnabled: z.boolean().optional(),
-        hostCommandsCap: hostCommands.optional(),
-        // One or more kinds of action, each open, asked every time, or left to the person.
-        actionKinds: z
-          .partialRecord(z.enum(ACTION_KINDS), z.enum(ACTION_KIND_POLICIES))
-          .optional(),
-      })
-      .parse(await context.req.json());
-    return context.json(
-      await service.setTeamSettings(context.var.actor.id, input),
-    );
+  r.delete("/rules/:id", async (c) => {
+    await svc.revoke(uid(c), pid(c));
+    return c.json({ revoked: true });
   });
-  routes.post("/team/rules", async (context) => {
-    const denied = requireAdmin(context);
-    if (denied) return denied;
-    return context.json(
-      {
-        rule: await service.createTeamRule(
-          context.var.actor.id,
-          ruleInput.parse(await context.req.json()),
-        ),
-      },
-      201,
-    );
-  });
-  routes.patch("/team/rules/:id", async (context) => {
-    const denied = requireAdmin(context);
-    if (denied) return denied;
-    return context.json({
-      rule: await service.updateTeamRule(
-        context.var.actor.id,
-        context.req.param("id"),
-        ruleChange.parse(await context.req.json()),
-      ),
-    });
-  });
-  routes.delete("/team/rules/:id", async (context) => {
-    const denied = requireAdmin(context);
-    if (denied) return denied;
-    await service.revokeTeamRule(context.var.actor.id, context.req.param("id"));
-    return context.json({ revoked: true });
-  });
-  routes.post("/questions/:id/respond", async (context) => {
-    const input = z
-      .strictObject({
-        response: z.string().trim().min(1).max(6000),
-        /*
-         * Sent from the open conversation, which runs the answer as its own next turn when that is
-         * where it belongs, live and stoppable, rather than waiting on a turn run out of its sight.
-         */
-        inConversation: z.boolean().optional(),
-      })
-      .parse(await context.req.json());
-    return context.json(
-      await service.answerQuestion(
-        context.var.actor.id,
-        context.req.param("id"),
-        input.response,
-        { inConversation: input.inConversation ?? false },
-      ),
-    );
-  });
-  routes.post("/questions/:id/dismiss", async (context) =>
-    context.json(
-      await service.dismissQuestion(
-        context.var.actor.id,
-        context.req.param("id"),
+  r.patch(
+    "/team",
+    adm(async (c) =>
+      c.json(
+        await svc.setTeamSettings(uid(c), teamIn.parse(await c.req.json())),
       ),
     ),
   );
-  routes.post("/:id/decision", async (context) => {
-    const input = z
-      .strictObject({
-        decision: z.enum(APPROVAL_DECISIONS),
-      })
-      .parse(await context.req.json());
-    const request = await service.decide(
-      context.var.actor.id,
-      context.req.param("id"),
-      input.decision,
+  r.post(
+    "/team/rules",
+    adm(async (c) =>
+      c.json(
+        {
+          rule: await svc.createTeamRule(
+            uid(c),
+            ruleIn.parse(await c.req.json()),
+          ),
+        },
+        201,
+      ),
+    ),
+  );
+  r.patch(
+    "/team/rules/:id",
+    adm(async (c) =>
+      c.json({
+        rule: await svc.updateTeamRule(
+          uid(c),
+          pid(c),
+          rulePatch.parse(await c.req.json()),
+        ),
+      }),
+    ),
+  );
+  r.delete(
+    "/team/rules/:id",
+    adm(async (c) => {
+      await svc.revokeTeamRule(uid(c), pid(c));
+      return c.json({ revoked: true });
+    }),
+  );
+  r.post("/questions/:id/respond", async (c) => {
+    const i = respIn.parse(await c.req.json());
+    return c.json(
+      await svc.answerQuestion(uid(c), pid(c), i.response, {
+        inConversation: i.inConversation ?? false,
+      }),
     );
-    return context.json({ id: request.id, status: request.status });
   });
-  /** Turn off one "Allow for this conversation": the next such call in it asks again. */
-  routes.delete("/conversation-grants/:id", async (context) => {
-    await service.revokeConversationGrant(
-      context.var.actor.id,
-      context.req.param("id"),
+  r.post("/questions/:id/dismiss", async (c) =>
+    c.json(await svc.dismissQuestion(uid(c), pid(c))),
+  );
+  r.post("/:id/decision", async (c) => {
+    const req = await svc.decide(
+      uid(c),
+      pid(c),
+      decIn.parse(await c.req.json()).decision,
     );
-    return context.json({ revoked: true });
+    return c.json({ id: req.id, status: req.status });
   });
-  routes.delete("/rules/:id", async (context) => {
-    await service.revoke(context.var.actor.id, context.req.param("id"));
-    return context.json({ revoked: true });
+  r.delete("/conversation-grants/:id", async (c) => {
+    await svc.revokeConversationGrant(uid(c), pid(c));
+    return c.json({ revoked: true });
   });
-  return routes;
+  return r;
 }

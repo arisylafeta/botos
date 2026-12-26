@@ -1,23 +1,3 @@
-/**
- * Which network policy a Bot's computer runs under, and getting it there.
- *
- * The rules and their matcher are `agent-computer/src/egress.ts`, imported rather than copied so the
- * API server refusing a navigation and the computer refusing a connection are the same code.
- *
- * WHO A COMPUTER BELONGS TO is the Bot's owner (`agent_profiles.owner_user_id`). Their directory
- * groups pick the policy: a group with a policy of its own replaces the organization's, unless the
- * organization policy is locked (Grok Bot: "groups can override team policy with their own, with
- * optional locks enforcing team-level restrictions"). When the owner's "Cloud network access"
- * capability is off, the computer gets `deny_all` whatever the policy says.
- *
- * APPLIED LIVE by pushing to every running computer: on the enterprise LISTEN/NOTIFY announcement
- * (see `admin/controls.ts`) and on a short interval so a computer that started since the last push
- * catches up. A push that does not land is tried again within seconds (`deliverEgressPolicies`), so a
- * computer that comes up after this server has its policy as soon as it answers. Each action's
- * computer is also pushed its Bot's policy on the way (`withPolicyPushOnWake`), and again after the
- * enterprise settings change. The computer consults the pushed policy on its next connection, so
- * nothing restarts, and refuses every connection until one has arrived.
- */
 import {
   DEFAULT_EGRESS_DESTINATIONS,
   type EgressPolicy,
@@ -25,8 +5,8 @@ import {
   egressDecision,
   needsResolution,
   parseEgressRules,
-} from "../../../agent-computer/src/egress";
-import type { NetworkPolicyRow } from "../admin/settings-store";
+} from "@openbot/shared/egress";
+import type { NetworkPolicyRow } from "../admin/capability-types";
 import type { WebBotAuth } from "../web-bot-auth";
 import { type ComputerSeat, computerKeyText, seatText } from "./computer-key";
 import { computerTokenOf } from "./computer-token";
@@ -40,7 +20,6 @@ export {
   parseEgressRules,
 };
 
-/** No organization row at all: the computer is left as it was, which is "allow all". */
 export const NO_NETWORK_POLICY: EgressPolicy = { mode: "allow_all", rules: [] };
 
 export function effectiveNetworkPolicy(
@@ -67,7 +46,6 @@ export function effectiveNetworkPolicy(
 
 function toPolicy(row: NetworkPolicyRow): EgressPolicy {
   const parsed = parseEgressRules(row.rules);
-  // A stored row that no longer parses is refused wholesale rather than half-applied.
   return parsed.ok
     ? { mode: row.mode, rules: parsed.rules }
     : { mode: "allowlist_only", rules: [] };
@@ -78,10 +56,6 @@ export type EgressPushReport = {
   failed: { botId: string; reason: string }[];
 };
 
-/**
- * A push no computer answered: it is not up yet, or cannot be reached. Not a refusal, which is an answer and says
- * something is wrong with the push itself.
- */
 export class ComputerNotAnswering extends Error {
   constructor(message: string) {
     super(message);
@@ -89,12 +63,6 @@ export class ComputerNotAnswering extends Error {
   }
 }
 
-/**
- * The Bots a running computer carries, each of which holds a policy of its own there.
- *
- * A seat on the shared computer and an isolated Bot's computer each name their Bot. A person's
- * computer carries every Bot that person has used, and only the computer knows which, so it is asked.
- */
 export async function botsOn(
   computer: ComputerLocation,
   options: { token?: string; fetchImpl: typeof fetch },
@@ -123,22 +91,8 @@ export async function botsOn(
   ];
 }
 
-/**
- * Push each running computer the policy each of its Bots' owners is under.
- *
- * Only running computers, read from `provider.list()`, which never wakes one. A computer that answers
- * 404 is running an agent-computer without the `/egress-policy` route and is reported. Each Bot on a
- * computer is pushed once, however many seats it has there.
- *
- * EVERY SEAT ON THE SHARED COMPUTER. There a seat's status says whether its browser is open, not
- * whether the computer is up: the list answering says it is, and the computer keeps a policy for
- * each Bot it lists, browser open or not. Pushing only the open ones left the rest on whatever they
- * held before (nothing, on a computer that came up after this server; the old policy, after an
- * administrator changed it) until each Bot's next action.
- */
 export async function pushEgressPolicies(options: {
   provider: ComputerProvider;
-  /** The deployment's `COMPUTER_TOKEN`; each computer is sent its own (computer-token.ts). */
   token?: string;
   policyForBot: (botId: string) => Promise<EgressPolicy>;
   webBotAuth?: WebBotAuth;
@@ -193,13 +147,6 @@ export async function pushEgressPolicies(options: {
   return report;
 }
 
-/**
- * Push one computer one Bot's policy. Throws with the reason when the computer does not take it, and
- * `ComputerNotAnswering` when nothing answered at all.
- *
- * The deployment's Web Bot Auth key travels in the same body when it is on, so every computer that
- * has a policy also has the key its browser signs with, and one pushed no key stops signing.
- */
 export async function pushEgressPolicy(
   url: string,
   botId: string,
@@ -245,40 +192,24 @@ export async function pushEgressPolicy(
   if (!response.ok) throw new Error(`the computer answered ${response.status}`);
 }
 
-/**
- * How long a policy that is not landing stays a quiet note before it is reported. The chart gives a
- * computer this long to start (its startup probe: 60 tries, 5 seconds apart), so until then the
- * likeliest reason is a computer that is simply not up yet.
- */
 export const EGRESS_DELIVERY_QUIET_MS = 5 * 60_000;
-/** The first quick retry of a push that did not land, doubling each time. */
 const RETRY_FIRST_MS = 1_000;
-/** The last quick retry. After it, the regular push every 30 seconds carries on. */
 const RETRY_LAST_MS = 16_000;
 
-/** Where the delivery's lines and timers come from. Tests pass their own; the server uses the real ones. */
 export type EgressDeliveryClock = {
   quietMs?: number;
   now?: () => number;
-  /** Run `run` after `ms`, and return what cancels it. */
   later?: (run: () => void, ms: number) => () => void;
-  /** The quiet lines: waiting, and landed. */
   note?: (line: string) => void;
-  /** The loud line, once a push has failed for longer than the quiet window. */
   report?: (line: string) => void;
 };
 
 function laterUnref(run: () => void, ms: number): () => void {
   const timer = setTimeout(run, ms);
-  // Never keep the process alive for this alone.
   (timer as { unref?: () => void }).unref?.();
   return () => clearTimeout(timer);
 }
 
-/**
- * A push that is not landing, said the way an operator needs it said: one quiet line when it starts,
- * one loud line only if it is still failing after the quiet window, and one quiet line when it lands.
- */
 function failureStreak(
   lines: { waiting: string; failed: string; landed: string },
   notes: { waiting: string; failed: string },
@@ -337,23 +268,6 @@ function withDefaults(clock: EgressDeliveryClock) {
   };
 }
 
-/**
- * Push every running computer its Bots' policies until the push lands, however this server and the
- * computers start.
- *
- * A first install starts the server and the computer side by side, and the computer's address does
- * not resolve until its pod is ready, which on the install that found this was a second after the
- * server's first push. That push was logged as an error and nothing tried again but the 30-second
- * timer. So a push that does not land is tried again after 1 second, then 2, 4, 8 and 16, and the
- * regular push carries on from there; a computer refuses every connection until its policy arrives,
- * so the gap is never an open door, only a Bot that cannot reach the network yet.
- *
- * Said quietly while it is likely a computer still starting (`EGRESS_DELIVERY_QUIET_MS`), loudly once
- * if it goes on past that, and the landing is logged, so a waiting line is never left unanswered.
- *
- * `push` calls made while one runs are folded into one more run after it, so a change saved mid-push
- * is pushed with what it changed rather than lost to the push already under way.
- */
 export function deliverEgressPolicies(
   options: { push: () => Promise<EgressPushReport> } & EgressDeliveryClock,
 ): { push: () => Promise<void>; stop: () => void } {
@@ -434,19 +348,11 @@ export function deliverEgressPolicies(
   };
 }
 
-/**
- * Push one Bot's computer its policy now, not on the way to its next action: for a change that must reach a computer
- * already pushed this run, which the push on wake (once per run) would not send again. A recording starting in the Bot's
- * browser widens its policy, and one ending narrows it back (browser/bot-browser.ts). Throws with the reason when the
- * computer does not take it; does nothing where no policy is pushed at all.
- */
 export function policyPusher(options: {
-  /** The Bot's computer, checked as every computer address is (the gateway's `locate`). */
   locate: (botId: string) => Promise<string>;
   policyForBot: (
     botId: string,
   ) => Promise<EgressPolicy | undefined> | undefined;
-  /** The token of the Bot's computer (the gateway's `tokenFor`), never the deployment's own. */
   token?: string;
   webBotAuth?: WebBotAuth;
   fetchImpl?: typeof fetch;
@@ -462,49 +368,21 @@ export function policyPusher(options: {
   };
 }
 
-/** Without a run to compare, how long a pushed policy is trusted before it is pushed again. */
 const UNKNOWN_RUN_REPUSH_MS = 30_000;
 
-/**
- * The provider, with each computer pushed its policy on the way to the action that woke it.
- *
- * A computer holds its policy in memory and refuses every connection until one arrives, so a
- * computer that has just started or resumed from suspension has none. The periodic push only
- * reaches computers `list()` already reports as running, which leaves the first actions after every
- * wake refused for up to its interval. `locate()` is on the path of every action, so the push
- * happens there, once per run of the computer: `sessionOf` names the run, and a new run (a wake, a
- * restart, an image move) is a filter starting empty. A provider that cannot name its run is
- * re-pushed at most every 30 seconds.
- *
- * Pushed again after the enterprise settings change (`forgetPushedPolicies`, which the controls call
- * on every read of them): the run alone said a computer already had its Bot's policy, so a Bot that
- * had never opened a browser, which the background push cannot see, kept the policy from before an
- * administrator narrowed it for as long as the computer ran.
- *
- * A failed push is logged, never thrown: the computer refuses egress until a policy arrives, which
- * is the safe side, and the action still gets its computer. A computer that is not answering is
- * noted quietly, once, since the action on its way there cannot reach it either and says so; a
- * computer that answers and refuses the push is a warning at once.
- */
 export function withPolicyPushOnWake(
   provider: ComputerProvider,
   options: {
     policyForBot: (
       botId: string,
     ) => Promise<EgressPolicy | undefined> | undefined;
-    /** The deployment's `COMPUTER_TOKEN`; each computer is sent its own (computer-token.ts). */
     token?: string;
     webBotAuth?: WebBotAuth;
     fetchImpl?: typeof fetch;
   },
 ): ComputerProvider {
-  /*
-   * Keyed by seat, not by Bot: one Bot on two people's computers is two computers, each of which
-   * starts empty, and a push to one says nothing about the other.
-   */
   const pushed = new Map<string, { run: string | undefined; at: number }>();
   const clock = withDefaults({ report: (line) => console.warn(line) });
-  /** One per computer not answering: a computer that is down says nothing about the next one. */
   const unanswered = new Map<string, ReturnType<typeof failureStreak>>();
   const streakAt = (url: string) => {
     let streak = unanswered.get(url);
@@ -540,8 +418,6 @@ export function withPolicyPushOnWake(
     )
       return;
     try {
-      // Inside the try: reading the policy is a database call, and its failure is logged like a
-      // failed push rather than failing the action.
       const policy = await options.policyForBot(botId);
       if (!policy) return;
       const token = computerTokenOf(provider, seat.key, options.token);

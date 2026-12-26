@@ -6,8 +6,7 @@
  * itself (the gateway, its policy, approvals and the audit trail) runs the same in both; the edition
  * only fixes what feeds it.
  */
-import type { Capability } from "./admin/capabilities";
-import type { EnterpriseSettings } from "./admin/settings-store";
+import type { Capability, EnterpriseSettings } from "./admin/capability-types";
 
 export type Edition = "team" | "personal";
 
