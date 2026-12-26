@@ -145,6 +145,7 @@ export function enrichBackgroundAgents(
 export interface BackgroundAgentsViewProps {
   agents: readonly BackgroundAgent[];
   detected: readonly DetectedLocalAgent[];
+  detectScope?: "local_host" | "desktop_only";
   sessions: readonly BackgroundAgentSession[];
   manifests: readonly BackgroundAgentManifest[];
   bots: readonly GrantableBot[];
@@ -196,6 +197,7 @@ export interface BackgroundAgentsViewProps {
 export function BackgroundAgentsView({
   agents,
   detected,
+  detectScope,
   sessions,
   manifests,
   bots,
@@ -313,26 +315,26 @@ export function BackgroundAgentsView({
           variant="default"
         >
           <IconPlus className="size-3.5" stroke={2} />
-          Add background agent
+          Add agent
         </Button>
       }
       className={CAPABILITIES_SHELL_CLASS}
       description="Connect local CLIs and remote gateways your Bots can delegate long-running tasks to."
       descriptionAsTooltip
-      title="Background Agents"
+      title="Agents"
       width="wide"
     >
       {/* Unified search + 3-tab SegmentedTabs toolbar */}
       <div className="flex flex-wrap items-center gap-2.5">
         <SearchField
-          aria-label="Search background agents"
+          aria-label="Search agents"
           className="min-w-[210px] flex-1"
           onValueChange={setSearchQuery}
           placeholder="Search agents, transports, or workspaces…"
           value={searchQuery}
         />
         <SegmentedTabs
-          aria-label="Background Agents sections"
+          aria-label="Agents sections"
           onValueChange={handleSubTabChange}
           options={[
             { value: "agents", label: "Agents", count: agents.length },
@@ -427,7 +429,7 @@ export function BackgroundAgentsView({
 
       {isLoading && agents.length === 0 && sessions.length === 0 ? (
         <div className="mt-6 flex flex-col gap-3">
-          <Loading label="Loading Background Agents">
+          <Loading label="Loading Agents">
             <ShimmerBar h={56} radius={10} />
             <ShimmerBar h={56} radius={10} />
             <ShimmerBar h={56} radius={10} />
@@ -495,6 +497,7 @@ export function BackgroundAgentsView({
 
       <AddAgentSheet
         bots={bots}
+        detectScope={detectScope}
         detected={detected}
         edition={edition}
         initialManifestJson={preloadedManifestJson}
@@ -949,6 +952,7 @@ export function BackgroundAgentsPage({
             : null
         }
         deletingConfig={deleteMutation.isPending}
+        detectScope={detectedQuery.data?.scope}
         detected={detected}
         edition={edition}
         enablingAllLocal={enablingAllLocal}
@@ -988,7 +992,7 @@ export function BackgroundAgentsPage({
         onSaveAgent={async (id, input) => {
           await updateMutation.mutateAsync({ id, input });
           toast.add({
-            title: "Saved Background Agent changes",
+            title: "Saved agent changes",
             type: "success",
           });
         }}

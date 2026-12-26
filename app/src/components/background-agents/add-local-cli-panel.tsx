@@ -24,6 +24,7 @@ import type { GrantableBot } from "./bot-grants-popover";
 
 export interface AddLocalCliPanelProps {
   detected: readonly DetectedLocalAgent[];
+  detectScope?: "local_host" | "desktop_only";
   pickedBinary: DetectedLocalAgent | null;
   templateManifest: BackgroundAgentManifest | null;
   workspace: string;
@@ -38,6 +39,7 @@ export interface AddLocalCliPanelProps {
 
 export function AddLocalCliPanel({
   detected,
+  detectScope,
   pickedBinary,
   templateManifest,
   workspace,
@@ -174,13 +176,21 @@ export function AddLocalCliPanel({
           <span className="font-semibold text-[12px] text-foreground">
             Detected on this machine
           </span>
-          <span className="text-[11px] tabular-nums text-muted-foreground">
-            {detected.length} {detected.length === 1 ? "binary" : "binaries"}{" "}
-            found
-          </span>
+          {detectScope === "desktop_only" ? null : (
+            <span className="text-[11px] tabular-nums text-muted-foreground">
+              {detected.length} {detected.length === 1 ? "binary" : "binaries"}{" "}
+              found
+            </span>
+          )}
         </div>
 
-        {detected.length === 0 ? (
+        {detectScope === "desktop_only" ? (
+          <div className="rounded-[10px] border border-hairline bg-[color-mix(in_oklab,var(--card)_96%,var(--foreground))] p-3 text-[12px] text-muted-foreground">
+            Local CLI scanning is off on hosted Team servers — connect via{" "}
+            <strong className="text-foreground">Remote / Cloud</strong> or{" "}
+            <strong className="text-foreground">Desktop Bridge</strong>.
+          </div>
+        ) : detected.length === 0 ? (
           <div className="rounded-[10px] border border-hairline bg-[color-mix(in_oklab,var(--card)_96%,var(--foreground))] p-3 text-[12px] text-muted-foreground">
             {templateManifest ? (
               <>

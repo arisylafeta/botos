@@ -29,17 +29,14 @@ import {
   type BackgroundAgentManifest,
   BUILTIN_BACKGROUND_AGENT_MANIFESTS,
   type DetectedLocalAgent,
-  driverTransportLabel,
 } from "@/lib/background-agents";
 import { cn } from "@/lib/utils";
 import {
   AgentMarkPlate,
-  agentDetailLine,
   agentStatusPresentation,
   BgStatusDot,
   BgStatusPill,
   inferMarkForAgent,
-  TransportChip,
 } from "./bg-parts";
 import { BotGrantsPopover, type GrantableBot } from "./bot-grants-popover";
 import { DetectedLocalBanner } from "./detected-local-banner";
@@ -93,12 +90,6 @@ const FEATURED_TEMPLATE_IDS = [
   "hermes",
   "openclaw",
 ] as const;
-
-function templateLocalityLabel(manifest: BackgroundAgentManifest): string {
-  if (manifest.locality === "remote_http") return "Remote";
-  if (manifest.locality === "hybrid") return "Local · Remote";
-  return "Local CLI";
-}
 
 export function AgentsTab({
   agents,
@@ -179,7 +170,7 @@ export function AgentsTab({
     <div className="flex flex-col">
       {/* Locality filter pills */}
       <fieldset
-        aria-label="Filter background agents"
+        aria-label="Filter agents"
         className="mt-3 flex flex-wrap items-center gap-1.5 border-0 p-0"
       >
         {LOCALITY_FILTERS.map((chip) => {
@@ -266,19 +257,9 @@ export function AgentsTab({
                   name={manifest.name}
                   size="sm"
                 />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate font-semibold text-[13px] text-foreground">
-                      {manifest.name}
-                    </span>
-                    <TransportChip>
-                      {templateLocalityLabel(manifest)}
-                    </TransportChip>
-                  </div>
-                  <p className="mt-0.5 truncate text-[12px] text-muted-foreground">
-                    {manifest.description}
-                  </p>
-                </div>
+                <span className="min-w-0 flex-1 truncate font-semibold text-[13px] text-foreground">
+                  {manifest.name}
+                </span>
                 <Button
                   className="shrink-0"
                   onClick={() =>
@@ -323,11 +304,11 @@ export function AgentsTab({
                 variant="default"
               >
                 <IconPlus className="size-3.5" stroke={2} />
-                Add background agent
+                Add agent
               </Button>
             }
             icon={IconTerminal2}
-            title="No background agents connected yet"
+            title="No agents connected yet"
           >
             Connect a local CLI or remote gateway so your Bots can delegate
             long-running work.
@@ -345,7 +326,7 @@ export function AgentsTab({
               </Button>
             }
             icon={IconTerminal2}
-            title="No matching background agents"
+            title="No matching agents"
           >
             Clear your search or filter to see all workers.
           </PageEmpty>
@@ -377,9 +358,6 @@ export function AgentsTab({
                         <span className="font-semibold text-[13.5px] tracking-[-0.008em] text-foreground">
                           {agent.name}
                         </span>
-                        <TransportChip>
-                          {driverTransportLabel(agent.driver)}
-                        </TransportChip>
                         <BgStatusPill
                           dot
                           pulse={status.pulse}
@@ -388,10 +366,6 @@ export function AgentsTab({
                           {status.label}
                         </BgStatusPill>
                       </div>
-
-                      <p className="truncate text-[12px] text-muted-foreground">
-                        {agentDetailLine(agent)}
-                      </p>
 
                       {agent.liveRun ? (
                         <button
