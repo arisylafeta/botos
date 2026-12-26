@@ -1,29 +1,31 @@
 import { customType } from "drizzle-orm/pg-core";
+import type { z } from "zod";
 
 /**
  * A `jsonb` column that actually stores JSON.
  *
  * Drizzle's ordinary `jsonb()` serialises the value in `mapToDriverValue`, and Bun's `SQL` driver
- * serialises it again on the way to Postgres. Objects that need SQL JSON operators use this custom
- * type so they are stored as JSON objects. The same insert through both paths:
+ * serialises it again on the way to Postgres. Serialize once by passing values straight through to
+ * the driver so SQL JSON operators (`payload->>'bot'`) stay queryable.
  *
- *   drizzle jsonb()   jsonb_typeof = "string"   payload->>'bot' = NULL
- *   this type         jsonb_typeof = "object"   payload->>'bot' = "y"
- *
- * Application reads can still render double-encoded values as objects. SQL consumers require stored
- * JSON objects so fields such as `payload->>'bot'` stay queryable.
- *
- * Serialize once. The driver already knows how to send an object to a `jsonb`
- * parameter, so this hands it the object and stays out of the way. Reads are unchanged: both paths
- * return an object, which is why this can be swapped in without touching a single call site.
- *
- * Use this everywhere instead of `jsonb` from `drizzle-orm/pg-core`.
+ * Prefer {@link typedJsonb} for all new and refactored columns.
  */
 export const jsonb = customType<{
   data: Record<string, unknown>;
   driverData: unknown;
 }>({
   dataType: () => "jsonb",
-  // Straight through. The double `JSON.stringify` is the whole bug.
   toDriver: (value) => value,
 });
+
+/**
+ * Generic typed `jsonb` column that avoids double-encoding with Bun's SQL driver and optionally
+ * validates values read back from PostgreSQL using a Zod schema.
+ */
+export function typedJsonb<T>(name: string, validator?: z.ZodType<T>) {
+  return customType<{ data: T; driverData: unknown }>({
+    dataType: () => "jsonb",
+    toDriver: (value) => value,
+    fromDriver: (raw) => (validator ? validator.parse(raw) : (raw as T)),
+  })(name);
+}

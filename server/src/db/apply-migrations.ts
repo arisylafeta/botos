@@ -152,11 +152,20 @@ export async function applyMigrations(
  * `tests/migration-reach.integration.test.ts` runs exactly this path.
  */
 function withinTransaction(client: Sql, tx: TransactionSql): Sql {
-  const adapter = {
-    options: client.options,
-    unsafe: tx.unsafe.bind(tx),
-    begin: <T>(fn: (sql: TransactionSql) => T | Promise<T>) => tx.savepoint(fn),
-  };
-  // The cast is the claim above: drizzle uses these three members and no others.
-  return adapter as unknown as Sql;
+  return new Proxy(client, {
+    get(_target, prop) {
+      if (prop === "options") return client.options;
+      if (prop === "unsafe") return tx.unsafe.bind(tx);
+      if (prop === "begin") {
+        return <T>(fn: (sql: TransactionSql) => T | Promise<T>) =>
+          tx.savepoint(fn);
+      }
+      return undefined;
+    },
+    apply() {
+      throw new TypeError(
+        "Direct tagged-template calls on withinTransaction adapter are not permitted.",
+      );
+    },
+  });
 }

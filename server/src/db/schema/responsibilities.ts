@@ -10,16 +10,14 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type {
-  TriggerConfig,
-  TriggerKind,
-} from "../../responsibilities/triggers";
-import type {
   ResponsibilityContinuation,
   ResponsibilitySource,
   ResponsibilitySubscription,
-} from "../../responsibilities/types";
+  TriggerConfig,
+  TriggerKind,
+} from "./column-types";
 import { agents, credentials, users } from "./core";
-import { jsonb } from "./json";
+import { typedJsonb } from "./json";
 
 export const responsibilityStatus = pgEnum("responsibility_status", [
   "active",
@@ -52,8 +50,7 @@ export const responsibilities = pgTable(
     status: responsibilityStatus("status").notNull().default("active"),
     progress: text("progress").notNull().default(""),
     lastResult: text("last_result"),
-    subscriptions: jsonb("subscriptions")
-      .$type<ResponsibilitySubscription[]>()
+    subscriptions: typedJsonb<ResponsibilitySubscription[]>("subscriptions")
       .notNull()
       .default([]),
     /** Done again and again, and never completed by one of its runs. See `GoalRepeats`. */
@@ -86,7 +83,7 @@ export const responsibilityEvents = pgTable(
     source: text("source").$type<ResponsibilitySource>().notNull(),
     externalId: text("external_id").notNull(),
     type: text("type").notNull(),
-    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    payload: typedJsonb<Record<string, unknown>>("payload").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -113,8 +110,8 @@ export const responsibilityRuns = pgTable(
     status: responsibilityRunStatus("status").notNull().default("queued"),
     replyText: text("reply_text"),
     error: text("error"),
-    waiting: jsonb("waiting").$type<HeadlessWaiting>(),
-    continuation: jsonb("continuation").$type<ResponsibilityContinuation>(),
+    waiting: typedJsonb<HeadlessWaiting>("waiting"),
+    continuation: typedJsonb<ResponsibilityContinuation>("continuation"),
     startedAt: timestamp("started_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -171,7 +168,7 @@ export const responsibilityTriggers = pgTable(
       .notNull()
       .references(() => responsibilities.id, { onDelete: "cascade" }),
     kind: text("kind").$type<TriggerKind>().notNull(),
-    config: jsonb("config").$type<TriggerConfig>().notNull(),
+    config: typedJsonb<TriggerConfig>("config").notNull(),
     credentialId: uuid("credential_id").references(() => credentials.id),
     /** Paused triggers acknowledge deliveries but never queue a run. */
     enabled: boolean("enabled").notNull().default(true),

@@ -11,7 +11,7 @@ import type {
   DeliveryKind,
   DeliveryScope,
   DeliveryState,
-} from "../../delivery/types";
+} from "./column-types";
 import { agents, channels, users } from "./core";
 
 const at = () =>
