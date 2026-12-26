@@ -1,0 +1,377 @@
+import { z } from "zod";
+
+/**
+ * Parameter schemas and display component specs mirroring `app/src/components/gallery/`.
+ * Verified for JSON Schema parity by `server/tests/headless-components.test.ts`.
+ */
+
+const point = z.object({
+  label: z
+    .string()
+    .describe("What this point is called, e.g. a month or a team"),
+  value: z.number().describe("Its value"),
+  link: z
+    .string()
+    .optional()
+    .describe(
+      "A web address this opens: the record, search or message it came from. Only one you actually have; never make one up",
+    ),
+});
+
+/** Where the figures came from. The same fields, and the same reason, as the app's charts. */
+const provenance = {
+  basis: z
+    .enum(["read", "given", "own-knowledge"])
+    .describe(
+      "Where the figures come from. read: you read them with a tool in this conversation, and sources lists what you read. given: the person supplied them, in the conversation or a file. own-knowledge: you recalled them without looking them up; the chart then says they are unchecked. For figures that change over time, look them up before charting if you can",
+    ),
+  sources: z
+    .array(
+      z.object({
+        title: z
+          .string()
+          .describe(
+            "The page, report or dataset, named the way a person would",
+          ),
+        url: z.string().optional().describe("Its address, when it has one"),
+      }),
+    )
+    .optional()
+    .describe("What you read the figures from. Required when basis is read"),
+  asOf: z
+    .string()
+    .optional()
+    .describe(
+      "When the figures are from, e.g. 'Q3 2026' or '24 Oct 2026'. Leave out for figures that do not date",
+    ),
+};
+
+const common = {
+  title: z.string().describe("A short title for the chart"),
+  caption: z
+    .string()
+    .optional()
+    .describe(
+      "One line under the title saying what the reader should take from it",
+    ),
+  ...provenance,
+};
+
+const BarChartProps = z.object({
+  ...common,
+  points: z
+    .array(point)
+    .describe("One bar per point, in the order they should appear"),
+});
+
+const PieChartProps = z.object({
+  ...common,
+  points: z
+    .array(point)
+    .describe("One slice per point. Values are summed to make the whole"),
+});
+
+const seriesSchema = z.object({
+  name: z.string().describe("What this line is called"),
+  values: z
+    .array(z.number())
+    .describe("One value per label, in the same order"),
+});
+
+const LineChartProps = z.object({
+  ...common,
+  labels: z.array(z.string()).describe("The x axis, e.g. months"),
+  series: z.array(seriesSchema).describe("One line per series"),
+});
+
+const ProgressChartProps = z.object({
+  ...common,
+  points: z
+    .array(
+      point.extend({
+        target: z.number().describe("What the value is measured against"),
+      }),
+    )
+    .describe("One row per thing being tracked"),
+});
+
+const tone = z
+  .enum(["neutral", "positive", "caution", "negative"])
+  .describe(
+    "How this reads at a glance. Use negative and caution sparingly, for a refusal, a breach or a failure, not for anything merely notable",
+  );
+
+const RecordCardProps = z.object({
+  title: z.string().describe("What this record is, e.g. a person or an order"),
+  subtitle: z
+    .string()
+    .optional()
+    .describe("One line of context under the title"),
+  status: z.string().optional().describe("A short status word, e.g. Approved"),
+  statusTone: tone.optional(),
+  fields: z
+    .array(
+      z.object({
+        label: z.string(),
+        value: z.string().describe("Already formatted for a person to read"),
+      }),
+    )
+    .describe("The fields, in the order they should be read"),
+});
+
+const MetricsCardProps = z.object({
+  title: z.string().describe("What these figures are about"),
+  caption: z.string().optional(),
+  metrics: z
+    .array(
+      z.object({
+        label: z.string(),
+        value: z
+          .string()
+          .describe("Already formatted, including any unit or currency"),
+        change: z
+          .string()
+          .optional()
+          .describe("The movement, e.g. '+12% on last month'"),
+        changeTone: tone.optional(),
+        link: z
+          .string()
+          .optional()
+          .describe(
+            "A web address this opens: the record, search or message it came from. Only one you actually have; never make one up",
+          ),
+      }),
+    )
+    .max(6)
+    .describe("Up to six figures. More than that wanted a table"),
+});
+
+const ChecklistCardProps = z.object({
+  title: z.string().describe("What this list is"),
+  caption: z.string().optional(),
+  items: z
+    .array(
+      z.object({
+        text: z.string(),
+        done: z.boolean().describe("Whether this task is already finished"),
+        note: z
+          .string()
+          .optional()
+          .describe("A short aside, e.g. who it is waiting on"),
+      }),
+    )
+    .describe("The tasks, in the order they should be done"),
+});
+
+const NoticeCardProps = z.object({
+  title: z.string().describe("The headline, in a few words"),
+  body: z.string().describe("The explanation, in one or two sentences"),
+  tone: tone.optional(),
+  points: z
+    .array(z.string())
+    .optional()
+    .describe("Supporting points, if there are any"),
+});
+
+const DataTableProps = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    caption: z.string().max(500).optional(),
+    columns: z
+      .array(z.string().trim().min(1).max(80))
+      .min(1)
+      .max(8)
+      .describe("Unique column labels, in display order"),
+    rows: z
+      .array(
+        z.object({
+          cells: z
+            .array(z.union([z.string().max(2000), z.number()]))
+            .min(1)
+            .max(8),
+        }),
+      )
+      .max(100)
+      .describe(
+        "One cell per column. Use numbers for numeric sorting; strings for formatted values.",
+      ),
+  })
+  .refine(
+    (table) =>
+      new Set(table.columns).size === table.columns.length &&
+      table.rows.every((row) => row.cells.length === table.columns.length),
+    "Column labels must be unique and every row must have one cell per column",
+  );
+
+const QuoteCardProps = z.object({
+  quote: z
+    .string()
+    .describe("The quotation itself, without surrounding quote marks"),
+  attribution: z
+    .string()
+    .describe(
+      "Who said or wrote it, e.g. 'Grace Hopper' or 'the 2026 annual report'",
+    ),
+  context: z
+    .string()
+    .optional()
+    .describe(
+      "One short line of context: where it is from, or why it matters here",
+    ),
+});
+
+const ActivityReportProps = z.object({
+  report: z
+    .enum(["activity", "refusals"])
+    .describe(
+      "Which report to show: 'activity' for how much each Bot has done, 'refusals' for what this deployment recently refused",
+    ),
+  title: z
+    .string()
+    .optional()
+    .describe("A heading for the report, in a few words"),
+  days: z
+    .number()
+    .optional()
+    .describe(
+      "For the activity report: how many days back to count. Defaults to 7",
+    ),
+});
+
+/** Map (not plain object) so untrusted keys cannot hit `Object.prototype`. */
+const ACTIVITY_FUNCTION_FOR: ReadonlyMap<string, string> = new Map([
+  ["activity", "botActivity"],
+  ["refusals", "recentRefusals"],
+]);
+
+/** Every data function each of this build's components can read, for personal-edition defaults. */
+export const COMPONENT_DATA_FUNCTIONS: ReadonlyMap<string, readonly string[]> =
+  new Map([["showActivityReport", [...ACTIVITY_FUNCTION_FOR.values()]]]);
+
+export type HeadlessComponentSpec = {
+  /** The tool name, the catalogue key, and the renderer's key in the app. */
+  name: string;
+  title: string;
+  /**
+   * The description this build ships (not called `description`, so `tests/support/built-in-tools.ts`
+   * does not scan specs as tool registrations). Used by `followBuild` in `store.ts`.
+   */
+  buildDescription: string;
+  parameters: z.ZodType<Record<string, unknown>>;
+  /** What the model is told once the call is recorded. Nobody is watching, so it says so. */
+  confirmation: string;
+  /** The data functions the component reads when drawn, decided before the call is recorded. */
+  reads?: (args: Record<string, unknown>) => readonly string[];
+};
+
+const saved = (what: string) =>
+  `The ${what} is saved in this conversation and is drawn when the person opens it.`;
+
+/** Every display component a headless turn can record. Keyed by the same names the app registers. */
+export const HEADLESS_COMPONENTS: readonly HeadlessComponentSpec[] = [
+  {
+    name: "showAreaChart",
+    title: "Area chart",
+    buildDescription:
+      "The same as showLineChart with the area under each line filled. Use for volume or accumulation rather than for a rate.",
+    parameters: LineChartProps,
+    confirmation: saved("area chart"),
+  },
+  {
+    name: "showBarChart",
+    title: "Bar chart",
+    buildDescription:
+      "Show values as a bar chart. Use when: comparing one figure across a handful of named things (teams, products, regions, people), or ranking them, instead of listing the numbers in prose. Do NOT use when: the axis is time and the question is the trend (showLineChart), the parts make up a whole (showPieChart), or there are only one or two figures (say them, or showMetrics). A point may link to the page its figure came from, such as the record or the search, when you have that address; never make one up.",
+    parameters: BarChartProps,
+    confirmation: saved("bar chart"),
+  },
+  {
+    name: "showLineChart",
+    title: "Line chart",
+    buildDescription:
+      "Show one or more series over an ordered axis, usually time. Use when: the question is how something moved, a trend, a growth curve, before and after, or several series compared over the same periods, instead of describing the change in prose. Do NOT use when: comparing named categories with no order (showBarChart), there are fewer than three points (say them, or showMetrics), or the point is the parts of a whole (showPieChart). Every series must have one value per label.",
+    parameters: LineChartProps,
+    confirmation: saved("line chart"),
+  },
+  {
+    name: "showPieChart",
+    title: "Donut chart",
+    buildDescription:
+      "Show how a whole is divided, as a donut with a legend. Use when: the parts add up to a meaningful total, a budget by category, a share of time, a mix of sources, and the question is each part's share. Do NOT use when: the parts do not sum to a whole, there are more than about six slices (showBarChart), or the question is a change over time (showLineChart). A point may link to the page its figure came from, such as the record or the search, when you have that address; never make one up.",
+    parameters: PieChartProps,
+    confirmation: saved("donut chart"),
+  },
+  {
+    name: "showProgress",
+    title: "Progress against target",
+    buildDescription:
+      "Show values against their targets as progress bars. Use for 'are we there yet' questions, budget spent against budget, done against planned. A point may link to the page its figure came from, such as the record or the search, when you have that address; never make one up.",
+    parameters: ProgressChartProps,
+    confirmation: saved("progress chart"),
+  },
+  {
+    name: "showRecord",
+    title: "Record",
+    buildDescription:
+      "Show one thing and its fields, an order, a person, a ticket. Use when there are several fields worth reading side by side; a fact or two about it belong in a Markdown reply.",
+    parameters: RecordCardProps,
+    confirmation: saved("record"),
+  },
+  {
+    name: "showMetrics",
+    title: "Headline figures",
+    buildDescription:
+      "Show up to six headline figures, each with an optional movement. Use when: the answer is a few key numbers read at a glance, totals, counts, rates, this period against the last, a status snapshot, instead of a sentence full of figures. Do NOT use when: there is a single number in a conversational answer (say it), the figures need a series (showLineChart) or a comparison across many things (showBarChart or showTable), or the content is a written summary. A figure may link to the page it came from, such as the record or the report, when you have that address; never make one up.",
+    parameters: MetricsCardProps,
+    confirmation:
+      "The figures are saved in this conversation and are drawn when the person opens it.",
+  },
+  {
+    name: "showChecklist",
+    title: "Checklist",
+    buildDescription:
+      "Show the tasks or steps of a piece of work and which are finished, such as a release plan, an onboarding list or a migration's progress. Use when: the person asks where a piece of work stands, or for a plan of steps they will work through, and the done/not-done state matters. Do NOT use when: presenting information: findings, options, recommendations and ordinary lists of points belong in a Markdown reply. The person cannot tick these here, so do not use it to ask for anything.",
+    parameters: ChecklistCardProps,
+    confirmation: saved("checklist"),
+  },
+  {
+    name: "showNotice",
+    title: "Notice",
+    buildDescription:
+      "Show a distinct actionable alert needing the person's attention. Use when: something needs them to act, a failed scheduled task requiring intervention, a new issue blocking their work, a refusal they must resolve, or they explicitly ask for a notice card. Do NOT use when: answering ordinary questions, explanations, summaries, recommendations and short lists, including important emails or deadlines; those go directly in Markdown. Importance, a caveat or several paragraphs alone does not justify a notice, and it never wraps or repeats a routine answer. Body and supporting points support Markdown.",
+    parameters: NoticeCardProps,
+    confirmation: saved("notice"),
+  },
+  {
+    name: "showTable",
+    title: "Data table",
+    buildDescription:
+      "Show a sortable table to compare records, plans, or other structured facts. Use when: there are several rows sharing the same fields, search results, deals, tickets, options side by side, a schedule, where a Markdown list or a Markdown table would be hard to scan or sort. Do NOT use when: there are only one or two items (answer in Markdown, or showRecord for one item's fields), or the point is a single trend or comparison of one figure (a chart). Supply up to eight columns and 100 rows, with exactly one cell per column. Use numbers for quantities so sorting is numeric. Show only data you have; do not invent rows.",
+    parameters: DataTableProps as z.ZodType<Record<string, unknown>>,
+    confirmation: saved("sortable table"),
+  },
+  {
+    name: "showQuote",
+    title: "Quotation",
+    buildDescription:
+      "Show a quotation with its attribution. Use when: the exact words matter, something a person said, a customer's feedback, or a line from a document or message you were given, and the person should see it verbatim with its source. Do NOT use when: paraphrasing or summarizing, quoting your own words, or the source is unknown; never invent or reword a quote.",
+    parameters: QuoteCardProps,
+    confirmation: saved("quotation"),
+  },
+  {
+    name: "showActivityReport",
+    title: "Activity report",
+    buildDescription:
+      "Show what this deployment has actually been doing, read from its own records rather than from anything you know. Use when: the person asks what the Bots have been up to, what has run or been refused, or for activity over a period. Do NOT use when: the question is about one conversation's content or something you can answer from your own tools; never describe activity from memory instead. You choose the report and the period; the figures are read for you and you will not see them.",
+    parameters: ActivityReportProps,
+    confirmation:
+      "The report is saved in this conversation. Its figures are read from this deployment when the person opens it; you were not given them.",
+    reads: (args) => {
+      const functionName =
+        typeof args.report === "string"
+          ? ACTIVITY_FUNCTION_FOR.get(args.report)
+          : undefined;
+      return functionName ? [functionName] : [];
+    },
+  },
+];

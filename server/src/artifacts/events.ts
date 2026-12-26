@@ -2,7 +2,8 @@ import type {
   ArtifactRuntimeError,
   ArtifactVisibility,
 } from "../db/schema/artifacts";
-import type { ArtifactCollectionRecord, ArtifactRecordRow } from "./store";
+import { createKeyedEventHub } from "../lib/event-hub";
+import type { ArtifactCollectionRecord, ArtifactRecordRow } from "./types";
 
 export const MAX_ARTIFACT_SUBSCRIBERS = 32;
 
@@ -97,44 +98,31 @@ export type ArtifactEventHub = {
 export function createArtifactEventHub(
   maxSubscribers = MAX_ARTIFACT_SUBSCRIBERS,
 ): ArtifactEventHub {
-  const subscribers = new Map<string, Set<ArtifactEventListener>>();
+  const hub = createKeyedEventHub<ArtifactEvent>({
+    maxSubscribersPerKey: maxSubscribers,
+  });
 
   return {
     subscribe(artifactId, listener) {
-      let bucket = subscribers.get(artifactId);
-      if (!bucket) {
-        bucket = new Set();
-        subscribers.set(artifactId, bucket);
-      }
-      if (bucket.size >= maxSubscribers) {
+      if (hub.subscriberCount(artifactId) >= maxSubscribers) {
         throw new ArtifactSubscriberLimitError(artifactId);
       }
-      bucket.add(listener);
-
-      return () => {
-        const current = subscribers.get(artifactId);
-        if (!current) return;
-        current.delete(listener);
-        if (current.size === 0) {
-          subscribers.delete(artifactId);
+      try {
+        return hub.subscribe(artifactId, listener);
+      } catch (error) {
+        if (error instanceof RangeError) {
+          throw new ArtifactSubscriberLimitError(artifactId);
         }
-      };
+        throw error;
+      }
     },
 
     publish(artifactId, event) {
-      const bucket = subscribers.get(artifactId);
-      if (!bucket || bucket.size === 0) return;
-      for (const listener of [...bucket]) {
-        try {
-          listener(event);
-        } catch {
-          // Isolate one failing subscriber from every other subscriber on the artifact.
-        }
-      }
+      hub.publish(artifactId, event);
     },
 
     subscriberCount(artifactId) {
-      return subscribers.get(artifactId)?.size ?? 0;
+      return hub.subscriberCount(artifactId);
     },
   };
 }
