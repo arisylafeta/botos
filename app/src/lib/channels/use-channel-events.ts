@@ -1,8 +1,4 @@
-import {
-  type Query,
-  type QueryClient,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { nudgeMoment } from "@/lib/notices";
@@ -11,20 +7,27 @@ import {
   noticeChannelEvent,
 } from "@/lib/notifications/reply-notice";
 import { apiSocketPath, socketUrl as buildSocketUrl } from "@/lib/socket-url";
-import { type BotTask, taskKeys } from "@/lib/tasks/queries";
-import type {
-  ChannelActivityEvent,
-  ChannelResyncEvent,
-  ChannelSocketMessage,
-} from "./event-types";
+import { taskKeys } from "@/lib/tasks/queries";
 import {
-  type AgentChannel,
-  type ChannelPage,
-  type ChannelSummary,
-  channelKeys,
-} from "./queries";
-import { type BotLine, botSaidOffTheList } from "./said-off-the-list";
+  applyChannelWork,
+  applyToRoster,
+  isResync,
+  parseChannelSocketMessage,
+  readTasksOfConversation,
+  refreshTaskCards,
+} from "./channel-event-patch";
+import { type AgentChannel, channelKeys } from "./queries";
 
+export {
+  applyChannelEvent,
+  applyChannelWork,
+  applyToRoster,
+  botLineOf,
+  isChannelSocketMessage,
+  isResync,
+  parseChannelSocketMessage,
+  refreshTaskCards,
+} from "./channel-event-patch";
 export type {
   ChannelActivityEvent,
   ChannelResyncEvent,
@@ -41,392 +44,6 @@ export type {
  * server's subscription to Postgres, which stays invisible here — so the server sends a resync when
  * it comes back, answered with the same refetch.
  */
-
-export function isResync(message: unknown): message is ChannelResyncEvent {
-  return (
-    typeof message === "object" &&
-    message !== null &&
-    (message as ChannelResyncEvent).resync === true
-  );
-}
-
-/**
- * Whether a parsed socket payload has the shape of anything this roster handles.
- *
- * The `try` around `JSON.parse` is not enough: `JSON.parse("null")` succeeds with
- * `null`, and `JSON.parse("5")` succeeds with `5`, and both used to reach `isResync`
- * — `null.resync` throwing a `TypeError` inside `onmessage` for the first, and a
- * spurious roster-wide refetch for the second when the channel id came back
- * `undefined`. Binary frames arrive as `Blob` rather than text and never parse.
- */
-export function isChannelSocketMessage(
-  value: unknown,
-): value is ChannelSocketMessage {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * Parse one socket frame into something the roster can act on, or `null` to drop it.
- *
- * Pure and exported so the drop rules are provable without a socket: unparseable
- * text, non-object JSON (`null`, numbers, strings, arrays) and activity events with
- * no string channel id are all ignored rather than crashing or refetching the roster.
- */
-export function parseChannelSocketMessage(
-  data: unknown,
-): ChannelSocketMessage | null {
-  if (typeof data !== "string") return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(data);
-  } catch {
-    return null;
-  }
-  if (!isChannelSocketMessage(parsed)) return null;
-  if (isResync(parsed)) return parsed;
-  if (typeof parsed.channelId !== "string") return null;
-  return parsed;
-}
-
-/** The infinite query's cache, which holds pages rather than one array. */
-type ChannelCache = { pages: ChannelPage[]; pageParams: unknown[] };
-
-/**
- * Apply one event to the cached pages.
- *
- * Pure, and exported, because the patching rules are the whole of what a socket event does to the
- * screen and they should be provable without a socket. Returns the cache it was given when nothing
- * changed, so React re-renders nothing, and `"unknown"` when the event names a channel no page
- * holds — which the caller answers with a refetch rather than a patch.
- */
-export function applyChannelEvent(
-  data: ChannelCache,
-  activity: ChannelActivityEvent,
-): ChannelCache | "unknown" {
-  const holdingPage = data.pages.findIndex((page) =>
-    page.channels.some((channel) => channel.id === activity.channelId),
-  );
-
-  // Must run before the patch below, which spreads the event onto the existing row — reaching that
-  // first would stamp `deleted: true` on the row instead of removing it. An unknown channel here is
-  // already gone from this cache, so there is nothing to patch or invalidate for, unlike the
-  // "unknown channel" case below for an ordinary event.
-  if (activity.deleted) {
-    if (holdingPage === -1) return data;
-    const page = data.pages[holdingPage] as ChannelPage;
-    const pages = data.pages.slice();
-    pages[holdingPage] = {
-      ...page,
-      channels: page.channels.filter(
-        (channel) => channel.id !== activity.channelId,
-      ),
-    };
-    return { ...data, pages };
-  }
-
-  // An unknown channel id means the roster is stale; refetch rather than patch.
-  if (holdingPage === -1) return "unknown";
-
-  const page = data.pages[holdingPage] as ChannelPage;
-  const index = page.channels.findIndex(
-    (channel) => channel.id === activity.channelId,
-  );
-  const previous = page.channels[index];
-  if (!previous) return data;
-
-  /* One field, and no re-sort: naming a conversation is not something anybody said in it. */
-  if (activity.summary !== undefined) {
-    if (previous.summary === activity.summary) return data;
-    const channels = page.channels.slice();
-    channels[index] = { ...previous, summary: activity.summary };
-    const pages = data.pages.slice();
-    pages[holdingPage] = { ...page, channels };
-    return { ...data, pages };
-  }
-
-  /*
-   * An opening patches the one field too, for the same reason. It can come from a person's message
-   * the server found stale as the last message, so the spread below would carry nulls onto the row.
-   */
-  if (activity.opening !== undefined) {
-    if (previous.opening === activity.opening) return data;
-    const channels = page.channels.slice();
-    channels[index] = { ...previous, opening: activity.opening };
-    const pages = data.pages.slice();
-    pages[holdingPage] = { ...page, channels };
-    return { ...data, pages };
-  }
-
-  /*
-   * A pin patches the one field it is about.
-   *
-   * The spread below would carry this event's null message onto the row and wipe the preview the
-   * roster renders. No re-sort either: a pin is not activity, and pinned rows are lifted at render
-   * time by `pinnedFirst`, not by the order they sit in here.
-   */
-  if (activity.pinned !== undefined) {
-    if (previous.pinned === activity.pinned) return data;
-    const channels = page.channels.slice();
-    channels[index] = { ...previous, pinned: activity.pinned };
-    const pages = data.pages.slice();
-    pages[holdingPage] = { ...page, channels };
-    return { ...data, pages };
-  }
-
-  /*
-   * A busy signal patches the one field it is about, and never re-sorts.
-   *
-   * The spread below would carry this event's null message onto the row and wipe the preview. Busy
-   * is also not activity — a channel does not jump to the top of the roster because a turn started
-   * in it — so the order is left exactly as it was.
-   */
-  if (activity.busy !== undefined || activity.work !== undefined) {
-    const busy = activity.busy ?? previous.busy;
-    const fresh = newerWork(previous, activity);
-    const work = fresh ? activity.work : previous.work;
-    if (
-      (previous.busy ?? false) === (busy ?? false) &&
-      sameWork(previous.work, work)
-    )
-      return data;
-    const channels = page.channels.slice();
-    channels[index] = {
-      ...previous,
-      ...(busy === undefined ? {} : { busy }),
-      ...(work === undefined ? {} : { work }),
-      ...(fresh && activity.workAt ? { workAt: activity.workAt } : {}),
-    };
-    const pages = data.pages.slice();
-    pages[holdingPage] = { ...page, channels };
-    return { ...data, pages };
-  }
-
-  // Preserve object identity for unchanged rows so memoized rows do not re-render.
-  const next = page.channels.slice();
-  // A preview the server wrote for the previous message must not outlive it.
-  next[index] = {
-    ...previous,
-    ...activity,
-    lastMessagePreview: activity.lastMessagePreview ?? activity.lastMessage,
-  };
-  next.sort(byRecency);
-
-  // An event that changes nothing visible, a duplicate, or a report the server ignored as stale,
-  // returns the original object, so React re-renders nothing at all.
-  if (next.every((channel, at) => channel === page.channels[at])) return data;
-
-  const pages = data.pages.slice();
-  pages[holdingPage] = { ...page, channels: next };
-  return { ...data, pages };
-}
-
-/**
- * The same list, entry for entry. Compared rather than replaced so an event that changes nothing
- * leaves the cache alone and the transcript does not re-render to draw the same rows.
- */
-function sameWork(
-  left: readonly ChannelWork[] | undefined,
-  right: readonly ChannelWork[] | undefined,
-): boolean {
-  const a = left ?? [];
-  const b = right ?? [];
-  return (
-    a.length === b.length &&
-    a.every(
-      (entry, at) =>
-        entry.key === b[at]?.key &&
-        entry.since === b[at]?.since &&
-        entry.botName === b[at]?.botName,
-    )
-  );
-}
-
-/**
- * Whether this event's work list should replace the one held.
- *
- * Only when it carries one, and was not read before the one already held. A list from a fetch has
- * no stamp and gives way to any event; an event without a stamp, from an older server, always
- * wins, as every event did before stamps.
- */
-function newerWork(
-  held: { workAt?: string },
-  activity: ChannelActivityEvent,
-): boolean {
-  if (activity.work === undefined) return false;
-  if (!held.workAt || !activity.workAt) return true;
-  return activity.workAt >= held.workAt;
-}
-
-/**
- * Apply one event's work list to the open conversation's own read.
- *
- * The conversation screen reads the channel by id rather than from the roster: the roster is paged,
- * and the conversation somebody has open need not be on a page they have loaded. So the list is
- * patched there too, and only there when the event carries one.
- */
-export function applyChannelWork(
-  channel: AgentChannel | undefined,
-  activity: ChannelActivityEvent,
-): AgentChannel | undefined {
-  if (!channel || !newerWork(channel, activity)) return channel;
-  if (sameWork(channel.work, activity.work)) return channel;
-  return {
-    ...channel,
-    work: activity.work,
-    ...(activity.workAt ? { workAt: activity.workAt } : {}),
-  };
-}
-
-/**
- * A conversation's work changed, so the tasks it handed out may have too: their cards read again.
- *
- * A card reads its task every few seconds while the task works or waits on the person, and leaves
- * it alone once it is done or couldn't finish. A task that carries on after that (the person replied
- * in its thread, or pressed Try again) would stay Done on its card until a reload. The server says a
- * conversation's work changed whenever one of its tasks changes state, with the list's stamp
- * (`workAt`), and every card on screen reads its task again then. Cards not on screen are only
- * marked stale, and read when they are next drawn.
- */
-export function refreshTaskCards(
-  queryClient: QueryClient,
-  activity: ChannelActivityEvent,
-): void {
-  if (!activity.workAt) return;
-  readTasksOfConversation(queryClient, activity.channelId);
-}
-
-/** Reads waiting on a read under way, to read once more when it lands. */
-const readAgainAfter = new WeakSet<Query>();
-
-/**
- * Read a query once more when the read under way lands, since that read may have begun before the
- * change being answered.
- *
- * The read under way is let finish rather than cancelled: cancelling and starting again under a
- * stream of events starves it (see `readTasksOfConversation`). However many changes arrive while it
- * runs, it is read once more, once.
- */
-function readAgainWhenLanded(queryClient: QueryClient, query: Query): void {
-  if (readAgainAfter.has(query)) return;
-  readAgainAfter.add(query);
-  const cache = queryClient.getQueryCache();
-  const stop = cache.subscribe((event) => {
-    if (event.query !== query || query.state.fetchStatus === "fetching") return;
-    stop();
-    readAgainAfter.delete(query);
-    void queryClient.invalidateQueries(
-      { queryKey: query.queryKey, exact: true },
-      { cancelRefetch: false },
-    );
-  });
-}
-
-/**
- * THE CARDS OF ONE CONVERSATION READ THEIR TASKS AGAIN, AND A READ UNDER WAY IS NEVER THROWN AWAY.
- *
- * Every card on screen used to read its task again on any conversation's work changing, and each
- * read cancelled the one before it. Found under load, five conversations working at once: the
- * person's events came every 100 to 300 ms, a task's read took longer than that, so each card's
- * read was cancelled and started again until the events paused. A card left open read Done for 12 s
- * after its task needed the person, with no Stop on it, and every page's reads kept the server busy
- * enough that Stop itself answered in seconds. Now only the cards of the conversation the event is
- * about read again (the one that asked for a task, or the task's own), and a read already under way
- * is let finish, then read once more, since it may have begun before the change.
- */
-function readTasksOfConversation(queryClient: QueryClient, channelId: string) {
-  const cache = queryClient.getQueryCache();
-  for (const query of cache.findAll({ queryKey: taskKeys.ones })) {
-    const card = query.state.data as BotTask | undefined;
-    // A task with no conversation that asked for it (a check-in's) is read on any change, as before.
-    if (
-      card?.originChannelId &&
-      card.originChannelId !== channelId &&
-      card.channelId !== channelId
-    )
-      continue;
-    if (query.state.fetchStatus === "fetching") {
-      readAgainWhenLanded(queryClient, query);
-      continue;
-    }
-    void queryClient.invalidateQueries(
-      { queryKey: query.queryKey, exact: true },
-      { cancelRefetch: false },
-    );
-  }
-}
-
-/**
- * The Bot's line an event carries, when that is all it is about: null for a person's line, and for
- * an event about a name, a pin, a deletion or what the conversation waits on, which say nothing new.
- */
-export function botLineOf(activity: ChannelActivityEvent): BotLine | null {
-  if (
-    activity.lastMessageAgentId === null ||
-    activity.lastMessageAt === null ||
-    activity.lastMessage === null ||
-    activity.summary !== undefined ||
-    activity.opening !== undefined ||
-    activity.pinned !== undefined ||
-    activity.deleted !== undefined ||
-    activity.busy !== undefined ||
-    activity.work !== undefined
-  )
-    return null;
-  return {
-    agentId: activity.lastMessageAgentId,
-    at: activity.lastMessageAt,
-    text: activity.lastMessage,
-  };
-}
-
-/**
- * Apply one event to the list, and say so where the list cannot.
- *
- * The list is paged, so the cache holds pages rather than one array. The channel is patched inside
- * whichever page holds it and that page is re-sorted. Sorting across pages is deliberately not
- * attempted: a channel that has just become the most recent belongs at the top of page one, and
- * moving a row between pages would fight the cursors the next fetch uses. The page it is on stays
- * correct, and the next refetch puts it in order.
- *
- * A conversation no page holds is refetched for, and when the event is a Bot's line the conversation
- * itself is told (`said-off-the-list.ts`): a task's thread is never on a page, and is read through
- * this alone.
- *
- * A patch made while the list is being read is read for again once that read lands. The read may
- * have begun before the change, and landing after the patch it would put the old row back. Found
- * with a subagent and its parent named in the same pass, the subagent first: its conversation was
- * not on the list, so the list was read again; the parent's name patched its row while that read
- * was on its way, and the read put back the row with no name. Nothing read the list again, so the
- * sidebar called the parent by its first message until a reload.
- */
-export function applyToRoster(
-  queryClient: QueryClient,
-  activity: ChannelActivityEvent,
-): void {
-  let listed = true;
-  queryClient.setQueryData(
-    channelKeys.list(),
-    (data: ChannelCache | undefined) => {
-      if (!data) return data;
-      const patched = applyChannelEvent(data, activity);
-      if (patched !== "unknown") return patched;
-      listed = false;
-      return data;
-    },
-  );
-  if (listed) {
-    const list = queryClient
-      .getQueryCache()
-      .find({ queryKey: channelKeys.list(), exact: true });
-    if (list?.state.fetchStatus === "fetching")
-      readAgainWhenLanded(queryClient, list);
-    return;
-  }
-  // An unknown channel id means the roster is stale; refetch rather than patch.
-  void queryClient.invalidateQueries({ queryKey: channelKeys.list() });
-  const line = botLineOf(activity);
-  if (line) botSaidOffTheList(activity.channelId, line);
-}
 
 const FIRST_RETRY_MS = 500;
 const MAX_RETRY_MS = 30_000;
@@ -538,9 +155,7 @@ export function useChannelEvents() {
 
         /*
          * A turn ended, or a Bot said something: a routine's run or a long task may just have
-         * finished, which is a win a nudge may follow. The preferences are read again a moment
-         * later, once the server has written the run's outcome (`lib/notices.ts`). Nothing is read
-         * where no nudge could come of it.
+         * finished, which is a win a nudge may follow.
          */
         if (activity.busy === false || isBotReply(activity))
           nudgeMoment(queryClient, { afterMs: 1500 });
@@ -555,8 +170,7 @@ export function useChannelEvents() {
 
         /*
          * What a conversation waits on moved with no turn starting or ending: a task it started
-         * reported back, or the person told one something in its thread. Its task cards read
-         * their tasks again, so a card open here says so at once, not on its next slow read.
+         * reported back, or the person told one something in its thread.
          */
         if (activity.work !== undefined && activity.busy === undefined) {
           readTasksOfConversation(queryClient, activity.channelId);
@@ -572,14 +186,6 @@ export function useChannelEvents() {
 
         /*
          * A tab looking at the channel somebody just deleted in another tab.
-         *
-         * The tab that issued the delete moves itself once the request returns. Every other tab only
-         * ever hears about it here, and dropping the row without moving leaves that tab on a route
-         * whose channel no longer resolves: an error, or an empty conversation, depending on which
-         * query answers first.
-         *
-         * Read off the router at event time rather than through `useParams`, so the effect does not
-         * have to be torn down and reconnected on every navigation just to keep this value fresh.
          */
         if (activity.deleted) {
           const { pathname } = router.state.location;
@@ -610,17 +216,4 @@ export function useChannelEvents() {
       socket?.close();
     };
   }, [queryClient, router]);
-}
-
-/**
- * Most recent first, where starting a conversation counts as activity.
- *
- * Deliberately the same rule the roster query uses, `coalesce(last_message_at, created_at) desc` in
- * channels/routes.ts. If these two disagree the list reorders itself the moment an event arrives,
- * which looks like rows jumping for no reason.
- */
-function byRecency(left: ChannelSummary, right: ChannelSummary) {
-  const at = (channel: ChannelSummary) =>
-    channel.lastMessageAt ?? channel.createdAt;
-  return at(right).localeCompare(at(left));
 }
