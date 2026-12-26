@@ -2,7 +2,7 @@ import type {
   Recognition,
   RecognitionConstructor,
   RecognitionResultEvent,
-} from "@/lib/browser/narration";
+} from "@/lib/speech-types";
 import type { ShellIpc } from "./shell";
 
 /*
@@ -173,7 +173,7 @@ export function desktopRecognition(shell: ShellIpc): RecognitionConstructor {
     }
   }
 
-  const recognition = DesktopRecognition as unknown as RecognitionConstructor;
+  const recognition: RecognitionConstructor = DesktopRecognition;
   recognitions.set(shell, recognition);
   return recognition;
 }

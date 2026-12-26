@@ -51,6 +51,11 @@ export type AgentChannel = {
    * that does not send it yet, which falls back to `summary`, then the Bots' names.
    */
   title?: string | null;
+  /**
+   * Whether this is a task's own conversation, which holds one piece of work started from a
+   * check-in. Absent from a server that predates tasks, which reads as not one.
+   */
+  task?: boolean;
 };
 
 /**
@@ -121,11 +126,6 @@ export type ChannelSummary = AgentChannel & {
    * hop, a relay — sets it, which is how the roster shows work the browser never streamed.
    */
   busy?: boolean;
-  /**
-   * Whether this is a task's own conversation, which holds one piece of work started from a
-   * check-in. Absent from a server that predates tasks, which reads as not one.
-   */
-  task?: boolean;
 };
 
 export const channelKeys = {

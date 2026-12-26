@@ -27,8 +27,10 @@ import { idempotencyKey, organizationId } from "@/lib/api/request";
 import { ClientError } from "@/lib/client";
 import { desktopShell } from "@/lib/desktop/shell";
 import { confirmOnReturn } from "./confirm-on-return";
-import { pluginKeys } from "./queries";
 import type { SharedUseApproval } from "./shared-use";
+import { type BrokerField, pluginKeys } from "./types";
+
+export type { BrokerField } from "./types";
 
 /**
  * Writes against what a deployment has installed: MCP servers, skills, and which Bots carry them.
@@ -547,22 +549,6 @@ export function disconnectBrokeredAccountMutationOptions(
         : invalidatePlugins(queryClient),
   });
 }
-
-/**
- * One value Composio wants from the person connecting, as Composio itself describes it.
- *
- * Declared here rather than guessed at a form: the vendor publishes the list per app, `secret` says
- * which one to mask, and `help` is written for the person filling it in. `name` goes back on the
- * wire verbatim and is never shown.
- */
-export type BrokerField = {
-  name: string;
-  label: string;
-  help: string;
-  required: boolean;
-  secret: boolean;
-  default?: string;
-};
 
 /**
  * Ask what an app wants typed in, for the apps nobody consents to.
