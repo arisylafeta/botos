@@ -1,4 +1,4 @@
-import { repeatAfterEach, type Repeating } from "../work/loop";
+import { type Repeating, repeatAfterEach } from "../work/loop";
 import type { WorkQueue } from "../work/queue";
 import type { RoutineStore } from "./store";
 import {

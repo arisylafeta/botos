@@ -1,137 +1,51 @@
 import {
+  buildHttpAsyncAuthHeaders,
+  getHttpAsyncBaseUrl,
+  getHttpAsyncRemoteCfg,
+  httpAsyncCapabilitiesFor,
+  sendHttpAsyncAction,
+  watchHttpAsyncRun,
+} from "./http-async/transport";
+import {
   joinHttpAsyncEndpointUrl,
-  mapHttpAsyncStatus,
   normalizeHttpAsyncWebhook,
   renderTemplateValue,
 } from "./http-async-normalizer";
 import {
   AbortControllerRegistry,
-  buildRemoteHeaders,
   readHttpErrorBody,
-  sleepWithAbort,
 } from "./shared/http-utils";
-import { getByPath, isRecord } from "./shared/json-utils";
-import { bindAbortSignal } from "./shared/process-utils";
-import { readSseStream, readStrictLfLines } from "./shared/stream-utils";
+import { errorMessage, getByPath, isRecord } from "./shared/json-utils";
 import type {
   BackgroundAgentDriver,
   BgAgentEvent,
-  DriverCapabilities,
   DriverConnectionContext,
   DriverProbeResult,
-  DriverRemoteConfig,
   DriverRunHandle,
   DriverStartInput,
   PermissionReply,
 } from "./types";
 
+export type {
+  HttpAsyncEndpointsConfig,
+  HttpAsyncRemoteConfig,
+} from "./http-async/transport";
 export { getByPath, normalizeHttpAsyncWebhook };
-
-export interface HttpAsyncEndpointsConfig {
-  health?: { method: "GET" | "POST"; path: string };
-  createRun?: {
-    method: "POST" | "PUT" | "PATCH";
-    path: string;
-    bodyTemplate?: Record<string, unknown>;
-    runIdPath?: string;
-    sessionIdPath?: string;
-  };
-  getRun?: {
-    method: "GET" | "POST";
-    path: string;
-    statusPath?: string;
-    statusMap?: Record<string, string>;
-    summaryPath?: string;
-    outputPath?: string;
-    prUrlPath?: string;
-    errorPath?: string;
-  };
-  streamEvents?: {
-    path: string;
-    format?: "sse" | "ndjson";
-  };
-  steerRun?: {
-    method: "POST" | "PUT" | "PATCH";
-    path: string;
-    bodyTemplate?: Record<string, unknown>;
-  };
-  respondInput?: {
-    method: "POST" | "PUT" | "PATCH";
-    path: string;
-    bodyTemplate?: Record<string, unknown>;
-  };
-  resolvePermission?: {
-    method: "POST" | "PUT" | "PATCH";
-    path: string;
-    bodyTemplate?: Record<string, unknown>;
-  };
-  cancelRun?: {
-    method: "POST" | "PUT" | "PATCH" | "DELETE";
-    path: string;
-  };
-}
-
-export interface HttpAsyncRemoteConfig extends DriverRemoteConfig {
-  endpoints?: HttpAsyncEndpointsConfig;
-  pollIntervalMs?: number;
-  authHeaderName?: string;
-  authPrefix?: string;
-  config?: Record<string, unknown>;
-}
-
-function buildAuthHeaders(
-  ctx: DriverConnectionContext,
-  remoteCfg: HttpAsyncRemoteConfig,
-  extra: Record<string, string> = {},
-): Record<string, string> {
-  return buildRemoteHeaders({
-    customHeaders: ctx.remoteConfig?.customHeaders,
-    bearerToken: ctx.secrets?.outboundToken,
-    authHeaderName: remoteCfg.authHeaderName ?? "Authorization",
-    authPrefix: remoteCfg.authPrefix ?? "Bearer ",
-    extra,
-  });
-}
-
-function capabilitiesFor(remoteCfg: HttpAsyncRemoteConfig): DriverCapabilities {
-  return {
-    streaming: Boolean(remoteCfg.endpoints?.streamEvents),
-    nativeMidTurnSteer: Boolean(remoteCfg.endpoints?.steerRun ?? true),
-    sessionResume: true,
-    sessionFork: false,
-    gitWorktree: false,
-    interactivePermissions: Boolean(remoteCfg.endpoints?.resolvePermission),
-    structuredDiffs: false,
-    mcpInjection: false,
-    httpPushHooks: false,
-    pushWebhooks: true,
-    costTelemetry: "none",
-    resumableWatchCursor: Boolean(remoteCfg.endpoints?.streamEvents),
-  };
-}
 
 export class HttpAsyncDriver implements BackgroundAgentDriver {
   readonly id = "http_async" as const;
   private readonly activeControllers = new AbortControllerRegistry();
 
-  private getBaseUrl(ctx: DriverConnectionContext): string {
-    if (!ctx.endpointUrl) {
-      throw new Error(
-        `http_async driver requires ctx.endpointUrl for "${ctx.connectionId}".`,
-      );
-    }
-    return ctx.endpointUrl;
-  }
-
-  private getRemoteCfg(ctx: DriverConnectionContext): HttpAsyncRemoteConfig {
-    return (ctx.remoteConfig ?? {}) as HttpAsyncRemoteConfig;
-  }
-
   async probe(ctx: DriverConnectionContext): Promise<DriverProbeResult> {
-    const remoteCfg = this.getRemoteCfg(ctx);
-    const capabilities = capabilitiesFor(remoteCfg);
+    const remoteCfg = getHttpAsyncRemoteCfg(ctx);
+    const capabilities = httpAsyncCapabilitiesFor(remoteCfg);
+    const fail = (
+      status: DriverProbeResult["status"],
+      error: string,
+    ): DriverProbeResult => ({ ok: false, status, capabilities, error });
+
     try {
-      const baseUrl = this.getBaseUrl(ctx);
+      const baseUrl = getHttpAsyncBaseUrl(ctx);
       const fetchFn = ctx.fetchFn ?? fetch;
       const health = remoteCfg.endpoints?.health ?? {
         method: "GET" as const,
@@ -142,26 +56,14 @@ export class HttpAsyncDriver implements BackgroundAgentDriver {
       });
       const res = await fetchFn(url, {
         method: health.method,
-        headers: buildAuthHeaders(ctx, remoteCfg, {
+        headers: buildHttpAsyncAuthHeaders(ctx, remoteCfg, {
           Accept: "application/json",
         }),
       });
       if (res.status === 401 || res.status === 403) {
-        return {
-          ok: false,
-          status: "needs_auth",
-          capabilities,
-          error: `Health probe rejected (${res.status})`,
-        };
+        return fail("needs_auth", `Health probe rejected (${res.status})`);
       }
-      if (!res.ok) {
-        return {
-          ok: false,
-          status: "offline",
-          capabilities,
-          error: `Health probe HTTP ${res.status}`,
-        };
-      }
+      if (!res.ok) return fail("offline", `Health probe HTTP ${res.status}`);
       let version: string | undefined;
       if ((res.headers.get("content-type") ?? "").includes("json")) {
         const raw: unknown = await res.json().catch(() => ({}));
@@ -176,12 +78,7 @@ export class HttpAsyncDriver implements BackgroundAgentDriver {
         capabilities,
       };
     } catch (error) {
-      return {
-        ok: false,
-        status: "offline",
-        capabilities,
-        error: error instanceof Error ? error.message : String(error),
-      };
+      return fail("offline", errorMessage(error));
     }
   }
 
@@ -190,10 +87,9 @@ export class HttpAsyncDriver implements BackgroundAgentDriver {
     input: DriverStartInput,
     onEvent: (e: BgAgentEvent) => void,
   ): Promise<DriverRunHandle> {
-    const baseUrl = this.getBaseUrl(ctx);
-    const remoteCfg = this.getRemoteCfg(ctx);
+    const baseUrl = getHttpAsyncBaseUrl(ctx);
+    const remoteCfg = getHttpAsyncRemoteCfg(ctx);
     const fetchFn = ctx.fetchFn ?? fetch;
-
     const createSpec = remoteCfg.endpoints?.createRun ?? {
       method: "POST" as const,
       path: "/runs",
@@ -239,7 +135,7 @@ export class HttpAsyncDriver implements BackgroundAgentDriver {
     const url = joinHttpAsyncEndpointUrl(baseUrl, createSpec.path, vars);
     const res = await fetchFn(url, {
       method: createSpec.method,
-      headers: buildAuthHeaders(ctx, remoteCfg, {
+      headers: buildHttpAsyncAuthHeaders(ctx, remoteCfg, {
         "Content-Type": "application/json",
         Accept: "application/json",
         "Idempotency-Key": input.idempotencyKey,
@@ -257,25 +153,24 @@ export class HttpAsyncDriver implements BackgroundAgentDriver {
 
     const rawData: unknown = await res.json().catch(() => ({}));
     const data = isRecord(rawData) ? rawData : {};
-    const extractedRunId =
+    const externalRunId = String(
       (createSpec.runIdPath
         ? getByPath(data, createSpec.runIdPath)
         : undefined) ??
-      data.id ??
-      data.runId ??
-      data.run_id ??
-      input.runId;
-    const externalRunId = String(extractedRunId);
-
-    const extractedSessionId =
+        data.id ??
+        data.runId ??
+        data.run_id ??
+        input.runId,
+    );
+    const externalSessionId = String(
       (createSpec.sessionIdPath
         ? getByPath(data, createSpec.sessionIdPath)
         : undefined) ??
-      data.sessionId ??
-      data.session_id ??
-      input.externalSessionId ??
-      input.sessionId;
-    const externalSessionId = String(extractedSessionId);
+        data.sessionId ??
+        data.session_id ??
+        input.externalSessionId ??
+        input.sessionId,
+    );
 
     const ts = Date.now();
     onEvent({
@@ -285,11 +180,7 @@ export class HttpAsyncDriver implements BackgroundAgentDriver {
       ...(input.model ? { model: input.model } : {}),
       ts,
     });
-    onEvent({
-      type: "status",
-      status: "running",
-      ts,
-    });
+    onEvent({ type: "status", status: "running", ts });
 
     const hasStream = Boolean(remoteCfg.endpoints?.streamEvents);
     const hasWebhook = Boolean(input.callbacks.webhookUrl?.trim());
@@ -316,187 +207,7 @@ export class HttpAsyncDriver implements BackgroundAgentDriver {
     onEvent: (e: BgAgentEvent) => void,
     signal: AbortSignal,
   ): Promise<void> {
-    const baseUrl = this.getBaseUrl(ctx);
-    const remoteCfg = this.getRemoteCfg(ctx);
-    const fetchFn = ctx.fetchFn ?? fetch;
-
-    const controller = new AbortController();
-    const tracked = this.activeControllers.track(
-      ctx.connectionId,
-      controller,
-      ref.externalRunId,
-    );
-    const cleanupAbort = bindAbortSignal(signal, () => controller.abort());
-
-    try {
-      const vars = {
-        runId: ref.externalRunId,
-        externalRunId: ref.externalRunId,
-        sessionId: ref.externalSessionId,
-        externalSessionId: ref.externalSessionId,
-        config: remoteCfg.config ?? {},
-      };
-
-      const streamSpec = remoteCfg.endpoints?.streamEvents;
-      if (streamSpec) {
-        const url = joinHttpAsyncEndpointUrl(baseUrl, streamSpec.path, vars);
-        const headers = buildAuthHeaders(ctx, remoteCfg, {
-          Accept:
-            streamSpec.format === "ndjson"
-              ? "application/x-ndjson, application/json"
-              : "text/event-stream",
-          ...(ref.cursor ? { "Last-Event-ID": ref.cursor } : {}),
-        });
-        const res = await fetchFn(url, {
-          method: "GET",
-          headers,
-          signal: controller.signal,
-        });
-        if (!res.ok || !res.body) {
-          throw new Error(`http_async streamEvents HTTP ${res.status}`);
-        }
-        if (streamSpec.format === "ndjson") {
-          await readStrictLfLines(
-            res.body,
-            (line) => {
-              const trimmed = line.trim();
-              if (!trimmed) return;
-              try {
-                const parsed: unknown = JSON.parse(trimmed);
-                for (const ev of normalizeHttpAsyncWebhook(
-                  parsed,
-                  remoteCfg.endpoints?.getRun?.statusMap,
-                )) {
-                  onEvent(ev);
-                }
-              } catch {
-                // Ignore malformed stream line
-              }
-            },
-            { signal: controller.signal },
-          );
-          return;
-        }
-
-        await readSseStream(
-          res.body,
-          (frame) => {
-            if (frame.id) {
-              onEvent({ type: "cursor", cursor: frame.id, ts: Date.now() });
-            }
-            if (!frame.data.trim()) return;
-            try {
-              const parsed: unknown = JSON.parse(frame.data);
-              for (const ev of normalizeHttpAsyncWebhook(
-                parsed,
-                remoteCfg.endpoints?.getRun?.statusMap,
-              )) {
-                onEvent(ev);
-              }
-            } catch {
-              // Ignore non-JSON heartbeat/comment frames
-            }
-          },
-          controller.signal,
-        );
-        return;
-      }
-
-      // Polling fallback via getRun endpoint.
-      const getSpec = remoteCfg.endpoints?.getRun ?? {
-        method: "GET" as const,
-        path: "/runs/{{runId}}",
-        statusPath: "status",
-        summaryPath: "summary",
-        prUrlPath: "prUrl",
-        errorPath: "error",
-      };
-      const pollUrl = joinHttpAsyncEndpointUrl(baseUrl, getSpec.path, vars);
-      const pollIntervalMs = remoteCfg.pollIntervalMs ?? 2_000;
-
-      while (!controller.signal.aborted) {
-        const res = await fetchFn(pollUrl, {
-          method: getSpec.method,
-          headers: buildAuthHeaders(ctx, remoteCfg, {
-            Accept: "application/json",
-          }),
-          signal: controller.signal,
-        });
-        if (!res.ok) {
-          throw new Error(`http_async getRun HTTP ${res.status}`);
-        }
-        const raw: unknown = await res.json();
-        const data = isRecord(raw) ? raw : {};
-        const rawStatus = getSpec.statusPath
-          ? getByPath(data, getSpec.statusPath)
-          : data.status;
-        const mapped = mapHttpAsyncStatus(rawStatus, getSpec.statusMap);
-        const summary = getSpec.summaryPath
-          ? getByPath(data, getSpec.summaryPath)
-          : getSpec.outputPath
-            ? getByPath(data, getSpec.outputPath)
-            : (data.summary ?? data.output);
-        const prUrl = getSpec.prUrlPath
-          ? getByPath(data, getSpec.prUrlPath)
-          : data.prUrl;
-        const errVal = getSpec.errorPath
-          ? getByPath(data, getSpec.errorPath)
-          : data.error;
-
-        const ts = Date.now();
-        if (typeof prUrl === "string" && prUrl) {
-          onEvent({
-            type: "artifact",
-            kind: "pr",
-            title: "Pull Request",
-            uri: prUrl,
-            ts,
-          });
-        }
-        if (mapped === "completed") {
-          onEvent({
-            type: "run.terminal",
-            outcome: "completed",
-            ...(typeof summary === "string" ? { summary } : {}),
-            ts,
-          });
-          return;
-        }
-        if (mapped === "failed") {
-          onEvent({
-            type: "run.terminal",
-            outcome: "failed",
-            error:
-              typeof errVal === "string"
-                ? errVal
-                : "Remote HTTP async run failed",
-            ts,
-          });
-          return;
-        }
-        if (mapped === "cancelled") {
-          onEvent({
-            type: "run.terminal",
-            outcome: "cancelled",
-            ts,
-          });
-          return;
-        }
-        if (mapped) {
-          onEvent({
-            type: "status",
-            status: mapped,
-            ...(typeof summary === "string" ? { label: summary } : {}),
-            ts,
-          });
-        }
-
-        await sleepWithAbort(pollIntervalMs, controller.signal);
-      }
-    } finally {
-      cleanupAbort();
-      tracked.untrack();
-    }
+    return watchHttpAsyncRun(ctx, ref, onEvent, signal, this.activeControllers);
   }
 
   async steerRun(
@@ -505,39 +216,23 @@ export class HttpAsyncDriver implements BackgroundAgentDriver {
     instruction: string,
     mode: "auto" | "steer" | "follow_up" = "auto",
   ): Promise<void> {
-    const baseUrl = this.getBaseUrl(ctx);
-    const remoteCfg = this.getRemoteCfg(ctx);
-    const fetchFn = ctx.fetchFn ?? fetch;
-    const spec = remoteCfg.endpoints?.steerRun ?? {
-      method: "POST" as const,
-      path: "/runs/{{runId}}/steer",
-    };
-
-    const vars = {
-      runId: ref.externalRunId,
-      externalRunId: ref.externalRunId,
-      sessionId: ref.externalSessionId,
-      externalSessionId: ref.externalSessionId,
-      prompt: instruction,
-      instruction,
-      mode,
-      config: remoteCfg.config ?? {},
-    };
-    const url = joinHttpAsyncEndpointUrl(baseUrl, spec.path, vars);
-    const body = spec.bodyTemplate
-      ? renderTemplateValue(spec.bodyTemplate, vars)
-      : { instruction, mode };
-
-    const res = await fetchFn(url, {
-      method: spec.method,
-      headers: buildAuthHeaders(ctx, remoteCfg, {
-        "Content-Type": "application/json",
-      }),
-      body: JSON.stringify(body),
+    await sendHttpAsyncAction(ctx, {
+      opName: "steerRun",
+      spec: getHttpAsyncRemoteCfg(ctx).endpoints?.steerRun ?? {
+        method: "POST",
+        path: "/runs/{{runId}}/steer",
+      },
+      vars: {
+        runId: ref.externalRunId,
+        externalRunId: ref.externalRunId,
+        sessionId: ref.externalSessionId,
+        externalSessionId: ref.externalSessionId,
+        prompt: instruction,
+        instruction,
+        mode,
+      },
+      defaultBody: { instruction, mode },
     });
-    if (!res.ok) {
-      throw new Error(`http_async steerRun HTTP ${res.status}`);
-    }
   }
 
   async respondInput(
@@ -546,34 +241,20 @@ export class HttpAsyncDriver implements BackgroundAgentDriver {
     requestId: string,
     answer: string,
   ): Promise<void> {
-    const baseUrl = this.getBaseUrl(ctx);
-    const remoteCfg = this.getRemoteCfg(ctx);
-    const fetchFn = ctx.fetchFn ?? fetch;
-    const spec = remoteCfg.endpoints?.respondInput ?? {
-      method: "POST" as const,
-      path: "/runs/{{runId}}/input",
-    };
-    const vars = {
-      runId: ref.externalRunId,
-      sessionId: ref.externalSessionId,
-      requestId,
-      answer,
-      config: remoteCfg.config ?? {},
-    };
-    const url = joinHttpAsyncEndpointUrl(baseUrl, spec.path, vars);
-    const body = spec.bodyTemplate
-      ? renderTemplateValue(spec.bodyTemplate, vars)
-      : { requestId, answer };
-    const res = await fetchFn(url, {
-      method: spec.method,
-      headers: buildAuthHeaders(ctx, remoteCfg, {
-        "Content-Type": "application/json",
-      }),
-      body: JSON.stringify(body),
+    await sendHttpAsyncAction(ctx, {
+      opName: "respondInput",
+      spec: getHttpAsyncRemoteCfg(ctx).endpoints?.respondInput ?? {
+        method: "POST",
+        path: "/runs/{{runId}}/input",
+      },
+      vars: {
+        runId: ref.externalRunId,
+        sessionId: ref.externalSessionId,
+        requestId,
+        answer,
+      },
+      defaultBody: { requestId, answer },
     });
-    if (!res.ok) {
-      throw new Error(`http_async respondInput HTTP ${res.status}`);
-    }
   }
 
   async resolvePermission(
@@ -582,66 +263,45 @@ export class HttpAsyncDriver implements BackgroundAgentDriver {
     requestId: string,
     reply: PermissionReply,
   ): Promise<void> {
-    const baseUrl = this.getBaseUrl(ctx);
-    const remoteCfg = this.getRemoteCfg(ctx);
-    const fetchFn = ctx.fetchFn ?? fetch;
-    const spec = remoteCfg.endpoints?.resolvePermission ?? {
-      method: "POST" as const,
-      path: "/runs/{{runId}}/permission",
-    };
-    const vars = {
-      runId: ref.externalRunId,
-      sessionId: ref.externalSessionId,
-      requestId,
-      decision: reply.decision,
-      note: reply.note ?? "",
-      config: remoteCfg.config ?? {},
-    };
-    const url = joinHttpAsyncEndpointUrl(baseUrl, spec.path, vars);
-    const body = spec.bodyTemplate
-      ? renderTemplateValue(spec.bodyTemplate, vars)
-      : {
-          requestId,
-          decision: reply.decision,
-          ...(reply.optionId ? { optionId: reply.optionId } : {}),
-          ...(reply.note ? { note: reply.note } : {}),
-        };
-    const res = await fetchFn(url, {
-      method: spec.method,
-      headers: buildAuthHeaders(ctx, remoteCfg, {
-        "Content-Type": "application/json",
-      }),
-      body: JSON.stringify(body),
+    await sendHttpAsyncAction(ctx, {
+      opName: "resolvePermission",
+      spec: getHttpAsyncRemoteCfg(ctx).endpoints?.resolvePermission ?? {
+        method: "POST",
+        path: "/runs/{{runId}}/permission",
+      },
+      vars: {
+        runId: ref.externalRunId,
+        sessionId: ref.externalSessionId,
+        requestId,
+        decision: reply.decision,
+        note: reply.note ?? "",
+      },
+      defaultBody: {
+        requestId,
+        decision: reply.decision,
+        ...(reply.optionId ? { optionId: reply.optionId } : {}),
+        ...(reply.note ? { note: reply.note } : {}),
+      },
     });
-    if (!res.ok) {
-      throw new Error(`http_async resolvePermission HTTP ${res.status}`);
-    }
   }
 
   async cancelRun(
     ctx: DriverConnectionContext,
     ref: { externalSessionId: string; externalRunId: string },
   ): Promise<void> {
-    const baseUrl = this.getBaseUrl(ctx);
-    const remoteCfg = this.getRemoteCfg(ctx);
-    const fetchFn = ctx.fetchFn ?? fetch;
-    const spec = remoteCfg.endpoints?.cancelRun ?? {
-      method: "POST" as const,
-      path: "/runs/{{runId}}/cancel",
-    };
-    const url = joinHttpAsyncEndpointUrl(baseUrl, spec.path, {
-      runId: ref.externalRunId,
-      externalRunId: ref.externalRunId,
-      sessionId: ref.externalSessionId,
-      config: remoteCfg.config ?? {},
+    await sendHttpAsyncAction(ctx, {
+      opName: "cancelRun",
+      spec: getHttpAsyncRemoteCfg(ctx).endpoints?.cancelRun ?? {
+        method: "POST",
+        path: "/runs/{{runId}}/cancel",
+      },
+      vars: {
+        runId: ref.externalRunId,
+        externalRunId: ref.externalRunId,
+        sessionId: ref.externalSessionId,
+      },
+      allowNotFound: true,
     });
-    const res = await fetchFn(url, {
-      method: spec.method,
-      headers: buildAuthHeaders(ctx, remoteCfg),
-    });
-    if (!res.ok && res.status !== 404) {
-      throw new Error(`http_async cancelRun HTTP ${res.status}`);
-    }
   }
 
   async ingestWebhook(

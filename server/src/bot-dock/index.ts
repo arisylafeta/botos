@@ -1,4 +1,8 @@
 export {
+  createGoalBarrierPort,
+  type GoalBarrierPort,
+} from "./barrier-port";
+export {
   createGoalContinuationService,
   type GoalContinuationServiceDeps,
 } from "./goal-continuation";

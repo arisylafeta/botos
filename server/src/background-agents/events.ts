@@ -3,6 +3,7 @@ import type {
   RunStatus,
   SessionStatus,
 } from "@openbot/shared/background-agents";
+import { createKeyedEventHub } from "../lib/event-hub";
 
 export const MAX_BG_STREAM_SUBSCRIBERS = 32;
 
@@ -103,7 +104,11 @@ export type BgStreamBus = {
 export function createBgStreamBus(
   maxSubscribers = MAX_BG_STREAM_SUBSCRIBERS,
 ): BgStreamBus {
-  const subscribers = new Map<string, Set<BgStreamListener>>();
+  const makeHub = () =>
+    createKeyedEventHub<BgStreamEvent>({
+      maxSubscribersPerKey: maxSubscribers,
+    });
+  let hub = makeHub();
   const pendingProgress = new Map<
     string,
     {
@@ -114,36 +119,22 @@ export function createBgStreamBus(
   >();
 
   const publish = (ownerUserId: string, event: BgStreamEvent) => {
-    const bucket = subscribers.get(ownerUserId);
-    if (!bucket || bucket.size === 0) return;
-    for (const listener of [...bucket]) {
-      try {
-        listener(event);
-      } catch {
-        // Isolate one failing subscriber from every other subscriber for this owner.
-      }
-    }
+    hub.publish(ownerUserId, event);
   };
 
   return {
     subscribe(ownerUserId, listener) {
-      let bucket = subscribers.get(ownerUserId);
-      if (!bucket) {
-        bucket = new Set();
-        subscribers.set(ownerUserId, bucket);
-      }
-      if (bucket.size >= maxSubscribers) {
+      if (hub.subscriberCount(ownerUserId) >= maxSubscribers) {
         throw new BgStreamSubscriberLimitError(ownerUserId);
       }
-      bucket.add(listener);
-      return () => {
-        const current = subscribers.get(ownerUserId);
-        if (!current) return;
-        current.delete(listener);
-        if (current.size === 0) {
-          subscribers.delete(ownerUserId);
+      try {
+        return hub.subscribe(ownerUserId, listener);
+      } catch (err) {
+        if (err instanceof RangeError) {
+          throw new BgStreamSubscriberLimitError(ownerUserId);
         }
-      };
+        throw err;
+      }
     },
 
     publish,
@@ -166,7 +157,7 @@ export function createBgStreamBus(
     },
 
     subscriberCount(ownerUserId) {
-      return subscribers.get(ownerUserId)?.size ?? 0;
+      return hub.subscriberCount(ownerUserId);
     },
 
     dispose() {
@@ -174,7 +165,7 @@ export function createBgStreamBus(
         clearTimeout(entry.timer);
       }
       pendingProgress.clear();
-      subscribers.clear();
+      hub = makeHub();
     },
   };
 }

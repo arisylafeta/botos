@@ -1,98 +1,66 @@
 /**
- * Proactive check-ins: a Bot looking through its owner's connected apps in the background, quietly,
- * and reaching out only when something needs them.
- *
- * NOT A NEW ORCHESTRATOR. Due settings are offered to the existing work queue and each check-in is
- * an ordinary headless AG-UI turn through the same turn runner routines use, so governance, audit and
- * Automatic Learning apply unchanged. The restriction is the initiator (see `restriction.ts`), which
- * the turn runner's `buildAgentFor` narrows on; this module adds three tools of its own and nothing
- * that can write outside OpenBot.
- *
- * A CHECK-IN IS USUALLY SILENT. It reads only what is new (`window.ts`) in a thread of its own, and
- * most end with nothing raised: one ledger row, no message, no second turn. Before any of that, the
- * gates that would make it pointless are read without the model: the person turned check-ins off,
- * paused the Bot, an admin turned them off, the Bot used its day's runs, the conversation is gone,
- * or the Bot can read nothing the person connected with their own account (`scope.ts`). Each writes
- * a `skipped` row saying which.
- *
- * WHAT IT RAISES IS AN ITEM, NOT A MESSAGE. An item needs a source the check-in actually read, and
- * is refused if it repeats something open, something the person already has a task for, or something
- * they hid in the last thirty days, from any of their Bots: the same request is raised once for the
- * person, whichever Bot finds it first. Open items stay until the person starts or hides one, or a
- * later check-in clears it as no longer needed. They reach the person through the ping (`ping.ts`):
- * at most one an hour per person, every Bot's waiting items folded into it, and in the app at once.
- *
- * STARTED WORK IS A TASK, in a conversation of its own (`tasks/*`). This engine marks the item
- * started and hands it over; it runs no task turns of its own.
+ * Proactive check-in engine: gates, queues, and executes read-only background check-ins via the
+ * shared automation runner, then hands raised items to hourly pings and started items to tasks.
  */
-
 import type { HeadlessTool } from "@openbot/toolkit/headless-tools";
-import { EmptyTurnError, type TurnRunner } from "@openbot/toolkit/turn-types";
+import type { TurnRunner } from "@openbot/toolkit/turn-types";
 import { z } from "zod";
 import { recordHeadlessUsage } from "../admin/controls";
 import type { AuditInitiator } from "../audit";
+import { createAutomationRunner } from "../automation/runner";
 import type { MemoryStore } from "../memory/store";
-import { REFUSAL_MARKER } from "../plugins/tools";
 import type { WorkQueue } from "../work/queue";
 import type {
   AttentionDelivery,
-  AttentionPing,
   ProactiveAdmin,
   ProactiveRunTrigger,
-  ProactiveSkipReason,
   RunNowResponse,
   TaskService,
 } from "./contracts";
+import {
+  createCheckInGate,
+  createCheckInPinger,
+  drainLeasedWork,
+  logged,
+} from "./engine-pings";
+import {
+  assembleCheckInActions,
+  catalogueOnce,
+  contextOf,
+  outcomeOf,
+  readScopeIds,
+  repeatOf,
+  type ServerCatalogue,
+  unreachedAppsForRun,
+} from "./engine-tools";
 import {
   proactiveInitiator,
   proactiveRunIdOf,
   refusalsFor,
 } from "./restriction";
-import type { CheckInApp } from "./scope";
+import type { CheckInApp } from "./scope-types";
 import {
   PROACTIVE_RUN_KIND,
-  type PriorItems,
-  type ProactiveRead,
   type ProactiveStore,
   STOPPED_BEFORE_FINISHING,
-  unreachedError,
 } from "./store";
 import {
-  clearInputSchema,
-  MAX_MEMORIES_PER_RUN,
-  MAX_SUGGESTIONS_PER_RUN,
   ProactiveRefusedError,
   type ProactiveSetting,
-  proactiveMemoryInputSchema,
   SKIPPED_BECAUSE,
-  sameThing,
-  suggestionInputSchema,
 } from "./types";
-import {
-  type CheckInContext,
-  checkInWindow,
-  researchInstruction,
-} from "./window";
+import { checkInWindow, researchInstruction } from "./window";
 
-export { PROACTIVE_RUN_KIND };
+export { PROACTIVE_RUN_KIND, repeatOf };
 
-/**
- * How long a check-in may hold its queue item and its `running` row. A turn is cut off at three
- * minutes, so anything still running at ten belongs to a replica that stopped.
- */
 const RUN_LEASE_MS = 10 * 60_000;
-/** A person pressing "Run now" twice in a minute gets one run. */
 const RUN_NOW_GAP_MS = 10 * 60_000;
-/**
- * How long a ping may sit written but not offered before the ping pass offers it again: long enough
- * that the replica which wrote it is plainly not about to.
- */
-const UNOFFERED_AFTER_MS = 60_000;
-/** How many people one ping pass pings at most, so a backlog drains over a few sweeps. */
-const PINGS_PER_PASS = 20;
-/** How many of its own open items, tasks and hidden items a check-in is told of, newest first. */
-const OWN_LISTED = 50;
-/** Check-ins one Bot may run for one person in a day, until an admin says otherwise: hourly. */
+const payloadSchema = z.object({
+  settingId: z.string().min(1),
+  runId: z.string().min(1),
+  trigger: z.enum(["schedule", "run_now"]).default("schedule"),
+});
+/** Default per-Bot daily check-in cap when no admin setting overrides it. */
 export const DEFAULT_DAILY_RUNS = 24;
 
 export type ProactiveScope = {
@@ -104,143 +72,24 @@ export type ProactiveScope = {
 
 export type ProactiveEngineDeps = {
   store: ProactiveStore;
-  /**
-   * Where a check-in's `form_memory` writes. Absent in an edition without memory
-   * (`editionHasMemory`), and then a check-in is offered no `form_memory` and told nothing about it.
-   */
   memory?: Pick<MemoryStore, "formMemory">;
   queue: WorkQueue;
   owner: string;
   runTurn: TurnRunner;
-  /** The person's conversation with this Bot, or null when they can no longer reach either. */
   resolveScope(
     ownerUserId: string,
     channelId: string,
     agentId: string,
   ): Promise<ProactiveScope | null>;
-  /** Delivery of a ping to the person's push devices, Slack and Teams (`delivery/*`). */
   attention: AttentionDelivery;
-  /** The admin's switch and daily cap (`admin/*`). Without it, on for everyone and 24 a day. */
   admin?: ProactiveAdmin;
-  /** Opens a task for an item the person started (`tasks/*`). Without it, Start is refused. */
   tasks?: Pick<TaskService, "startFromItem">;
-  /**
-   * The apps this person connected with their own account that this Bot can read, with the reads
-   * in each (see `scope.ts`). Empty means a check-in could find nothing, so none is run; otherwise
-   * the instruction names them. Without it, every check-in goes to the model and names none.
-   */
   readableApps?(ownerUserId: string, agentId: string): Promise<CheckInApp[]>;
-  catalogue: {
-    listServers(): Promise<
-      { id: string; title: string; tools: { ref: string }[] }[]
-    >;
-  };
-  /** Names of the Bot's granted tools that are not reads, answered with a refusal if called. */
+  catalogue: { listServers: ServerCatalogue };
   deniedToolNames?(ownerUserId: string, agentId: string): Promise<string[]>;
   mintThreadId(): string;
   now?: () => Date;
 };
-
-/**
- * Why a new item repeats one the person already has, or null. Compared by normalized title and by
- * source link (`sameThing`), against every one of their Bots: the same request is one thing to them
- * whichever Bot found it, so it is raised once, and what they hid stays hidden from all of them.
- *
- * Another Bot's item is never quoted back. This Bot may not be able to read what that one read, and
- * a title is written from somebody's mail.
- */
-export function repeatOf(
-  prior: PriorItems,
-  input: { agentId: string; title: string; sourceLink?: string | null },
-): string | null {
-  const same = (item: { title: string; sourceLink: string | null }) =>
-    sameThing(input, item);
-  const open = prior.open.find(same);
-  if (open)
-    return open.agentId === input.agentId
-      ? `"${open.title}" is already raised and still open. Do not raise it again.`
-      : "Another of their Bots already raised this, and it is still open. Do not raise it again.";
-  const task = prior.tasks.find(same);
-  if (task)
-    return task.agentId === input.agentId
-      ? `They already have a task for "${task.title}". Do not raise it again.`
-      : "They already have a task for this from another of their Bots. Do not raise it again.";
-  const hidden = prior.hidden.find(same);
-  if (hidden)
-    return hidden.agentId === input.agentId
-      ? `They hid "${hidden.title}". Do not raise it, or anything like it, again.`
-      : "They hid this when another of their Bots raised it. Do not raise it, or anything like it, again.";
-  return null;
-}
-
-/**
- * What the check-in is told of the past, from what the repeat check reads: this Bot's own items and
- * tasks only. Another Bot's are kept from it for the reason {@link repeatOf} never quotes them.
- */
-function contextOf(prior: PriorItems, agentId: string): CheckInContext {
-  const own = <T extends { agentId: string }>(items: T[]) =>
-    items.filter((item) => item.agentId === agentId);
-  return {
-    open: own(prior.open)
-      .slice(0, OWN_LISTED)
-      .map(({ id, title }) => ({ id, title })),
-    tasks: own(prior.tasks)
-      .slice(0, OWN_LISTED)
-      .map((task) => task.title),
-    hidden: own(prior.hidden)
-      .slice(0, OWN_LISTED)
-      .map(({ title, sourceApp }) => ({ title, sourceApp })),
-    started: prior.started.map((item) => item.title),
-  };
-}
-
-/**
- * How a check-in ended, from how its turn ended, what it raised, and what the audit trail says it
- * read: the outcome its ledger row records, and the error with it.
- *
- * - A turn that broke off failed, whatever it read.
- * - An app it could not reach, with nothing raised, is a failure too, never quiet: the person would
- *   read "nothing needed you" about an app nobody could open. Its error names the apps, which is the
- *   reason they read (`unreachedError`).
- * - A turn that read and said nothing ended as the instruction allows: most check-ins should record
- *   nothing, and a model that found nothing often adds no closing line either. That is quiet, or
- *   raised when it raised something. One that said nothing and read nothing is still a failure.
- * - Raised with an app it could not reach is raised, and keeps that error, so the next check-in's
- *   window opens from before it (`windowStart`) and reads what that app had meanwhile.
- */
-function outcomeOf(input: {
-  thrown: unknown;
-  raised: number;
-  reads: number;
-  unreached: readonly string[];
-}): { outcome: "quiet" | "raised" | "failed"; error: string | null } {
-  const silent = input.thrown instanceof EmptyTurnError;
-  if (input.thrown && !silent)
-    return {
-      outcome: "failed",
-      error:
-        input.thrown instanceof Error
-          ? input.thrown.message
-          : "The check-in failed.",
-    };
-  const missed =
-    input.unreached.length > 0 ? unreachedError(input.unreached) : null;
-  if (missed && input.raised === 0) return { outcome: "failed", error: missed };
-  if (silent && input.reads === 0)
-    return { outcome: "failed", error: (input.thrown as Error).message };
-  return input.raised > 0
-    ? { outcome: "raised", error: missed }
-    : { outcome: "quiet", error: null };
-}
-
-const logged = (type: string) => (error: unknown) =>
-  console.error(
-    JSON.stringify({
-      type,
-      error: error instanceof Error ? error.name : "UnknownError",
-      timestamp: new Date().toISOString(),
-    }),
-  );
 
 export function createProactiveEngine(deps: ProactiveEngineDeps) {
   const now = deps.now ?? (() => new Date());
@@ -252,302 +101,24 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
     deps.admin
       ? deps.admin.proactiveDailyRuns(agentId)
       : Promise.resolve(DEFAULT_DAILY_RUNS);
-  /**
-   * Which setting a run belongs to, for the run's own tools, and whether its turn got as far as
-   * asking for them. Local: the turn runs in this process.
-   */
+  const automation = createAutomationRunner({ runTurn: deps.runTurn });
+  const { tryPing, pingPass } = createCheckInPinger({
+    store: deps.store,
+    attention: deps.attention,
+    allowed,
+  });
+  const { gateOf, skip } = createCheckInGate({
+    store: deps.store,
+    allowed,
+    dailyRuns,
+    resolveScope: deps.resolveScope,
+    ...(deps.readableApps ? { readableApps: deps.readableApps } : {}),
+  });
+
   const running = new Map<
     string,
-    { setting: ProactiveSetting; reached: boolean; catalogue: Catalogue }
+    { setting: ProactiveSetting; reached: boolean; catalogue: ServerCatalogue }
   >();
-
-  /**
-   * The deployment's apps, listed once for one check-in however many it names: each item raised,
-   * each memory and each app it couldn't reach. A listing that failed is not kept, so the next name
-   * asks again.
-   */
-  type Catalogue = () => ReturnType<
-    ProactiveEngineDeps["catalogue"]["listServers"]
-  >;
-  function catalogueOnce(): Catalogue {
-    let listed: ReturnType<Catalogue> | undefined;
-    return () => {
-      listed ??= deps.catalogue.listServers().catch((error: unknown) => {
-        listed = undefined;
-        throw error;
-      });
-      return listed;
-    };
-  }
-  async function serverFor(catalogue: Catalogue, ref: string) {
-    return (await catalogue()).find((server) =>
-      server.tools.some((tool) => tool.ref === ref),
-    );
-  }
-  /** The app a tool belongs to, by the name the person knows it by. */
-  async function appOf(catalogue: Catalogue, ref: string) {
-    return (await serverFor(catalogue, ref))?.title ?? ref.split("/")[0] ?? ref;
-  }
-  /**
-   * The apps this run tried to read and could not: every call to them failed, and none answered.
-   * One that answered once was reached, so a lookup that came back "not found" after a listing, or
-   * a call that worked when the model tried it again, is not an app that was down.
-   */
-  async function unreached(
-    reads: ProactiveRead[],
-    runId: string,
-    catalogue: Catalogue,
-  ) {
-    const serverOf = (ref: string) => ref.split("/")[0] ?? ref;
-    const answered = new Set(reads.map((read) => serverOf(read.ref)));
-    const failed = new Map<string, string>();
-    for (const ref of await deps.store.failedReadsFor(runId))
-      if (!answered.has(serverOf(ref)) && !failed.has(serverOf(ref)))
-        failed.set(serverOf(ref), ref);
-    return [
-      ...new Set(
-        await Promise.all(
-          [...failed.values()].map((ref) => appOf(catalogue, ref)),
-        ),
-      ),
-    ].sort();
-  }
-  /** A read this run actually made, matched by ref or by the model-facing tool name. */
-  function readMatching(reads: ProactiveRead[], named: string) {
-    const spelled = named.startsWith("mcp__")
-      ? named.slice(5).replace("__", "/")
-      : named;
-    return reads.find((read) => read.ref === named || read.ref === spelled);
-  }
-
-  function toolsForRun(
-    setting: ProactiveSetting,
-    runId: string,
-    catalogue: Catalogue,
-  ): HeadlessTool[] {
-    const tool = <T>(
-      name: string,
-      description: string,
-      schema: z.ZodType<T>,
-      run: (input: T) => Promise<unknown>,
-    ): HeadlessTool => ({
-      definition: {
-        name,
-        description,
-        parameters: z.toJSONSchema(schema) as Record<string, unknown>,
-      },
-      async execute(args) {
-        const parsed = schema.safeParse(args);
-        if (!parsed.success)
-          return `${REFUSAL_MARKER} ${parsed.error.issues[0]?.message ?? "Invalid arguments."}`;
-        try {
-          return JSON.stringify(await run(parsed.data));
-        } catch (error) {
-          if (error instanceof ProactiveRefusedError)
-            return `${REFUSAL_MARKER} ${error.message}`;
-          if (error instanceof Error && error.name.startsWith("Memory"))
-            return `${REFUSAL_MARKER} ${error.message}`;
-          throw error;
-        }
-      },
-    });
-    let memories = 0;
-    const memory = deps.memory;
-    return [
-      tool(
-        "suggest_next_step",
-        "Raise one next step for the person, from something new you read in this check-in. They can start it as a task or hide it.",
-        suggestionInputSchema,
-        async (input) => {
-          if (
-            (await deps.store.countSuggestions(runId)) >=
-            MAX_SUGGESTIONS_PER_RUN
-          )
-            throw new ProactiveRefusedError(
-              `This check-in already raised ${MAX_SUGGESTIONS_PER_RUN} next steps.`,
-            );
-          // Every item says where it came from, and only from what this check-in itself read.
-          const read = readMatching(
-            await deps.store.readsFor(runId),
-            input.sourceTool,
-          );
-          if (!read)
-            throw new ProactiveRefusedError(
-              "Name a tool you successfully read with in this check-in as sourceTool. A next step needs a source.",
-            );
-          const sourceApp = await appOf(catalogue, read.ref);
-          // Refused if any of the person's Bots already has it, checked and written under one lock.
-          const row = await deps.store.raise(
-            {
-              ownerUserId: setting.ownerUserId,
-              agentId: setting.agentId,
-              settingId: setting.id,
-              runId,
-              title: input.title,
-              detail: input.detail,
-              sourceApp,
-              sourceRef: read.ref,
-              sourceLink: input.sourceLink ?? null,
-            },
-            (prior) => repeatOf(prior, { ...input, agentId: setting.agentId }),
-          );
-          return { suggested: row.id };
-        },
-      ),
-      tool(
-        "clear_next_step",
-        "Clear one of your earlier next steps, listed as still open, that no longer needs the person: it was answered, done or cancelled.",
-        clearInputSchema,
-        async (input) => {
-          const cleared = await deps.store.clearSuggestion(
-            setting.id,
-            input.suggestionId,
-          );
-          if (!cleared)
-            throw new ProactiveRefusedError(
-              "That is not one of your next steps still open. Clear only an id listed as still open.",
-            );
-          return { cleared: cleared.id };
-        },
-      ),
-      ...(memory
-        ? [
-            tool(
-              "form_memory",
-              "Remember a durable fact about the person or their work that you read in this run. Provenance is recorded from the read itself and the person reviews it.",
-              proactiveMemoryInputSchema,
-              async (input) => {
-                if (memories >= MAX_MEMORIES_PER_RUN)
-                  throw new ProactiveRefusedError(
-                    `This run already formed ${MAX_MEMORIES_PER_RUN} memories.`,
-                  );
-                const read = readMatching(
-                  await deps.store.readsFor(runId),
-                  input.sourceTool,
-                );
-                if (!read)
-                  throw new ProactiveRefusedError(
-                    "A memory needs a source: name a tool you successfully read with in this run.",
-                  );
-                const server = await serverFor(catalogue, read.ref);
-                memories += 1;
-                return memory.formMemory(setting.ownerUserId, {
-                  agentId: setting.agentId,
-                  content: input.content,
-                  sourceApp:
-                    server?.title ?? read.ref.split("/")[0] ?? read.ref,
-                  sourceRef: read.ref,
-                  ...(input.sourceLink ? { sourceLink: input.sourceLink } : {}),
-                  observedAt: read.at,
-                });
-              },
-            ),
-          ]
-        : []),
-    ];
-  }
-
-  /** Offer a written ping to delivery, then record that it was. Delivery dedupes a second offer. */
-  async function offer(ping: AttentionPing) {
-    await deps.attention.notifyAttention(ping);
-    await deps.store.pings.markOffered(ping.pingId);
-  }
-
-  /** Ping this person if their hour allows and something waits. */
-  async function ping(ownerUserId: string) {
-    const written = await deps.store.pings.take(ownerUserId);
-    if (written) await offer(written);
-    return written;
-  }
-  /**
-   * The same, unless an admin turned check-ins off for them: that stops the pings too, not only the
-   * runs.
-   */
-  async function tryPing(ownerUserId: string) {
-    if (!(await allowed(ownerUserId))) return null;
-    return ping(ownerUserId);
-  }
-
-  /**
-   * The ping pass, every sweep: offer pings a stopped replica wrote but never offered, then ping
-   * each person whose items waited for their hour to pass, up to {@link PINGS_PER_PASS} of them.
-   * One person's failure is logged and the rest still go.
-   *
-   * IT PAGES PAST WHOEVER IT MAY NOT PING. A person an admin turned check-ins off for keeps the
-   * items raised before the switch, oldest first in the queue, and is refused every pass. Taking
-   * one page and stopping meant a page of them was all any pass ever saw, and nobody behind them was
-   * pinged again. The admin's switch is resolved from roles and groups in code, so it is asked per
-   * person here rather than written into the query; each person is asked once a pass.
-   */
-  async function pingPass() {
-    for (const ping of await deps.store.pings.unoffered(UNOFFERED_AFTER_MS))
-      await offer(ping).catch(logged("proactive-ping-error"));
-    const tried: string[] = [];
-    let pinged = 0;
-    while (pinged < PINGS_PER_PASS) {
-      const people = await deps.store.pings.waiting(PINGS_PER_PASS, tried);
-      if (people.length === 0) return;
-      for (const ownerUserId of people) {
-        tried.push(ownerUserId);
-        const may = await allowed(ownerUserId).catch((error: unknown) => {
-          logged("proactive-ping-error")(error);
-          return false;
-        });
-        if (!may) continue;
-        pinged += 1;
-        await ping(ownerUserId).catch(logged("proactive-ping-error"));
-        if (pinged >= PINGS_PER_PASS) return;
-      }
-    }
-  }
-
-  /**
-   * Why a check-in for this setting would find nothing, or the apps it can read when it may go to
-   * the model. The gates, cheapest first, none of them a model call. Asked by the run itself, and by
-   * Run now before it queues one, so the person hears at once why it can't.
-   */
-  async function gateOf(
-    setting: ProactiveSetting,
-  ): Promise<{ skip: ProactiveSkipReason } | { apps: CheckInApp[] }> {
-    if (await deps.store.personOff(setting.ownerUserId))
-      return { skip: "off_person" };
-    if (await deps.store.paused(setting.ownerUserId, setting.agentId))
-      return { skip: "paused" };
-    if (!(await allowed(setting.ownerUserId))) return { skip: "off_admin" };
-    if (
-      (await deps.store.runsToday(setting.ownerUserId, setting.agentId)) >=
-      (await dailyRuns(setting.agentId))
-    )
-      return { skip: "capped" };
-    if (
-      !(await deps.resolveScope(
-        setting.ownerUserId,
-        setting.channelId,
-        setting.agentId,
-      ))
-    )
-      return { skip: "unreachable" };
-    if (!deps.readableApps) return { apps: [] };
-    // Nothing the person connected that this Bot can read: there is nothing for a check-in to find.
-    const apps = await deps.readableApps(setting.ownerUserId, setting.agentId);
-    return apps.length === 0 ? { skip: "no_sources" } : { apps };
-  }
-
-  /** A check-in a gate stopped, in the ledger with its reason, where the Bot's check-ins read it. */
-  async function skip(
-    setting: ProactiveSetting,
-    runId: string,
-    trigger: ProactiveRunTrigger,
-    reason: ProactiveSkipReason,
-  ) {
-    if (reason === "unreachable")
-      await deps.store.recordRun(
-        setting.id,
-        "error",
-        "This Bot or its conversation is no longer available to you, so it didn't check in.",
-      );
-    await deps.store.skipRun({ id: runId, setting, trigger, reason });
-  }
 
   async function run(
     settingId: string,
@@ -559,7 +130,6 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
     if (!setting?.enabled) return;
     const gate = await gateOf(setting);
     if ("skip" in gate) return skip(setting, runId, trigger, gate.skip);
-    // Read before this run is in the ledger, so the window opens at a check-in before it.
     const lastRead = await deps.store.windowStart(setting.id);
     const threadId = deps.mintThreadId();
     const admitted = await deps.store.beginRun({
@@ -576,13 +146,7 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
         trigger,
         admitted === "capped" ? "capped" : "busy",
       );
-    /*
-     * FROM HERE THE RUN IS IN THE LEDGER AS RUNNING, and every step until it is closed can fail on
-     * its own: a database call that drops its connection is enough. Left running, the row would make
-     * the next scheduled check-in skip as busy, Run now say "This Bot is checking in now", and the
-     * Bot's last status read running, until the lease sweep closed it ten minutes on. So whatever
-     * stops it, it is closed as failed here, and its status recorded, before the error goes on.
-     */
+
     let closed = false;
     let recorded = false;
     let status: "succeeded" | "error" = "error";
@@ -593,7 +157,11 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
         setting.ownerUserId,
         setting.agentId,
       );
-      const turn = { setting, reached: false, catalogue: catalogueOnce() };
+      const turn = {
+        setting,
+        reached: false,
+        catalogue: catalogueOnce(deps.catalogue),
+      };
       running.set(runId, turn);
       const instruction = researchInstruction(
         setting,
@@ -605,33 +173,36 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
       );
       let thrown: unknown = null;
       try {
-        await deps.runTurn({
-          ownerUserId: setting.ownerUserId,
-          routineId: `proactive:${setting.id}`,
-          agentId: setting.agentId,
-          // A fresh thread: an hourly check-in must not carry every earlier one, and their mail.
-          threadId,
-          instruction,
-          /*
-           * Its own message, as it is: a check-in is not a routine, and the runner puts a routine's
-           * frame ("one of your routines is firing right now, on its schedule") around any instruction
-           * that arrives without one. The instruction opens by saying what started it.
-           */
-          userMessage: {
-            id: `check-in:${runId}`,
-            role: "user",
-            content: instruction,
+        const outcome = await automation.executeTurn(
+          {
+            initiator: "proactive",
+            ownerUserId: setting.ownerUserId,
+            botId: setting.agentId,
+            channelId: setting.channelId,
+            threadId,
+            routineId: `proactive:${setting.id}`,
+            runId,
+            prompt: instruction,
+            readOnly: true,
+            auditInitiator: proactiveInitiator(runId),
+            userMessage: {
+              id: `check-in:${runId}`,
+              role: "user",
+              content: instruction,
+            },
+            skipPauseCheck: true,
+            skipBusySignal: true,
           },
-          initiator: proactiveInitiator(runId),
-          runId,
           signal,
-        });
-      } catch (error) {
-        thrown = error;
+        );
+        if (outcome.status === "failed") thrown = outcome.error;
+        else if (outcome.status === "skipped")
+          thrown = new Error(outcome.reason);
+        else if (outcome.status === "waiting")
+          thrown = new Error(outcome.message);
       } finally {
         running.delete(runId);
       }
-      // Metered once its turn was admitted and went to the model, whether or not it then finished.
       if (turn.reached)
         await recordHeadlessUsage({
           ownerUserId: setting.ownerUserId,
@@ -647,7 +218,12 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
         thrown,
         raised,
         reads: reads.length,
-        unreached: await unreached(reads, runId, turn.catalogue),
+        unreached: await unreachedAppsForRun(
+          reads,
+          runId,
+          deps.store,
+          turn.catalogue,
+        ),
       });
       await deps.store.finishRun(runId, {
         outcome,
@@ -660,12 +236,12 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
       lastError = error;
       await deps.store.recordRun(setting.id, status, lastError);
       recorded = true;
-      // Items recorded before a failure are still the person's, so they wait for a ping too.
       if (raised > 0)
         await tryPing(setting.ownerUserId).catch(
           logged("proactive-ping-error"),
         );
     } finally {
+      const logClose = logged("proactive-run-close-error");
       if (!closed)
         await deps.store
           .finishRun(runId, {
@@ -676,76 +252,17 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
             reads: 0,
             error: STOPPED_BEFORE_FINISHING,
           })
-          .catch(logged("proactive-run-close-error"));
+          .catch(logClose);
       if (!recorded)
         await deps.store
           .recordRun(setting.id, status, lastError)
-          .catch(logged("proactive-run-close-error"));
+          .catch(logClose);
     }
   }
-
-  async function drain(
-    kind: string,
-    work: (
-      payload: Record<string, unknown>,
-      signal: AbortSignal,
-    ) => Promise<void>,
-  ) {
-    const [item] = await deps.queue.claim({
-      kind,
-      owner: deps.owner,
-      leaseMs: RUN_LEASE_MS,
-      limit: 1,
-      maxAttempts: 1,
-    });
-    if (!item) return false;
-    const controller = new AbortController();
-    const renew = setInterval(() => {
-      void deps.queue
-        .renew({
-          kind,
-          key: item.key,
-          owner: deps.owner,
-          leaseMs: RUN_LEASE_MS,
-        })
-        .then(
-          (kept) => {
-            if (!kept) controller.abort();
-          },
-          () => controller.abort(),
-        );
-    }, RUN_LEASE_MS / 3);
-    renew.unref?.();
-    try {
-      await work(item.payload, controller.signal);
-      await deps.queue.finish({ kind, key: item.key, owner: deps.owner });
-    } catch (error) {
-      // One attempt only: a background run is not worth repeating a partial read for.
-      await deps.queue.release({
-        kind,
-        key: item.key,
-        owner: deps.owner,
-        delayMs: 60_000,
-        reason: error instanceof Error ? error.message : String(error),
-      });
-      throw error;
-    } finally {
-      clearInterval(renew);
-    }
-    return true;
-  }
-
-  const payloadSchema = z.object({
-    settingId: z.string().min(1),
-    runId: z.string().min(1),
-    trigger: z.enum(["schedule", "run_now"]).default("schedule"),
-  });
 
   return {
     researchInstruction,
-    /** Whether an admin left check-ins on for this person. */
     allowed,
-    /** The headless tools for one proactive turn; empty for any other initiator. */
     async toolsForTurn(input: {
       ownerUserId: string;
       agentId: string;
@@ -762,30 +279,23 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
         setting.agentId !== input.agentId
       )
         return [];
-      // The runner asks for a turn's tools once it admitted the turn, just before the model.
       turn.reached = true;
-      const own = toolsForRun(setting, runId, turn.catalogue);
+      const own = assembleCheckInActions(deps, setting, runId, turn.catalogue);
       const ownNames = new Set(own.map((tool) => tool.definition.name));
       const denied = (
         (await deps.deniedToolNames?.(input.ownerUserId, input.agentId)) ?? []
       ).filter((name) => !ownNames.has(name));
       return [...own, ...refusalsFor([...new Set(denied)])];
     },
-    /** `options` as the store takes them: `refuseExisting` for a caller that asked for a new one. */
     async create(
       ownerUserId: string,
       input: unknown,
       options: { refuseExisting?: boolean } = {},
     ) {
-      const parsed = input as { agentId?: unknown; channelId?: unknown };
+      const ids = readScopeIds(input);
       if (
-        typeof parsed?.agentId !== "string" ||
-        typeof parsed?.channelId !== "string" ||
-        !(await deps.resolveScope(
-          ownerUserId,
-          parsed.channelId,
-          parsed.agentId,
-        ))
+        !ids ||
+        !(await deps.resolveScope(ownerUserId, ids.channelId, ids.agentId))
       )
         throw new ProactiveRefusedError(
           "Choose one of your Bots and a conversation it's in.",
@@ -797,18 +307,6 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
         options,
       );
     },
-    /**
-     * Check in now, because the person asked. Either it is queued, or they are told plainly why it
-     * isn't, never a silent nothing:
-     * - refused while one is running, or within ten minutes of one that reached the model;
-     * - skipped at once, with its reason in the ledger and in the answer, when a gate would stop it
-     *   anyway (nothing it can read, paused, turned off). A skip costs nothing, so it never starts
-     *   the ten minutes and the next Run now is tried again.
-     *
-     * Pressed twice before it runs, it is queued once: the queue key names the setting's newest
-     * check-in, so both presses offer the same key, and the next press after any check-in, skipped
-     * or not, offers a new one.
-     */
     async runNow(ownerUserId: string, id: string): Promise<RunNowResponse> {
       const setting = await deps.store.get(ownerUserId, id);
       if (!setting.enabled)
@@ -844,10 +342,6 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
         key: `${setting.id}:now:${latest?.id ?? "first"}`,
         payload,
       });
-      /*
-       * Already offered and already done: that Run now came up after check-ins were turned off and
-       * ran nothing, so no newer check-in moved the key on. This one is new work under its own key.
-       */
       if (offered === "already" && !(await deps.store.runQueued(setting.id)))
         await deps.queue.offer({
           kind: PROACTIVE_RUN_KIND,
@@ -856,7 +350,6 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
         });
       return { queued: true };
     },
-    /** Hide: remembered for thirty days and told to every later check-in. */
     async dismiss(ownerUserId: string, suggestionId: string) {
       return deps.store.resolveSuggestion(
         ownerUserId,
@@ -864,10 +357,6 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
         "dismissed",
       );
     },
-    /**
-     * The person chose to act on it: the item is started, once, and becomes a task in a conversation
-     * of its own, where the ask runs as their own turn and every send or change meets approval.
-     */
     async start(ownerUserId: string, suggestionId: string) {
       if (!deps.tasks)
         throw new ProactiveRefusedError("Starting a task isn't available yet.");
@@ -888,29 +377,18 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
         suggestionId,
         "started",
       );
+      const { id, agentId, title, detail, sourceApp, sourceLink } = started;
       try {
         const task = await deps.tasks.startFromItem({
           ownerUserId,
-          item: {
-            id: started.id,
-            agentId: started.agentId,
-            title: started.title,
-            detail: started.detail,
-            sourceApp: started.sourceApp,
-            sourceLink: started.sourceLink,
-          },
+          item: { id, agentId, title, detail, sourceApp, sourceLink },
         });
         return { suggestion: started, task };
       } catch (error) {
-        // No task to show for it: back on the list, so pressing Start again tries again.
         await deps.store.reopenSuggestion(ownerUserId, suggestionId);
         throw error;
       }
     },
-    /**
-     * One scheduling pass: close check-ins a stopped replica left running, ping whoever is due one,
-     * offer what is due, then run at most one check-in.
-     */
     async sweep() {
       await deps.store.closeStaleRuns(RUN_LEASE_MS);
       await pingPass();
@@ -922,11 +400,16 @@ export function createProactiveEngine(deps: ProactiveEngineDeps) {
           payload: { settingId: setting.id, runId, trigger: "schedule" },
         });
       }
-      await drain(PROACTIVE_RUN_KIND, async (payload, signal) => {
-        const { settingId, runId, trigger } = payloadSchema.parse(payload);
-        await run(settingId, runId, trigger, signal);
-      });
+      await drainLeasedWork(
+        { queue: deps.queue, owner: deps.owner, leaseMs: RUN_LEASE_MS },
+        PROACTIVE_RUN_KIND,
+        async (payload, signal) => {
+          const { settingId, runId, trigger } = payloadSchema.parse(payload);
+          await run(settingId, runId, trigger, signal);
+        },
+      );
     },
   };
 }
+
 export type ProactiveEngine = ReturnType<typeof createProactiveEngine>;
