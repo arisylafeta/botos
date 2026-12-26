@@ -1,11 +1,10 @@
-import { type ArcRender, arcRender, type DotRender } from "./decor";
+import { arcRender } from "./decor";
 import { type BotExpression, blendExpression } from "./expressions";
 import { decalageDesYeux } from "./eyefit";
 import {
   blinkScale,
   eyePoses,
   faceScaleForRadii,
-  type HeadGaze,
   liveliness,
   MAX_EYE_TILT,
 } from "./face";
@@ -20,50 +19,9 @@ import {
   toPoints,
 } from "./shape";
 import { type Pose, STATE_BY_ID, type StateDef, type StateId } from "./states";
+import type { BotFrame, Look, RenderedEye } from "./types";
 
-export interface RenderedEye {
-  d: string;
-  matrix: string;
-  alpha: number;
-  /** Screen-space projected center X in viewBox units. */
-  x: number;
-  /** Screen-space projected center Y in viewBox units. */
-  y: number;
-  /** Eye width in viewBox units before tangent compression. */
-  w: number;
-  /** Eye height in viewBox units before blink compression. */
-  h: number;
-  /** Effective vertical openness after blink/lid compression (0..1). */
-  open: number;
-  /** Eye tilt angle in degrees. */
-  tilt: number;
-  /** Sphere normal z-depth (> 0 = visible). */
-  depth: number;
-  /** -1 for inner/left eye, +1 for outer/right eye. */
-  side: -1 | 1;
-}
-
-export interface BotFrame {
-  bodyPath: string;
-  bodyAlpha: number;
-  /** Resolved body silhouette used to generate `bodyPath`. */
-  silhouette: Silhouette;
-  /** Resolved head gaze (yaw, pitch, roll in degrees) for this frame. */
-  gaze: HeadGaze;
-  /** Deterministic sample time in seconds (for live or frozen secondary motion). */
-  time: number;
-  /** Radius scale in viewBox units (default 100). */
-  scale: number;
-  /** Top contour anchor point in viewBox units for toppers. */
-  topVertex: { x: number; y: number };
-  eyes: RenderedEye[];
-  dots: DotRender[];
-  /** true = les points passent derriere le corps (particules de l'eclatement) */
-  dotsBehind: boolean;
-  arcs: ArcRender[];
-  notif: { x: number; y: number; r: number } | null;
-  notch: { x: number; y: number; r: number } | null;
-}
+export type { BotFrame, Look, RenderedEye };
 
 /**
  * Ou le bot porte son regard quand quelque chose d'exterieur le pilote — le
@@ -97,13 +55,6 @@ export interface BotFrame {
  * derriere la boule et revenir de l'autre cote — et `-360deg` etant le meme
  * angle que `0`, il ne change rien a l'endroit ou ils se posent.
  */
-export interface Look {
-  yaw: number;
-  pitch: number;
-  mix: number;
-  spin: number;
-  wander: number;
-}
 
 const NO_LOOK: Look = { yaw: 0, pitch: 0, mix: 0, spin: 0, wander: 1 };
 

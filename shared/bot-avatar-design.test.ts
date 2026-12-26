@@ -12,6 +12,7 @@ import {
   normalizeBotAvatarFinish,
   parseBotAvatarDesignInput,
   parseStoredBotAvatarDesign,
+  randomBotAvatarDesign,
 } from "./bot-avatar-design";
 
 describe("botAvatarDesignSchema", () => {
@@ -151,14 +152,78 @@ describe("parseStoredBotAvatarDesign", () => {
 });
 
 describe("deriveSeededBotAvatarDesign", () => {
-  test("produces deterministic valid BotAvatarDesign objects across seeds", () => {
+  test("produces deterministic valid matte-3d non-capsule BotAvatarDesign objects across seeds", () => {
     for (const seed of ["knowledge", "stoki", "agent_123", ""]) {
       const a = deriveSeededBotAvatarDesign(seed);
       const b = deriveSeededBotAvatarDesign(seed);
       expect(a).toEqual(b);
       expect(botAvatarDesignSchema.safeParse(a).success).toBe(true);
-      expect(a.finish).toBe("flat");
+      expect(a.shape).not.toBe("capsule");
+      expect(a.finish).toBe("matte-3d");
       expect(a.eyewear).toBe("none");
     }
+  });
+});
+
+describe("randomBotAvatarDesign", () => {
+  test("defaults to matte-3d non-capsule designs with Web Crypto randomness", () => {
+    for (let i = 0; i < 60; i++) {
+      const design = randomBotAvatarDesign();
+      expect(botAvatarDesignSchema.safeParse(design).success).toBe(true);
+      expect(design.shape).not.toBe("capsule");
+      expect(design.finish).toBe("matte-3d");
+      expect(design.eyewear).toBe("none");
+    }
+  });
+
+  test("avoids (shape, color) collisions against exclude even across 48 bots", () => {
+    const existing: BotAvatarDesign[] = [];
+    const pairs = new Set<string>();
+    let step = 0;
+    const rng = () => {
+      step = (step + 37) % 997;
+      return step / 997;
+    };
+
+    for (let i = 0; i < 48; i++) {
+      const next = randomBotAvatarDesign({ exclude: existing, rng });
+      expect(botAvatarDesignSchema.safeParse(next).success).toBe(true);
+      expect(next.shape).not.toBe("capsule");
+      expect(next.finish).toBe("matte-3d");
+      const key = `${next.shape}:${next.color}`;
+      expect(pairs.has(key)).toBe(false);
+      pairs.add(key);
+      existing.push(next);
+    }
+  });
+
+  test("supports seeded deterministic collision avoidance, overrides, and preferNonPill=false", () => {
+    const first = randomBotAvatarDesign({ seed: "ops-bot" });
+    expect(first).toEqual(deriveSeededBotAvatarDesign("ops-bot"));
+
+    const second = randomBotAvatarDesign({
+      seed: "ops-bot",
+      exclude: [first],
+    });
+    expect(`${second.shape}:${second.color}`).not.toBe(
+      `${first.shape}:${first.color}`,
+    );
+    expect(second.finish).toBe("matte-3d");
+    expect(second.shape).not.toBe("capsule");
+
+    const overridden = randomBotAvatarDesign({
+      seed: "ops-bot",
+      overrides: { color: "bull", topper: "crown" },
+    });
+    expect(overridden.color).toBe("bull");
+    expect(overridden.topper).toBe("crown");
+    expect(overridden.finish).toBe("matte-3d");
+
+    const capsuleIndex = BOT_AVATAR_SHAPES.indexOf("capsule");
+    const allowCapsule = randomBotAvatarDesign({
+      preferNonPill: false,
+      rng: () => (capsuleIndex + 0.01) / BOT_AVATAR_SHAPES.length,
+    });
+    expect(allowCapsule.shape).toBe("capsule");
   });
 });

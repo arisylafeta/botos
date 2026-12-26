@@ -1,4 +1,4 @@
-import type { Look } from "./engine";
+import type { Look } from "./types";
 
 /**
  * Regard qui suit le pointeur — regle pure, sans DOM.

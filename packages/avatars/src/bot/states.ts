@@ -15,7 +15,7 @@ import {
   RINGS,
   SWOOSH,
 } from "./decor";
-import { EYE_H, EYE_SPLIT, EYE_W, type HeadGaze, REST_GAZE } from "./face";
+import { EYE_H, EYE_SPLIT, EYE_W, REST_GAZE } from "./face";
 import { clamp, easings, TAU } from "./math";
 import {
   circle,
@@ -25,22 +25,9 @@ import {
   type Silhouette,
   silhouette,
 } from "./shape";
+import type { EyeCfg, HeadGaze } from "./types";
 
-export interface EyeCfg {
-  /** largeur locale (axe court de la gelule), en unites de rayon de boule */
-  w: number;
-  /** hauteur locale (axe long) */
-  h: number;
-  /** 1 = ouvert, 0 = ferme */
-  open: number;
-  /**
-   * Inclinaison propre de la gelule, en degres, positif = le haut part a
-   * droite. Appliquee APRES le repere tangent de la sphere. Sans elle, les deux
-   * yeux penchent forcement du meme cote (le roulis de tete) et la colere comme
-   * la tristesse, qui demandent des inclinaisons en miroir, sont hors de portee.
-   */
-  tilt?: number;
-}
+export type { EyeCfg };
 
 export interface Pose {
   /** silhouette du corps, en unites de rayon de boule */

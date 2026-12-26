@@ -1,7 +1,9 @@
 import { createElement, type ReactNode } from "react";
-import type { BotFrame, RenderedEye } from "./engine";
 import { clamp, createRng, loopNoise, r2 } from "./math";
 import { capsulePath } from "./shape";
+import type { BotFrame, HeadGaze, RenderedEye } from "./types";
+
+export type { HeadGaze };
 
 /**
  * Les yeux sont peints sur une sphere, pas poses a plat.
@@ -45,15 +47,6 @@ export interface EyePose {
   d: number;
   /** composante z de la normale : > 0 = face visible */
   depth: number;
-}
-
-export interface HeadGaze {
-  /** lacet, degres, positif = regarde a droite */
-  yaw: number;
-  /** tangage, degres, positif = regarde en haut */
-  pitch: number;
-  /** roulis, degres, inclinaison de la tete */
-  roll: number;
 }
 
 const deg = (d: number) => (d * Math.PI) / 180;

@@ -20,7 +20,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "bun build src/index.ts --outfile dist/index.js --target browser --format esm --production --external react --external react/jsx-runtime && bunx tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "build": "bun build src/index.ts --outfile dist/index.js --target browser --format esm --production --external react --external react/jsx-runtime && rm -rf dist/.dts && bunx tsc -p tsconfig.build.json --emitDeclarationOnly && cp -r dist/.dts/packages/avatars/src/. dist/ && rm -rf dist/.dts",
     "test": "bun test tests/"
   },
   "peerDependencies": {
