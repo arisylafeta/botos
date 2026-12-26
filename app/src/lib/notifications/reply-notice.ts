@@ -6,7 +6,7 @@ import {
   botAttentionBodyQueryOptions,
   botLifecycleQueryOptions,
 } from "@/lib/bot-lifecycle/queries";
-import type { ChannelActivityEvent } from "@/lib/channels/use-channel-events";
+import type { ChannelActivityEvent } from "@/lib/channels/event-types";
 import { notificationsAllowed } from "./permission";
 import { conversationTag, inSight, type Notice, showNotice } from "./show";
 

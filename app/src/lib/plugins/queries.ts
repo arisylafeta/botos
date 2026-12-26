@@ -16,14 +16,11 @@ import type {
   Connection,
 } from "@/lib/api/generated/model";
 import { organizationId } from "@/lib/api/request";
+import { pluginKeys } from "./types";
 
-/**
- * Re-exported, not re-declared.
- *
- * The field list is asked for by a POST, so it lives beside its only producer in `./mutations` —
- * a second copy here would be free to drift from the shape that write actually returns.
- */
-export type { BrokerField } from "./mutations";
+/** Re-exported from leaf `./types` to preserve public signatures without creating an import cycle. */
+export type { BrokerField } from "./types";
+export { pluginKeys } from "./types";
 
 /**
  * An app added here, as the API answers it (listApps). A screen reads `source` for how it was added
@@ -111,16 +108,6 @@ export function grantedPluginsOf(grants: readonly BotGrant[]): GrantedPlugins {
     ),
   };
 }
-
-export const pluginKeys = {
-  all: ["plugins"] as const,
-  forAgent: (agentId: string) => ["plugins", "for-agent", agentId] as const,
-  connections: () => ["plugins", "connections"] as const,
-  sharedConnection: (serverId: string) =>
-    ["plugins", "shared-connection", serverId] as const,
-  siblings: (serverId: string) => ["plugins", "siblings", serverId] as const,
-  accounts: (serverId: string) => ["plugins", "accounts", serverId] as const,
-};
 
 /**
  * One account this person has connected, from their own point of view.

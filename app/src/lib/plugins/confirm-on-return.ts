@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { appSetupQueryOptions } from "@/lib/apps/queries";
 import { desktopShell } from "@/lib/desktop/shell";
-import { pluginKeys } from "./queries";
+import { pluginKeys } from "./types";
 
 /** The consents waiting for the window to be back in front, by app key, with how each is confirmed. */
 const pending = new Map<string, () => Promise<unknown>>();

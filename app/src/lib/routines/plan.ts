@@ -3,7 +3,7 @@ import {
   type RoutineEventSource,
   type RoutineFormValues,
 } from "./form";
-import type { RoutineInput } from "./mutations";
+import type { RoutineInput } from "./types";
 
 // The server's limit counts UTF-16 units, so cut by units without splitting a pair.
 function cutToUnits(text: string, max: number): string {

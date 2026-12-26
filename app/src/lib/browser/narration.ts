@@ -25,37 +25,17 @@ import {
 } from "@openbot/shared/on-device-speech";
 import { desktopShell } from "@/lib/desktop/shell";
 import { desktopRecognition } from "@/lib/desktop/speech";
+import type {
+  Recognition,
+  RecognitionConstructor,
+  RecognitionResultEvent,
+} from "@/lib/speech-types";
 
-type RecognitionAlternative = { readonly transcript: string };
-type RecognitionResult = {
-  readonly isFinal: boolean;
-  readonly length: number;
-  readonly [index: number]: RecognitionAlternative | undefined;
-};
-/** A `SpeechRecognitionEvent`: every result of this recognition so far, and the lowest one that changed. */
-export type RecognitionResultEvent = {
-  readonly resultIndex: number;
-  readonly results: {
-    readonly length: number;
-    readonly [index: number]: RecognitionResult | undefined;
-  };
-};
-
-/** The parts of `SpeechRecognition` used here. */
-export type Recognition = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  maxAlternatives: number;
-  onstart: (() => void) | null;
-  onresult: ((event: RecognitionResultEvent) => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start(): void;
-  stop(): void;
-  abort(): void;
-};
-export type RecognitionConstructor = new () => Recognition;
+export type {
+  Recognition,
+  RecognitionConstructor,
+  RecognitionResultEvent,
+} from "@/lib/speech-types";
 
 /** The browser's speech recognition, prefixed or not, or `null` where it has none (Firefox). */
 export function speechRecognition(
