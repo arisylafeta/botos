@@ -399,10 +399,14 @@ export function ActionCard({
   const [draftPrompt, setDraftPrompt] = useState("");
 
   const rollingRef = useRef<HTMLDivElement | null>(null);
+  const draftInputRef = useRef<HTMLInputElement | null>(null);
   const liveTranscriptRef = useRef("");
   const wasLiveActiveRef = useRef(false);
   const sendOnLiveEndRef = useRef(false);
+  const lastSteerErrorRef = useRef<string | undefined>(undefined);
 
+  const archetype = resolveCardArchetype(card);
+  const isBga = isBackgroundAgentCard(card);
   const botName = bot?.name ?? "Bot";
   const dictationDisabled = card.status === "done" || resolving;
 
@@ -413,10 +417,29 @@ export function ActionCard({
       setInterimSpeech(null);
       setShowTextFallback(false);
       setDraftPrompt("");
+      if (archetype === "questions" && isBga) {
+        onResolve(card.id, { outcome: "approved", note: trimmed });
+        return;
+      }
       onSteer(card.id, trimmed);
     },
-    [card.id, onSteer],
+    [archetype, card.id, isBga, onResolve, onSteer],
   );
+
+  // Restore user's prompt into the text input if a steer request fails.
+  useEffect(() => {
+    const err = liveSteer?.error;
+    if (!err || liveSteer?.active) {
+      if (!err) lastSteerErrorRef.current = undefined;
+      return;
+    }
+    if (lastSteerErrorRef.current === err) return;
+    lastSteerErrorRef.current = err;
+    if (liveSteer.prompt) {
+      setDraftPrompt(liveSteer.prompt);
+    }
+    setShowTextFallback(true);
+  }, [liveSteer?.active, liveSteer?.error, liveSteer?.prompt]);
 
   const dictation = useDictation(
     {
@@ -682,8 +705,6 @@ export function ActionCard({
     );
   }
 
-  const archetype = resolveCardArchetype(card);
-  const isBga = isBackgroundAgentCard(card);
   const isDancing =
     card.status === "working" || listening || Boolean(liveSteer?.active);
   const attentionTone =
@@ -864,19 +885,7 @@ export function ActionCard({
             resolving={resolving}
           />
         ) : archetype === "questions" ? (
-          <QuestionsCardBody
-            card={card}
-            onDismiss={() => onResolve(card.id, { outcome: "rejected" })}
-            onSubmit={(answers) =>
-              onResolve(card.id, { outcome: "approved", answers })
-            }
-            resolving={resolving}
-            submitLabel={
-              card.ctaLabel && card.ctaLabel !== "Slide to confirm"
-                ? card.ctaLabel
-                : "Submit"
-            }
-          />
+          <QuestionsCardBody card={card} />
         ) : archetype === "merge" ? (
           <MergeCardBody
             card={card}
@@ -892,7 +901,6 @@ export function ActionCard({
                 ? () => onResolve(card.id, { outcome: "approved" })
                 : undefined
             }
-            onDismiss={() => onResolve(card.id, { outcome: "rejected" })}
             onOpen={briefingOpenAction?.handler}
             openLabel={briefingOpenAction?.label}
             resolving={resolving}
@@ -907,7 +915,6 @@ export function ActionCard({
         ) : (
           <BriefingCardBody
             card={card}
-            onDismiss={() => onResolve(card.id, { outcome: "rejected" })}
             onOpen={briefingOpenAction?.handler}
             openLabel={briefingOpenAction?.label}
             resolving={resolving}
@@ -1047,30 +1054,41 @@ export function ActionCard({
                 </div>
               </div>
             ) : showTextFallback ? (
-              <form
-                className="flex items-center gap-2 px-0.5"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  dispatchPrompt(draftPrompt);
-                }}
-              >
-                <input
-                  aria-label={`Steer ${botName}`}
-                  className="w-full border-0 bg-transparent py-1 text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none max-md:text-base"
-                  onChange={(event) => setDraftPrompt(event.target.value)}
-                  placeholder={`Steer ${botName}…`}
-                  type="text"
-                  value={draftPrompt}
-                />
-                {draftPrompt.trim() ? (
-                  <button
-                    className="shrink-0 cursor-pointer rounded-full border-0 px-2.5 py-0.5 text-[12px] font-medium text-foreground hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
-                    type="submit"
+              <div className="flex flex-col gap-1">
+                {liveSteer?.error ? (
+                  <p
+                    className="m-0 px-0.5 text-[11.5px] text-destructive"
+                    role="alert"
                   >
-                    Send
-                  </button>
+                    {liveSteer.error}
+                  </p>
                 ) : null}
-              </form>
+                <form
+                  className="flex items-center gap-2 px-0.5"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    dispatchPrompt(draftPrompt);
+                  }}
+                >
+                  <input
+                    aria-label={`Steer ${botName}`}
+                    className="w-full border-0 bg-transparent py-1 text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none max-md:text-base"
+                    onChange={(event) => setDraftPrompt(event.target.value)}
+                    placeholder={`Steer ${botName}…`}
+                    ref={draftInputRef}
+                    type="text"
+                    value={draftPrompt}
+                  />
+                  {draftPrompt.trim() ? (
+                    <button
+                      className="shrink-0 cursor-pointer rounded-full border-0 px-2.5 py-0.5 text-[12px] font-medium text-foreground hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
+                      type="submit"
+                    >
+                      Send
+                    </button>
+                  ) : null}
+                </form>
+              </div>
             ) : (
               <div
                 aria-live="polite"
@@ -1202,6 +1220,40 @@ export function ActionCard({
                   )}
                   stroke={2}
                 />
+              </button>
+            ) : null}
+
+            {archetype === "questions" && !showTextFallback && !listening ? (
+              <button
+                aria-label={`Type answer for ${card.headline}`}
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center rounded-full border-0 px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
+                disabled={resolving}
+                onClick={() => {
+                  setShowTextFallback(true);
+                  requestAnimationFrame(() => {
+                    draftInputRef.current?.focus();
+                  });
+                }}
+                type="button"
+              >
+                Type
+              </button>
+            ) : null}
+
+            {(archetype === "decision" ||
+              archetype === "questions" ||
+              archetype === "briefing" ||
+              archetype === "media") &&
+            !listening ? (
+              <button
+                aria-label={`Dismiss ${card.headline}`}
+                className="relative inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 text-muted-foreground transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 before:pointer-events-auto before:absolute before:-inset-1.5 before:rounded-full before:content-[''] md:before:hidden"
+                disabled={resolving}
+                onClick={() => onResolve(card.id, { outcome: "rejected" })}
+                title="Dismiss"
+                type="button"
+              >
+                <IconX className="size-3.5" stroke={2} />
               </button>
             ) : null}
 

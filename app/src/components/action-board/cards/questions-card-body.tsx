@@ -11,11 +11,6 @@ export interface ActionCardQuestion {
 
 export interface QuestionsCardBodyProps {
   card: ActionCard;
-  resolving?: boolean;
-  submitLabel?: string;
-  dismissLabel?: string;
-  onSubmit?: (answers: Record<string, string>) => void;
-  onDismiss?: () => void;
 }
 
 function deriveQuestionsFromCard(card: ActionCard): ActionCardQuestion[] {

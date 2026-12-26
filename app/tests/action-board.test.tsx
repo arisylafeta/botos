@@ -1075,7 +1075,12 @@ describe("ActionBoardView", () => {
     expect(body?.querySelectorAll("button")).toHaveLength(0);
 
     expect(view.queryByRole("button", { name: /Send answers/i })).toBeNull();
-    expect(view.queryByRole("button", { name: /Dismiss/i })).toBeNull();
+    // Quiet accessible Dismiss icon button lives in the card footer (not in the card body)
+    expect(
+      view.getByRole("button", {
+        name: "Dismiss Clarify launch rollout details",
+      }),
+    ).toBeTruthy();
 
     const pill = view.getByText("eu-central-1");
     expect(pill.tagName).toBe("SPAN");
@@ -1083,7 +1088,7 @@ describe("ActionBoardView", () => {
     expect(view.getByText("Should we notify beta customers?")).toBeTruthy();
   });
 
-  it("omits Dismiss buttons on DecisionCardBody, BriefingCardBody, and MediaCardBody", () => {
+  it("provides keyboard-accessible Dismiss across Decision, Questions, Briefing, and Media cards plus Decision arrow-key roving focus", () => {
     const resolved: Array<{ id: string; input: ResolveActionCardInput }> = [];
     const decisionCard = makeCard({
       id: "c-decision",
@@ -1131,11 +1136,22 @@ describe("ActionBoardView", () => {
         ],
       },
     });
+    const questionsCard = makeCard({
+      id: "c-questions-dismiss",
+      ref: "ACT-065",
+      kind: "questions",
+      headline: "Confirm launch timezone",
+      rows: [],
+      preview: {
+        type: "questions",
+        items: [{ id: "q-tz", prompt: "Preferred timezone?" }],
+      },
+    });
 
     const view = renderWithQuery(
       <ActionBoardView
         botsById={{ "bot-sourcing": { name: "Ops", avatarSeed: "o1" } }}
-        cards={[decisionCard, briefingCard, mediaCard]}
+        cards={[decisionCard, briefingCard, mediaCard, questionsCard]}
         liveSteers={{}}
         onOpenChat={() => {}}
         onResolve={(id, input) => resolved.push({ id, input })}
@@ -1143,83 +1159,166 @@ describe("ActionBoardView", () => {
       />,
     );
 
-    expect(view.queryAllByRole("button", { name: /Dismiss/i })).toHaveLength(0);
-
-    fireEvent.click(view.getByRole("radio", { name: /Kühne\+Nagel/i }));
+    // DecisionCardBody roving tabIndex + ArrowDown keyboard navigation
+    const dhlRadio = view.getByRole("radio", { name: /DHL Express/i });
+    const knRadio = view.getByRole("radio", { name: /Kühne\+Nagel/i });
+    expect(dhlRadio.getAttribute("tabindex")).toBe("0");
+    expect(knRadio.getAttribute("tabindex")).toBe("-1");
+    fireEvent.keyDown(dhlRadio, { key: "ArrowDown" });
+    expect(knRadio.getAttribute("aria-checked")).toBe("true");
+    expect(knRadio.getAttribute("tabindex")).toBe("0");
     fireEvent.click(view.getByRole("button", { name: "Confirm" }));
+
+    // Quiet keyboard-accessible Dismiss button exists on all 4 archetypes
+    fireEvent.click(
+      view.getByRole("button", { name: "Dismiss Choose shipping carrier" }),
+    );
+    fireEvent.click(
+      view.getByRole("button", { name: "Dismiss Weekly margin digest" }),
+    );
+    fireEvent.click(
+      view.getByRole("button", { name: "Dismiss Approve launch banner" }),
+    );
+    fireEvent.click(
+      view.getByRole("button", { name: "Dismiss Confirm launch timezone" }),
+    );
+
     expect(resolved).toEqual([
       { id: "c-decision", input: { outcome: "approved", choiceId: "kn" } },
+      { id: "c-decision", input: { outcome: "rejected" } },
+      { id: "c-briefing", input: { outcome: "rejected" } },
+      { id: "c-media-nodismiss", input: { outcome: "rejected" } },
+      { id: "c-questions-dismiss", input: { outcome: "rejected" } },
     ]);
     expect(view.getByRole("button", { name: "Open chat" })).toBeTruthy();
     expect(view.getByRole("button", { name: "Approve" })).toBeTruthy();
   });
 
-  it("renders BrowserControlCardBody InfoTip only when reason exceeds 90 characters", async () => {
-    const shortReason = "Session expired, please sign in again.";
-    const longReason =
-      "The billing portal detected a new device fingerprint and requires you to complete hardware security key verification before invoice export can resume.";
-    expect(shortReason.length).toBeLessThanOrEqual(90);
-    expect(longReason.length).toBeGreaterThan(90);
-
-    const shortCard = makeCard({
-      id: "c-browser-short",
-      ref: "ACT-065",
-      kind: "browser_control",
-      headline: "Short browser reason",
-      summary: "",
-      rows: [],
-      preview: {
-        type: "browser_control",
-        mode: "sign_in",
-        site: "short.example.com",
-        reason: shortReason,
-      },
-    });
-    const longCard = makeCard({
-      id: "c-browser-long",
-      ref: "ACT-066",
-      kind: "browser_control",
-      headline: "Long browser reason",
-      summary: "",
-      rows: [],
-      preview: {
-        type: "browser_control",
-        mode: "takeover",
-        site: "billing.example.com",
-        reason: longReason,
-      },
-    });
-
-    const view = renderWithQuery(
-      <ActionBoardView
-        botsById={{ "bot-sourcing": { name: "Ops", avatarSeed: "o1" } }}
-        cards={[shortCard, longCard]}
-        liveSteers={{}}
-        onOpenChat={() => {}}
-        onResolve={() => {}}
-        onSteer={() => {}}
-      />,
+  it("supports direct Type answer on Questions (even with mic), resolves background_agent Questions, recovers steer errors, and renders artifact/error briefings", async () => {
+    const resolved: Array<{ id: string; input: ResolveActionCardInput }> = [];
+    const steers: Array<{ cardId: string; prompt: string }> = [];
+    const supportedSpy = spyOn(recording, "recordingSupported").mockReturnValue(
+      true,
     );
 
-    const shortEl = view.container.querySelector(
-      '[data-card-id="c-browser-short"]',
-    );
-    const longEl = view.container.querySelector(
-      '[data-card-id="c-browser-long"]',
-    );
+    try {
+      const toolQuestions = makeCard({
+        id: "c-q-tool",
+        ref: "ACT-070",
+        kind: "questions",
+        sourceKind: "tool",
+        headline: "Pick release window",
+        rows: [],
+        preview: {
+          type: "questions",
+          items: [{ id: "q-1", prompt: "Tuesday or Thursday?" }],
+        },
+      });
+      const bgaQuestions = makeCard({
+        id: "c-q-bga",
+        ref: "BGA-071",
+        kind: "questions",
+        sourceKind: "background_agent",
+        sourceRef: "bg-run-1",
+        headline: "Codex needs env var name",
+        rows: [],
+        preview: {
+          type: "questions",
+          items: [{ id: "q-env", prompt: "Which secret key?" }],
+        },
+      });
+      const artifactBriefing = makeCard({
+        id: "c-art-brief",
+        ref: "ACT-072",
+        kind: "briefing",
+        status: "ready",
+        stopReason: "review",
+        headline: "Q4 Report ready",
+        summary: "",
+        rows: [],
+        preview: {
+          type: "artifact",
+          artifactId: "art-9",
+          title: "Q4 Margin Deck",
+          summary: "14 slides covering EU & US unit economics.",
+        },
+      });
+      const errorBriefing = makeCard({
+        id: "c-err-brief",
+        ref: "ACT-073",
+        kind: "briefing",
+        status: "failed",
+        stopReason: "failed",
+        headline: "Sync failed",
+        summary: "",
+        rows: [],
+        preview: {
+          type: "error",
+          summary: "OAuth token expired for Stripe.",
+          trace: "401 Unauthorized at /v1/invoices",
+          retryable: true,
+        },
+      });
 
-    expect(
-      shortEl?.querySelector('[aria-label="Full browser control reason"]'),
-    ).toBeNull();
-    const reasonTip = longEl?.querySelector(
-      '[aria-label="Full browser control reason"]',
-    );
-    expect(reasonTip).toBeTruthy();
-    expect(reasonTip?.getAttribute("data-slot")).toBe("info-tip");
+      const view = renderWithQuery(
+        <ActionBoardView
+          botsById={{ "bot-sourcing": { name: "Launch", avatarSeed: "l1" } }}
+          cards={[toolQuestions, bgaQuestions, artifactBriefing, errorBriefing]}
+          liveSteers={{
+            "c-q-tool": {
+              active: false,
+              prompt: "Ship Thursday morning",
+              text: "",
+              error: "Network dropped",
+            },
+          }}
+          onResolve={(id, input) => resolved.push({ id, input })}
+          onSteer={(cardId, prompt) => steers.push({ cardId, prompt })}
+        />,
+        true,
+      );
 
-    fireEvent.click(reasonTip as HTMLElement);
-    await waitFor(() => {
-      expect(view.getAllByText(longReason).length).toBeGreaterThanOrEqual(2);
-    });
+      // 1. Steer failure restores prompt into input and renders role=alert error
+      await waitFor(() => {
+        expect(view.getByRole("alert").textContent).toContain(
+          "Network dropped",
+        );
+        const restoredInput = view.getByLabelText(
+          "Steer Launch",
+        ) as HTMLInputElement;
+        expect(restoredInput.value).toBe("Ship Thursday morning");
+      });
+
+      // 2. Direct "Type" button on background_agent Questions opens input without mic and resolves via onResolve
+      fireEvent.click(
+        view.getByRole("button", {
+          name: "Type answer for Codex needs env var name",
+        }),
+      );
+      const bgaCardEl = view.container.querySelector(
+        '[data-card-id="c-q-bga"]',
+      ) as HTMLElement;
+      const bgaInput = bgaCardEl.querySelector(
+        'input[aria-label="Steer Launch"]',
+      ) as HTMLInputElement;
+      const user = userEvent.setup({ document: view.container.ownerDocument });
+      await user.type(bgaInput, "STRIPE_LIVE_KEY{Enter}");
+      expect(resolved).toEqual([
+        {
+          id: "c-q-bga",
+          input: { outcome: "approved", note: "STRIPE_LIVE_KEY" },
+        },
+      ]);
+      expect(steers).toEqual([]);
+
+      // 3. Artifact & Error briefings render preview content even when card.summary is empty
+      expect(view.getByText("Q4 Margin Deck")).toBeTruthy();
+      expect(
+        view.getByText("14 slides covering EU & US unit economics."),
+      ).toBeTruthy();
+      expect(view.getByText("OAuth token expired for Stripe.")).toBeTruthy();
+    } finally {
+      supportedSpy.mockRestore();
+    }
   });
 });

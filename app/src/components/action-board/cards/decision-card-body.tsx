@@ -1,12 +1,11 @@
 import type { ActionCard } from "@openbot/shared/action-card";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export interface DecisionCardBodyProps {
   card: ActionCard;
   resolving?: boolean;
   confirmLabel?: string;
-  dismissLabel?: string;
   onResolve: (outcome: "approved" | "rejected", choiceId?: string) => void;
 }
 
@@ -24,6 +23,7 @@ export function DecisionCardBody({
   const [selectedChoiceId, setSelectedChoiceId] = useState<string | undefined>(
     options[0]?.id,
   );
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     if (options.length === 0) {
@@ -35,6 +35,25 @@ export function DecisionCardBody({
     );
   }, [options]);
 
+  const handleOptionKeyDown = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    if (options.length < 2) return;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+      nextIndex = (index + 1) % options.length;
+    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + options.length) % options.length;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextOpt = options[nextIndex];
+    if (!nextOpt) return;
+    setSelectedChoiceId(nextOpt.id);
+    optionRefs.current[nextIndex]?.focus();
+  };
+
   return (
     <div className="flex flex-col gap-2.5" data-slot="decision-card-body">
       {options.length > 0 ? (
@@ -43,7 +62,7 @@ export function DecisionCardBody({
           className="divide-y divide-[var(--glass-hairline)] overflow-hidden rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))]"
           role="radiogroup"
         >
-          {options.map((opt) => {
+          {options.map((opt, index) => {
             const selected = selectedChoiceId === opt.id;
             return (
               // biome-ignore lint/a11y/useSemanticElements: custom radio option row inside radiogroup
@@ -58,7 +77,14 @@ export function DecisionCardBody({
                 disabled={resolving}
                 key={opt.id}
                 onClick={() => setSelectedChoiceId(opt.id)}
+                onKeyDown={(event) => handleOptionKeyDown(event, index)}
+                ref={(el) => {
+                  optionRefs.current[index] = el;
+                }}
                 role="radio"
+                tabIndex={
+                  selected || (!selectedChoiceId && index === 0) ? 0 : -1
+                }
                 type="button"
               >
                 <span
@@ -73,11 +99,11 @@ export function DecisionCardBody({
                   ) : null}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-[12.5px] font-medium leading-[1.35] text-foreground">
+                  <span className="break-words text-[12.5px] font-medium leading-[1.35] text-foreground">
                     {opt.title}
                   </span>
                   {opt.meta ? (
-                    <span className="truncate text-[11.5px] leading-[1.35] text-muted-foreground">
+                    <span className="line-clamp-2 text-[11.5px] leading-[1.35] text-muted-foreground">
                       {opt.meta}
                     </span>
                   ) : null}

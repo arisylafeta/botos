@@ -528,7 +528,8 @@ export function ActionBoardPage({
   );
   const agentsQuery = useQuery(agentListQueryOptions());
   const channelsQuery = useInfiniteQuery(channelListQueryOptions());
-  const { liveSteers, setOptimisticSteer } = useActionCardStream(true);
+  const { liveSteers, setOptimisticSteer, setSteerError } =
+    useActionCardStream(true);
   const resolveMutation = useResolveActionCard();
   const steerMutation = useSteerActionCard();
 
@@ -603,7 +604,10 @@ export function ActionBoardPage({
       { cardId, input: { prompt } },
       {
         onError: (err) => {
-          notify(err instanceof Error ? err.message : "Could not steer card");
+          const message =
+            err instanceof Error ? err.message : "Could not steer card";
+          setSteerError(cardId, message);
+          notify(message);
         },
       },
     );

@@ -11,9 +11,7 @@ export interface BriefingCardBodyProps {
   card: ActionCard;
   resolving?: boolean;
   openLabel?: string;
-  dismissLabel?: string;
   onOpen?: () => void;
-  onDismiss?: () => void;
 }
 
 export function BriefingCardBody({
@@ -34,11 +32,40 @@ export function BriefingCardBody({
     card.preview?.type === "steps" && card.preview.steps.length > 0
       ? card.preview
       : null;
+  const artifactPreview =
+    card.preview?.type === "artifact" ? card.preview : null;
+  const errorPreview = card.preview?.type === "error" ? card.preview : null;
 
   return (
-    <div className="flex flex-col gap-3" data-slot="briefing-card-body">
+    <div className="flex flex-col gap-2.5" data-slot="briefing-card-body">
+      {artifactPreview ? (
+        <div className="flex flex-col gap-1 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-2.5">
+          <span className="truncate text-[12px] font-medium text-foreground">
+            {artifactPreview.title}
+          </span>
+          {artifactPreview.summary ? (
+            <p className="m-0 line-clamp-2 whitespace-pre-wrap text-[11.5px] leading-[1.4] text-muted-foreground">
+              {artifactPreview.summary}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {errorPreview ? (
+        <div className="flex flex-col gap-1 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-2.5">
+          <p className="m-0 text-[12px] font-medium leading-[1.4] text-destructive">
+            {errorPreview.summary}
+          </p>
+          {errorPreview.trace ? (
+            <p className="m-0 line-clamp-2 font-mono text-[11px] leading-[1.4] text-muted-foreground">
+              {errorPreview.trace}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       {stepsPreview ? (
-        <div className="flex flex-col gap-2 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-3">
+        <div className="flex flex-col gap-2 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-2.5">
           {stepsPreview.note ? (
             <p className="m-0 text-[11.5px] text-muted-foreground">
               {stepsPreview.note}
@@ -47,17 +74,17 @@ export function BriefingCardBody({
           <ol className="m-0 flex list-none flex-col gap-1 p-0">
             {stepsPreview.steps.slice(0, 3).map((step, index) => (
               <li
-                className="flex items-baseline gap-2 text-[12px]"
+                className="flex min-w-0 items-baseline gap-2 text-[12px]"
                 key={`${step.title}-${step.meta}`}
               >
                 <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
                   {index + 1}.
                 </span>
-                <span className="min-w-0 truncate font-medium text-foreground">
+                <span className="min-w-0 flex-1 truncate font-medium text-foreground">
                   {step.title}
                 </span>
                 {step.meta ? (
-                  <span className="ml-auto shrink-0 truncate font-mono text-[11px] tabular-nums text-muted-foreground">
+                  <span className="ml-auto min-w-0 max-w-[45%] truncate font-mono text-[11px] tabular-nums text-muted-foreground">
                     {step.meta}
                   </span>
                 ) : null}

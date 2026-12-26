@@ -4,7 +4,6 @@ import {
 } from "@openbot/shared/action-card";
 import { IconBrowser, IconKey, IconLogin2 } from "@tabler/icons-react";
 import { useId } from "react";
-import { InfoTip } from "@/components/liquid";
 import { cn } from "@/lib/utils";
 
 export interface BrowserControlCardBodyProps {
@@ -105,20 +104,9 @@ export function BrowserControlCardBody({
           </div>
 
           {/* Reason */}
-          <div className="flex items-start gap-1.5">
-            <p className="m-0 line-clamp-2 min-w-0 flex-1 whitespace-pre-wrap text-[12px] leading-[1.45] text-foreground/85">
-              {preview.reason}
-            </p>
-            {preview.reason.length > 90 ? (
-              <InfoTip
-                align="end"
-                className="mt-0.5"
-                label="Full browser control reason"
-              >
-                <p className="m-0 whitespace-pre-wrap">{preview.reason}</p>
-              </InfoTip>
-            ) : null}
-          </div>
+          <p className="m-0 whitespace-pre-wrap text-[12px] leading-[1.45] text-foreground/85">
+            {preview.reason}
+          </p>
 
           {/* Optional secret field label */}
           {preview.fieldLabel ? (

@@ -20,10 +20,8 @@ export interface MediaCardBodyProps {
   resolving?: boolean;
   approveLabel?: string;
   openLabel?: string;
-  dismissLabel?: string;
   onApprove?: () => void;
   onOpen?: () => void;
-  onDismiss?: () => void;
 }
 
 const VIDEO_EXTENSION_RE = /\.(mp4|webm|mov|m4v|ogv)$/i;
