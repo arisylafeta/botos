@@ -78,12 +78,29 @@ describe("scripts/sync-registries.ts", () => {
       toolsBarrel.indexOf("./b/zeta.tool"),
     );
 
+    // Generated 1-item and multi-item barrels match Biome formatting byte-for-byte
+    const cardsBarrel = path.join(
+      root,
+      "shared/action-cards/registry.generated.ts",
+    );
+    const biomeBin = path.join(REPO_ROOT, "node_modules", ".bin", "biome");
+    const biomeCheck = Bun.spawnSync(
+      [
+        biomeBin,
+        "format",
+        path.join(root, "server/src/tools/registry.generated.ts"),
+        cardsBarrel,
+      ],
+      { cwd: REPO_ROOT, stdout: "pipe", stderr: "pipe" },
+    );
+    expect(biomeCheck.exitCode).toBe(0);
+
     const afterCheck = await syncRegistries({ rootDir: root, check: true });
     expect(afterCheck.ok).toBe(true);
     expect(afterCheck.checked).toBe(4);
   });
 
-  test("rejects side-effect registry.register(), manual z.toJSONSchema(), non-strict schemas, and duplicate IDs", async () => {
+  test("rejects side-effect registry.register(), manual z.toJSONSchema(), partial/non-strict schemas, and duplicate IDs", async () => {
     const sideEffectRoot = makeFixture({
       "server/src/tools/bad.tool.ts":
         'registry.register(foo);\nexport default defineTool({ name: "bad", input: z.object({}).strict() });\n',
@@ -106,6 +123,14 @@ describe("scripts/sync-registries.ts", () => {
     });
     await expect(
       syncRegistries({ rootDir: nonStrictRoot, check: true }),
+    ).rejects.toThrow(/Non-strict/);
+
+    const partialStrictRoot = makeFixture({
+      "shared/action-cards/archetypes/partial.card.ts":
+        'export default defineActionCard({ kind: "partial", payloadSchema: z.object({ a: z.string() }).strict(), resolutionSchema: z.object({ ok: z.boolean() }) });\n',
+    });
+    await expect(
+      syncRegistries({ rootDir: partialStrictRoot, check: true }),
     ).rejects.toThrow(/Non-strict/);
 
     const dupRoot = makeFixture({

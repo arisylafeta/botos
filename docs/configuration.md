@@ -23,58 +23,11 @@ bun run dev
 | Model provider key | At least one of `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, or `OLLAMA_BASE_URL` (optional in local dev). |
 
 The server runs its embedded thread/WebSocket engine (`server/src/threads/`), Pi runtime,
-migrations, and routine sweeps in-process with zero external cloud services.
+migrations, and routine sweeps in-process with zero external cloud services, licenses, or accounts.
 
-**One address.** The browser opens the Intelligence gateway's socket itself, at the address the
-server gives it, and an Intelligence that runs beside OpenBot is reached at OpenBot's own address,
-never at a second host or port. Two variables say how; set one of them, not both.
-
-- `INTELLIGENCE_GATEWAY_PROXY=on` has the server carry the socket itself, at
-  `/api/intelligence/client` on its own address. This is the install on one machine: Compose turns
-  it on for an Intelligence on this machine, which is OpenBot Desktop, and the Helm chart does for a
-  release reached with no Ingress or HTTPRoute, as over `kubectl port-forward`. From a checkout,
-  `scripts/start.sh` turns it on only when `SUPABOTS_PUBLIC_URL` is set: the OpenBot Recorder needs
-  the socket as a whole address, and with the server in a container there is none to write without
-  a public URL. Without one a checkout keeps the gateway's own port for the browser, as before. The
-  socket needs a signed-in session, and the gateway still checks the join token on it. `off` or
-  unset is off, and any other value refuses to start.
-- `INTELLIGENCE_BROWSER_GATEWAY_WS_URL` names where the browser reaches the gateway when the server
-  does not carry it: a path on OpenBot's own address, such as `/client`, where whatever is in front
-  of OpenBot sends that path straight to the gateway (the Helm chart's Ingress or HTTPRoute does,
-  for an Intelligence in the same cluster), or a whole `ws://` or `wss://` address.
-
-With neither, the browser is given `INTELLIGENCE_GATEWAY_WS_URL`, which is right for managed
-Intelligence and any other that has a public address of its own.
-
-Where the address is a path and `SUPABOTS_PUBLIC_URL` is set, clients are given it whole, on that
-URL. With no `SUPABOTS_PUBLIC_URL`, the page is told the path and resolves it against itself. The
-OpenBot Recorder is not on the page, so its capture pass names the socket on the address the
-Recorder reached OpenBot at, and only where that is this machine's loopback, as over
-`kubectl port-forward`. A Recorder that reaches OpenBot any other way needs `SUPABOTS_PUBLIC_URL`.
-
-The server starts only with a CopilotKit license or an Intelligence project key, and it checks that
-before anything else loads. With `COPILOTKIT_LICENSE_TOKEN` set, the license is verified offline
-against CopilotKit's public keys: one that is not valid, or has expired, refuses to start and never
-falls back to the key, and a demo license (`local_evaluation`) is accepted only inside the local
-cluster the CopilotKit CLI makes. With it unset, the project key is the entitlement: the server asks
-the Intelligence at `INTELLIGENCE_API_URL` whether it accepts the key, and refuses to start when it
-does not, when that address never answers, or when there is neither a license nor a key. Each
-refusal is one sentence naming the variable to fix.
-
-The server then checks that the Intelligence has every operation OpenBot calls (threads, their
-messages, locks and connections, memory and the entitlement read). One that is missing any refuses
-the start, naming what is missing and the oldest Intelligence known to have them all
-(`0.16.0-rc.12`). Both checks ask again for up to ten minutes while Intelligence is still starting,
-with one `licence-gate-waiting` or `intelligence-compatibility-waiting` line.
-
-`COPILOTKIT_LICENSE_TOKEN` is optional on managed Intelligence, which issues no license token. A
-self-hosted Intelligence that has one sets this and has it forwarded to the runtime. That
-Intelligence needs the same license on its own deployment as well, or it refuses memory and the
-other licensed features while conversations carry on. OpenBot asks Intelligence at boot and logs
-`intelligence-entitlement-not-ready`, naming the fix, when the answer is not ready. An
-Intelligence still starting, as one installed beside OpenBot is while its migrations run, is asked
-again for up to ten minutes, with one `intelligence-entitlement-waiting` line; only one still not
-answering then is logged as `intelligence-entitlement-unreadable`. A refused key is logged at once.
+**One address.** The browser connects directly to SupaBots's own HTTP and WebSocket routes on the
+same origin (`SUPABOTS_PUBLIC_URL` in production, or `http://localhost:3001` / `:3010` locally).
+No external gateway proxy, license token, or third-party CLI setup is required.
 
 `MANAGED_AGENT_AG_UI_URL` names the Bot in the box: the default endpoint for coworkers created in
 the product. It needs `MANAGED_AGENT_TOKEN` beside it, or the server refuses to start. Unset, the
@@ -1200,8 +1153,8 @@ useful answer is that the image could not be fetched. Somewhere that must never 
 ## Setup checklist
 
 **Settings → Setup** shows admins one row each for
-CopilotKit Intelligence, the AI model, the Bot computer, more apps (Composio or Arcade) and Slack and
-Teams. They are read from `GET /api/v2/organizations/{organizationId}/setup-checklist`, and
+the AI model, the Bot computer, connected apps (MCP / optional brokers), and messaging gateways
+(Slack and Teams). They are read from `GET /api/v2/organizations/{organizationId}/setup-checklist`, and
 `POST /api/v2/organizations/{organizationId}/setup-checklist/check` asks again.
 
 - **Ready means it works.** Intelligence is read from its own entitlement answer and the model from

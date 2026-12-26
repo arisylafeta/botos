@@ -1,26 +1,25 @@
 # Architecture
 
-OpenBot combines a React app, a Hono API server, PostgreSQL, CopilotKit Intelligence, AG-UI Bot endpoints, and governed browser computers.
+SupaBots combines a React Liquid Glass web app, a single Bun + Hono API server with an embedded Pi
+agent runtime and thread/WebSocket engine, PostgreSQL 17 (`pgvector`), and optional governed
+`agent-computer` browser sandboxes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../assets/architecture-dark.svg">
-  <img src="../assets/architecture-light.svg" alt="A turn goes from the app to the server, which sends it to a Bot over AG-UI. Every tool call the Bot makes returns through the gateway, which resolves the target, decides it against the configured policy, records an audit row, and only then acts, or refuses and names the rule. Allowed actions reach that Bot's own computer, one container each holding its own Chromium, logins and workspace, created by the supervisor. Every decision lands in PostgreSQL; threads and memory live in CopilotKit Intelligence.">
+  <img src="../assets/architecture-light.svg" alt="A turn goes from the app to the server, which runs Bots through the built-in Pi runtime. Every tool call traverses one non-bypassable policy and audit chokepoint before acting. Optional browser and shell actions run inside isolated agent-computer sandboxes managed by the supervisor. All threads, memory, policies, and audit rows persist in PostgreSQL.">
 </picture>
 
 Regenerate it with `bun run diagram` after changing anything it shows.
 
 ## Services and ports
 
-| Component                | Port                       | Responsibility                                                                                                                              |
-| ------------------------ | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app`                    | 3010                       | React/Vite interface for channels, Bot chat, live screen, settings, and admin pages.                                                        |
-| `server`                 | 3001                       | API, CopilotKit runtime, auth, roles, tenant package, coworkers, channels, policy, audit, credentials, plugins, components, and connectors. |
-| `agent-computer`         | 4100                       | Chromium, `/workspace`, browser profile, screenshots, snapshots, and file tools.                                                            |
-| `agent-langgraph-agui`   | 4201 host / 4206 container | The managed Bot: the LangGraph harness the team edition's Risk Analyst runs on.                                                             |
-| `agent-harness`          | 4202                       | The Bot framework harness chosen during setup, one of the `agent-<framework>` images, behind the `harness` compose profile.                 |
-| `supervisor`             | 4500 host / 4300 container | Creates, stops, resets, and lists per-Bot computer containers.                                                                              |
-| PostgreSQL               | 5432                       | Product data, audit rows, credentials, policy, grants, channels, components, and the work queue.                                           |
-| CopilotKit Intelligence  | external                   | Durable threads, memory, Learning, and realtime gateway. OpenBot Desktop runs a local one through its bundled CopilotKit CLI, on k3d.      |
+| Component | Port | Responsibility |
+| --- | --- | --- |
+| `app` | `3010` | React/Vite Liquid Glass interface for channels, Bot chat, Action Board, live screen, settings, and admin pages. |
+| `server` | `3001` | Bun + Hono API, built-in Pi runtime (`server/src/runtime/`), embedded thread/WS engine (`server/src/threads/`), auth, policy, audit, vault, plugins, and in-process routine sweeps. |
+| `agent-computer` | `4100` | Optional Chromium + `/workspace` sandbox for Bot browser and shell tools. |
+| `supervisor` | `4500` | Optional per-Bot container supervisor creating, stopping, and resetting isolated computers. |
+| `postgres` | `5432` | PostgreSQL 17 (`pgvector`): threads, messages, memory, audit rows, credentials, policy, grants, and work queue. |
 
 `scripts/start.sh` starts PostgreSQL, `agent-computer`, the managed Bot `agent-langgraph-agui` (not for the personal edition, whose Bot runs inside the server) and the supervisor (unless `SUPABOTS_ONE_COMPUTER_EACH=false`) through Docker Compose. It then starts `server` as a Compose service, and `app` on the host. The server applies its own migrations when it starts and does the scheduled work itself: firing routines, cleaning up unsent attachments and suspending idle computers. The server, the computer and the supervisor run from the published OpenBot images, at the tag in `backend-images.env`; the Bots and `app` run from the checkout.
 
@@ -30,7 +29,9 @@ Several API replicas can share one database. What one changes reaches the others
 
 The API is REST, described in OpenAPI 3.1 under `api/`: one file per area in `api/openapi/`, bundled into `api/openapi.yaml`, which the app's client (`app/src/lib/api/generated`) is generated from. Its resources are under `/api/v2/organizations/{organizationId}/...`, where `organizationId` is an organization's id or its slug. `default` is the first organization, the one that holds everything from before organizations. An OpenBot holds more than one when `SUPABOTS_MULTIPLE_ORGANIZATIONS=true` (see [configuration.md](configuration.md#general-variables)), and a caller who isn't a member of the organization an address names gets `ORGANIZATION_NOT_FOUND`, the same answer as for one that doesn't exist. Errors are `application/problem+json`, lists page with `cursor` and `limit`, and every write takes an `Idempotency-Key`. The web app signs in with its session, other clients with OAuth and PKCE, and automation with an API key. `api/asyncapi.yaml` describes the WebSocket channels beside it: what changed in a person's conversations, a Bot's screen and terminal, and a run as it streams. Every client is on the API now, and the earlier addresses under `/api/` are retired except those `api/client-boundary.allow.ts` keeps in `STAYS`, such as sign-in, the CopilotKit runtime, machine callbacks, webhooks and health checks, each with the reason it stays. See [api/README.md](../api/README.md).
 
-A client is given one address, OpenBot's. The one thing of Intelligence's a client dials is its gateway's client socket, where a run streams, and for an Intelligence that runs beside OpenBot that socket is on OpenBot's address too. On one machine the server carries it, at `/api/intelligence/client` (`INTELLIGENCE_GATEWAY_PROXY`): OpenBot Desktop does, and a source checkout does once `SUPABOTS_PUBLIC_URL` is set, because the OpenBot Recorder needs the socket as a whole address; without it the checkout's app dials the gateway's own port. On a cluster the Ingress or HTTPRoute in front of OpenBot sends the gateway's path straight to Intelligence and everything else to OpenBot, and a release reached with no route, as over `kubectl port-forward`, falls back to the server carrying it. Managed Intelligence, and any other with a public address of its own, is dialled at that address. See [Configuration](configuration.md#required-api-server-variables).
+A client connects to one address: SupaBots itself. Both the REST API and the live WebSocket
+stream are served by the single Bun + Hono server process on its own origin (`SUPABOTS_PUBLIC_URL`
+in production, `http://localhost:3001` locally). See [Configuration](configuration.md#required-api-server-variables).
 
 ## Runtime flow
 
@@ -179,7 +180,7 @@ A coworker is a durable Bot profile:
 - `agent_profiles` stores title, role, owner, visibility, isolation, and deletion state.
 - `agent_preferences` stores per-user roster state.
 
-A channel is a conversation with one coworker and a CopilotKit Intelligence thread mapping. Starting a new channel creates a new thread.
+A channel is a conversation with one coworker mapped to a durable thread in PostgreSQL (`server/src/threads/`). Starting a new channel creates a new thread.
 
 For a message with no named Bot, the intent router chooses from the person's roster. If it cannot
 choose confidently, a unique app holder may receive the message instead of the default Bot. When
@@ -369,30 +370,9 @@ Before the model call, a run is counted, without what waits. A run that would st
 
 ## Personal memory
 
-A person's memory is kept in CopilotKit Intelligence when the deployment is entitled to Intelligence
-memory (`features.memory` in its runtime entitlement), and in OpenBot's own tables when it is not.
-The personal edition has no memory at all: OpenBot Desktop's local Intelligence is licensed without
-it, so there memory has no screens, routes, tools or sources. Everything below is the team edition.
-
-- **Intelligence holds the content and does the recall.** Every memory the person has accepted is
-  mirrored there: one they wrote, a Bot-formed or imported one once they confirm it. Editing a memory
-  supersedes its Intelligence copy; pausing or forgetting it retires it, because Intelligence has no
-  field for "paused". Recall for a search is ranked by Intelligence.
-- **OpenBot keeps what Intelligence has no field for.** Intelligence stores only content, kind and
-  scope, so the OpenBot row stays the record of where a memory came from, its review state, which Bot
-  formed it and which source imported it. Those decide which Bot may see a memory, and they are applied
-  to everything Intelligence returns before a Bot sees it: a Bot-formed memory still reaches only the
-  Bot that formed it, while it holds the source app.
-- **Only the person's own memories.** Every call names the person and asks for `user` scope with no
-  project access, and project-scoped results are dropped, so one person's Bot never sees another
-  person's memory.
-- **Memories formed elsewhere.** A memory Intelligence holds for the person that no OpenBot row
-  describes (another app on the same project, or Intelligence itself) appears in their Memory page as
-  "Kept in Intelligence" and is recalled as their own. It can be edited or forgotten there, not paused.
-- **Without Intelligence memory** (not entitled, a lapsed license, an outage), OpenBot reads and writes
-  its tables exactly as before and nothing fails. Writes made meanwhile are mirrored by the memory sweep
-  once Intelligence memory is available again; the first passes after a deployment becomes entitled are
-  the backfill of everything it already holds.
+A person's standing memory is persisted directly in SupaBots's own PostgreSQL tables (`server/src/memory/`)
+with strict per-user and per-Bot scoping. No external cloud service or license entitlement is
+required for memory storage or recall.
 
 ## Tenant package and knowledge
 

@@ -16,8 +16,7 @@ You need:
 - an Apple silicon Mac;
 - an x64 Windows 11 PC, or an x64 cloud VM with nested virtualization. A Windows on ARM VM on an
   Apple silicon Mac cannot run WSL 2, so it cannot run OpenBot;
-- a CopilotKit account, to sign in during setup;
-- an AI provider key, such as an OpenAI or Anthropic key.
+- an AI provider key, such as an OpenAI, Anthropic, or Gemini key (no external cloud account required).
 
 Signed builds need an approval. These people can approve:
 
@@ -198,21 +197,17 @@ Start from a clean machine, or the result proves nothing about a first install.
      **Open Anyway**. A signed build opens normally.
    - **Windows:** run the `-setup.exe`. An unsigned build shows SmartScreen: select
      **More info**, then **Run anyway**.
-3. Go through setup: **Install** on the first screen, then **Account → AI → Start**. Install runs while you sign in.
-   - Sign in to CopilotKit in the browser and accept the evaluation agreement.
-   - Install downloads the images and shows each one with its speed. On Windows, the app may set up
-     WSL and ask for one restart; open OpenBot again after the restart.
-   - Choose the AI provider and enter the key.
+3. Go through setup: **Install** on the first screen, then **AI → Start**.
+   - Install downloads the self-hosted container images and shows each one with its speed. On Windows, the app may set up
+     WSL and ask for one restart; open SupaBots again after the restart.
+   - Choose the AI provider and enter your provider key (or connect to an existing self-hosted SupaBots server URL).
 
-   **Expected:** the window becomes OpenBot.
+   **Expected:** the window becomes SupaBots.
 4. Ask a Bot a question. **Expected:** an answer.
-5. Record the time from the first click to the open OpenBot, and anything that went wrong.
+5. Record the time from the first click to the open SupaBots window, and anything that went wrong.
 
-Web search needs no setup: Parallel Search is on from the first start. App connections need no key
-either: once you are signed in, the app gets this installation's own Composio project from
-CopilotKit, on the Account step or at the next Start. A `COMPOSIO_API_KEY=...` in `~/OpenBot/.env`
-(`%USERPROFILE%\OpenBot\.env` on Windows) is used instead when there is one. See
-[Apps through Composio](desktop-install.md#apps-through-composio).
+Optional connectors (such as MCP servers or `COMPOSIO_API_KEY`) can be configured in `~/OpenBot/.env`
+(`%USERPROFILE%\OpenBot\.env` on Windows) or through Settings after startup.
 
 ## 4. Check a build
 
@@ -289,9 +284,8 @@ agreement and Install again.
   ```
 
 They remove:
-- OpenBot's containers, volumes and networks, and the Podman machine OpenBot made;
-- the Intelligence stack OpenBot created, and the CopilotKit CLI sign-in;
-- the evaluation agreement record, `~/OpenBot`, and the app's own data;
+- SupaBots's containers, volumes and networks, and any local Podman machine it created;
+- `~/OpenBot` and the app's own local configuration data;
 - with `--remove-app` / `-RemoveApp`, the app itself.
 
 They keep:
@@ -344,5 +338,5 @@ results in the PR or the issue for the build.
 | Windows setup stops with a virtualization message | The machine cannot run WSL 2. Use an x64 PC or an x64 VM with nested virtualization. |
 | Setup returns to Install after sign-in | The saved sign-in no longer works. Sign in again. |
 | A step shows **Retry** | Select it once. If it fails again, open **Technical details** and copy them into the issue. |
-| Apps cannot be connected, and `.env` has no `COMPOSIO_API_KEY` | The installation's Composio project may not be provisioned yet. Start OpenBot again: every Start retries until it has a key. See [Install and test](#3-install-and-test). |
-| `copilotkit local delete` says the CLI is busy | The reset script tries again for up to 90 seconds. If it still fails, quit OpenBot and run the reset again. |
+| Apps cannot be connected, and `.env` has no `COMPOSIO_API_KEY` | Set `COMPOSIO_API_KEY` in `.env` or connect MCP servers directly in Settings. |
+| Container teardown reports busy containers | Wait a few seconds and rerun the reset script after quitting the desktop app. |

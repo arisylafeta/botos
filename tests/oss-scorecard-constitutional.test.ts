@@ -8,6 +8,7 @@ import {
   checkEnvExample,
   checkMigrations,
   checkOfflineTier1Tests,
+  checkRegistryParity,
   checkScaffoldSmoke,
   checkTsconfigFlags,
   runConstitutionalChecks,
@@ -60,13 +61,18 @@ describe("constitutional scorecard gates", () => {
     expect(res.violations[0]).toContain("Fix:");
   });
 
-  test("clean-room-docs gate catches missing CONTRIBUTING.md and stale cloud refs", () => {
+  test("clean-room-docs and registry-parity gates fail closed on stale cloud docs or missing sync script", async () => {
     const dir = createFixture({
-      "README.md": "Run `npx --yes copilotkit@latest login`.\n",
+      "README.md":
+        "Run `npx --yes copilotkit@latest login` and sign in to CopilotKit.\n",
     });
-    const res = checkCleanRoomDocs(dir);
-    expect(res.ok).toBe(false);
-    expect(res.violations.length).toBeGreaterThanOrEqual(3);
+    const docsRes = checkCleanRoomDocs(dir);
+    expect(docsRes.ok).toBe(false);
+    expect(docsRes.violations.length).toBeGreaterThanOrEqual(4);
+
+    const regRes = await checkRegistryParity(dir);
+    expect(regRes.ok).toBe(false);
+    expect(regRes.violations[0]).toContain("sync-registries.ts");
   });
 
   test("offline-tier1-tests gate catches --env-file=.env in pretest", () => {

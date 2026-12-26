@@ -52,7 +52,9 @@ function checkTs(k: TsKind, rel: string, src: string, seen: Set<string>) {
     throw new Error(`[Manual schema in ${rel}] — Fix: use z.object().strict()`);
   if (!/\bexport\s+default\b/.test(src))
     throw new Error(`[Missing default export in ${rel}] — Fix: export default`);
-  if (/\bz\.object\s*\(/.test(src) && !/\.strict\s*\(/.test(src))
+  const objs = src.match(/\bz\.object\s*\(/g)?.length ?? 0;
+  const stricts = src.match(/\.strict\s*\(/g)?.length ?? 0;
+  if (objs > stricts)
     throw new Error(`[Non-strict schema in ${rel}] — Fix: chain .strict()`);
   const f = SPECS[k][3];
   const id = new RegExp(`\\b${f}\\s*:\\s*["']([^"']+)["']`).exec(src)?.[1];
@@ -78,17 +80,17 @@ function render(k: TsKind, barrel: string, files: readonly string[]): string {
     const r = posix(path.relative(dir, f)).replace(/\.tsx?$/, "");
     return `import item${i} from "${r.startsWith(".") ? r : `./${r}`}";`;
   });
-  const body = files.map((_, i) => `  item${i},`);
-  return [
-    BANNER,
-    "",
-    ...imps,
-    "",
-    `export const ${SPECS[k][2]} = [`,
-    ...body,
-    "] as const;",
-    "",
-  ].join("\n");
+  const names = files.map((_, i) => `item${i}`);
+  const one = `export const ${SPECS[k][2]} = [${names.join(", ")}] as const;`;
+  const exp =
+    one.length <= 80
+      ? [one]
+      : [
+          `export const ${SPECS[k][2]} = [`,
+          ...names.map((n) => `  ${n},`),
+          "] as const;",
+        ];
+  return [BANNER, "", ...imps, "", ...exp, ""].join("\n");
 }
 
 export function createRegistryTargets(root: string): readonly RegistryTarget[] {
@@ -188,9 +190,8 @@ if (import.meta.main) {
     for (const e of r.errors) console.error(e);
     process.exit(1);
   }
-  console.log(
-    check
-      ? `Registries clean (${r.checked}).`
-      : `Registries synced (${r.checked}, ${r.written.length} updated).`,
-  );
+  const summary = check
+    ? `Registries clean (${r.checked}).`
+    : `Registries synced (${r.checked}, ${r.written.length} updated).`;
+  console.log(summary);
 }

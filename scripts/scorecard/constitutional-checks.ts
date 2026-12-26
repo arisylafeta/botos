@@ -44,10 +44,18 @@ const DOC_CLOUD_PATTERNS: readonly {
     re: /api\.intelligence\.copilotkit\.ai/i,
   },
   { label: "ghcr.io/copilotkit/", re: /ghcr\.io\/copilotkit\//i },
+  { label: "downloads.copilotkit.ai", re: /downloads\.copilotkit\.ai/i },
   {
     label: "npx copilotkit@latest",
     re: /npx\s+(?:--yes\s+)?copilotkit@latest/i,
   },
+  {
+    label: "starts only with a CopilotKit license",
+    re: /starts only with a CopilotKit license/i,
+  },
+  { label: "sign in to CopilotKit", re: /sign in to CopilotKit/i },
+  { label: "a CopilotKit account", re: /a CopilotKit account/i },
+  { label: "copilotkit local", re: /copilotkit local/i },
 ];
 
 function walkMarkdown(rootDir: string, absDir: string, out: string[]): void {

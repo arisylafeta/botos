@@ -187,9 +187,9 @@ async function main(): Promise<number> {
       return 1;
     }
     const result = evaluateRatchet(report, baseline);
-    const runConstitutional = existsSync(
-      path.join(options.rootDir, "scripts", "sync-registries.ts"),
-    );
+    const runConstitutional =
+      options.rootDir === DEFAULT_ROOT ||
+      existsSync(path.join(options.rootDir, "scripts", "sync-registries.ts"));
     const constitutional = runConstitutional
       ? await runConstitutionalChecks(options.rootDir)
       : [];
