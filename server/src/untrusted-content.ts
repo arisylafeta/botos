@@ -94,10 +94,8 @@ export function withUntrustedNotice<T extends object>(
   fields: readonly string[],
 ): { untrusted: string } & T {
   const present = fields.filter((field) => field in value);
-  return {
-    untrusted: `${untrustedNotice(`${source} content`)} Untrusted fields: ${present.length ? present.join(", ") : "all"}.`,
-    ...value,
-  };
+  const notice = `${untrustedNotice(`${source} content`)} Untrusted fields: ${present.length ? present.join(", ") : "all"}.`;
+  return Object.assign({ untrusted: notice }, value, { untrusted: notice });
 }
 
 /**

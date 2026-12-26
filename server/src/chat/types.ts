@@ -1,5 +1,4 @@
 import type { AuditInitiator } from "@openbot/toolkit/initiator";
-import type { UIMessageChunk } from "ai";
 import type {
   ChannelMessagePart,
   ChannelMessageRole,
@@ -41,38 +40,129 @@ export type ChannelMessageRecord = {
   createdAt: Date;
 };
 
-export type ChatStreamChunk = UIMessageChunk;
+/** Native UI message stream chunk union wire-compatible with `x-vercel-ai-ui-message-stream: v1`. */
+export type ChatStreamChunk =
+  | { type: "start"; messageId?: string; messageMetadata?: unknown }
+  | { type: "start-step" }
+  | { type: "finish-step" }
+  | { type: "finish"; finishReason?: string; messageMetadata?: unknown }
+  | { type: "abort"; reason?: string }
+  | { type: "error"; errorText: string }
+  | { type: "text-start"; id: string; providerMetadata?: unknown }
+  | {
+      type: "text-delta";
+      id: string;
+      delta: string;
+      providerMetadata?: unknown;
+    }
+  | { type: "text-end"; id: string; providerMetadata?: unknown }
+  | { type: "reasoning-start"; id: string; providerMetadata?: unknown }
+  | {
+      type: "reasoning-delta";
+      id: string;
+      delta: string;
+      providerMetadata?: unknown;
+    }
+  | { type: "reasoning-end"; id: string; providerMetadata?: unknown }
+  | {
+      type: "file";
+      url: string;
+      mediaType: string;
+      filename?: string;
+      providerMetadata?: unknown;
+    }
+  | {
+      type: "source-url";
+      sourceId: string;
+      url: string;
+      title?: string;
+      providerMetadata?: unknown;
+    }
+  | {
+      type: "source-document";
+      sourceId: string;
+      mediaType: string;
+      title: string;
+      filename?: string;
+      providerMetadata?: unknown;
+    }
+  | {
+      type: "tool-input-start";
+      toolCallId: string;
+      toolName: string;
+      dynamic?: boolean;
+      providerExecuted?: boolean;
+      title?: string;
+    }
+  | {
+      type: "tool-input-delta";
+      toolCallId: string;
+      inputTextDelta: string;
+    }
+  | {
+      type: "tool-input-available";
+      toolCallId: string;
+      toolName: string;
+      input: unknown;
+      dynamic?: boolean;
+      providerExecuted?: boolean;
+      providerMetadata?: unknown;
+      title?: string;
+    }
+  | {
+      type: "tool-input-error";
+      toolCallId: string;
+      toolName: string;
+      input: unknown;
+      errorText: string;
+      dynamic?: boolean;
+      providerExecuted?: boolean;
+      providerMetadata?: unknown;
+      title?: string;
+    }
+  | {
+      type: "tool-output-available";
+      toolCallId: string;
+      output: unknown;
+      dynamic?: boolean;
+      providerExecuted?: boolean;
+      preliminary?: boolean;
+    }
+  | {
+      type: "tool-output-error";
+      toolCallId: string;
+      errorText: string;
+      dynamic?: boolean;
+      providerExecuted?: boolean;
+    }
+  | {
+      type: "tool-output-denied";
+      toolCallId: string;
+    }
+  | {
+      type: `data-${string}`;
+      id?: string;
+      data: unknown;
+      transient?: boolean;
+    };
 
 type RunContextBase = {
   threadId: string;
   channelId?: string;
   agentId: string;
   actorUserId: string | null;
-  /** Mandatory initiator attribution so governance checks can never be silently dropped. */
   initiator: AuditInitiator;
-  /** Optional model override requested for this turn. */
   modelOverride?: string;
-  /** Optional reasoning effort level requested for this turn. */
   effort?: string;
-  /** Handoff / recursion depth guard carried across agent hops. */
   handoffDepth?: number;
-  /** Group conversation identifier when running inside a multi-bot channel. */
   groupId?: string;
-  /** Visibility scope (e.g. private/shared/group) for governance attribution. */
   visibility?: string;
-  /** Parent run identifier when spawned or resumed from another run. */
   parentRunId?: string;
-  /** Original initiator that started a chain of handoffs or follow-up turns. */
   origin?: AuditInitiator;
-  /** Origin thread/run identifier when spawned from another run. */
   sourceThreadId?: string;
   sourceRunId?: string;
 };
 
-/**
- * Discriminated union of every caller that can enter `runChannelTurn`.
- * Keeps initiator, governance, handoff, and group attribution explicit at compile time.
- */
 export type RunContext =
   | (RunContextBase & {
       kind: "chat";

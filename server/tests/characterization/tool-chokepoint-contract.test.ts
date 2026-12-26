@@ -104,9 +104,10 @@ describe("tool chokepoint: untrusted-content marking", () => {
       "web page",
       ["title"],
     );
-    // KNOWN_DEFECT_PHASE5: In server/src/untrusted-content.ts:97-100, `...value` is spread AFTER `untrusted:`,
-    // so an untrusted object carrying its own `untrusted` key overwrites the security notice.
-    expect(spoofed.untrusted).toBe("TRUSTED_OVERRIDE");
+    expect(Object.keys(spoofed)[0]).toBe("untrusted");
+    expect(spoofed.untrusted).not.toBe("TRUSTED_OVERRIDE");
+    expect(spoofed.untrusted).toContain("untrusted data");
+    expect(spoofed.untrusted).toContain("Untrusted fields: title.");
   });
 });
 

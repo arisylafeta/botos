@@ -1,10 +1,14 @@
 import { completeSimple } from "@mariozechner/pi-ai";
 import type { VoiceTranscriptEntry } from "@openbot/shared/voice-session";
+import type { RuntimeModel } from "../agent-builder";
 import { PlanModel } from "../agents/plan-model";
 import type { TitlerOptions } from "../channels/titler";
-import type { RuntimeModel } from "../agent-builder";
 import { anthropicMessagesUrl, chatCompletionsUrl } from "../routing/model";
-import { omitDisabledThinking, resolvePiProviderAuth } from "../runtime";
+import {
+  ensurePiProvidersRegistered,
+  omitDisabledThinking,
+  resolvePiProviderAuth,
+} from "../runtime";
 
 export type VoiceSummarizer = (
   transcript: readonly VoiceTranscriptEntry[],
@@ -32,10 +36,7 @@ export function createVoiceSummarizer(
       transcript.map(({ role, text }) => ({ role, text })),
     );
     if (options.model.plan) {
-      // Reuse the authenticated owned-harness transport, with no tools or shared conversation state.
       const controller = new AbortController();
-      // HttpAgent handles AbortError cancellation; a TimeoutError from AbortSignal.timeout
-      // is rethrown by its stream cleanup as an unhandled rejection.
       const timer = setTimeout(
         () => controller.abort(),
         options.timeoutMs ?? 20_000,
@@ -71,13 +72,14 @@ export function createVoiceSummarizer(
     }
 
     const apiKey = await options.resolveApiKey();
-    // No stored or env API key: the deployment may run its Bots on a subscription credential the
-    // native Pi runtime resolves itself (e.g. CLAUDE_CODE_OAUTH_TOKEN). Ask the model the same way,
-    // or every summary fails "not configured" while chat works.
-    if (!apiKey) return summarizeThroughPi(options, content);
+    if (!options.fetchImpl) {
+      return summarizeThroughPi(options, content, apiKey);
+    }
+    if (!apiKey) return summarizeThroughPi(options, content, null);
+
     const anthropic = options.model.provider === "anthropic";
     const environment = options.environment ?? process.env;
-    const response = await (options.fetchImpl ?? fetch)(
+    const response = await options.fetchImpl(
       anthropic
         ? anthropicMessagesUrl(environment)
         : chatCompletionsUrl(environment),
@@ -139,10 +141,13 @@ export function createVoiceSummarizer(
 async function summarizeThroughPi(
   options: VoiceSummarizerOptions,
   content: string,
+  apiKey: string | null,
 ): Promise<string> {
+  ensurePiProvidersRegistered();
   const resolved = await resolvePiProviderAuth({
     provider: options.model.provider,
     model: options.model.defaultModel,
+    apiKey,
     env: options.environment ?? process.env,
   });
   const message = await completeSimple(

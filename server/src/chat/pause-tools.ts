@@ -1,14 +1,14 @@
-import type { ContentPart, Message, Tool } from "@ag-ui/client";
 import { attachmentUrl, mediaTypeOf } from "@openbot/shared/attachments";
 import { REQUEST_APP_CONNECT_TOOL } from "@openbot/shared/connect-prompt";
-import type { AppAccess, Unavailable } from "../plugins/app-access";
-import type { AppInspection } from "../plugins/plugin-store/app-access";
 import type {
   ChannelMessageFilePart,
   ChannelMessagePart,
   ChannelMessageRecord,
   ChannelMessageToolPart,
 } from "./types";
+
+export { CHAT_PAUSE_TOOL_DEFS, type ChatPauseToolDef } from "./pause-tool-defs";
+export { REQUEST_APP_CONNECT_TOOL };
 
 const ATTACHMENT_URL_PREFIX = attachmentUrl("");
 
@@ -35,206 +35,6 @@ export function attachmentIdsFromParts(
   return [...ids];
 }
 
-/**
- * Pause-tool definitions handed to Pi in `runInput.tools` without a server-side `execute` handler.
- * When the model calls one of these, Pi emits `TOOL_CALL_START` / `TOOL_CALL_ARGS` / `TOOL_CALL_END`
- * and stops the turn; `runChannelTurn` marks `channel_runs.status = 'waiting_input'` so the browser
- * can render an interactive card that survives reload and resumes via `submitToolOutputCas`.
- */
-export const CHAT_PAUSE_TOOL_DEFS: readonly Tool[] = [
-  {
-    name: "askApproval",
-    description:
-      "Ask the person to approve or decline an action before proceeding, and pause until they answer.",
-    parameters: {
-      type: "object",
-      properties: {
-        title: { type: "string", description: "Short question or heading." },
-        summary: {
-          type: "string",
-          description: "Context the person needs to decide (markdown allowed).",
-        },
-        command: {
-          type: "string",
-          description: "Optional exact command or payload to review.",
-        },
-        details: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              label: { type: "string" },
-              value: { type: "string" },
-            },
-            required: ["label", "value"],
-          },
-        },
-        approveLabel: { type: "string" },
-        rejectLabel: { type: "string" },
-      },
-      required: ["title", "summary"],
-    },
-  },
-  {
-    name: "askChoice",
-    description:
-      "Ask the person to choose one option from a short list, and pause until they answer.",
-    parameters: {
-      type: "object",
-      properties: {
-        title: { type: "string", description: "The question being asked." },
-        summary: {
-          type: "string",
-          description: "Any context the person needs to choose.",
-        },
-        options: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string" },
-              label: { type: "string" },
-              description: { type: "string" },
-            },
-            required: ["id", "label"],
-          },
-        },
-      },
-      required: ["title", "options"],
-    },
-  },
-  {
-    name: "askForm",
-    description:
-      "Ask the person to fill out a short structured form, and pause until they submit it.",
-    parameters: {
-      type: "object",
-      properties: {
-        title: { type: "string" },
-        summary: { type: "string" },
-        submitLabel: { type: "string" },
-        fields: {
-          type: "array",
-          items: {
-            type: "object",
-            properties: {
-              name: { type: "string" },
-              label: { type: "string" },
-              type: {
-                type: "string",
-                enum: ["text", "textarea", "number", "select", "checkbox"],
-              },
-              placeholder: { type: "string" },
-              required: { type: "boolean" },
-              options: { type: "array", items: { type: "string" } },
-            },
-            required: ["name", "label", "type"],
-          },
-        },
-      },
-      required: ["title", "fields"],
-    },
-  },
-  {
-    name: "computer_request_secret",
-    description:
-      "Ask the person to enter a secret privately outside the transcript so you never see its value.",
-    parameters: {
-      type: "object",
-      properties: {
-        ref: { type: "string", description: "Logical secret reference name." },
-        reason: {
-          type: "string",
-          description: "Why the secret is needed right now.",
-        },
-        field: {
-          type: "string",
-          description: "Optional input field label.",
-        },
-      },
-      required: ["reason"],
-    },
-  },
-  {
-    name: "computer_request_help",
-    description:
-      "Ask the person to take over the computer briefly (e.g. for a CAPTCHA or 2FA step) and confirm when done.",
-    parameters: {
-      type: "object",
-      properties: {
-        reason: { type: "string" },
-        url: { type: "string" },
-      },
-      required: ["reason"],
-    },
-  },
-  {
-    name: "computer_request_sign_in",
-    description:
-      "Ask the person to sign in privately to a website so credentials never appear in chat.",
-    parameters: {
-      type: "object",
-      properties: {
-        site: { type: "string" },
-        reason: { type: "string" },
-      },
-      required: ["site"],
-    },
-  },
-  {
-    name: "vault_request_secret",
-    description:
-      "Ask the person to privately enter a secret or API key into their encrypted Vault. Pauses until they save or cancel. You will NEVER see the secret value — only whether it was saved and its credentialId. Never ask for secrets or API keys in plain chat or via askForm.",
-    parameters: {
-      type: "object",
-      properties: {
-        keyName: {
-          type: "string",
-          description:
-            'Logical Vault key name, e.g. "RESEND_API_KEY", "STRIPE_API_KEY", "TINYFISH_API_KEY".',
-        },
-        label: {
-          type: "string",
-          description: 'Optional human-friendly title, e.g. "Resend API Key".',
-        },
-        provider: {
-          type: "string",
-          description:
-            'Optional service/provider name, e.g. "resend", "stripe", "custom".',
-        },
-        description: {
-          type: "string",
-          description: "Optional reason why the Bot needs this key.",
-        },
-      },
-      required: ["keyName"],
-    },
-  },
-  {
-    name: "request_app_connect",
-    description:
-      "Show an in-chat card asking the person to connect, turn on, grant, or request access to a work app and pause the conversation until they finish, request access, or cancel. Call this tool ALONE (never batched with other tool calls in the same step, at most once per turn) and only in direct chat.",
-    parameters: {
-      type: "object",
-      properties: {
-        app: {
-          type: "string",
-          description:
-            'The app id, slug, or display name (e.g. "composio-github", "github", "Notion", "Gmail").',
-        },
-        reason: {
-          type: "string",
-          description:
-            "Short plain-language reason why this app is needed right now.",
-        },
-      },
-      required: ["app", "reason"],
-    },
-  },
-];
-
-export { REQUEST_APP_CONNECT_TOOL };
-
 export type RequestAppConnectOutput =
   | { status: "connected"; app: string; serverId: string }
   | { status: "requested"; app: string }
@@ -242,16 +42,62 @@ export type RequestAppConnectOutput =
   | { status: "unknown_app"; app: string }
   | { status: "unavailable"; app: string; reason: string };
 
+export type AppConnectUnavailable =
+  | "absent"
+  | "composio_unconfigured"
+  | "scheme_unreadable"
+  | "oauth_client_missing"
+  | "token_missing";
+
+export type AppConnectState =
+  | "ready"
+  | "not_connected"
+  | "reconnect"
+  | "not_granted"
+  | "owner_grantable"
+  | "shared_not_connected"
+  | "shared_not_approved"
+  | "disabled";
+
+export interface AppConnectAccess {
+  readonly key: string;
+  readonly displayName: string;
+  readonly state: AppConnectState;
+  readonly unavailable?: AppConnectUnavailable | null;
+  readonly request?: unknown;
+}
+
+export interface AppConnectInspection {
+  readonly access: AppConnectAccess;
+}
+
 export type InspectAppForConnect = (input: {
   userId: string;
   agentId: string;
   app: string;
-}) => Promise<AppInspection | null>;
+}) => Promise<AppConnectInspection | null>;
+
+/** Dependency-injected app-connect verifier decoupling `chat/` from `plugins/`. */
+export interface PauseToolVerifier {
+  verifyAppConnect(
+    actorId: string,
+    args: {
+      readonly agentId: string;
+      readonly app: string;
+      readonly rawOutput: unknown;
+    },
+  ): Promise<{
+    verified: boolean;
+    serverId?: string;
+    status?: "requested" | "unknown_app" | "unavailable";
+    reason?: string;
+  }>;
+}
 
 function unavailableReasonMessage(
-  access: Pick<AppAccess, "state" | "unavailable" | "displayName">,
+  access: Pick<AppConnectAccess, "state" | "unavailable" | "displayName">,
 ): string {
-  const unavailableMessages: Record<Unavailable, string> = {
+  const unavailableMessages: Record<AppConnectUnavailable, string> = {
     absent: `${access.displayName} is not turned on yet.`,
     composio_unconfigured: "App directory broker is not configured.",
     scheme_unreadable: `${access.displayName} uses an unsupported authentication scheme.`,
@@ -282,9 +128,7 @@ function unavailableReasonMessage(
 
 /**
  * Server-authoritative verification for `request_app_connect` tool outputs.
- * Never trusts client-supplied `{ connected: true }` or `{ status: "connected" }`:
- * always recomputes app readiness via `inspectApp(actorUserId, agentId, app)` and writes
- * one of the 5 explicit terminal outputs so a run can never stall in `waiting_input`.
+ * Never trusts client-supplied `{ connected: true }` or `{ status: "connected" }`.
  */
 export async function verifyRequestAppConnectOutput(input: {
   rawOutput: unknown;
@@ -292,6 +136,7 @@ export async function verifyRequestAppConnectOutput(input: {
   actorUserId: string;
   agentId: string;
   inspectApp?: InspectAppForConnect;
+  verifier?: PauseToolVerifier;
 }): Promise<RequestAppConnectOutput> {
   const inputRecord = isPlainRecord(input.toolInput)
     ? input.toolInput
@@ -315,11 +160,35 @@ export async function verifyRequestAppConnectOutput(input: {
   if (intent === "cancelled" || outputRecord?.cancelled === true) {
     return { status: "cancelled", app };
   }
-
   if (!app) {
     return { status: "unknown_app", app: "" };
   }
-
+  if (!input.inspectApp && input.verifier) {
+    try {
+      const checked = await input.verifier.verifyAppConnect(input.actorUserId, {
+        agentId: input.agentId,
+        app,
+        rawOutput: input.rawOutput,
+      });
+      if (checked.verified && checked.serverId) {
+        return { status: "connected", app, serverId: checked.serverId };
+      }
+      if (checked.status === "requested") return { status: "requested", app };
+      if (checked.status === "unknown_app")
+        return { status: "unknown_app", app };
+      return {
+        status: "unavailable",
+        app,
+        reason: checked.reason ?? `${app} is not connected yet.`,
+      };
+    } catch {
+      return {
+        status: "unavailable",
+        app,
+        reason: "Could not verify app status right now.",
+      };
+    }
+  }
   if (!input.inspectApp) {
     return {
       status: "unavailable",
@@ -328,7 +197,7 @@ export async function verifyRequestAppConnectOutput(input: {
     };
   }
 
-  let inspected: AppInspection | null;
+  let inspected: AppConnectInspection | null;
   try {
     inspected = await input.inspectApp({
       userId: input.actorUserId,
@@ -346,7 +215,6 @@ export async function verifyRequestAppConnectOutput(input: {
   if (!inspected) {
     return { status: "unknown_app", app };
   }
-
   if (inspected.access.state === "ready") {
     return {
       status: "connected",
@@ -354,11 +222,9 @@ export async function verifyRequestAppConnectOutput(input: {
       serverId: inspected.access.key,
     };
   }
-
   if (intent === "requested" && inspected.access.request !== null) {
     return { status: "requested", app };
   }
-
   return {
     status: "unavailable",
     app,
@@ -383,9 +249,8 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Strictly allowlists `vault_request_secret` tool outputs so raw secrets (`value`, `secret`,
- * `token`, `password`, or arbitrary text) can never enter `channel_messages.parts` or LLM history.
- * Returns `null` when `rawOutput` is not a plain object (e.g. a raw string secret).
+ * Strictly allowlists `vault_request_secret` tool outputs so raw secrets can never enter
+ * `channel_messages.parts` or LLM history.
  */
 export function sanitizeVaultSecretToolOutput(
   rawOutput: unknown,
@@ -413,16 +278,9 @@ export function sanitizeVaultSecretToolOutput(
     };
   }
   if (rawOutput.cancelled === true) {
-    return {
-      saved: false,
-      cancelled: true,
-      keyName: rawKeyName,
-    };
+    return { saved: false, cancelled: true, keyName: rawKeyName };
   }
-  return {
-    saved: false,
-    keyName: rawKeyName,
-  };
+  return { saved: false, keyName: rawKeyName };
 }
 
 function serializeToolOutput(output: unknown): string {
@@ -442,14 +300,43 @@ function serializeToolArgs(input: unknown): string {
   }
 }
 
+export type ChatContentPart =
+  | { type: "text"; text: string }
+  | {
+      type: "image" | "document";
+      source: { type: "url"; value: string; mimeType?: string };
+      metadata?: Record<string, unknown>;
+    };
+
+export type ChatAgUiMessage =
+  | {
+      id: string;
+      role: "assistant";
+      content: string;
+      toolCalls?: Array<{
+        id: string;
+        type: "function";
+        function: { name: string; arguments: string };
+      }>;
+    }
+  | { id: string; role: "user"; content: string | ChatContentPart[] }
+  | {
+      id: string;
+      role: "tool";
+      toolCallId: string;
+      content: string;
+      error?: string;
+    }
+  | { id: string; role: "system"; content: string };
+
 /**
- * Converts persisted `channel_messages` rows into AG-UI `Message[]` including assistant `toolCalls`
- * and `tool` result messages so resumed `approval_resume` turns deliver the user's answer to Pi.
+ * Converts persisted `channel_messages` rows into AG-UI message objects including assistant
+ * `toolCalls` and `tool` result messages so resumed `approval_resume` turns deliver the user's answer.
  */
 export function toAgUiMessages(
   messages: readonly ChannelMessageRecord[],
-): Message[] {
-  const out: Message[] = [];
+): ChatAgUiMessage[] {
+  const out: ChatAgUiMessage[] = [];
   for (const msg of messages) {
     const text = msg.parts
       .map((part) => (part.type === "text" ? part.text : ""))
@@ -529,7 +416,7 @@ export function toAgUiMessages(
         continue;
       }
 
-      const content: ContentPart[] = [];
+      const content: ChatContentPart[] = [];
       if (text) {
         content.push({ type: "text", text });
       }
@@ -558,7 +445,7 @@ export function toAgUiMessages(
     }
 
     if (text) {
-      out.push({ id: msg.id, role: msg.role, content: text });
+      out.push({ id: msg.id, role: "system", content: text });
     }
   }
   return out;
@@ -572,10 +459,6 @@ export type ThreadMessage = {
   toolCallId?: string;
 };
 
-/**
- * Converts persisted `channel_messages` rows into the `{ messages }` thread-history shape used by
- * approval verification (`savedToolCall`), channel auto-titling, and delivery history.
- */
 export function toThreadMessages(messages: readonly ChannelMessageRecord[]): {
   messages: ThreadMessage[];
 } {
