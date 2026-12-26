@@ -21,13 +21,10 @@ export const memoryInputSchema = z
     supersedesId: text(128).optional(),
   })
   .strict();
+
 /**
- * A change to a memory, spelled out rather than `memoryInputSchema.partial()`.
- *
- * `.partial()` keeps each field's `.default()`, so every patch parsed as `provenance: "You",
- * enabled: true`: confirming an imported memory rewrote where it came from to "You", and any edit
- * switched a disabled memory back on. Provenance is not here at all. Where a memory came from is
- * recorded when it is made and is not something an edit gets to change.
+ * Explicit partial update schema (avoiding `.partial()` which re-applies `.default()` values).
+ * Provenance is immutable once created.
  */
 export const memoryPatchSchema = z
   .object({
@@ -39,6 +36,7 @@ export const memoryPatchSchema = z
     pinned: z.boolean().optional(),
   })
   .strict();
+
 export const memorySourceInputSchema = z
   .object({
     agentId: text(128),
@@ -51,27 +49,28 @@ export const memorySourceInputSchema = z
     (input) => JSON.stringify(input.args).length <= 8192,
     "Source settings are too large.",
   );
+
 export class MemoryRefusedError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "MemoryRefusedError";
   }
 }
-/** Intelligence holds this memory and cannot be reached right now. The local store cannot stand in. */
+
 export class MemoryUnavailableError extends Error {
   constructor() {
-    super(
-      "This memory is kept in Supabots' backend, which cannot be reached right now. Try again.",
-    );
+    super("Memory is temporarily unavailable. Try again.");
     this.name = "MemoryUnavailableError";
   }
 }
+
 export class MemoryNotFoundError extends Error {
   constructor() {
     super("This memory could not be found.");
     this.name = "MemoryNotFoundError";
   }
 }
+
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
   if (!result.success)
@@ -80,18 +79,23 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
     );
   return result.data;
 }
+
 export const parseMemoryInput = (input: unknown) =>
   parse(memoryInputSchema, input);
+
 export const parseMemoryPatch = (input: unknown) => {
   const value = parse(memoryPatchSchema, input);
   if (!Object.keys(value).length)
     throw new MemoryRefusedError("Supply a change to this memory.");
   return value;
 };
+
 export const parseMemorySourceInput = (input: unknown) =>
   parse(memorySourceInputSchema, input);
+
 export type MemoryInput = z.infer<typeof memoryInputSchema>;
 export type MemorySourceInput = z.infer<typeof memorySourceInputSchema>;
+
 export type MemoryRecord = Omit<MemoryInput, "supersedesId"> & {
   id: string;
   ownerUserId: string;
@@ -99,11 +103,6 @@ export type MemoryRecord = Omit<MemoryInput, "supersedesId"> & {
   externalId: string | null;
   importDigest: string | null;
   reviewState: "unreviewed" | "confirmed" | "edited";
-  /**
-   * Who formed it. `intelligence` is a memory CopilotKit Intelligence holds for this person that no
-   * OpenBot row describes, formed by another app on the same project or by Intelligence itself. It
-   * is never stored in OpenBot's table, only read back from Intelligence.
-   */
   formedBy: "person" | "import" | "bot" | "intelligence";
   formedByAgentId: string | null;
   sourceApp: string | null;
@@ -121,6 +120,7 @@ export type MemoryRecord = Omit<MemoryInput, "supersedesId"> & {
   createdAt: Date;
   updatedAt: Date;
 };
+
 export type MemorySource = MemorySourceInput & {
   id: string;
   ownerUserId: string;
@@ -132,6 +132,7 @@ export type MemorySource = MemorySourceInput & {
   createdAt: Date;
   updatedAt: Date;
 };
+
 /** What a Bot says it observed. Provenance is checked by the caller before this reaches the store. */
 export const formedMemorySchema = z
   .object({
@@ -151,13 +152,110 @@ export const formedMemorySchema = z
     supersedesId: text(128).optional(),
   })
   .strict();
+
 export type FormedMemoryInput = z.input<typeof formedMemorySchema> & {
   agentId: string;
   sourceRef?: string | null;
 };
+
+export type FormedMemoryResult = {
+  id: string;
+  duplicate: boolean;
+  forgotten: boolean;
+};
+
 export type ImportedMemory = {
   externalId: string;
   content: string;
   provenance: string;
   digest: string;
+};
+
+/** One app's default memory source: which action it reads and what the person sees it called. */
+export type DefaultSourceCandidate = {
+  serverId: string;
+  toolRef: string;
+  title: string;
+};
+
+export type MemoryFormedScope = {
+  botId: string;
+  heldServerIds: ReadonlySet<string>;
+};
+
+export type MemorySourceStore = {
+  sources(ownerUserId: string): Promise<MemorySource[]>;
+  getSource(ownerUserId: string, id: string): Promise<MemorySource>;
+  createSource(ownerUserId: string, input: unknown): Promise<MemorySource>;
+  setSourceEnabled(
+    ownerUserId: string,
+    id: string,
+    enabled: boolean,
+  ): Promise<MemorySource>;
+  removeSource(ownerUserId: string, id: string): Promise<void>;
+  dueSources(limit?: number): Promise<MemorySource[]>;
+  claimSync(ownerUserId: string, id: string): Promise<MemorySource | null>;
+  failSync(ownerUserId: string, id: string, error: string): Promise<void>;
+  completeSync(
+    ownerUserId: string,
+    sourceId: string,
+    records: ImportedMemory[],
+  ): Promise<void>;
+};
+
+export type MemoryStore = MemorySourceStore & {
+  list(ownerUserId: string): Promise<MemoryRecord[]>;
+  create(ownerUserId: string, input: unknown): Promise<MemoryRecord>;
+  formMemory(
+    ownerUserId: string,
+    input: FormedMemoryInput,
+  ): Promise<FormedMemoryResult>;
+  update(
+    ownerUserId: string,
+    id: string,
+    input: unknown,
+  ): Promise<MemoryRecord>;
+  remove(ownerUserId: string, id: string): Promise<void>;
+  mirrorPending(limitPeople?: number): Promise<number>;
+  retrieve(
+    ownerUserId: string,
+    eligibleSourceIds: string[],
+    search?: string,
+    formed?: MemoryFormedScope,
+  ): Promise<MemoryRecord[]>;
+};
+
+export type MemorySyncResult = {
+  imported: number;
+  source: MemorySource;
+};
+
+export type AvailableMemorySource = {
+  ref: string;
+  title: string;
+  inputSchema: Record<string, unknown>;
+  description: string;
+};
+
+export type MemoryIngestion = {
+  authorize(
+    source: Pick<MemorySource, "ownerUserId" | "agentId" | "toolRef">,
+  ): Promise<unknown>;
+  createSource(ownerUserId: string, input: unknown): Promise<MemorySyncResult>;
+  sync(ownerUserId: string, id: string): Promise<MemorySyncResult>;
+  syncDue(): Promise<void>;
+  recall(
+    ownerUserId: string,
+    botId: string,
+    search?: string,
+  ): Promise<MemoryRecord[]>;
+  contextFor(ownerUserId: string, botId: string): Promise<string>;
+  defaultSourceCandidates(
+    ownerUserId: string,
+    botId: string,
+  ): Promise<DefaultSourceCandidate[]>;
+  availableSources(
+    ownerUserId: string,
+    botId: string,
+  ): Promise<AvailableMemorySource[]>;
 };

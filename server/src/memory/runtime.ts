@@ -1,8 +1,7 @@
 import { type Edition, editionHasMemory } from "../edition";
 import type { MemoryDefaults } from "./defaults";
-import type { MemoryIngestion } from "./ingestion";
-import type { MemoryStore } from "./store";
 import type { LoadPersonalMemory } from "./tools";
+import type { MemoryIngestion, MemoryStore } from "./types";
 
 /**
  * What of memory runs while OpenBot runs: what a Bot's turn is told it remembers, and the sweep that

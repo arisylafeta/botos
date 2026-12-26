@@ -9,12 +9,12 @@ import { defer, from, type Observable, switchMap } from "rxjs";
 import { z } from "zod";
 import { type Edition, editionHasMemory } from "../edition";
 import { MEMORY_TOOLS_SERVER } from "../plugins/plugin-store/model";
-import type { MemoryIngestion } from "./ingestion";
-import type { MemoryStore } from "./store";
 import {
   formedMemorySchema,
+  type MemoryIngestion,
   MemoryNotFoundError,
   MemoryRefusedError,
+  type MemoryStore,
   memoryInputSchema,
 } from "./types";
 
