@@ -4,11 +4,10 @@
 # Safe to rerun: anything already stopped is reported and skipped.
 #
 # Three things run, and they are stopped in this order so nothing is left calling something that
-# has gone: the app, then the API server, then Docker. The server is a Compose service, and it does
-# the scheduled work itself. What an earlier start ran is stopped too: a server or a routine worker
-# on the host, and the `worker` container from when that was a Compose service. The Bot computers
-# come last because they are made by the supervisor rather than by compose, so
-# `docker compose down` leaves them running and they are the heaviest thing here, one Chromium each.
+# has gone: the app, then the API server, then Docker. The server runs scheduled routine sweeps
+# in-process. The Bot computers come last because they are made by the supervisor rather than by
+# compose, so `docker compose down` leaves them running and they are the heaviest thing here, one
+# Chromium each.
 
 # Before anything else, and before the `set` line below, which is itself bash-only: this file is
 # bash, and being read by `sh` used to end it with exit 1 and no output at all. See that file.
@@ -139,17 +138,10 @@ info "1/3  App"
 stop_port "$APP_PORT" app
 
 info "2/3  API server"
-# A routine worker an earlier start ran. As a Compose service, which nothing here starts any
-# more: removed here, by this project's labels.
+# Remove any retired compose services left behind by older installations.
 for retired in $(remove_retired_services); do
   green "  $retired from an earlier start: removed"
 done
-# Or on the host, by the pattern it was started with. It has to stay that specific: a bare
-# `bun src/index.ts` matches the computer and supervisor containers on a Linux host.
-if running "bun worker/src/index.ts"; then
-  stop_matching "bun worker/src/index.ts"
-  green "  worker on the host: stopped"
-fi
 if [ -n "$(docker compose ps -q server 2>/dev/null)" ]; then
   docker compose stop server >/dev/null 2>&1
   green "  server: stopped"

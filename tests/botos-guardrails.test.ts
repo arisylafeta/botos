@@ -5,6 +5,10 @@ import { join, relative } from "node:path";
 
 const REPO_ROOT = join(import.meta.dir, "..");
 
+function formatViolation(what: string, why: string, fix: string): string {
+  return `[${what}] — ${why} — Fix: ${fix}`;
+}
+
 function walkFiles(dir: string, exts?: Set<string>): string[] {
   const results: string[] = [];
   for (const entry of readdirSync(dir)) {
@@ -54,12 +58,25 @@ describe("BotOS architectural guardrails", () => {
       const content = readFileSync(file, "utf8");
       for (const marker of forbidden) {
         if (content.includes(marker)) {
-          violations.push(`${rel} contains forbidden reference "${marker}"`);
+          violations.push(
+            formatViolation(
+              `Closed cloud reference "${marker}" in ${rel}`,
+              "SupaBots must boot and deploy with zero proprietary cloud images or APIs",
+              `remove "${marker}" from ${rel} and run \`bun test tests/botos-guardrails.test.ts\``,
+            ),
+          );
         }
       }
     }
 
-    expect(violations).toEqual([]);
+    expect(
+      violations,
+      formatViolation(
+        "Closed CopilotKit Cloud references detected",
+        "SupaBots-owned surfaces must remain 100% self-hosted",
+        "remove the listed references and re-run `bun test tests/botos-guardrails.test.ts`",
+      ),
+    ).toEqual([]);
   });
 
   test("root Dockerfile and server/Dockerfile stay in sync on workspace manifests and supabots-avatars build", () => {
@@ -77,7 +94,11 @@ describe("BotOS architectural guardrails", () => {
       for (const snippet of requiredSnippets) {
         expect(
           content.includes(snippet),
-          `${dockerfilePath} is missing required sync line: ${snippet}`,
+          formatViolation(
+            `${dockerfilePath} missing sync snippet "${snippet}"`,
+            "Docker builds fail when root Dockerfile and server/Dockerfile drift on workspace manifests",
+            `add \`${snippet}\` to ${dockerfilePath}`,
+          ),
         ).toBe(true);
       }
     }
@@ -118,12 +139,25 @@ describe("BotOS architectural guardrails", () => {
         const rel = relative(REPO_ROOT, file).replaceAll("\\", "/");
         const content = readFileSync(file, "utf8");
         if (check.forbiddenImport.test(content)) {
-          violations.push(`${rel}: ${check.name}`);
+          violations.push(
+            formatViolation(
+              `Upward/sideways layer import in ${rel}`,
+              check.name,
+              `move shared types to @openbot/shared or inject a narrow port from server bootstrap, then run \`bun run scorecard:check\``,
+            ),
+          );
         }
       }
     }
 
-    expect(violations).toEqual([]);
+    expect(
+      violations,
+      formatViolation(
+        "Layer DAG violations in server/src",
+        "Law 2 requires strictly downward dependencies across layers",
+        "fix the listed imports and re-run `bun test tests/botos-guardrails.test.ts`",
+      ),
+    ).toEqual([]);
   });
 
   test("user-facing app surfaces contain zero OpenBot or BotOS brand strings", () => {
@@ -231,12 +265,25 @@ describe("BotOS architectural guardrails", () => {
         if (ignoredLines.some((re) => re.test(line))) continue;
         const scrubbed = line.replace(allowedRe, "");
         if (brandRe.test(scrubbed)) {
-          violations.push(`${rel}:${i + 1}: ${line.trim()}`);
+          violations.push(
+            formatViolation(
+              `Legacy brand string at ${rel}:${i + 1}`,
+              `User-facing surfaces must use "SupaBots" instead of OpenBot/BotOS (${line.trim()})`,
+              `replace with "SupaBots" in ${rel}:${i + 1}`,
+            ),
+          );
         }
       }
     }
 
-    expect(violations).toEqual([]);
+    expect(
+      violations,
+      formatViolation(
+        "Legacy OpenBot/BotOS brand strings found in UI surfaces",
+        "User-facing copy must consistently say SupaBots",
+        "replace each listed string with SupaBots and re-run `bun test tests/botos-guardrails.test.ts`",
+      ),
+    ).toEqual([]);
   });
 
   test("zero legacy arisylafeta/botos repository references remain in tracked repo files", () => {
@@ -257,11 +304,24 @@ describe("BotOS architectural guardrails", () => {
       if (buf.includes(0)) continue;
       const content = buf.toString("utf8");
       if (forbiddenRepoRe.test(content)) {
-        violations.push(`${rel} contains legacy repository reference`);
+        violations.push(
+          formatViolation(
+            `Legacy repository reference in ${rel}`,
+            "Repository moved from arisylafeta/botos to arisylafeta/supabots",
+            `update repository URL in ${rel} to arisylafeta/supabots`,
+          ),
+        );
       }
     }
 
-    expect(violations).toEqual([]);
+    expect(
+      violations,
+      formatViolation(
+        "Legacy repository references remain",
+        "All tracked files must point to arisylafeta/supabots",
+        "update the listed files and re-run `bun test tests/botos-guardrails.test.ts`",
+      ),
+    ).toEqual([]);
   });
 
   test("zero OPENBOT_* or BOTOS_* env var references remain in runtime code", () => {
@@ -288,6 +348,7 @@ describe("BotOS architectural guardrails", () => {
     const scanFiles = [
       ...rootComposeFiles,
       join(REPO_ROOT, ".env.example"),
+      join(REPO_ROOT, ".env.production.example"),
       join(REPO_ROOT, ".env.personal.example"),
     ].filter((file) => existsSync(file));
 
@@ -407,12 +468,25 @@ describe("BotOS architectural guardrails", () => {
         for (const match of line.matchAll(legacyEnvRe)) {
           const token = match[0];
           if (!nonEnvSymbols.has(token)) {
-            violations.push(`${rel}:${i + 1}: ${token}`);
+            violations.push(
+              formatViolation(
+                `Legacy env var "${token}" at ${rel}:${i + 1}`,
+                "Runtime env vars use the SUPABOTS_* prefix",
+                `rename "${token}" to SUPABOTS_* in ${rel}:${i + 1}`,
+              ),
+            );
           }
         }
       }
     }
 
-    expect(violations).toEqual([]);
+    expect(
+      violations,
+      formatViolation(
+        "Legacy OPENBOT_*/BOTOS_* env vars found",
+        "All runtime environment variables must use SUPABOTS_*",
+        "rename each listed variable to SUPABOTS_* and re-run `bun test tests/botos-guardrails.test.ts`",
+      ),
+    ).toEqual([]);
   });
 });
