@@ -42,6 +42,10 @@
     "yaml": "^2.9.0",
     "zod": "^4.4.3"
   },
+  "optionalDependencies": {
+    "@arcadeai/arcadejs": "2.4.1",
+    "@composio/core": "^0.18.1"
+  },
   "devDependencies": {
     "@opentelemetry/core": "^2.6.0",
     "@types/web-push": "^3.6.4",
