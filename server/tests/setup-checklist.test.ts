@@ -20,14 +20,15 @@ import { createComputerProvider } from "../src/computer/provider";
 import { loadConfig } from "../src/config";
 import type { CredentialStatus } from "../src/credentials";
 import type { ModelCheckOutcome } from "../src/model-availability-check";
-import type { RuntimeEntitlementResponse } from "../src/self-host-banner";
 import {
   ANSWER_KEPT_MS,
   createSetupSources,
+  entitlementAdvice,
   intelligenceFact,
   modelKeyOf,
   modelVerdict,
   RECHECK_INTERVAL_MS,
+  type RuntimeEntitlementResponse,
   type SetupChecklist,
   type SetupFacts,
   type SetupRow,
@@ -243,9 +244,15 @@ describe("setup rows", () => {
     });
   });
 
-  test("Intelligence that did not confirm the entitlement needs setup, with its own advice", () => {
-    const refused = intelligenceFact(UNLICENSED);
-    expect(refused.state).toBe("refused");
+  test("entitlementAdvice gives clean self-hosted guidance without COPILOTKIT_LICENSE_TOKEN", () => {
+    const advice = entitlementAdvice({
+      status: "misconfigured",
+      code: "RUNTIME_ENTITLEMENTS_SELF_HOSTED_MISCONFIGURED",
+    });
+    expect(advice).not.toContain("COPILOTKIT_LICENSE_TOKEN");
+    expect(advice).not.toContain("appApi");
+
+    const refused = { state: "refused" as const, advice };
     const admin = setupRows(
       { ...READY, intelligence: refused },
       { productName: PRODUCT, audience: "admin" },
@@ -255,11 +262,7 @@ describe("setup rows", () => {
       required: true,
       fix: null,
     });
-    expect(row(admin, "intelligence").detail).toBe(
-      "The backend has no valid licence. Set COPILOTKIT_LICENSE_TOKEN on the backend's own deployment.",
-    );
-    // The boot log's Helm keys stay in the log.
-    expect(row(admin, "intelligence").detail).not.toContain("appApi");
+    expect(row(admin, "intelligence").detail).toBe(advice);
 
     const member = setupRows(
       { ...READY, intelligence: refused },

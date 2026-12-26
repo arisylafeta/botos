@@ -32,11 +32,6 @@ import {
   groupBotThreads,
   intelligenceChannelMappings,
 } from "../db/schema";
-import type { ProductTelemetry } from "../telemetry/product";
-import {
-  productHandoffAnalyticsContext,
-  productHandoffInput,
-} from "../telemetry/product-boundaries";
 import { repeatAfterEach } from "../work/loop";
 import {
   createWorkQueue,
@@ -117,7 +112,6 @@ export function botNamesFrom(database: Database) {
  * shutdown can give the connection back. Called only where handing work between Bots is on.
  */
 export async function startHandoffDelivery(deps: {
-  productTelemetry?: ProductTelemetry;
   config: DeploymentConfig;
   database: Database;
   bootAuditStore: AuditStore;
@@ -150,7 +144,6 @@ export async function startHandoffDelivery(deps: {
     groupConversations,
     channelStore,
   } = deps;
-  const productTelemetry = deps.productTelemetry;
   const workByRunId = new Map<string, HandoffWork>();
   const runner = createHandoffRunner({
     queue: createWorkQueue(database),
@@ -168,27 +161,8 @@ export async function startHandoffDelivery(deps: {
     delivery: createHandoffDelivery({
       prepareRunInput: async (input, work) => {
         workByRunId.set(input.runId, work);
-        return productTelemetry
-          ? productHandoffInput(
-              productTelemetry,
-              input,
-              work.actorId,
-              work.runId,
-            )
-          : input;
+        return input;
       },
-      ...(productTelemetry
-        ? {
-            onKnownStop: productTelemetry.stopKnown,
-            analyticsContextFor: (run, work) =>
-              productHandoffAnalyticsContext(
-                productTelemetry,
-                run,
-                work.actorId,
-                work.runId,
-              ),
-          }
-        : {}),
       admission: serverTurnAdmission,
       /*
        * Built as the person, WITH THEIR ROLE. The desk resolved it to decide the hop was allowed; a

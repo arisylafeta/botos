@@ -10,7 +10,6 @@ import { loadConfig } from "../src/config";
 import { createDatabase } from "../src/db/client";
 import { users } from "../src/db/schema/core";
 import { recorderConnections } from "../src/db/schema/recorder";
-import { personalLearningContainerId } from "../src/learning/personal-space";
 import { RECORDER_BEARER } from "../src/recorder/guard";
 import { createRecorderExtension } from "../src/recorder/wiring";
 import { TEST_POOL, testDatabaseUrl } from "./support/database";
@@ -25,7 +24,6 @@ const config = loadConfig({
   INTELLIGENCE_API_URL: "http://127.0.0.1:7100",
   INTELLIGENCE_GATEWAY_WS_URL: "ws://127.0.0.1:7103",
   INTELLIGENCE_API_KEY: "tenant-api-key",
-  COPILOTKIT_LICENSE_TOKEN: "license-token",
   SUPABOTS_SINGLE_USER: "true",
 });
 const auditStore = { insert: async (_event: AuditEventInput) => {} };
@@ -36,14 +34,6 @@ const recorder = createRecorderExtension({
   organizationAuth: undefined,
   roleRepository,
   peopleStore: { isRevoked: async () => false },
-  personalSpaces: {
-    containerFor: personalLearningContainerId,
-    state: async (userId) => ({
-      state: "assigned",
-      containerId: personalLearningContainerId(userId),
-    }),
-    kick: () => {},
-  },
   auditStore,
 });
 /*
@@ -106,13 +96,13 @@ test("in single-user mode a connect code, an exchange and the bearer all resolve
   expect(((await me.json()) as { user: { id: string } }).user.id).toBe(
     "dev-local-user",
   );
-  // The one local person's recordings go into their own Learning space.
+  // Learning is removed; recorder reports learning-off with no container.
   const learning = await call("/api/recorder/learning", { headers });
   expect(learning.status).toBe(200);
   expect(await learning.json()).toEqual({
     learning: {
-      state: "assigned",
-      containerId: personalLearningContainerId("dev-local-user"),
+      state: "learning-off",
+      containerId: null,
     },
   });
 });

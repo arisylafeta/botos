@@ -258,76 +258,53 @@ describe("API v2 Memory", () => {
   });
 });
 
-describe("API v2 Learning (disabled on embedded threads)", () => {
-  const reads: [string, Parameters<typeof expectSchema>[1]][] = [
-    ["/settings/learning", g.GetLearningSettingsResponse],
-    ["/settings/learning/overview", g.GetLearningOverviewResponse],
-    ["/settings/learning/skills", g.ListPublishedSkillsResponse],
-    ["/settings/learning/proposals", g.ListLearningProposalsResponse],
-    ["/settings/learning/runs", g.ListOrganizationLearningRunsResponse],
-    ["/personal-learning-proposals", g.ListPersonalLearningProposalsResponse],
-    ["/bots/bot-1/learning-status", g.GetBotLearningStatusResponse],
-    ["/skill-sharing-requests", g.ListSkillSharingRequestsResponse],
-    ["/people/me/learning-settings", g.GetPersonLearningSettingsResponse],
-    ["/people/me/learning-review", g.GetPersonLearningReviewResponse],
-    ["/people/me/learning-proposals", g.ListPersonLearningProposalsResponse],
-    ["/people/me/recording-titles", g.GetRecordingTitlesResponse],
+describe("API v2 Learning (removed; returns RFC-9457 410 Gone)", () => {
+  const adminRoutes: [string, string][] = [
+    ["GET", "/settings/learning"],
+    ["PATCH", "/settings/learning"],
+    ["POST", "/settings/learning/create-container"],
+    ["GET", "/settings/learning/overview"],
+    ["GET", "/settings/learning/skills"],
+    ["GET", "/settings/learning/skills/sample-skill"],
+    ["GET", "/settings/learning/proposals"],
+    ["GET", "/settings/learning/proposals/p-1"],
+    ["POST", "/settings/learning/proposals/p-1/approve"],
+    ["POST", "/settings/learning/proposals/p-1/reject"],
+    ["GET", "/settings/learning/insights/i-1/evidence"],
+    ["GET", "/settings/learning/runs"],
+    ["POST", "/settings/learning/runs"],
+    ["GET", "/personal-learning-proposals"],
+    ["GET", "/bots/bot-1/learning-status"],
+    ["GET", "/skill-sharing-requests"],
+    ["POST", "/skill-sharing-requests/r-1/approve"],
+    ["POST", "/skill-sharing-requests/r-1/decline"],
   ];
 
-  test("every learning read answers a schema-valid disabled/empty body", async () => {
-    const { call } = createExtensionHarness();
-    for (const [path, schema] of reads) {
-      await expectSchema(await call("GET", path), schema);
-    }
-    const settings = (await (
-      await call("GET", "/settings/learning")
-    ).json()) as { settings: { enabled: boolean } };
-    expect(settings.settings.enabled).toBe(false);
-  });
+  const personRoutes: [string, string][] = [
+    ["GET", "/people/me/learning-settings"],
+    ["PATCH", "/people/me/learning-settings"],
+    ["GET", "/people/me/learning-review"],
+    ["GET", "/people/me/learning-proposals"],
+    ["GET", "/people/me/learning-proposals/p-1"],
+    ["POST", "/people/me/learning-proposals/p-1/approve"],
+    ["POST", "/people/me/learning-proposals/p-1/reject"],
+    ["GET", "/people/me/learning-insights/i-1/evidence"],
+    ["POST", "/people/me/learning-runs"],
+    ["GET", "/people/me/recording-titles"],
+    ["GET", "/people/me/learned-skills/sample-skill"],
+    ["PATCH", "/people/me/learned-skills/sample-skill"],
+    ["POST", "/people/me/learned-skills/sample-skill/share"],
+  ];
 
-  test("learning writes are refused with learning_unavailable", async () => {
+  test("every removed learning route returns RFC-9457 410 Gone", async () => {
     const { call } = createExtensionHarness();
-    const writes: [string, string][] = [
-      ["PATCH", "/settings/learning"],
-      ["POST", "/settings/learning/create-container"],
-      ["POST", "/settings/learning/runs"],
-      ["POST", "/settings/learning/proposals/p-1/approve"],
-      ["POST", "/settings/learning/proposals/p-1/reject"],
-      ["POST", "/skill-sharing-requests/r-1/approve"],
-      ["POST", "/skill-sharing-requests/r-1/decline"],
-      ["PATCH", "/people/me/learning-settings"],
-      ["POST", "/people/me/learning-runs"],
-      ["POST", "/people/me/learning-proposals/p-1/approve"],
-      ["POST", "/people/me/learning-proposals/p-1/reject"],
-      ["PATCH", "/people/me/learned-skills/sample-skill"],
-      ["POST", "/people/me/learned-skills/sample-skill/share"],
-    ];
-    for (const [method, path] of writes) {
+    for (const [method, path] of [...adminRoutes, ...personRoutes]) {
       await assertProblem(
-        await call(method, path, {}),
-        501,
-        "learning_unavailable",
+        await call(method, path, method === "GET" ? undefined : {}),
+        410,
+        "learning_removed",
       );
     }
-  });
-
-  test("single learning items are 404 problems, never raw 404s", async () => {
-    const { call } = createExtensionHarness();
-    await assertProblem(
-      await call("GET", "/settings/learning/skills/sample-skill"),
-      404,
-      "learning_skill_not_found",
-    );
-    await assertProblem(
-      await call("GET", "/settings/learning/proposals/p-1"),
-      404,
-      "learning_proposal_not_found",
-    );
-    await assertProblem(
-      await call("GET", "/people/me/learning-insights/i-1/evidence"),
-      404,
-      "learning_insight_not_found",
-    );
   });
 
   test("org-level learning is admin-only; a person's learning is theirs or an admin's", async () => {
@@ -352,19 +329,21 @@ describe("API v2 Learning (disabled on embedded threads)", () => {
       403,
       "forbidden_person_scope",
     );
-    await expectSchema(
+    await assertProblem(
       await call("GET", "/people/me/learning-settings"),
-      g.GetPersonLearningSettingsResponse,
+      410,
+      "learning_removed",
     );
 
     const admin = createExtensionHarness();
-    await expectSchema(
+    await assertProblem(
       await admin.call("GET", "/people/someone-else/learning-review"),
-      g.GetPersonLearningReviewResponse,
+      410,
+      "learning_removed",
     );
   });
 
-  test("no learning dependency (container / CopilotKit CLI) is ever invoked", async () => {
+  test("no legacy learning dependency is ever invoked", async () => {
     const calls: string[] = [];
     const { call } = createExtensionHarness({
       args: {
@@ -373,11 +352,9 @@ describe("API v2 Learning (disabled on embedded threads)", () => {
       },
     });
     const before = calls.length;
-    for (const [path] of reads) await call("GET", path);
-    await call("POST", "/settings/learning/create-container", {});
-    await call("POST", "/settings/learning/runs", {});
-    await call("PATCH", "/settings/learning", { enabled: true });
-    await call("POST", "/people/me/learning-runs", {});
+    for (const [method, path] of [...adminRoutes, ...personRoutes]) {
+      await call(method, path, method === "GET" ? undefined : {});
+    }
     expect(calls.slice(before)).toEqual([]);
   });
 });

@@ -448,7 +448,7 @@ describe("API v2 Extensions — Voice", () => {
 });
 
 describe("API v2 Extensions — Product events", () => {
-  test("POST /product-events forwards to telemetry and answers 204", async () => {
+  test("POST /product-events accepts and drops after telemetry removal, answering 204", async () => {
     const { call, telemetry } = harness();
     const event = {
       kind: "result_viewed",
@@ -458,7 +458,7 @@ describe("API v2 Extensions — Product events", () => {
     };
     const res = await call("POST", "/product-events", event);
     expect(res.status).toBe(204);
-    expect(telemetry).toEqual([event]);
+    expect(telemetry).toEqual([]);
   });
 
   test("POST /product-events with telemetry off is accepted and dropped", async () => {

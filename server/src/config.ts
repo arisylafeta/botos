@@ -1,14 +1,9 @@
 /**
- * What the runtime can do. There is exactly one answer because CopilotKit Intelligence is required
- * for durable threads and memory. Configuration the product cannot function without belongs at the
+ * What the runtime can do. Configuration the product cannot function without belongs at the
  * boot boundary.
  */
 import { randomBytes } from "node:crypto";
 import { intelligenceApiKey } from "@openbot/shared/intelligence-key";
-import {
-  isLearningContainerId,
-  type LearningTarget,
-} from "@openbot/shared/learning";
 import { listenPort } from "@openbot/shared/listen-port";
 import { BROWSER_URL_ENV } from "@openbot/shared/openbot-browser";
 import {
@@ -46,17 +41,12 @@ export type RuntimeCapabilities = {
 };
 
 /**
- * The Intelligence contract. Three values are required; see runtimeCapabilities.
- *
- * `licenseToken` is optional. Managed Intelligence derives entitlement from the project key, and
- * `@copilotkit/runtime` declares `licenseToken` optional with a `COPILOTKIT_LICENSE_TOKEN` fallback
- * of its own. A deployment that still holds one keeps passing it; nothing here requires it.
+ * The embedded or external thread backend contract. See `runtimeCapabilities`.
  */
 export type IntelligenceSettings = {
   apiUrl: string;
   gatewayWsUrl: string;
   apiKey: string;
-  licenseToken?: string;
   /**
    * The gateway as the browser reaches it, when that is not where this server reaches it. See
    * `INTELLIGENCE_BROWSER_GATEWAY_WS_URL` in `runtimeCapabilities`.
@@ -242,27 +232,6 @@ export type DeploymentConfig = {
    * build signed with another key. From SUPABOTS_RECORDER_EXTRA_EXTENSION_IDS, never from NODE_ENV.
    */
   recorder: { extraExtensionIds: string[] };
-  /** Optional environment default. A saved Admin setting takes precedence. */
-  learning?: LearningTarget;
-  /**
-   * Whether OpenBot assigns the Intelligence project's `openbot` Learning container as the default
-   * when nobody has chosen one (learning/auto-assign.ts). On unless SUPABOTS_LEARNING_AUTO_ASSIGN is
-   * "false" or "0". A container CPK_INTELLIGENCE_LEARNING_CONTAINER_ID names stands it aside once
-   * Intelligence confirms it has that container; one it does not have is ignored, and this assigns
-   * as though nothing was named. It never overrides a saved Admin setting. It creates the container
-   * only with a credential that can (see `learningSetup`), never with the runtime key.
-   */
-  learningAutoAssign: boolean;
-  /**
-   * A credential that can create Learning containers, for a deployment whose operator supplied one.
-   *
-   * The runtime key cannot: Intelligence creates containers for a person's session, a CopilotKit CLI
-   * login, or, on a CopilotKit local evaluation install only, a service token. The server holds
-   * neither of the first two, so this is the service token, sent as `x-copilotkit-ei-service-token`
-   * to `/api/learning/projects/:projectId/containers` with the project it belongs to. Both or
-   * neither: a token without its project is refused at startup.
-   */
-  learningSetup?: { serviceToken: string; projectId: string };
   /**
    * Memory sources and background research OpenBot switches on for each person (memory/defaults.ts).
    * Both on unless SUPABOTS_MEMORY_SOURCE_DEFAULTS or SUPABOTS_PROACTIVE_DEFAULTS is "false" or "0".
@@ -450,12 +419,9 @@ export type DeploymentConfig = {
    */
   generativeUi: boolean;
   /**
-   * Whether the signed-in app shows the banner offering help self-hosting OpenBot.
+   * Whether the signed-in app shows the banner offering help self-hosting Supabots.
    *
-   * On by default, because a fresh clone is somebody evaluating the template. A fork that runs
-   * OpenBot for its own organization turns it off with SUPABOTS_SELF_HOST_BANNER=false or
-   * SUPABOTS_SELF_HOST_BANNER=0, since its people have nothing to self-host. This is the operator's
-   * switch only; a deployment on a paid Intelligence plan hides the bar too (self-host-banner.ts).
+   * On by default; turn it off with SUPABOTS_SELF_HOST_BANNER=false or SUPABOTS_SELF_HOST_BANNER=0.
    */
   selfHostBanner: boolean;
   /**
@@ -1179,7 +1145,6 @@ function runtimeCapabilities(environment: Environment): RuntimeCapabilities {
     apiUrl: url(environment, "INTELLIGENCE_API_URL"),
     gatewayWsUrl: url(environment, "INTELLIGENCE_GATEWAY_WS_URL"),
     apiKey: intelligenceApiKey(environment),
-    licenseToken: optional(environment, "COPILOTKIT_LICENSE_TOKEN"),
   };
 
   /*
@@ -1218,9 +1183,6 @@ function runtimeCapabilities(environment: Environment): RuntimeCapabilities {
         apiUrl: `http://127.0.0.1:${embeddedPort}`,
         gatewayWsUrl: `ws://127.0.0.1:${embeddedPort}`,
         apiKey: settings.apiKey ?? randomBytes(32).toString("hex"),
-        ...(settings.licenseToken
-          ? { licenseToken: settings.licenseToken }
-          : {}),
         embedded: true as const,
         embeddedSchema,
         embeddedPort,
@@ -1246,7 +1208,7 @@ function runtimeCapabilities(environment: Environment): RuntimeCapabilities {
 
   if (missing.length > 0) {
     throw new Error(
-      `CopilotKit Intelligence is required and is not configured. Missing: ${missing.join(", ")}`,
+      `External thread backend is incomplete. Missing: ${missing.join(", ")}`,
     );
   }
 
@@ -1751,9 +1713,6 @@ export function loadConfig(
       optional(environment, "TENANT_PACKAGE_DIR") ?? "../examples/fintech",
     runtime: runtimeCapabilities(environment),
     recorder: { extraExtensionIds: recorderExtraExtensionIds(environment) },
-    learning: learningDefault(environment),
-    learningAutoAssign: learningAutoAssignEnabled(environment),
-    ...learningSetupCredential(environment),
     memoryDefaults: {
       sources: switchedOn(environment, "SUPABOTS_MEMORY_SOURCE_DEFAULTS"),
       // Off unless asked for: a Bot offers a check-in in the conversation instead (`offer_check_in`).
@@ -1861,16 +1820,6 @@ function personalEditionRequirements(
   );
 }
 
-/**
- * Same rule as generated interfaces: on unless explicitly "false" or "0". A container named in the
- * environment is a choice only if the Intelligence this server talks to has it, which the server asks
- * at boot (learning/auto-assign.ts), not here.
- */
-function learningAutoAssignEnabled(environment: Environment): boolean {
-  const value = optional(environment, "SUPABOTS_LEARNING_AUTO_ASSIGN");
-  return value !== "false" && value !== "0";
-}
-
 /** Comma separated, each trimmed, each a Chrome extension id (32 letters a to p). */
 function recorderExtraExtensionIds(environment: Environment): string[] {
   const value = optional(environment, "SUPABOTS_RECORDER_EXTRA_EXTENSION_IDS");
@@ -1889,37 +1838,4 @@ function recorderExtraExtensionIds(environment: Environment): string[] {
 function switchedOn(environment: Environment, name: string): boolean {
   const value = optional(environment, name);
   return value !== "false" && value !== "0";
-}
-
-/** The service token and its project, both or neither. See `DeploymentConfig.learningSetup`. */
-function learningSetupCredential(environment: Environment): {
-  learningSetup?: { serviceToken: string; projectId: string };
-} {
-  const serviceToken = optional(environment, "INTELLIGENCE_SERVICE_TOKEN");
-  const projectId = optional(environment, "INTELLIGENCE_PROJECT_ID");
-  if (!serviceToken && !projectId) return {};
-  if (!serviceToken || !projectId)
-    throw new Error(
-      "INTELLIGENCE_SERVICE_TOKEN and INTELLIGENCE_PROJECT_ID go together: the token creates the openbot Learning container in that project. Set both, or neither.",
-    );
-  if (!/^[1-9][0-9]{0,15}$/.test(projectId))
-    throw new Error(
-      "INTELLIGENCE_PROJECT_ID must be the Intelligence project's numeric ID.",
-    );
-  return { learningSetup: { serviceToken, projectId } };
-}
-
-/** Optional container default; the enabled preference alone does not collect or deliver. */
-function learningDefault(environment: Environment): LearningTarget | undefined {
-  const containerId = optional(
-    environment,
-    "CPK_INTELLIGENCE_LEARNING_CONTAINER_ID",
-  );
-  if (!containerId) return undefined;
-  if (!isLearningContainerId(containerId))
-    throw new TypeError(
-      "CPK_INTELLIGENCE_LEARNING_CONTAINER_ID must use 1–64 lowercase letters, numbers, and single hyphens.",
-    );
-  const revision = optional(environment, "CPK_INTELLIGENCE_SKILLS_REVISION");
-  return { containerId, ...(revision ? { revision } : {}) };
 }

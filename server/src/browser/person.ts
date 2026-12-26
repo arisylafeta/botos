@@ -1,8 +1,12 @@
+import { createHash } from "node:crypto";
 import {
   isPersonBrowserId,
   PERSON_BROWSER_PREFIX,
 } from "@openbot/shared/openbot-browser";
-import { personDigest } from "../learning/personal-space";
+
+function personDigest(userId: string): string {
+  return createHash("sha256").update(userId).digest("hex").slice(0, 32);
+}
 
 /**
  * A person's own OpenBot browser, as a computer: `person-` and the same 32 hex digits their Learning space is named with

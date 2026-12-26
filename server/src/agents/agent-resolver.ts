@@ -29,14 +29,11 @@ import {
   CANCEL_BACKGROUND_AGENT_TOOL,
   MESSAGE_BACKGROUND_AGENT_TOOL,
 } from "../background-agents/tools";
-import type { AgentFetch, StallGuard } from "../channels/stall-guard";
-import type { AcquireLearnedSkills } from "../learning/runtime";
 import type { LoadPersonalMemory } from "../memory/tools";
 import type { RunChoice } from "../model-catalogue";
 import { NameContextMiddleware } from "../people/name-context";
 import { isProactiveInitiator } from "../proactive/initiator";
 import type { ResolveWebOAuthTokenFn } from "../runtime/provider-auth";
-import type { ProductTelemetry } from "../telemetry/product";
 import type { AgentActor } from "./profile-types";
 
 export type AgentResolutionContext = {
@@ -72,15 +69,18 @@ export type ActorAgentResolver = {
   ): Promise<AbstractAgent>;
 };
 
+export type AgentFetch = (
+  url: string,
+  requestInit: RequestInit,
+) => Promise<Response>;
+
 export type ActorAgentResolverDependencies = {
-  productTelemetry?: Pick<ProductTelemetry, "middleware">;
   loadNameForActor?: (actorId: string) => Promise<string | null>;
   loadAgents: LoadAgentsForActor;
   model: RuntimeModel;
   resolveModelApiKey: () => Promise<string | null>;
   resolveProviderApiKey?: ResolveProviderApiKey;
   resolveWebOAuthToken?: ResolveWebOAuthTokenFn;
-  stallGuard?: StallGuard;
   loadToolsForActor?: (
     actorId: string,
     initiator?: AuditInitiator,
@@ -110,7 +110,6 @@ export type ActorAgentResolverDependencies = {
   loadInstructionsForActor?: (actorId: string) => LoadInstructions;
   loadAttachmentForActor?: (actorId: string) => LoadAttachment;
   markAttachmentsSentForActor?: (actorId: string) => MarkAttachmentsSent;
-  acquireLearnedSkills?: AcquireLearnedSkills;
   loadPersonalMemoryForActor?: (actorId: string) => LoadPersonalMemory;
   /**
    * The model a person picked for the conversation a run answers in. Absent, the deployment's. Given
@@ -181,15 +180,6 @@ export function createActorAgentResolver(
     onlyAgentId?: string,
     context?: AgentResolutionContext,
   ) => {
-    /*
-     * Learned Skills for this person's run: the Bot's own, plus the person's own Learning space and every Skill another
-     * person opened (learning/runtime.ts). Bound here, where the person is known, so every path that builds a Bot for
-     * them (a turn, a hop, a routine, a remote Bot) asks for the same set.
-     */
-    const acquire = deps.acquireLearnedSkills;
-    const acquireForActor: AcquireLearnedSkills | undefined = acquire
-      ? (agentId, signal) => acquire(agentId, signal, actor.id)
-      : undefined;
     /*
      * A check-in offers everything the Bot may read without skill narrowing: narrowing picks tools
      * from the latest message, which for a check-in is Supabots's own instruction, and its reads
@@ -272,7 +262,7 @@ export function createActorAgentResolver(
       () => Promise.resolve(runnable),
       effectiveModel,
       getApiKeyForRun,
-      deps.stallGuard,
+      undefined,
       deps.loadToolsForActor?.(actor.id, context?.initiator),
       deps.signRunForActor?.(actor.id, context?.initiator, context?.depth),
       deps.computerGuidance,
@@ -285,7 +275,7 @@ export function createActorAgentResolver(
       context?.initiator,
       deps.loadAttachmentForActor?.(actor.id),
       deps.markAttachmentsSentForActor?.(actor.id),
-      acquireForActor,
+      undefined,
       deps.loadPersonalMemoryForActor?.(actor.id),
       deps.recordToolLimitRefusalForActor?.(actor.id, context?.initiator),
       context?.holdsTools,
@@ -311,10 +301,6 @@ export function createActorAgentResolver(
           );
         }
       }
-      if (deps.productTelemetry)
-        for (const agent of Object.values(agents)) {
-          agent.use(deps.productTelemetry.middleware(actor.id));
-        }
       return agents;
     });
   };

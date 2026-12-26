@@ -34,7 +34,6 @@ import {
   guardHostAccess,
   installEnterpriseControls,
   proactiveAdmin,
-  skillSharingAllowed,
 } from "./admin/controls";
 import { fixSettings } from "./admin/settings-store";
 import {
@@ -102,7 +101,6 @@ import {
 } from "./artifacts";
 import {
   type AuditInitiator,
-  addAuditTap,
   auditSink,
   createAuditReader,
   createAuditStore,
@@ -172,7 +170,6 @@ import {
 } from "./channels/group";
 import { createModelChoices } from "./channels/model-choice";
 import { type ChannelStore, createChannelStore } from "./channels/routes";
-import { createStallGuard } from "./channels/stall-guard";
 import {
   forgetSettledSummaries,
   offerChannelsAwaitingSummary,
@@ -253,7 +250,7 @@ import {
   DEFAULT_PUSH_COOLDOWN_SECONDS,
   readWebPushConfig,
 } from "./delivery/web-push";
-import { currentEdition, editionHasMemory, setEdition } from "./edition";
+import { editionHasMemory, setEdition } from "./edition";
 import {
   createHostAccessBroker,
   HostAccessRefusedError,
@@ -264,44 +261,6 @@ import { githubCallbackRoutes } from "./identity/github-callback";
 import { retireIdentityLinks, retireOwnedAccounts } from "./identity/retire";
 import { slackCodeRedeemer } from "./identity/slack-redeem";
 import { createIdentityStore } from "./identity/store";
-import { createSkillApprovalStore } from "./learning/approvals";
-import { createAutoApprover } from "./learning/auto-approve";
-import {
-  createLearningAutoAssign,
-  probeLearningContainer,
-  runtimeKeyClient,
-  withLearningAutoAssign,
-} from "./learning/auto-assign";
-import {
-  cliLoginPresent,
-  createLearningContainer,
-  ensureLearningContainer,
-  intelligenceApiOrigin,
-  keyIntelligence,
-  type LearningContainerCredentials,
-  learningSetupInstructions,
-} from "./learning/ensure-container";
-import { createInspectorLearningReader } from "./learning/inspector";
-import {
-  createLearningModelCalls,
-  learningModelEndpointFor,
-} from "./learning/model-endpoint";
-import { createLearningPeople } from "./learning/people";
-import {
-  createPersonalLearningSpaces,
-  createPersonSpaceStore,
-} from "./learning/personal-space";
-import { learningModelUnavailable } from "./learning/routes";
-import { clearLearningRevisionFallback } from "./learning/runtime";
-import { learningScopes } from "./learning/scopes";
-import {
-  configuredLearningContainer,
-  createLearningSettingsStore,
-} from "./learning/settings";
-import {
-  createLearningSharingStore,
-  createOpenSkillIndex,
-} from "./learning/sharing";
 import { createGenerateImageToolForTurn } from "./media/image-tool";
 import {
   createDatabaseMediaSettingsStore,
@@ -422,7 +381,6 @@ import {
   type PiProviderId,
   resolvePiProviderAuth,
 } from "./runtime/provider-auth";
-import { createSelfHostBanner } from "./self-host-banner";
 import { createSetupSources, modelKeyOf } from "./setup/checklist";
 import { createComputerCheck } from "./setup/computer-check";
 import { createTaskRunner } from "./tasks/runner";
@@ -430,11 +388,6 @@ import { createTaskStore } from "./tasks/store";
 import { createTaskTurn } from "./tasks/turn";
 import { createTeamBots } from "./team-bots/team-bots";
 import { initLangfuseTelemetry, shutdownLangfuse } from "./telemetry/langfuse";
-import { createProductTelemetry } from "./telemetry/product";
-import {
-  deliveryLineage,
-  productHeadlessBoundary,
-} from "./telemetry/product-boundaries";
 import {
   createPackageStatusReader,
   deploymentNameOf,
@@ -463,9 +416,6 @@ setEdition(config.edition);
 // One person on their own machine is shown every model their credential lists; nothing narrows it.
 if (config.singleUser)
   fixSettings({ modelAllowlist: { enabled: false, models: [] } });
-// The environment seeds local policy once. The SDK fallback must not reapply an old revision
-// after an administrator clears a pin to follow the latest published Skills.
-clearLearningRevisionFallback();
 // Read with the rest of the configuration, where an empty variable is an absent one. See
 // `serverPort` in config.ts for what `process.env.PORT ?? …` did with `PORT=` instead.
 const port = config.port;
@@ -490,106 +440,9 @@ const embeddedThreads = undefined as
   | { url: string; wsUrl: string; close: () => Promise<void> }
   | undefined;
 const database = createDatabase(config.databaseUrl);
-const productTelemetry = await createProductTelemetry({
-  privacyKey: config.keyEncryptionKey,
-  deploymentId: config.deploymentId,
-});
-addAuditTap(productTelemetry.recordAudit);
-const prepareProductRunInput = productHeadlessBoundary(productTelemetry);
 const profileStore = createProfileStore(database);
 // Every dispatch point asks this database whether its person paused the Bot. See agents/lifecycle.ts.
 configureBotLifecycle({ database });
-// The environment's container, until the boot check finds this Intelligence has no such container
-// (learning/auto-assign.ts). A name left over from a setup against another Intelligence then gives
-// way to automatic assignment instead of failing every new thread.
-const configuredLearning = configuredLearningContainer(config.learning);
-const learningSettingsStore = createLearningSettingsStore(
-  database,
-  configuredLearning,
-);
-// Its own client, like the self-host banner's: the constructor opens nothing.
-const learningProbeIntelligence = runtimeKeyClient("", "");
-/*
- * Who can create a Learning container here. First the runtime key itself, on an Intelligence that
- * lets a project key create one in its own project, at the address the server already uses (a
- * Service in the cluster with the bundled Intelligence). On one that does not, a service token the
- * operator configured (local evaluation installs), or a CopilotKit CLI login on this machine, which
- * is what a laptop running `bun run start` has: those two only over HTTPS, or HTTP on loopback.
- * None of them, and the log and Admin say exactly what to run instead.
- */
-const learningApiUrl = config.runtime.intelligence.apiUrl.replace(/\/+$/, "");
-const learningApiOrigin = (() => {
-  try {
-    return intelligenceApiOrigin(learningApiUrl);
-  } catch {
-    return undefined;
-  }
-})();
-/** The credentials that can create a Learning container, for the `openbot` default and for each person's own space. */
-const learningCredentials = (): LearningContainerCredentials => ({
-  directory: process.cwd(),
-  apiUrl: learningApiOrigin ?? learningApiUrl,
-  nonInteractive: true,
-  key: keyIntelligence(
-    learningApiUrl,
-    config.runtime.intelligence.apiKey,
-    config.runtime.intelligence.gatewayWsUrl,
-  ),
-  embedded: Boolean(config.runtime.intelligence.embedded),
-  cliLogin:
-    !config.runtime.intelligence.embedded &&
-    learningApiOrigin !== undefined &&
-    cliLoginPresent(),
-  ...(config.learningSetup && learningApiOrigin
-    ? {
-        serviceToken: {
-          token: config.learningSetup.serviceToken,
-          projectId: config.learningSetup.projectId,
-        },
-      }
-    : {}),
-});
-const learningAutoAssign = createLearningAutoAssign({
-  enabled: config.learningAutoAssign && !config.runtime.intelligence.embedded,
-  configured: configuredLearning,
-  store: learningSettingsStore,
-  probe: (containerId) =>
-    probeLearningContainer(learningProbeIntelligence, containerId),
-  instructions: learningSetupInstructions(learningApiOrigin ?? learningApiUrl),
-  create: () => ensureLearningContainer(learningCredentials()),
-  audit: createAuditStore(database),
-});
-/*
- * Each person's own Learning space: every recording they make joins it, and every Bot they run uses its Skills. Made
- * with the same credential as the default container, on first need: when their browser connects, and again on a
- * capture pass if it is still missing. With no such credential a missing space cannot be made, and the Recorder says so.
- */
-const personalLearningSpaces = createPersonalLearningSpaces({
-  readSettings: () => learningSettingsStore.read(),
-  snapshots: learningProbeIntelligence,
-  store: createPersonSpaceStore(database),
-  create: (container) =>
-    createLearningContainer({ ...learningCredentials(), container }),
-  nameFor: async (userId) =>
-    (
-      await database
-        .select({ name: users.name })
-        .from(users)
-        .where(eq(users.id, userId))
-        .limit(1)
-    ).map((row) => row.name?.trim() || null)[0] ?? null,
-});
-const skillApprovalStore = createSkillApprovalStore(database);
-const learningSharingStore = createLearningSharingStore(database);
-/** What everyone opened to every Bot, in memory: runs read this, never each person's space or the table. */
-const openSkillIndex = createOpenSkillIndex({
-  read: () => learningSharingStore.openSources(),
-});
-const learningSettings = withLearningAutoAssign(
-  learningSettingsStore,
-  learningAutoAssign,
-);
-learningAutoAssign.start();
 await initializeDevActorUser(database, config.singleUser);
 const credentialStore = createCredentialStore(database);
 const identityStore = createIdentityStore(database, credentialStore);
@@ -915,15 +768,6 @@ const storedApprovals = createApprovalStore(database);
 // Before anything reads the model environment: blank base URLs removed, Anthropic given its `/v1`.
 normalizeModelBaseUrls();
 const runtimeModel = runtimeModelForEnvironment(tenantPackage.model);
-/**
- * Where local Intelligence's Learning thinks on the person's plan, with a record of what became of
- * each call so Settings can say why a run failed. Absent off a plan or without Desktop's secret.
- */
-const learningModelEndpoint = learningModelEndpointFor(
-  runtimeModel.plan,
-  process.env.SUPABOTS_LEARNING_MODEL_TOKEN,
-  createLearningModelCalls(),
-);
 // And before any Bot's model is resolved: behind a gateway, the API that model takes tools on (chooseOpenAIApi).
 if (chooseOpenAIApi(runtimeModel) === "responses")
   console.info(
@@ -1924,20 +1768,6 @@ process.on("unhandledRejection", (reason) => {
   );
 });
 
-/**
- * The watch on Bot streams, built once and shared by every run.
- *
- * It has to outlive the request that opens a stream: the sweep that notices a silent one is still
- * running long after the run request has been answered, because in Intelligence mode that request is
- * answered in about a second and the Bot keeps writing for as long as it has something to say.
- *
- * The same audit store as everything else, so a Bot that hangs is recorded beside what Bots do.
- */
-const stallGuard = createStallGuard({
-  stallMs: config.agentStallTimeoutMs,
-  auditStore: bootAuditStore,
-});
-
 const intentRouter = createIntentRouter({
   complete: createModelCompleter({
     model: runtimeModel,
@@ -2160,7 +1990,6 @@ const recorderExtension = createRecorderExtension({
   organizationAuth,
   roleRepository,
   peopleStore,
-  personalSpaces: personalLearningSpaces,
   auditStore: bootAuditStore,
   ...(betterAuth
     ? { sessionLifetimeMs: await sessionLifetimeMs(betterAuth) }
@@ -2185,46 +2014,6 @@ const recorderExpirySweep = repeatAfterEach(async () => {
     );
   }
 }, 60_000);
-/*
- * The personal edition has one reviewer, who is DEV_ACTOR (it requires single-user mode, which admits every request as
- * DEV_ACTOR), so what its Bots learn is approved for them while automatic approval is on: once shortly after boot, so
- * what waited while the app was closed doesn't wait another 15 minutes, then every 15 minutes.
- */
-const autoApprover = createAutoApprover({
-  manage: learningProbeIntelligence.experimental.learning,
-  enabled: async () =>
-    currentEdition() === "personal" &&
-    ((await learningSettings.read()).autoApprove ?? true),
-  sources: async () =>
-    learningScopes({
-      edition: "personal",
-      userId: DEV_ACTOR.id,
-      settings: await learningSettings.read(),
-    }),
-  approvals: skillApprovalStore,
-  userId: DEV_ACTOR.id,
-  audit: bootAuditStore,
-});
-const sweepAutoApprovals = () =>
-  void autoApprover.sweep().catch((error) =>
-    console.error(
-      JSON.stringify({
-        type: "learning-auto-approve-sweep-error",
-        error: error instanceof Error ? error.name : "UnknownError",
-        timestamp: new Date().toISOString(),
-      }),
-    ),
-  );
-const firstAutoApproveSweep =
-  currentEdition() === "personal"
-    ? setTimeout(sweepAutoApprovals, 10_000)
-    : undefined;
-firstAutoApproveSweep?.unref();
-const autoApproveTimer =
-  currentEdition() === "personal"
-    ? setInterval(sweepAutoApprovals, 15 * 60_000)
-    : undefined;
-autoApproveTimer?.unref();
 const memoryIngestion = createMemoryIngestion({
   store: personalMemoryStore,
   plugins: pluginStore,
@@ -2749,8 +2538,6 @@ const routineRunner = createRoutineRunner({
     workerId: chatWorkerId,
     contextKind: "routine",
     onTurnComplete: notifyPushForTurn,
-    prepareRunInput: prepareProductRunInput,
-    onKnownStop: productTelemetry.stopKnown,
     admission: serverTurnAdmission,
     components: componentCatalog,
     buildAgentFor,
@@ -2814,7 +2601,6 @@ const routineSweep = startInProcessRoutineSweep({
  * is talking to.
  */
 const actorAgentResolver = createActorAgentResolver({
-  productTelemetry,
   loadAgents: loadAgentsForActor,
   model: runtimeModel,
   resolveModelApiKey: resolveRuntimeModelApiKey,
@@ -2826,7 +2612,6 @@ const actorAgentResolver = createActorAgentResolver({
       unattended: isUnattended(runModeOf(initiator)),
     }),
   chooseModel: (saved) => modelCatalogue.choose(saved),
-  stallGuard,
   loadToolsForActor: (actorId, initiator) =>
     restrictToolsForRun(
       initiator,
@@ -2872,10 +2657,6 @@ const actorAgentResolver = createActorAgentResolver({
   },
   loadAttachmentForActor,
   markAttachmentsSentForActor,
-  // The runtime owns Learning. Resolve its reader only when a turn is built, after boot wiring.
-  get acquireLearnedSkills() {
-    return copilotRuntime.learning?.acquire;
-  },
   ...(memoryRuntime.loadForActor
     ? { loadPersonalMemoryForActor: memoryRuntime.loadForActor }
     : {}),
@@ -3043,20 +2824,6 @@ const actorAgentResolver = createActorAgentResolver({
 
 const copilotRuntime = {
   handler: undefined,
-  learning: undefined as
-    | {
-        acquire?: import("./learning/runtime").AcquireLearnedSkills;
-        status?: () => Promise<
-          import("@openbot/shared/learning").LearningDeliveryStatus
-        >;
-        containerSkills?: (
-          id: string,
-        ) => Promise<import("./learning/runtime").LearnedSkillsRead>;
-        personalSkills?: (
-          userId: string,
-        ) => Promise<import("./learning/runtime").LearnedSkillsRead>;
-      }
-    | undefined,
   agentFor: async (input: {
     actor: AgentActor;
     botId: string;
@@ -3069,17 +2836,7 @@ const copilotRuntime = {
     }),
 };
 
-/** Reads one named skill from a container; throws when the runtime or the read is unavailable, null when absent. */
-const skillIn = async (containerId: string, name: string) => {
-  const read = await copilotRuntime.learning?.containerSkills?.(containerId);
-  if (!read || "unavailable" in read) {
-    throw new Error("Skills are unavailable.");
-  }
-  return read.skills.find((skill) => skill.name === name) ?? null;
-};
-
 const responsibilityEngine = createServerResponsibilityEngine({
-  productTelemetry,
   database,
   responsibilityStore,
   chatStore,
@@ -3125,8 +2882,6 @@ const responsibilityAnswerTurn = ({
     workerId: chatWorkerId,
     contextKind: "responsibility",
     channelIdFor: () => responsibility.channelId,
-    prepareRunInput: prepareProductRunInput,
-    onKnownStop: productTelemetry.stopKnown,
     admission: serverTurnAdmission,
     components: componentCatalog,
     buildAgentFor: (input) => buildAgentFor({ ...input, initiator }),
@@ -3205,8 +2960,6 @@ const approvalContinuationRunner = createChatTurnRunner({
   store: chatStore,
   streamBus: chatStreamBus,
   workerId: chatWorkerId,
-  prepareRunInput: prepareProductRunInput,
-  onKnownStop: productTelemetry.stopKnown,
   admission: serverTurnAdmission,
   components: componentCatalog,
   buildAgentFor,
@@ -3249,8 +3002,6 @@ const groupConversations = createGroupConversations({
     streamBus: chatStreamBus,
     workerId: chatWorkerId,
     contextKind: "group",
-    prepareRunInput: prepareProductRunInput,
-    onKnownStop: productTelemetry.stopKnown,
     admission: serverTurnAdmission,
     components: componentCatalog,
     buildAgentFor,
@@ -3341,8 +3092,6 @@ const deliveryTurnRunner = createChatTurnRunner({
   streamBus: chatStreamBus,
   workerId: chatWorkerId,
   contextKind: "delivery",
-  prepareRunInput: prepareProductRunInput,
-  onKnownStop: productTelemetry.stopKnown,
   admission: serverTurnAdmission,
   components: componentCatalog,
   buildAgentFor,
@@ -3384,7 +3133,6 @@ const deliveryRouter = createDeliveryRouter({
           content: input.text,
         },
         initiator: PERSON_INITIATOR,
-        telemetry: deliveryLineage(input.source, input.runId),
         signal: input.signal,
       });
       if (result.replyText)
@@ -3470,8 +3218,6 @@ const proactiveEngine = createProactiveEngine({
     streamBus: chatStreamBus,
     workerId: chatWorkerId,
     contextKind: "proactive",
-    prepareRunInput: prepareProductRunInput,
-    onKnownStop: productTelemetry.stopKnown,
     admission: serverTurnAdmission,
     buildAgentFor,
     // Only the run's own tools and refusals: no computer, no components.
@@ -3526,8 +3272,6 @@ const wakeUpRunner = createWakeUpRunner({
     workerId: chatWorkerId,
     contextKind: "routine",
     onTurnComplete: notifyPushForTurn,
-    prepareRunInput: prepareProductRunInput,
-    onKnownStop: productTelemetry.stopKnown,
     admission: serverTurnAdmission,
     components: componentCatalog,
     buildAgentFor,
@@ -3643,7 +3387,6 @@ let workOfferedListener: WorkOfferedListener | undefined;
 
 if (config.handoff.maxDepth > 0 && config.handoff.maxPerRun > 0) {
   workOfferedListener = await startHandoffDelivery({
-    productTelemetry,
     config,
     database,
     bootAuditStore,
@@ -3711,8 +3454,6 @@ const bgCallbackTurnRunner = createChatTurnRunner({
     }
     return goalContinuation.handleTurnComplete(event);
   },
-  prepareRunInput: prepareProductRunInput,
-  onKnownStop: productTelemetry.stopKnown,
   admission: serverTurnAdmission,
   components: componentCatalog,
   buildAgentFor,
@@ -3896,10 +3637,6 @@ guardHostAccess(
 );
 auditRoutineStore(routineStore, bootAuditStore);
 
-// Asked only whether this deployment pays for Intelligence, for the self-host banner. Its own client
-// rather than the runtime's, the same as the thread reader: the constructor opens nothing.
-const selfHostBannerIntelligence = runtimeKeyClient("", "");
-
 const identityGithubCallback =
   config.githubApp && config.publicUrl
     ? githubCallbackRoutes({
@@ -3988,26 +3725,8 @@ const app = createApp(
     }),
     channels: channelStore,
   },
+  undefined,
   {
-    store: learningSettings,
-    autoAssign: learningAutoAssign,
-    status: copilotRuntime.learning?.status,
-    // Read directly: the runtime client refuses a snapshot without dashboard links.
-    inspect: copilotRuntime.learning
-      ? createInspectorLearningReader(config.runtime.intelligence)
-      : undefined,
-    manage: learningProbeIntelligence.experimental.learning,
-    modelUnavailable: learningModelUnavailable(process.env),
-    skills: copilotRuntime.learning?.containerSkills,
-    approvals: skillApprovalStore,
-    people: createLearningPeople(database),
-    personSkill: (userId, name) =>
-      skillIn(personalLearningSpaces.containerFor(userId), name),
-    invalidate: () => openSkillIndex.invalidate(),
-    recordingTitles: recorderExtension.recordingTitles,
-  },
-  {
-    productTelemetry,
     mediaSettings: mediaSettingsStore,
     liveVoice: (() => {
       const MAX_VOICE_THREAD_HISTORY = 20;
@@ -4344,8 +4063,6 @@ const app = createApp(
             store: chatStore,
             streamBus: chatStreamBus,
             workerId: chatWorkerId,
-            prepareRunInput: prepareProductRunInput,
-            onKnownStop: productTelemetry.stopKnown,
             admission: serverTurnAdmission,
             components: componentCatalog,
             buildAgentFor,
@@ -4758,7 +4475,6 @@ const app = createApp(
           },
         }
       : {}),
-    learningModel: learningModelEndpoint,
     boundaryWriter: writeBoundaries,
     approvalRules: { vocabulary: () => loadRuleVocabulary(database) },
     auditQuestions: {
@@ -4786,34 +4502,6 @@ const app = createApp(
           : {}),
       },
       event: (id) => readAuditEvent(database, id),
-    },
-    personalLearning: {
-      store: learningSharingStore,
-      ...(learningModelEndpoint?.calls
-        ? { modelCalls: learningModelEndpoint.calls }
-        : {}),
-      approvals: skillApprovalStore,
-      autoApprover,
-      skillsOf: (userId) =>
-        copilotRuntime.learning?.personalSkills?.(userId) ??
-        Promise.resolve({ unavailable: "unavailable" as const }),
-      skillOf: (userId, name) =>
-        skillIn(personalLearningSpaces.containerFor(userId), name),
-      containerSkills: (id) =>
-        copilotRuntime.learning?.containerSkills?.(id) ??
-        Promise.resolve({ unavailable: "unavailable" as const }),
-      invalidate: () => openSkillIndex.invalidate(),
-      sharingAllowed: skillSharingAllowed,
-      manage: learningProbeIntelligence.experimental.learning,
-      modelUnavailable: learningModelUnavailable(process.env),
-      recordingTitles: recorderExtension.recordingTitles,
-      settings: learningSettings,
-      scopesFor: async (actor) =>
-        learningScopes({
-          edition: currentEdition(),
-          userId: actor.id,
-          settings: await learningSettings.read(),
-        }),
     },
     delivery: {
       authenticated: {
@@ -4918,7 +4606,6 @@ const app = createApp(
       },
       credentials: credentialStore,
       modelCheckAtBoot,
-      entitlements: () => selfHostBannerIntelligence.getRuntimeEntitlements(),
       computer: Boolean(config.computer),
       computerCheck: createComputerCheck({
         provider: computerProvider,
@@ -4933,10 +4620,7 @@ const app = createApp(
       chat: Boolean(deliveryProviders.slack),
     }),
   },
-  createSelfHostBanner({
-    enabled: config.selfHostBanner,
-    entitlements: () => selfHostBannerIntelligence.getRuntimeEntitlements(),
-  }),
+  undefined,
 
   identityStore,
   identityGithubCallback,
@@ -4977,13 +4661,10 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     groupSweep.stop();
     recorderExpirySweep.stop();
     webProviderOAuth.dispose();
-    if (firstAutoApproveSweep) clearTimeout(firstAutoApproveSweep);
-    if (autoApproveTimer) clearInterval(autoApproveTimer);
     for (const sweep of deliverySweeps) sweep.stop();
     for (const sweep of bgAgentSweeps) sweep.stop();
     backgroundAgentRunners.stop();
     void Promise.allSettled([
-      productTelemetry.flush(),
       shutdownLangfuse(),
       channelActivityListener.stop(),
       policyListener.stop(),

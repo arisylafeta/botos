@@ -15,7 +15,6 @@ import type { ModelCatalogueReader } from "../model-catalogue";
 import type { OnboardingStore } from "../people/onboarding";
 import type { ProfileStore } from "../people/profile";
 import type { PeopleStore } from "../people/store";
-import type { SelfHostBanner } from "../self-host-banner";
 import type { SetupSources } from "../setup/checklist";
 import type { UserInstructionsStore } from "../user-instructions";
 import type { UserPreferencesStore } from "../user-preferences";
@@ -40,7 +39,6 @@ export type V2Deps = {
   userInstructions?: UserInstructionsStore;
   userPreferences?: UserPreferencesStore;
   identityProviders?: IdentityProviderStore;
-  selfHostBanner?: SelfHostBanner;
   agentProfileStore?: AgentProfileStore;
   channelStore?: ChannelStore;
   channelEvents?: ChannelEventHub;
@@ -64,6 +62,7 @@ const STATUS_TITLES: Record<number, string> = {
   404: "Not Found",
   405: "Method Not Allowed",
   409: "Conflict",
+  410: "Gone",
   413: "Payload Too Large",
   422: "Unprocessable Entity",
   429: "Too Many Requests",

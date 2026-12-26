@@ -16,7 +16,6 @@ const baseEnvironment = {
   INTELLIGENCE_API_URL: "http://localhost:7100",
   INTELLIGENCE_GATEWAY_WS_URL: "ws://localhost:7103",
   INTELLIGENCE_API_KEY: "tenant-api-key",
-  COPILOTKIT_LICENSE_TOKEN: "license-token",
 };
 
 /**
@@ -89,7 +88,6 @@ describe("deployment configuration", () => {
         apiUrl: "http://localhost:7100",
         gatewayWsUrl: "ws://localhost:7103",
         apiKey: "tenant-api-key",
-        licenseToken: "license-token",
       },
     });
     expect(config.tenantPackageDirectory).toBe("../examples/fintech");
@@ -124,22 +122,20 @@ describe("deployment configuration", () => {
     delete environment[name];
 
     expect(() => loadConfig(environment)).toThrow(
-      `CopilotKit Intelligence is required and is not configured. Missing: ${name === "INTELLIGENCE_API_KEY" ? "CPK_INTELLIGENCE_API_KEY (or INTELLIGENCE_API_KEY)" : name}`,
+      `External thread backend is incomplete. Missing: ${name === "INTELLIGENCE_API_KEY" ? "CPK_INTELLIGENCE_API_KEY (or INTELLIGENCE_API_KEY)" : name}`,
     );
   });
 
-  test("starts without COPILOTKIT_LICENSE_TOKEN, because managed Intelligence no longer issues one", () => {
-    const environment: Record<string, string | undefined> = {
+  test("ignores legacy COPILOTKIT_LICENSE_TOKEN when present", () => {
+    const config = loadConfig({
       ...baseEnvironment,
-    };
-    delete environment.COPILOTKIT_LICENSE_TOKEN;
-
-    const config = loadConfig(environment);
+      COPILOTKIT_LICENSE_TOKEN: "legacy-token",
+    });
 
     if (config.runtime.mode !== "intelligence") {
       throw new Error("expected the Intelligence runtime");
     }
-    expect(config.runtime.intelligence.licenseToken).toBeUndefined();
+    expect("licenseToken" in config.runtime.intelligence).toBe(false);
     expect(config.runtime.intelligence.apiKey).toBe(
       baseEnvironment.INTELLIGENCE_API_KEY,
     );
@@ -231,20 +227,6 @@ describe("deployment configuration", () => {
     expect(() =>
       loadConfig({ ...baseEnvironment, INTELLIGENCE_GATEWAY_PROXY: "yes" }),
     ).toThrow('INTELLIGENCE_GATEWAY_PROXY must be "on" or "off"');
-  });
-
-  test("still forwards a licence token when a deployment sets one", () => {
-    const config = loadConfig({
-      ...baseEnvironment,
-      COPILOTKIT_LICENSE_TOKEN: "self-hosted-licence",
-    });
-
-    if (config.runtime.mode !== "intelligence") {
-      throw new Error("expected the Intelligence runtime");
-    }
-    expect(config.runtime.intelligence.licenseToken).toBe(
-      "self-hosted-licence",
-    );
   });
 
   test("defaults to embedded threads with zero COPILOTKIT_* or INTELLIGENCE_* env vars", () => {
@@ -1239,55 +1221,6 @@ describe("the self-host banner", () => {
       ).toBe(true);
     },
   );
-});
-
-describe("automatic Learning container assignment", () => {
-  test("is on when nothing is set", () => {
-    expect(loadConfig(baseEnvironment).learningAutoAssign).toBe(true);
-  });
-
-  test.each(["false", "0"])(
-    "is off for SUPABOTS_LEARNING_AUTO_ASSIGN=%p",
-    (value) => {
-      expect(
-        loadConfig({ ...baseEnvironment, SUPABOTS_LEARNING_AUTO_ASSIGN: value })
-          .learningAutoAssign,
-      ).toBe(false);
-    },
-  );
-
-  test("stays on when the environment names a container, which the boot check confirms first", () => {
-    const config = loadConfig({
-      ...baseEnvironment,
-      CPK_INTELLIGENCE_LEARNING_CONTAINER_ID: "support",
-    });
-    expect(config.learning).toEqual({ containerId: "support" });
-    expect(config.learningAutoAssign).toBe(true);
-  });
-
-  test("a service token and its project create the container; one without the other is refused", () => {
-    expect(loadConfig(baseEnvironment).learningSetup).toBeUndefined();
-    expect(
-      loadConfig({
-        ...baseEnvironment,
-        INTELLIGENCE_SERVICE_TOKEN: "synthetic-token",
-        INTELLIGENCE_PROJECT_ID: "7",
-      }).learningSetup,
-    ).toEqual({ serviceToken: "synthetic-token", projectId: "7" });
-    expect(() =>
-      loadConfig({
-        ...baseEnvironment,
-        INTELLIGENCE_SERVICE_TOKEN: "synthetic-token",
-      }),
-    ).toThrow("go together");
-    expect(() =>
-      loadConfig({
-        ...baseEnvironment,
-        INTELLIGENCE_SERVICE_TOKEN: "synthetic-token",
-        INTELLIGENCE_PROJECT_ID: "my-project",
-      }),
-    ).toThrow("numeric ID");
-  });
 });
 
 describe("memory sources and background research", () => {

@@ -37,7 +37,7 @@ import { type DefaultFeature, defaultOptOuts } from "../db/schema/defaults";
 import { memorySources } from "../db/schema/memory";
 import { proactiveSettings } from "../db/schema/proactive";
 import { type Edition, editionHasMemory } from "../edition";
-import type { MemoryIngestion } from "./ingestion";
+import type { MemoryIngestion } from "./types";
 
 /**
  * How often check-ins run when OpenBot switched them on, in minutes: hourly, the most often a Bot
