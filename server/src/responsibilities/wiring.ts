@@ -1,4 +1,3 @@
-import { productHeadlessBoundary } from "../telemetry/product-boundaries";
 import { buildResponsibilityTurn } from "@openbot/shared/responsibility-turn";
 import type { ComponentCatalog } from "@openbot/toolkit/ports";
 import { z } from "zod";
@@ -40,7 +39,6 @@ import { type ResponsibilityStore, whyItRepeats } from "./types";
  * this is created, and a reply reads it when it is posted, never when this is built.
  */
 export function createServerResponsibilityEngine(deps: {
-  productTelemetry?: import("../telemetry/product").ProductTelemetry;
   database: Database;
   responsibilityStore: ResponsibilityStore;
   chatStore: ChatStore;
@@ -93,12 +91,6 @@ export function createServerResponsibilityEngine(deps: {
           workerId: chatWorkerId,
           contextKind: "responsibility",
           channelIdFor: () => context.channelId,
-          ...(deps.productTelemetry
-            ? {
-                prepareRunInput: productHeadlessBoundary(deps.productTelemetry),
-                onKnownStop: deps.productTelemetry.stopKnown,
-              }
-            : {}),
           admission: serverTurnAdmission,
           components: componentCatalog,
           buildAgentFor: (input) => buildAgentFor({ ...input, initiator }),

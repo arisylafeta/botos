@@ -91,8 +91,6 @@ import {
 } from "./channels/model-choice";
 import { type ChannelStore, createChannelRoutes } from "./channels/routes";
 import type { ThreadIdentity } from "./channels/thread-identity";
-import { createThreadRoutes } from "./channels/thread-routes";
-import { createThreadReader } from "./channels/thread-status";
 import { type ChatRouteDeps, createChatRoutes } from "./chat/routes";
 import { createComponentRoutes } from "./components/routes";
 import type { SandboxedStore } from "./components/sandboxed";
@@ -123,18 +121,6 @@ import type { HostAccessBroker } from "./host-access/broker";
 import { createHostAccessRoutes } from "./host-access/routes";
 import { identityRoutes } from "./identity/routes";
 import type { IdentityStore } from "./identity/store";
-import {
-  type LearningModelEndpoint,
-  mountLearningModelEndpoint,
-} from "./learning/model-endpoint";
-import {
-  createLearningRoutes,
-  type LearningAdminDependencies,
-} from "./learning/routes";
-import {
-  createPersonalLearningRoutes,
-  type PersonalLearningRouteDeps,
-} from "./learning/sharing-routes";
 import type { MediaSettingsStore } from "./media/media-settings";
 import { createMediaSettingsRoutes } from "./media/routes";
 import type { MemoryIngestion } from "./memory/ingestion";
@@ -188,15 +174,12 @@ import type { IntentRouter } from "./routing/classify";
 import type { ModelCompleter } from "./routing/model";
 import { createRoutingRoutes } from "./routing/routes";
 import { createCoworkerRoutingService } from "./routing/service";
-import type { SelfHostBanner } from "./self-host-banner";
 import { createSetupRoutes, type SetupSources } from "./setup/checklist";
 import { createTaskRoutes } from "./tasks/routes";
 import type { TaskRunner } from "./tasks/runner";
 import type { TaskStore } from "./tasks/store";
 import { createTeamBotRoutes } from "./team-bots/routes";
 import type { TeamBots } from "./team-bots/team-bots";
-import type { ProductTelemetry } from "./telemetry/product";
-import { createProductTelemetryRoutes } from "./telemetry/product-routes";
 import type { PackageStatusReader } from "./tenant-package";
 import {
   INSTRUCTIONS_LIMIT,
@@ -453,9 +436,9 @@ export function createApp(
   modelProviderProxy?: ModelProviderProxy,
   userPreferences?: UserPreferencesStore,
   voiceSessions?: VoiceSessionServices,
-  learning?: LearningAdminDependencies,
+  /** Reserved positional slot retained after Learning removal to keep trailing createApp arguments aligned. */
+  _legacyLearning?: unknown,
   coworker?: {
-    productTelemetry?: ProductTelemetry;
     approvals?: ApprovalService;
     /** The Recorder extension's routes and guards (recorder/wiring.ts). Absent, nothing about it is mounted. */
     recorder?: RecorderExtensionDeps;
@@ -468,8 +451,6 @@ export function createApp(
       BotBrowserRouteDeps,
       "gateway" | "auditStore" | "botName"
     >;
-    /** Settings, Learning: who else's Bots use a person's own learned Skills. Absent, the screen has nothing to read. */
-    personalLearning?: PersonalLearningRouteDeps;
     /**
      * Shared apps: who may use an app's one team account, and the switch that makes an app Shared.
      *
@@ -519,11 +500,6 @@ export function createApp(
     models?: ModelCatalogueReader;
     /** Each person's pick per conversation. Absent, `/api/channels/:id/model` is not mounted. */
     modelChoices?: ModelChoices;
-    /**
-     * The model local Intelligence's Learning agent is pointed at on a Claude or ChatGPT plan. See
-     * learning/model-endpoint.ts. Absent, nothing is mounted.
-     */
-    learningModel?: LearningModelEndpoint;
     /**
      * The deployment's own model, for writing a boundary from an admin's description
      * (computer/policy-translate.ts), team approval rules from one (approvals/rule-translate.ts), a
@@ -621,12 +597,8 @@ export function createApp(
       ) => Promise<{ id: string; name: string } | null>;
     };
   },
-  /**
-   * Whether to offer help self-hosting, which also hides it from a deployment that pays for
-   * Intelligence. Absent falls back to the operator's switch alone, so a test or a build without the
-   * resolver still answers from `config.selfHostBanner` rather than asking the network.
-   */
-  selfHostBanner?: SelfHostBanner,
+  /** Reserved positional slot retained after self-host-banner removal to keep trailing createApp arguments aligned. */
+  _legacySelfHostBanner?: unknown,
   /** A person's own linked accounts. Absent answers 503 on /api/identity. */
   identity?: IdentityStore,
   /** The GitHub sign-in callback, built by the caller; mounted behind requireUser ahead of /api/identity. */
@@ -639,7 +611,6 @@ export function createApp(
   app.use("/api/*", createOriginGuard(config));
   mountDesktopConnectionFailure(app, desktopHostToken);
   mountProviderOAuthProxy(app, modelProviderProxy);
-  mountLearningModelEndpoint(app, coworker?.learningModel);
 
   app.get("/health", (context) => context.json({ status: "ok" }));
   app.route("/", createReleaseStatusRoutes());
@@ -668,15 +639,8 @@ export function createApp(
        * both halves, so off means off.
        */
       generativeUi: config.generativeUi,
-      // Whether to offer help self-hosting OpenBot. A fork running it for its own people turns it off,
-      // and a deployment that pays for Intelligence never sees it. See self-host-banner.ts.
-      // Never in the personal edition: one person running it for themselves is not the audience.
       selfHostBanner:
-        config.edition === "personal"
-          ? false
-          : selfHostBanner
-            ? await selfHostBanner.shown()
-            : config.selfHostBanner,
+        config.edition === "personal" ? false : config.selfHostBanner,
       /*
        * Whether this is somebody trying OpenBot on their own machine, not an organization's
        * deployment. Onboarding reads it to explain where OpenBot can run, which only the person
@@ -840,11 +804,6 @@ export function createApp(
   // Enterprise controls: capability switches and the model allowlist in front of the routes they
   // govern, the admin screen's API, and the SCIM verbs the GET/POST auth handler above does not take.
   app.use("/api/*", createEnterpriseGate(requireUser));
-  if (coworker?.productTelemetry)
-    app.route(
-      "/api/telemetry",
-      createProductTelemetryRoutes(requireUser, coworker.productTelemetry),
-    );
   // Before the enterprise routes it shares a prefix with: describing a network allowlist and
   // replaying one over page visits. The list itself is still saved by `PUT /network` below.
   app.route(
@@ -895,10 +854,7 @@ export function createApp(
       channelStore,
       agentProfileStore,
       voiceSessions,
-      learning?.status
-        ? async (agentId) =>
-            (await learning.status?.(agentId))?.configured ?? false
-        : undefined,
+      undefined,
       config.voice?.provider === "openai-live" && coworker?.liveVoice
         ? {
             config: config.voice,
@@ -1164,20 +1120,6 @@ export function createApp(
 
     return context.json({ instructions: saved });
   });
-  if (learning) {
-    app.route(
-      "/api/admin/learning",
-      createLearningRoutes(
-        learning,
-        requireUser,
-        [
-          ...(config.auth?.trustedOrigins ?? []),
-          ...(config.appUrl ? [config.appUrl] : []),
-        ],
-        auditStore,
-      ),
-    );
-  }
   app.get("/api/admin/status", requireUser, (context) => {
     const denied = requireAdmin(context);
     return denied ?? context.json({ status: "ok" });
@@ -2025,14 +1967,6 @@ export function createApp(
       "/api/browser",
       createBrowserRoutes({ ...coworker.browser, requireUser, auditStore }),
     );
-  if (coworker?.personalLearning)
-    app.route(
-      "/api/settings/learning",
-      createPersonalLearningRoutes(
-        { ...coworker.personalLearning, auditStore },
-        requireUser,
-      ),
-    );
   if (coworker?.botAvatar) {
     app.route(
       "/api/bots",
@@ -2305,20 +2239,8 @@ export function createApp(
   }
 
   if (threadIdentity) {
-    app.route(
-      "/api/threads",
-      createThreadRoutes(
-        threadIdentity,
-        requireUser,
-        // config.ts refuses to boot without the full Intelligence contract (see copilot.ts's
-        // header comment), so `config.runtime.intelligence` is never missing here. Built from it
-        // rather than assumed, though: this is the one place besides the runtime mount itself that
-        // needs to reach Intelligence, and it should keep working unmodified if that guarantee ever
-        // loosens and a deployment can legitimately have no reader to build.
-        createThreadReader({
-          getThread: async () => null,
-        } as never),
-      ),
+    app.post("/api/threads/mint", requireUser, (context) =>
+      context.json({ threadId: threadIdentity.mint() }),
     );
   }
 
@@ -2336,7 +2258,6 @@ export function createApp(
       userInstructions,
       userPreferences,
       identityProviders,
-      selfHostBanner,
       agentProfileStore,
       channelStore,
       channelEvents,

@@ -1,11 +1,27 @@
+import type { IdentifyActor, IdentifyUser } from "./agent-builder";
 import { DEV_ACTOR } from "./auth/dev-actor";
 import type { OpenBotRole } from "./auth/roles";
-import type { IdentifyActor, IdentifyUser } from "./agent-builder";
 import {
   RECORDER_BEARER_PREFIX,
   type RecorderResolver,
 } from "./recorder/guard";
-import { isTrajectoryConnectPath } from "./recorder/trajectory-gate";
+
+function isTrajectoryConnectPath(pathname: string): boolean {
+  const segments = pathname.split("/").filter(Boolean);
+  const length = segments.length;
+  if (
+    length < 3 ||
+    segments[length - 3] !== "trajectory" ||
+    segments[length - 1] !== "connect"
+  ) {
+    return false;
+  }
+  try {
+    return decodeURIComponent(segments[length - 2] ?? "") !== "";
+  } catch {
+    return false;
+  }
+}
 
 type RequestActor = { id: string; name: string; role: OpenBotRole };
 

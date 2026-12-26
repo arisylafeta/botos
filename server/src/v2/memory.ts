@@ -16,16 +16,11 @@ import {
 } from "./org";
 
 /**
- * Org-scoped Memory and Learning routes mounted under `/api/v2/organizations/:organizationId`.
+ * Org-scoped Memory routes mounted under `/api/v2/organizations/:organizationId`.
  *
  * Memory (`/people/:personId/memories`, `/memory-sources`, `/bots/:botId/memory-source-tools`)
  * delegates to the v1 `/api/memory` routes and maps their records into the OpenAPI envelopes.
- * A person's memory is their own: another person's id is refused.
- *
- * Learning answers clean, schema-valid "learning is off" responses and refuses writes with
- * `learning_unavailable`. It never delegates to the v1 learning routes, so nothing here can reach
- * the CopilotKit CLI (`copilotkit-auth` in learning/ensure-container.ts) or CopilotKit Cloud: on
- * embedded threads there is no Learning backend to talk to.
+ * Removed Learning routes answer RFC-9457 `410 Gone` until Wave 4 retires `v2/`.
  */
 
 type V1Date = string | Date | null | undefined;
@@ -124,14 +119,12 @@ function toSync(data: { imported?: number; source: V1MemorySource }) {
   };
 }
 
-/** The person's own memory only: `me` or their own id. */
 function self(context: V2Context) {
   return resolvePersonId(context, context.req.param("personId") ?? "", {
     selfOnly: true,
   });
 }
 
-/** The person themselves, or an administrator. */
 function selfOrAdmin(context: V2Context): Response | null {
   const raw = context.req.param("personId") ?? "";
   const actor = context.var.actor;
@@ -144,19 +137,60 @@ function selfOrAdmin(context: V2Context): Response | null {
   );
 }
 
-const LEARNING_OFF =
-  "Learning is not available on this deployment. Bots still remember what people tell them.";
+const LEARNING_GONE =
+  "Learning has been removed. Bots still remember personal memories and standing rules.";
 
-function learningUnavailable(context: V2Context): Response {
-  return notAvailable(context, LEARNING_OFF, "learning_unavailable");
+function learningGone(context: V2Context): Response {
+  return problem(context, 410, LEARNING_GONE, { code: "learning_removed" });
 }
+
+type GoneMethod = "get" | "post" | "patch";
+
+const ADMIN_GONE_ROUTES: readonly [GoneMethod, string][] = [
+  ["get", "/settings/learning"],
+  ["patch", "/settings/learning"],
+  ["post", "/settings/learning/create-container"],
+  ["get", "/settings/learning/overview"],
+  ["get", "/settings/learning/skills"],
+  ["get", "/settings/learning/skills/:skillName"],
+  ["get", "/settings/learning/proposals"],
+  ["get", "/settings/learning/proposals/:proposalId"],
+  ["post", "/settings/learning/proposals/:proposalId/:action{approve|reject}"],
+  ["get", "/settings/learning/insights/:insightId/evidence"],
+  ["get", "/settings/learning/runs"],
+  ["post", "/settings/learning/runs"],
+  ["get", "/personal-learning-proposals"],
+  ["get", "/bots/:botId/learning-status"],
+  ["get", "/skill-sharing-requests"],
+  [
+    "post",
+    "/skill-sharing-requests/:skillSharingRequestId/:action{approve|decline}",
+  ],
+];
+
+const PERSON_GONE_ROUTES: readonly [GoneMethod, string][] = [
+  ["get", "/people/:personId/learning-settings"],
+  ["patch", "/people/:personId/learning-settings"],
+  ["get", "/people/:personId/learning-review"],
+  ["get", "/people/:personId/learning-proposals"],
+  ["get", "/people/:personId/learning-proposals/:proposalId"],
+  [
+    "post",
+    "/people/:personId/learning-proposals/:proposalId/:action{approve|reject}",
+  ],
+  ["get", "/people/:personId/learning-insights/:insightId/evidence"],
+  ["post", "/people/:personId/learning-runs"],
+  ["get", "/people/:personId/recording-titles"],
+  ["get", "/people/:personId/learned-skills/:skillName"],
+  ["patch", "/people/:personId/learned-skills/:skillName"],
+  ["post", "/people/:personId/learned-skills/:skillName/share"],
+];
 
 export function createV2MemoryRoutes(deps: V2Deps) {
   const routes = new Hono<{ Variables: V2Variables }>();
 
   // ── Memory ─────────────────────────────────────────────────────────────────
 
-  // GET /people/:personId/memories
   routes.get("/people/:personId/memories", async (c) => {
     const person = self(c);
     if (!person.ok) return person.response;
@@ -169,7 +203,6 @@ export function createV2MemoryRoutes(deps: V2Deps) {
     });
   });
 
-  // POST /people/:personId/memories
   routes.post("/people/:personId/memories", async (c) => {
     const person = self(c);
     if (!person.ok) return person.response;
@@ -187,7 +220,6 @@ export function createV2MemoryRoutes(deps: V2Deps) {
     });
   });
 
-  // PATCH /people/:personId/memories/:memoryId
   routes.patch("/people/:personId/memories/:memoryId", async (c) => {
     const person = self(c);
     if (!person.ok) return person.response;
@@ -207,7 +239,6 @@ export function createV2MemoryRoutes(deps: V2Deps) {
     );
   });
 
-  // DELETE /people/:personId/memories/:memoryId
   routes.delete("/people/:personId/memories/:memoryId", async (c) => {
     const person = self(c);
     if (!person.ok) return person.response;
@@ -221,7 +252,6 @@ export function createV2MemoryRoutes(deps: V2Deps) {
     });
   });
 
-  // GET /people/:personId/memory-sources
   routes.get("/people/:personId/memory-sources", async (c) => {
     const person = self(c);
     if (!person.ok) return person.response;
@@ -239,7 +269,6 @@ export function createV2MemoryRoutes(deps: V2Deps) {
     );
   });
 
-  // POST /people/:personId/memory-sources
   routes.post("/people/:personId/memory-sources", async (c) => {
     const person = self(c);
     if (!person.ok) return person.response;
@@ -267,7 +296,6 @@ export function createV2MemoryRoutes(deps: V2Deps) {
     );
   });
 
-  // PATCH /people/:personId/memory-sources/:memorySourceId
   routes.patch(
     "/people/:personId/memory-sources/:memorySourceId",
     async (c) => {
@@ -290,7 +318,6 @@ export function createV2MemoryRoutes(deps: V2Deps) {
     },
   );
 
-  // DELETE /people/:personId/memory-sources/:memorySourceId
   routes.delete(
     "/people/:personId/memory-sources/:memorySourceId",
     async (c) => {
@@ -312,7 +339,6 @@ export function createV2MemoryRoutes(deps: V2Deps) {
     },
   );
 
-  // POST /people/:personId/memory-sources/:memorySourceId/sync
   routes.post(
     "/people/:personId/memory-sources/:memorySourceId/sync",
     async (c) => {
@@ -334,7 +360,6 @@ export function createV2MemoryRoutes(deps: V2Deps) {
     },
   );
 
-  // GET /bots/:botId/memory-source-tools
   routes.get("/bots/:botId/memory-source-tools", async (c) =>
     relay<{ tools?: Record<string, unknown>[] }>(
       c,
@@ -358,256 +383,18 @@ export function createV2MemoryRoutes(deps: V2Deps) {
     ),
   );
 
-  // ── Learning (disabled on embedded threads; never reaches the CopilotKit CLI) ──
+  // ── Learning (removed; returns RFC-9457 410 Gone until v2 retirement) ──────
 
   const adminOnly = (c: V2Context) =>
     requireAdmin(c, "Only an admin can manage Learning.");
 
-  // GET /settings/learning
-  routes.get("/settings/learning", (c) => {
-    const refused = adminOnly(c);
-    if (refused) return refused;
-    return c.json({
-      settings: {
-        enabled: false,
-        defaultTarget: null,
-        bots: {},
-        personalReview: "admins",
-      },
-      automatic: { state: "unavailable", canCreate: false },
-      organizationSpaceId: null,
-    });
-  });
+  for (const [method, path] of ADMIN_GONE_ROUTES) {
+    routes[method](path, (c) => adminOnly(c) ?? learningGone(c));
+  }
 
-  // PATCH /settings/learning
-  routes.patch("/settings/learning", (c) => {
-    const refused = adminOnly(c);
-    if (refused) return refused;
-    return learningUnavailable(c);
-  });
-
-  // POST /settings/learning/create-container
-  routes.post("/settings/learning/create-container", (c) => {
-    const refused = adminOnly(c);
-    if (refused) return refused;
-    return learningUnavailable(c);
-  });
-
-  // GET /settings/learning/overview
-  routes.get("/settings/learning/overview", (c) => {
-    const refused = adminOnly(c);
-    if (refused) return refused;
-    return c.json({
-      configuration: "not_configured",
-      pendingThreadCount: null,
-      pendingCandidateCount: 0,
-      publishedSkillCount: null,
-      insightCount: null,
-      hasActiveRun: false,
-      latestRunStatus: null,
-      links: { learning: null, candidates: null, runs: null },
-    });
-  });
-
-  // GET /settings/learning/skills
-  routes.get("/settings/learning/skills", (c) => {
-    const refused = adminOnly(c);
-    if (refused) return refused;
-    return c.json({ containerId: null, skills: [], nextCursor: null });
-  });
-
-  // GET /settings/learning/skills/:skillName
-  routes.get("/settings/learning/skills/:skillName", (c) => {
-    const refused = adminOnly(c);
-    if (refused) return refused;
-    return problem(c, 404, "This skill has not been published.", {
-      code: "learning_skill_not_found",
-    });
-  });
-
-  // GET /settings/learning/proposals
-  routes.get("/settings/learning/proposals", (c) => {
-    const refused = adminOnly(c);
-    if (refused) return refused;
-    return c.json(emptyPage("proposals"));
-  });
-
-  // GET /settings/learning/proposals/:proposalId
-  routes.get("/settings/learning/proposals/:proposalId", (c) => {
-    const refused = adminOnly(c);
-    if (refused) return refused;
-    return problem(c, 404, "This proposal could not be found.", {
-      code: "learning_proposal_not_found",
-    });
-  });
-
-  // POST /settings/learning/proposals/:proposalId/{approve,reject}
-  routes.post(
-    "/settings/learning/proposals/:proposalId/:action{approve|reject}",
-    (c) => {
-      const refused = adminOnly(c);
-      if (refused) return refused;
-      return learningUnavailable(c);
-    },
-  );
-
-  // GET /settings/learning/insights/:insightId/evidence
-  routes.get("/settings/learning/insights/:insightId/evidence", (c) => {
-    const refused = adminOnly(c);
-    if (refused) return refused;
-    return problem(c, 404, "This insight could not be found.", {
-      code: "learning_insight_not_found",
-    });
-  });
-
-  // GET /settings/learning/runs
-  routes.get("/settings/learning/runs", (c) => {
-    const refused = adminOnly(c);
-    if (refused) return refused;
-    return c.json(emptyPage("runs"));
-  });
-
-  // POST /settings/learning/runs
-  routes.post("/settings/learning/runs", (c) => {
-    const refused = adminOnly(c);
-    if (refused) return refused;
-    return learningUnavailable(c);
-  });
-
-  // GET /personal-learning-proposals
-  routes.get("/personal-learning-proposals", (c) => {
-    const refused = adminOnly(c);
-    if (refused) return refused;
-    return c.json(emptyPage("people"));
-  });
-
-  // GET /bots/:botId/learning-status
-  routes.get("/bots/:botId/learning-status", (c) => {
-    const refused = adminOnly(c);
-    if (refused) return refused;
-    return c.json({ configured: false, initialized: false, stale: false });
-  });
-
-  // GET /skill-sharing-requests
-  routes.get("/skill-sharing-requests", (c) => {
-    const refused = adminOnly(c);
-    if (refused) return refused;
-    return c.json(emptyPage("requests"));
-  });
-
-  // POST /skill-sharing-requests/:id/{approve,decline}
-  routes.post(
-    "/skill-sharing-requests/:skillSharingRequestId/:action{approve|decline}",
-    (c) => {
-      const refused = adminOnly(c);
-      if (refused) return refused;
-      return learningUnavailable(c);
-    },
-  );
-
-  // GET /people/:personId/learning-settings
-  routes.get("/people/:personId/learning-settings", (c) => {
-    const refused = selfOrAdmin(c);
-    if (refused) return refused;
-    return c.json({
-      mode: "closed",
-      sharingAllowed: false,
-      autoApprove: null,
-      skills: null,
-      unavailable: "unavailable",
-    });
-  });
-
-  // PATCH /people/:personId/learning-settings
-  routes.patch("/people/:personId/learning-settings", (c) => {
-    const refused = selfOrAdmin(c);
-    if (refused) return refused;
-    return learningUnavailable(c);
-  });
-
-  // GET /people/:personId/learning-review
-  routes.get("/people/:personId/learning-review", (c) => {
-    const refused = selfOrAdmin(c);
-    if (refused) return refused;
-    return c.json({
-      canReview: false,
-      autoApprove: null,
-      approved: 0,
-      spaces: [],
-    });
-  });
-
-  // GET /people/:personId/learning-proposals
-  routes.get("/people/:personId/learning-proposals", (c) => {
-    const refused = selfOrAdmin(c);
-    if (refused) return refused;
-    return c.json(emptyPage("skills"));
-  });
-
-  // GET /people/:personId/learning-proposals/:proposalId
-  routes.get("/people/:personId/learning-proposals/:proposalId", (c) => {
-    const refused = selfOrAdmin(c);
-    if (refused) return refused;
-    return problem(c, 404, "This proposal could not be found.", {
-      code: "learning_proposal_not_found",
-    });
-  });
-
-  // POST /people/:personId/learning-proposals/:proposalId/{approve,reject}
-  routes.post(
-    "/people/:personId/learning-proposals/:proposalId/:action{approve|reject}",
-    (c) => {
-      const refused = selfOrAdmin(c);
-      if (refused) return refused;
-      return learningUnavailable(c);
-    },
-  );
-
-  // GET /people/:personId/learning-insights/:insightId/evidence
-  routes.get("/people/:personId/learning-insights/:insightId/evidence", (c) => {
-    const refused = selfOrAdmin(c);
-    if (refused) return refused;
-    return problem(c, 404, "This insight could not be found.", {
-      code: "learning_insight_not_found",
-    });
-  });
-
-  // POST /people/:personId/learning-runs
-  routes.post("/people/:personId/learning-runs", (c) => {
-    const refused = selfOrAdmin(c);
-    if (refused) return refused;
-    return learningUnavailable(c);
-  });
-
-  // GET /people/:personId/recording-titles
-  routes.get("/people/:personId/recording-titles", (c) => {
-    const refused = selfOrAdmin(c);
-    if (refused) return refused;
-    return c.json({ recordings: [] });
-  });
-
-  // GET /people/:personId/learned-skills/:skillName
-  routes.get("/people/:personId/learned-skills/:skillName", (c) => {
-    const refused = selfOrAdmin(c);
-    if (refused) return refused;
-    return problem(c, 404, "This skill has not been learned.", {
-      code: "learning_skill_not_found",
-    });
-  });
-
-  // PATCH /people/:personId/learned-skills/:skillName
-  routes.patch("/people/:personId/learned-skills/:skillName", (c) => {
-    const refused = selfOrAdmin(c);
-    if (refused) return refused;
-    return learningUnavailable(c);
-  });
-
-  // POST /people/:personId/learned-skills/:skillName/share
-  routes.post("/people/:personId/learned-skills/:skillName/share", (c) => {
-    const refused = selfOrAdmin(c);
-    if (refused) return refused;
-    return learningUnavailable(c);
-  });
+  for (const [method, path] of PERSON_GONE_ROUTES) {
+    routes[method](path, (c) => selfOrAdmin(c) ?? learningGone(c));
+  }
 
   return routes;
 }

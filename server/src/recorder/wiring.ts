@@ -1,7 +1,3 @@
-import type {
-  CopilotRuntimeHooks,
-  GetTrajectoryLearningContainerIds,
-} from "../intelligence-types";
 import { eq } from "drizzle-orm";
 import type { AuditStore } from "../audit";
 import type { AuthenticatedActor, RoleRepository } from "../auth/guards";
@@ -14,7 +10,6 @@ import type { DeploymentConfig } from "../config";
 import { decryptSecret, encryptSecret } from "../credentials";
 import type { Database } from "../db/client";
 import { users } from "../db/schema";
-import type { PersonalLearningSpaces } from "../learning/personal-space";
 import type { PeopleStore } from "../people/store";
 import {
   createRecorderConnectionStore,
@@ -32,11 +27,6 @@ import { createRecorderRefusalAudit } from "./refusal-audit";
 import type { RecorderRouteDeps } from "./routes";
 import { createRecorderSignOut, type SignOutRecorders } from "./sign-out";
 import { createTrajectoryBindingStore } from "./trajectory-bindings";
-import {
-  createTrajectoryConnectHook,
-  createTrajectoryLearningSelector,
-  createTrajectoryRefusalAudit,
-} from "./trajectory-gate";
 
 /** What createApp's `coworker.recorder` takes. */
 export type RecorderExtensionDeps = Omit<
@@ -49,9 +39,6 @@ export type RecorderExtensionDeps = Omit<
   signOut: SignOutRecorders;
 };
 
-/** How long the Recorder's popup waits for the person's Learning space: the capture pass's own budget. */
-const LEARNING_SPACE_WAIT_MS = 4_000;
-
 /** The value of one cookie in a Cookie header, or undefined. */
 function cookieValue(header: string, name: string): string | undefined {
   for (const part of header.split(";")) {
@@ -63,8 +50,7 @@ function cookieValue(header: string, name: string): string | undefined {
   return undefined;
 }
 
-/** Better Auth's session lifetime, which a deployment that signs people in through it must say: a connection with no
- * lifetime would never end. */
+/** Better Auth's session lifetime, which a deployment that signs people in through it must say. */
 function betterAuthLifetime(ms: number | undefined): number {
   if (ms === undefined || !Number.isFinite(ms) || ms <= 0) {
     throw new Error(
@@ -75,8 +61,7 @@ function betterAuthLifetime(ms: number | undefined): number {
 }
 
 /**
- * Every piece of Recorder wiring `index.ts` would otherwise hold, so tests build exactly what `index.ts` builds
- * (`index.ts` cannot be imported by a test: it loads the config and starts the server at top level).
+ * Every piece of Recorder wiring `index.ts` would otherwise hold, so tests build what `index.ts` builds.
  */
 export function createRecorderExtension(deps: {
   config: DeploymentConfig;
@@ -90,30 +75,13 @@ export function createRecorderExtension(deps: {
     | undefined;
   roleRepository: RoleRepository;
   peopleStore: Pick<PeopleStore, "isRevoked">;
-  /** Each person's own Learning space, which every recording they make joins. */
-  personalSpaces: PersonalLearningSpaces;
+  /** Deprecated: retained as an optional ignored field for existing recorder integration tests. */
+  personalSpaces?: unknown;
   auditStore: AuditStore;
-  /**
-   * How long a Better Auth session lasts here unused, in milliseconds (auth/index.ts `sessionLifetimeMs`, read from the
-   * auth instance): a Recorder connection lasts as long. Required where people sign in through Better Auth; single-user
-   * and organization mode take their lifetime from elsewhere.
-   */
   sessionLifetimeMs?: number;
-  /**
-   * Where a connection's own rows go, given the transaction that makes or ends it (connections.ts): index.ts passes
-   * `createAuditStore` over it. Absent, `auditStore` as it is: a test's own, which keeps a row whether or not the
-   * transaction commits.
-   */
   auditFor?: (executor: Database) => AuditStore;
-  /** How Intelligence is reached for recording summaries; `fetch` unless a test says otherwise. */
   intelligenceFetch?: typeof fetch;
 }): RecorderExtensionDeps & {
-  /** The capture pass, for `mountCopilotRuntime`: its gate (an onBeforeHandler hook) and its Learning space selector. */
-  trajectoryCapture: {
-    gate: NonNullable<CopilotRuntimeHooks["onBeforeHandler"]>;
-    selectLearningContainers: GetTrajectoryLearningContainerIds;
-  };
-  /** The titles of a person's recordings by id, for the evidence shown with skills learned from them. */
   recordingTitles: (
     userId: string,
     ids: string[],
@@ -121,13 +89,7 @@ export function createRecorderExtension(deps: {
 } {
   const { config, database, organizationAuth } = deps;
   const trajectoryBindings = createTrajectoryBindingStore(database);
-  const { personalSpaces } = deps;
 
-  /*
-   * A connection is a sign-in of its own, so it lasts as the person's sign-in here does. Better Auth's session ends once
-   * it has gone unused for its `expiresIn`; an organization session is a cookie that ends at its own expiry, and the
-   * connection carries a sealed copy of it, which must not outlive the cookie. A single-user OpenBot has no sign-in.
-   */
   const lifetime: RecorderConnectionLifetime = config.singleUser
     ? null
     : organizationAuth
@@ -184,7 +146,6 @@ export function createRecorderExtension(deps: {
     },
   });
 
-  // Sealed with when the cookie itself expires, which the connection made from it keeps and ends at.
   const sealOrganizationSession: RecorderExtensionDeps["sealOrganizationSession"] =
     organizationAuth
       ? async (cookieHeader) => {
@@ -219,14 +180,8 @@ export function createRecorderExtension(deps: {
     recordings,
     recordingTitles: (userId, ids) => recordings.recordingTitles(userId, ids),
     allowedExtensionIds: () => allowedExtensionIds(config),
-    // Bounded like a capture pass, so the popup is not held by a slow Intelligence; a creation it started goes on.
-    learningSpace: (actor) =>
-      personalSpaces.state(
-        actor.id,
-        AbortSignal.timeout(LEARNING_SPACE_WAIT_MS),
-      ),
-    // Made when the browser connects, so a space only a slow credential can make is there before the first recording.
-    onConnected: (userId) => personalSpaces.kick(userId),
+    learningSpace: async () => ({ state: "learning-off", containerId: null }),
+    onConnected: () => {},
     user: async (userId) => {
       const row = await userRow(userId);
       return row
@@ -240,16 +195,5 @@ export function createRecorderExtension(deps: {
       connections,
       auditStore: deps.auditStore,
     }),
-    trajectoryCapture: {
-      gate: createTrajectoryConnectHook({
-        resolveRecorder: resolve,
-        bind: trajectoryBindings.bind,
-        audit: createTrajectoryRefusalAudit(deps.auditStore),
-      }),
-      selectLearningContainers: createTrajectoryLearningSelector({
-        isBoundTo: trajectoryBindings.isBoundTo,
-        personalSpace: personalSpaces,
-      }),
-    },
   };
 }
