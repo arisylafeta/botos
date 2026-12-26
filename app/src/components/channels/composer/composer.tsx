@@ -1738,7 +1738,7 @@ export function Composer({
    */
   const hasDraftContent =
     draft.text.trim().length > 0 || draft.attachments.length > 0;
-  const canStop = Boolean(onStop) && (stoppable ?? pending);
+  const canStop = Boolean(onStop) && (stoppable ?? pending) && !parking;
   /**
    * The same arrow either way, because it is the same gesture, but a screen reader is told which of
    * the two it is about to do. "Send" on a button that will not send for another minute is a small
@@ -1746,9 +1746,7 @@ export function Composer({
    */
   const sendLabel = parking ? "Queue message" : "Send message";
   const showLiveVoice =
-    Boolean(voiceCall?.supported) &&
-    (Boolean(voiceCall?.active) ||
-      (!hasDraftContent && !dictation.live.active));
+    Boolean(voiceCall?.supported) && !hasDraftContent && !dictation.live.active;
   const voiceActionLabel = voiceCall?.active
     ? "Show voice call"
     : "Start voice chat";

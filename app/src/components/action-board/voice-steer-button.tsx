@@ -52,9 +52,7 @@ export function VoiceSteerButton({
           ? "Stop recording"
           : state === "transcribing"
             ? "Transcribing speech…"
-            : state === "responding"
-              ? "Stop voice steering"
-              : "Speak to steer"
+            : "Speak to steer"
       }
       type="button"
     >

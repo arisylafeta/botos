@@ -235,7 +235,7 @@ describe("ActionBoardView", () => {
     // Tap Voice button (no SpeechRecognition in HappyDOM -> opens quiet inline text fallback)
     await user.click(
       view.getByRole("button", {
-        name: "Stop voice steering",
+        name: /Speak to steer Sourcing on Send counter-offer to NordCell GmbH/i,
       }),
     );
     const input = view.getByLabelText("Steer Sourcing");

@@ -436,10 +436,15 @@ export function ActionCard({
         setInterimSpeech(transcript.trim() ? transcript : null);
       },
       onPreempt: () => {
+        const shouldFlush = sendOnLiveEndRef.current;
+        const pendingTranscript = liveTranscriptRef.current.trim();
         sendOnLiveEndRef.current = false;
         wasLiveActiveRef.current = false;
         liveTranscriptRef.current = "";
         setInterimSpeech(null);
+        if (shouldFlush && pendingTranscript && !dictationDisabled) {
+          dispatchPrompt(pendingTranscript);
+        }
       },
     },
     dictationDisabled,
@@ -552,9 +557,7 @@ export function ActionCard({
       ? "Stop recording"
       : voiceState === "transcribing"
         ? "Cancel transcription"
-        : voiceState === "responding"
-          ? "Stop voice steering"
-          : `Speak to steer ${botName} on ${card.headline}`;
+        : `Speak to steer ${botName} on ${card.headline}`;
 
   const rollingOpen =
     listening ||
@@ -604,7 +607,14 @@ export function ActionCard({
     }
 
     if (dictation.mode === "live") {
-      if (dictation.live.active) {
+      if (
+        dictation.live.state.phase === "preparing" ||
+        dictation.live.state.phase === "stopping"
+      ) {
+        cancelDictation();
+        return;
+      }
+      if (dictation.live.state.phase === "listening") {
         sendOnLiveEndRef.current = true;
         dictation.live.session.stop();
         return;

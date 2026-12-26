@@ -73,9 +73,18 @@ export function useDictation(
 
     const dictationOwner: ActiveDictationOwner = {
       cancel: () => {
+        const recPhase = recSession.getSnapshot().phase;
+        const livePhase = liveSession.getSnapshot().phase;
+        const holdingRecMic =
+          recPhase === "requesting" || recPhase === "recording";
+        const holdingLiveMic =
+          livePhase === "preparing" ||
+          livePhase === "listening" ||
+          livePhase === "stopping";
+        if (!holdingRecMic && !holdingLiveMic) return;
         handlersRef.current.onPreempt?.();
-        recSession.cancel();
-        liveSession.release();
+        if (holdingRecMic) recSession.cancel();
+        if (holdingLiveMic) liveSession.release();
       },
     };
 

@@ -208,10 +208,11 @@ for (const variant of ["compact", "default"] as const) {
         view.getByRole("button", { name: "Dictate a message" }),
       ).toBeDefined();
 
-      // When stoppable, Stop stays visible even with typed text and takes precedence over Live Voice.
+      // When stoppable with onQueue and typed text, Queue message wins so follow-ups can be parked; clearing brings Stop back.
       view.rerender(
         <Composer
           compact={variant === "compact"}
+          onQueue={() => {}}
           onStop={() => {}}
           onSubmit={() => {}}
           pending
@@ -221,6 +222,13 @@ for (const variant of ["compact", "default"] as const) {
       );
       await waitFor(() => {
         expect(
+          view.getByRole("button", { name: "Queue message" }),
+        ).toBeDefined();
+      });
+
+      await user.clear(textbox);
+      await waitFor(() => {
+        expect(
           view.container.querySelector('[data-slot="composer-stop"]'),
         ).not.toBeNull();
         expect(
@@ -228,7 +236,7 @@ for (const variant of ["compact", "default"] as const) {
         ).toBeNull();
       });
 
-      // Active voice call shows "Show voice call" when not stoppable.
+      // Active voice call shows "Show voice call" when empty, and switches to Send when typing.
       view.rerender(
         <Composer
           compact={variant === "compact"}
@@ -239,6 +247,15 @@ for (const variant of ["compact", "default"] as const) {
       await waitFor(() => {
         expect(
           view.getByRole("button", { name: "Show voice call" }),
+        ).toBeDefined();
+      });
+      await user.type(textbox, "Draft during call");
+      await waitFor(() => {
+        expect(
+          view.queryByRole("button", { name: "Show voice call" }),
+        ).toBeNull();
+        expect(
+          view.getByRole("button", { name: "Send message" }),
         ).toBeDefined();
       });
 
