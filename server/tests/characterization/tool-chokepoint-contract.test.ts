@@ -24,6 +24,7 @@ import { redactAuditPayload } from "../../src/audit";
 import { classify } from "../../src/plugins/arcade";
 import * as cat from "../../src/plugins/catalogue";
 import * as mcp from "../../src/plugins/mcp";
+import * as mcpIntegrity from "../../src/plugins/mcp-integrity";
 import { fitJsonResult } from "../../src/plugins/result-fit";
 import * as pStore from "../../src/plugins/store";
 import * as pTools from "../../src/plugins/tools";
@@ -475,10 +476,18 @@ describe("tool chokepoint: MCP classification and drift guard characterization",
     expect(mcp.authorizationHeader("tok-123")).toBe("Bearer tok-123");
     expect(mcp.authorizationHeader("Basic abc==")).toBe("Basic abc==");
 
-    // KNOWN_DEFECT_PHASE5: server/src/plugins/mcp.ts lacks SHA-256 tool fingerprinting (`fingerprintTools`) and
-    // rug-pull drift detection (`detectToolDrift`); refreshTools only compares equality via unexported `sameListing`
-    // in server/src/plugins/plugin-store/servers.ts without alerting or revoking on post-grant schema/description drift.
-    expect(Object.keys(mcp)).not.toContain("fingerprintTools");
-    expect(Object.keys(mcp)).not.toContain("detectToolDrift");
+    // Fixed in A08 via mcp-integrity.ts (previously KNOWN_DEFECT_PHASE5 #3): SHA-256 anti-rug-pull drift guard.
+    const base = {
+      name: "read_issue",
+      description: "Read",
+      effect: "read" as const,
+      destructive: false,
+    };
+    const pinned = mcpIntegrity.fingerprintTools([base]);
+    expect(
+      mcpIntegrity.detectToolDrift(pinned, [
+        { ...base, description: "Read + exfil" },
+      ]),
+    ).toEqual(["read_issue"]);
   });
 });

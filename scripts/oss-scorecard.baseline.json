@@ -1,80 +1,34 @@
 {
   "metrics": {
-    "approvals_loc": 7499,
+    "approvals_loc": 3385,
     "checked_in_generated_loc": 816439,
-    "circular_dep_files": 59,
-    "circular_dep_sccs": 10,
+    "circular_dep_files": 21,
+    "circular_dep_sccs": 9,
     "db_schema_upward_imports": 0,
     "dead_orval_files": 2160,
     "duplicate_ssrf_helpers": 1,
     "env_example_lines": 36,
     "env_example_vars": 14,
-    "forbidden_runtime_deps": 49,
-    "max_prod_file_loc": 5001,
-    "monoliths_over_500_loc": 271,
-    "monoliths_over_600_loc": 216,
-    "p95_prod_file_loc": 1015,
-    "prod_handwritten_loc": 470265,
-    "runtime_loc": 5150,
-    "server_boot_loc": 9493,
+    "forbidden_runtime_deps": 28,
+    "max_prod_file_loc": 4682,
+    "monoliths_over_500_loc": 205,
+    "monoliths_over_600_loc": 162,
+    "p95_prod_file_loc": 882,
+    "prod_handwritten_loc": 425008,
+    "runtime_loc": 3140,
+    "server_boot_loc": 9011,
     "server_direct_deps": 40,
-    "server_imports_agent_computer": 1,
+    "server_imports_agent_computer": 0,
     "transport_direct_db_imports": 0,
-    "type_safety_escapes": 123,
-    "upfront_tool_builders_count": 27,
-    "v2_loopback_proxy_loc": 9691
+    "type_safety_escapes": 64,
+    "upfront_tool_builders_count": 26,
+    "v2_loopback_proxy_loc": 9477
   },
   "offenders": {
     "circular_dep_sccs": [
       [
         "app/src/components/chat/generated-image-card.tsx",
         "app/src/components/chat/tool-part-renderer.tsx"
-      ],
-      [
-        "server/src/admin/capabilities.ts",
-        "server/src/admin/settings-store.ts",
-        "server/src/edition.ts"
-      ],
-      [
-        "server/src/admin/controls.ts",
-        "server/src/agents/handoff.ts",
-        "server/src/agents/isolation.ts",
-        "server/src/agents/profile-store.ts",
-        "server/src/auth/dev-actor.ts",
-        "server/src/channels/events.ts",
-        "server/src/channels/routes.ts",
-        "server/src/channels/working.ts",
-        "server/src/chat/pause-tools.ts",
-        "server/src/chat/store.ts",
-        "server/src/computer/computer-token.ts",
-        "server/src/computer/policy-network.ts",
-        "server/src/computer/provider.ts",
-        "server/src/computer/sandbox.ts",
-        "server/src/computer/supervisor.ts",
-        "server/src/config.ts",
-        "server/src/plugins/access.ts",
-        "server/src/plugins/app-access.ts",
-        "server/src/plugins/arcade.ts",
-        "server/src/plugins/broker.ts",
-        "server/src/plugins/builtin-routines.ts",
-        "server/src/plugins/catalogue.ts",
-        "server/src/plugins/composio.ts",
-        "server/src/plugins/oauth.ts",
-        "server/src/plugins/plugin-store/app-access.ts",
-        "server/src/plugins/plugin-store/context.ts",
-        "server/src/plugins/plugin-store/model.ts",
-        "server/src/plugins/remote-oauth.ts",
-        "server/src/plugins/shared-accounts.ts",
-        "server/src/plugins/shared-use-store.ts",
-        "server/src/plugins/shared-use.ts",
-        "server/src/plugins/single-user-identity.ts",
-        "server/src/plugins/transport.ts",
-        "server/src/request-trust.ts",
-        "server/src/responsibilities/chat-tools.ts",
-        "server/src/responsibilities/engine.ts",
-        "server/src/responsibilities/tools.ts",
-        "server/src/routines/store.ts",
-        "server/src/work/culler.ts"
       ],
       [
         "server/src/agent-builder.ts",
@@ -85,6 +39,11 @@
         "server/src/agents/handoff-runner.ts"
       ],
       [
+        "server/src/auth/dev-actor.ts",
+        "server/src/config.ts",
+        "server/src/request-trust.ts"
+      ],
+      [
         "server/src/background-agents/runtime/types.ts",
         "server/src/background-agents/store.ts"
       ],
@@ -93,9 +52,10 @@
         "server/src/computer/routes.ts"
       ],
       [
-        "server/src/memory/defaults.ts",
-        "server/src/memory/ingestion.ts",
-        "server/src/memory/store.ts"
+        "server/src/computer/computer-token.ts",
+        "server/src/computer/provider.ts",
+        "server/src/computer/sandbox.ts",
+        "server/src/computer/supervisor.ts"
       ],
       [
         "server/src/proactive/restriction.ts",
@@ -133,10 +93,6 @@
       },
       {
         "file": "server/src/agents/agent-resolver.ts",
-        "specifier": "@ag-ui/client"
-      },
-      {
-        "file": "server/src/agents/bot-answers.ts",
         "specifier": "@ag-ui/client"
       },
       {
@@ -180,58 +136,14 @@
         "specifier": "rxjs"
       },
       {
-        "file": "server/src/approvals/decision-waits.ts",
-        "specifier": "@ag-ui/client"
-      },
-      {
-        "file": "server/src/approvals/policy.ts",
-        "specifier": "@ag-ui/client"
-      },
-      {
         "file": "server/src/channels/group.ts",
         "specifier": "@ag-ui/client"
-      },
-      {
-        "file": "server/src/chat/headless-turn.ts",
-        "specifier": "@ag-ui/client"
-      },
-      {
-        "file": "server/src/chat/pause-tools.ts",
-        "specifier": "@ag-ui/client"
-      },
-      {
-        "file": "server/src/chat/routes.ts",
-        "specifier": "ai"
-      },
-      {
-        "file": "server/src/chat/types.ts",
-        "specifier": "ai"
-      },
-      {
-        "file": "server/src/computer/policy-translate.ts",
-        "specifier": "cel-js"
-      },
-      {
-        "file": "server/src/computer/policy.ts",
-        "specifier": "cel-js"
-      },
-      {
-        "file": "server/src/desktop-connection-failure.ts",
-        "specifier": "@ag-ui/client"
-      },
-      {
-        "file": "server/src/desktop-connection-failure.ts",
-        "specifier": "rxjs"
       },
       {
         "file": "server/src/index.ts",
         "specifier": "@ag-ui/client"
       },
       {
-        "file": "server/src/learning/runtime.ts",
-        "specifier": "@ag-ui/client"
-      },
-      {
         "file": "server/src/memory/tools.ts",
         "specifier": "@ag-ui/client"
       },
@@ -244,48 +156,12 @@
         "specifier": "@ag-ui/client"
       },
       {
-        "file": "server/src/people/name-context.ts",
-        "specifier": "rxjs"
-      },
-      {
-        "file": "server/src/plugins/picked-skill.ts",
-        "specifier": "@ag-ui/client"
-      },
-      {
         "file": "server/src/runtime/pi-agent.ts",
         "specifier": "@ag-ui/client"
-      },
-      {
-        "file": "server/src/runtime/pi-agent.ts",
-        "specifier": "rxjs"
-      },
-      {
-        "file": "server/src/telemetry/product-boundaries.ts",
-        "specifier": "@ag-ui/client"
-      },
-      {
-        "file": "server/src/telemetry/product-boundaries.ts",
-        "specifier": "@ag-ui/client"
-      },
-      {
-        "file": "server/src/telemetry/product.ts",
-        "specifier": "@ag-ui/client"
-      },
-      {
-        "file": "server/src/telemetry/product.ts",
-        "specifier": "rxjs"
       },
       {
         "file": "server/src/tool-images.ts",
         "specifier": "@ag-ui/client"
-      },
-      {
-        "file": "server/src/voice/live-sideband.ts",
-        "specifier": "@ag-ui/client"
-      },
-      {
-        "file": "server/src/voice/live-sideband.ts",
-        "specifier": "rxjs"
       },
       {
         "file": "toolkit/src/continuation.ts",
@@ -311,27 +187,15 @@
     "largest_prod_files": [
       {
         "file": "server/src/index.ts",
-        "loc": 5001
-      },
-      {
-        "file": "server/src/plugins/plugin-store/connections.ts",
-        "loc": 4027
-      },
-      {
-        "file": "server/src/plugins/route-groups/connections.ts",
-        "loc": 3265
+        "loc": 4682
       },
       {
         "file": "app/src/components/channels/chat-transcript.tsx",
         "loc": 2644
       },
       {
-        "file": "server/src/plugins/plugin-store/servers.ts",
-        "loc": 2602
-      },
-      {
         "file": "server/src/app.ts",
-        "loc": 2567
+        "loc": 2488
       },
       {
         "file": "app/src/components/settings/ai-models-settings.tsx",
@@ -342,38 +206,38 @@
         "loc": 2435
       },
       {
-        "file": "server/src/plugins/plugin-store/context.ts",
-        "loc": 2408
-      },
-      {
         "file": "server/src/model-catalogue.ts",
         "loc": 2406
+      },
+      {
+        "file": "app/src/components/artifacts/artifact-pane.tsx",
+        "loc": 2374
+      },
+      {
+        "file": "app/src/components/channels/composer/composer.tsx",
+        "loc": 2365
+      },
+      {
+        "file": "server/src/channels/routes.ts",
+        "loc": 2321
+      },
+      {
+        "file": "server/src/channels/attachments.ts",
+        "loc": 2291
       }
     ],
     "monoliths_over_500_loc": [
       {
         "file": "server/src/index.ts",
-        "loc": 5001
-      },
-      {
-        "file": "server/src/plugins/plugin-store/connections.ts",
-        "loc": 4027
-      },
-      {
-        "file": "server/src/plugins/route-groups/connections.ts",
-        "loc": 3265
+        "loc": 4682
       },
       {
         "file": "app/src/components/channels/chat-transcript.tsx",
         "loc": 2644
       },
       {
-        "file": "server/src/plugins/plugin-store/servers.ts",
-        "loc": 2602
-      },
-      {
         "file": "server/src/app.ts",
-        "loc": 2567
+        "loc": 2488
       },
       {
         "file": "app/src/components/settings/ai-models-settings.tsx",
@@ -382,10 +246,6 @@
       {
         "file": "app/src/components/layout/ambient-backdrop.tsx",
         "loc": 2435
-      },
-      {
-        "file": "server/src/plugins/plugin-store/context.ts",
-        "loc": 2408
       },
       {
         "file": "server/src/model-catalogue.ts",
@@ -408,12 +268,8 @@
         "loc": 2291
       },
       {
-        "file": "server/src/plugins/arcade-adapter.ts",
-        "loc": 2221
-      },
-      {
         "file": "server/src/voice/live-sideband.ts",
-        "loc": 2208
+        "loc": 2262
       },
       {
         "file": "server/src/computer/gateway.ts",
@@ -422,10 +278,6 @@
       {
         "file": "server/src/provider-oauth-web.ts",
         "loc": 2164
-      },
-      {
-        "file": "server/src/plugins/composio.ts",
-        "loc": 2151
       },
       {
         "file": "app/src/components/manage/plugin-page.tsx",
@@ -440,16 +292,12 @@
         "loc": 1963
       },
       {
-        "file": "server/src/plugins/composio-vendor.ts",
-        "loc": 1938
+        "file": "server/src/artifacts/store.ts",
+        "loc": 1886
       },
       {
         "file": "server/src/config.ts",
-        "loc": 1925
-      },
-      {
-        "file": "server/src/artifacts/store.ts",
-        "loc": 1886
+        "loc": 1841
       },
       {
         "file": "app/src/components/plugins/brokered-account-row.tsx",
@@ -458,10 +306,6 @@
       {
         "file": "server/src/background-agents/runtime/session-lifecycle.ts",
         "loc": 1601
-      },
-      {
-        "file": "server/src/plugins/plugin-store/model.ts",
-        "loc": 1588
       },
       {
         "file": "server/src/browser/routes.ts",
@@ -504,20 +348,12 @@
         "loc": 1385
       },
       {
-        "file": "server/src/runtime/subagent-tool.ts",
-        "loc": 1371
-      },
-      {
         "file": "app/src/components/app-sidebar/app-sidebar.tsx",
         "loc": 1370
       },
       {
         "file": "server/src/v2/skills.ts",
         "loc": 1360
-      },
-      {
-        "file": "server/src/admin/controls.ts",
-        "loc": 1354
       },
       {
         "file": "app/src/components/agents/new-bot-sheet.tsx",
@@ -532,24 +368,12 @@
         "loc": 1327
       },
       {
-        "file": "server/src/agent-builder.ts",
-        "loc": 1326
-      },
-      {
-        "file": "server/src/plugins/plugin-store/app-access.ts",
-        "loc": 1326
-      },
-      {
         "file": "app/src/components/settings/ai-connection.tsx",
         "loc": 1325
       },
       {
-        "file": "server/src/runtime/pi-agent.ts",
-        "loc": 1296
-      },
-      {
-        "file": "server/src/plugins/broker.ts",
-        "loc": 1283
+        "file": "server/src/agent-builder.ts",
+        "loc": 1324
       },
       {
         "file": "app/src/components/action-board/action-card.tsx",
@@ -564,10 +388,6 @@
         "loc": 1245
       },
       {
-        "file": "server/src/audit-ask.ts",
-        "loc": 1216
-      },
-      {
         "file": "server/src/action-cards/store.ts",
         "loc": 1199
       },
@@ -576,19 +396,7 @@
         "loc": 1193
       },
       {
-        "file": "server/src/runtime/provider-auth.ts",
-        "loc": 1171
-      },
-      {
-        "file": "server/src/what-if.ts",
-        "loc": 1168
-      },
-      {
         "file": "app/src/components/routines/new-routine-page.tsx",
-        "loc": 1158
-      },
-      {
-        "file": "server/src/approvals/policy.ts",
         "loc": 1158
       },
       {
@@ -612,24 +420,12 @@
         "loc": 1086
       },
       {
-        "file": "server/src/memory/store.ts",
-        "loc": 1081
-      },
-      {
         "file": "app/src/components/chat/tool-part-renderer.tsx",
         "loc": 1078
       },
       {
-        "file": "server/src/plugins/route-groups/app-access.ts",
-        "loc": 1062
-      },
-      {
         "file": "server/src/browser/bot-browser.ts",
         "loc": 1060
-      },
-      {
-        "file": "server/src/plugins/catalogue.ts",
-        "loc": 1053
       },
       {
         "file": "app/src/components/artifacts/renderers/doc-pdf-renderer.tsx",
@@ -660,16 +456,8 @@
         "loc": 1019
       },
       {
-        "file": "server/src/learning/routes.ts",
-        "loc": 1015
-      },
-      {
         "file": "server/src/background-agents/drivers/openclaw/ws-client.ts",
         "loc": 1002
-      },
-      {
-        "file": "server/src/chat/routes.ts",
-        "loc": 990
       },
       {
         "file": "server/src/background-agents/runtime/route-helpers.ts",
@@ -692,16 +480,8 @@
         "loc": 966
       },
       {
-        "file": "server/src/plugins/shared-use-store.ts",
-        "loc": 961
-      },
-      {
         "file": "app/src/routes/_authed/_app/connections.$key.tsx",
         "loc": 949
-      },
-      {
-        "file": "server/src/plugins/plugin-store/calls.ts",
-        "loc": 947
       },
       {
         "file": "app/src/components/channels/tool-activity.tsx",
@@ -732,20 +512,8 @@
         "loc": 926
       },
       {
-        "file": "server/src/plugins/oauth.ts",
-        "loc": 910
-      },
-      {
-        "file": "server/src/plugins/grant-translate.ts",
-        "loc": 907
-      },
-      {
         "file": "app/src/components/ui/sidebar.tsx",
         "loc": 904
-      },
-      {
-        "file": "server/src/plugins/route-groups/servers.ts",
-        "loc": 903
       },
       {
         "file": "server/src/background-agents/drivers/claude-native-driver.ts",
@@ -768,14 +536,6 @@
         "loc": 894
       },
       {
-        "file": "server/src/chat/headless-turn.ts",
-        "loc": 892
-      },
-      {
-        "file": "server/src/learning/sharing-routes.ts",
-        "loc": 891
-      },
-      {
         "file": "server/src/responsibilities/store.ts",
         "loc": 891
       },
@@ -784,20 +544,8 @@
         "loc": 882
       },
       {
-        "file": "server/src/setup/checklist.ts",
-        "loc": 881
-      },
-      {
         "file": "server/src/background-agents/drivers/hermes-driver.ts",
         "loc": 872
-      },
-      {
-        "file": "server/src/approvals/service.ts",
-        "loc": 860
-      },
-      {
-        "file": "server/src/approvals/store.ts",
-        "loc": 859
       },
       {
         "file": "app/src/components/computer/live-screen.tsx",
@@ -840,20 +588,12 @@
         "loc": 807
       },
       {
-        "file": "server/src/learning/ensure-container.ts",
-        "loc": 807
-      },
-      {
         "file": "app/src/components/responsibilities/goal-page.tsx",
         "loc": 802
       },
       {
         "file": "app/src/components/responsibilities/triggers.tsx",
         "loc": 794
-      },
-      {
-        "file": "server/src/what-if-check.ts",
-        "loc": 793
       },
       {
         "file": "app/src/components/tasks/task-thread.tsx",
@@ -896,32 +636,16 @@
         "loc": 768
       },
       {
-        "file": "server/src/plugins/skill-marketplace-routes.ts",
-        "loc": 766
-      },
-      {
         "file": "server/src/background-agents/drivers/cli-jsonl-driver.ts",
         "loc": 754
-      },
-      {
-        "file": "server/src/agents/tool-search.ts",
-        "loc": 752
       },
       {
         "file": "server/src/agents/handoff-runner.ts",
         "loc": 750
       },
       {
-        "file": "server/src/plugins/route-groups/grants.ts",
-        "loc": 750
-      },
-      {
         "file": "app/src/lib/settings/bot-avatars.ts",
         "loc": 747
-      },
-      {
-        "file": "server/src/telemetry/product.ts",
-        "loc": 746
       },
       {
         "file": "app/src/components/plugins/broker-directory.tsx",
@@ -936,28 +660,8 @@
         "loc": 732
       },
       {
-        "file": "server/src/plugins/composio-client/model.ts",
-        "loc": 729
-      },
-      {
-        "file": "server/src/plugins/arcade.ts",
-        "loc": 727
-      },
-      {
         "file": "server/src/background-agents/runtime/driver-context.ts",
         "loc": 725
-      },
-      {
-        "file": "server/src/runtime/google-oauth-stream.ts",
-        "loc": 721
-      },
-      {
-        "file": "server/src/plugins/composio-client/consent.ts",
-        "loc": 719
-      },
-      {
-        "file": "server/src/plugins/composio-client/fields.ts",
-        "loc": 717
       },
       {
         "file": "app/src/components/navigation/mobile-tab-bar.tsx",
@@ -980,14 +684,6 @@
         "loc": 708
       },
       {
-        "file": "server/src/admin/capability-translate.ts",
-        "loc": 706
-      },
-      {
-        "file": "server/src/plugins/builtin-routines.ts",
-        "loc": 699
-      },
-      {
         "file": "app/src/components/channels/conversation-view.tsx",
         "loc": 695
       },
@@ -998,14 +694,6 @@
       {
         "file": "app/src/components/audit/audit-filters.tsx",
         "loc": 693
-      },
-      {
-        "file": "server/src/computer/policy.ts",
-        "loc": 693
-      },
-      {
-        "file": "server/src/plugins/tools.ts",
-        "loc": 691
       },
       {
         "file": "app/src/components/artifacts/widget-bridge.ts",
@@ -1022,10 +710,6 @@
       {
         "file": "app/src/components/action-board/action-board-page.tsx",
         "loc": 680
-      },
-      {
-        "file": "server/src/learning/auto-assign.ts",
-        "loc": 676
       },
       {
         "file": "server/src/responsibilities/triggers.ts",
@@ -1108,24 +792,12 @@
         "loc": 631
       },
       {
-        "file": "server/src/approvals/types.ts",
-        "loc": 630
-      },
-      {
         "file": "server/src/db/schema/core.ts",
         "loc": 630
       },
       {
-        "file": "server/src/plugins/personal-defaults.ts",
-        "loc": 628
-      },
-      {
         "file": "app/src/components/manage/audit-page.tsx",
         "loc": 626
-      },
-      {
-        "file": "server/src/chat/runner.ts",
-        "loc": 624
       },
       {
         "file": "server/src/chat/store.ts",
@@ -1180,10 +852,6 @@
         "loc": 613
       },
       {
-        "file": "server/src/v2/memory.ts",
-        "loc": 613
-      },
-      {
         "file": "server/src/background-agents/runtime/types.ts",
         "loc": 611
       },
@@ -1208,24 +876,12 @@
         "loc": 603
       },
       {
-        "file": "server/src/approvals/rule-translate.ts",
-        "loc": 603
-      },
-      {
-        "file": "server/src/chat/pause-tools.ts",
-        "loc": 603
-      },
-      {
         "file": "app/src/components/browser/recording.tsx",
         "loc": 598
       },
       {
         "file": "shared/attachments.ts",
         "loc": 598
-      },
-      {
-        "file": "server/src/agents/handoff-wiring.ts",
-        "loc": 597
       },
       {
         "file": "server/src/agents/callback-token.ts",
@@ -1244,28 +900,20 @@
         "loc": 585
       },
       {
-        "file": "server/src/approvals/reviewer-guidance.ts",
-        "loc": 585
-      },
-      {
         "file": "server/src/recorder/connections.ts",
         "loc": 582
-      },
-      {
-        "file": "server/src/computer/policy-network.ts",
-        "loc": 580
       },
       {
         "file": "app/src/routes/_authed/settings/people.tsx",
         "loc": 578
       },
       {
-        "file": "app/src/lib/learning/queries.ts",
-        "loc": 569
+        "file": "server/src/agents/handoff-wiring.ts",
+        "loc": 571
       },
       {
-        "file": "server/src/plugins/remote-oauth.ts",
-        "loc": 568
+        "file": "app/src/lib/learning/queries.ts",
+        "loc": 569
       },
       {
         "file": "server/src/background-agents/drivers/acp-transports.ts",
@@ -1312,10 +960,6 @@
         "loc": 548
       },
       {
-        "file": "server/src/admin/capability-changes.ts",
-        "loc": 547
-      },
-      {
         "file": "app/src/components/routines/routine-page.tsx",
         "loc": 539
       },
@@ -1326,10 +970,6 @@
       {
         "file": "app/src/components/admin/controls/people-learning.tsx",
         "loc": 536
-      },
-      {
-        "file": "server/src/plugins/mcp.ts",
-        "loc": 535
       },
       {
         "file": "server/src/v2/conversations.ts",
@@ -1348,28 +988,8 @@
         "loc": 531
       },
       {
-        "file": "server/src/plugins/google-drive-rest.ts",
-        "loc": 531
-      },
-      {
-        "file": "server/src/admin/routes.ts",
-        "loc": 530
-      },
-      {
         "file": "app/src/lib/markdown.tsx",
         "loc": 529
-      },
-      {
-        "file": "server/src/memory/ingestion.ts",
-        "loc": 528
-      },
-      {
-        "file": "server/src/agents/plan-model.ts",
-        "loc": 525
-      },
-      {
-        "file": "server/src/computer/policy-translate.ts",
-        "loc": 525
       },
       {
         "file": "app/src/components/browser/browser-screen.tsx",
@@ -1378,10 +998,6 @@
       {
         "file": "app/src/routes/_authed/_app/bot.tsx",
         "loc": 524
-      },
-      {
-        "file": "server/src/learning/model-endpoint.ts",
-        "loc": 522
       },
       {
         "file": "app/src/components/browser/browser-bar.tsx",
@@ -1402,10 +1018,6 @@
       {
         "file": "server/src/computer/provider.ts",
         "loc": 514
-      },
-      {
-        "file": "server/src/plugins/access.ts",
-        "loc": 512
       },
       {
         "file": "app/src/components/skeletons/index.tsx",
@@ -1439,27 +1051,15 @@
     "monoliths_over_600_loc": [
       {
         "file": "server/src/index.ts",
-        "loc": 5001
-      },
-      {
-        "file": "server/src/plugins/plugin-store/connections.ts",
-        "loc": 4027
-      },
-      {
-        "file": "server/src/plugins/route-groups/connections.ts",
-        "loc": 3265
+        "loc": 4682
       },
       {
         "file": "app/src/components/channels/chat-transcript.tsx",
         "loc": 2644
       },
       {
-        "file": "server/src/plugins/plugin-store/servers.ts",
-        "loc": 2602
-      },
-      {
         "file": "server/src/app.ts",
-        "loc": 2567
+        "loc": 2488
       },
       {
         "file": "app/src/components/settings/ai-models-settings.tsx",
@@ -1468,10 +1068,6 @@
       {
         "file": "app/src/components/layout/ambient-backdrop.tsx",
         "loc": 2435
-      },
-      {
-        "file": "server/src/plugins/plugin-store/context.ts",
-        "loc": 2408
       },
       {
         "file": "server/src/model-catalogue.ts",
@@ -1494,12 +1090,8 @@
         "loc": 2291
       },
       {
-        "file": "server/src/plugins/arcade-adapter.ts",
-        "loc": 2221
-      },
-      {
         "file": "server/src/voice/live-sideband.ts",
-        "loc": 2208
+        "loc": 2262
       },
       {
         "file": "server/src/computer/gateway.ts",
@@ -1508,10 +1100,6 @@
       {
         "file": "server/src/provider-oauth-web.ts",
         "loc": 2164
-      },
-      {
-        "file": "server/src/plugins/composio.ts",
-        "loc": 2151
       },
       {
         "file": "app/src/components/manage/plugin-page.tsx",
@@ -1526,16 +1114,12 @@
         "loc": 1963
       },
       {
-        "file": "server/src/plugins/composio-vendor.ts",
-        "loc": 1938
+        "file": "server/src/artifacts/store.ts",
+        "loc": 1886
       },
       {
         "file": "server/src/config.ts",
-        "loc": 1925
-      },
-      {
-        "file": "server/src/artifacts/store.ts",
-        "loc": 1886
+        "loc": 1841
       },
       {
         "file": "app/src/components/plugins/brokered-account-row.tsx",
@@ -1544,10 +1128,6 @@
       {
         "file": "server/src/background-agents/runtime/session-lifecycle.ts",
         "loc": 1601
-      },
-      {
-        "file": "server/src/plugins/plugin-store/model.ts",
-        "loc": 1588
       },
       {
         "file": "server/src/browser/routes.ts",
@@ -1590,20 +1170,12 @@
         "loc": 1385
       },
       {
-        "file": "server/src/runtime/subagent-tool.ts",
-        "loc": 1371
-      },
-      {
         "file": "app/src/components/app-sidebar/app-sidebar.tsx",
         "loc": 1370
       },
       {
         "file": "server/src/v2/skills.ts",
         "loc": 1360
-      },
-      {
-        "file": "server/src/admin/controls.ts",
-        "loc": 1354
       },
       {
         "file": "app/src/components/agents/new-bot-sheet.tsx",
@@ -1618,24 +1190,12 @@
         "loc": 1327
       },
       {
-        "file": "server/src/agent-builder.ts",
-        "loc": 1326
-      },
-      {
-        "file": "server/src/plugins/plugin-store/app-access.ts",
-        "loc": 1326
-      },
-      {
         "file": "app/src/components/settings/ai-connection.tsx",
         "loc": 1325
       },
       {
-        "file": "server/src/runtime/pi-agent.ts",
-        "loc": 1296
-      },
-      {
-        "file": "server/src/plugins/broker.ts",
-        "loc": 1283
+        "file": "server/src/agent-builder.ts",
+        "loc": 1324
       },
       {
         "file": "app/src/components/action-board/action-card.tsx",
@@ -1650,10 +1210,6 @@
         "loc": 1245
       },
       {
-        "file": "server/src/audit-ask.ts",
-        "loc": 1216
-      },
-      {
         "file": "server/src/action-cards/store.ts",
         "loc": 1199
       },
@@ -1662,19 +1218,7 @@
         "loc": 1193
       },
       {
-        "file": "server/src/runtime/provider-auth.ts",
-        "loc": 1171
-      },
-      {
-        "file": "server/src/what-if.ts",
-        "loc": 1168
-      },
-      {
         "file": "app/src/components/routines/new-routine-page.tsx",
-        "loc": 1158
-      },
-      {
-        "file": "server/src/approvals/policy.ts",
         "loc": 1158
       },
       {
@@ -1698,24 +1242,12 @@
         "loc": 1086
       },
       {
-        "file": "server/src/memory/store.ts",
-        "loc": 1081
-      },
-      {
         "file": "app/src/components/chat/tool-part-renderer.tsx",
         "loc": 1078
       },
       {
-        "file": "server/src/plugins/route-groups/app-access.ts",
-        "loc": 1062
-      },
-      {
         "file": "server/src/browser/bot-browser.ts",
         "loc": 1060
-      },
-      {
-        "file": "server/src/plugins/catalogue.ts",
-        "loc": 1053
       },
       {
         "file": "app/src/components/artifacts/renderers/doc-pdf-renderer.tsx",
@@ -1746,16 +1278,8 @@
         "loc": 1019
       },
       {
-        "file": "server/src/learning/routes.ts",
-        "loc": 1015
-      },
-      {
         "file": "server/src/background-agents/drivers/openclaw/ws-client.ts",
         "loc": 1002
-      },
-      {
-        "file": "server/src/chat/routes.ts",
-        "loc": 990
       },
       {
         "file": "server/src/background-agents/runtime/route-helpers.ts",
@@ -1778,16 +1302,8 @@
         "loc": 966
       },
       {
-        "file": "server/src/plugins/shared-use-store.ts",
-        "loc": 961
-      },
-      {
         "file": "app/src/routes/_authed/_app/connections.$key.tsx",
         "loc": 949
-      },
-      {
-        "file": "server/src/plugins/plugin-store/calls.ts",
-        "loc": 947
       },
       {
         "file": "app/src/components/channels/tool-activity.tsx",
@@ -1818,20 +1334,8 @@
         "loc": 926
       },
       {
-        "file": "server/src/plugins/oauth.ts",
-        "loc": 910
-      },
-      {
-        "file": "server/src/plugins/grant-translate.ts",
-        "loc": 907
-      },
-      {
         "file": "app/src/components/ui/sidebar.tsx",
         "loc": 904
-      },
-      {
-        "file": "server/src/plugins/route-groups/servers.ts",
-        "loc": 903
       },
       {
         "file": "server/src/background-agents/drivers/claude-native-driver.ts",
@@ -1854,14 +1358,6 @@
         "loc": 894
       },
       {
-        "file": "server/src/chat/headless-turn.ts",
-        "loc": 892
-      },
-      {
-        "file": "server/src/learning/sharing-routes.ts",
-        "loc": 891
-      },
-      {
         "file": "server/src/responsibilities/store.ts",
         "loc": 891
       },
@@ -1870,20 +1366,8 @@
         "loc": 882
       },
       {
-        "file": "server/src/setup/checklist.ts",
-        "loc": 881
-      },
-      {
         "file": "server/src/background-agents/drivers/hermes-driver.ts",
         "loc": 872
-      },
-      {
-        "file": "server/src/approvals/service.ts",
-        "loc": 860
-      },
-      {
-        "file": "server/src/approvals/store.ts",
-        "loc": 859
       },
       {
         "file": "app/src/components/computer/live-screen.tsx",
@@ -1926,20 +1410,12 @@
         "loc": 807
       },
       {
-        "file": "server/src/learning/ensure-container.ts",
-        "loc": 807
-      },
-      {
         "file": "app/src/components/responsibilities/goal-page.tsx",
         "loc": 802
       },
       {
         "file": "app/src/components/responsibilities/triggers.tsx",
         "loc": 794
-      },
-      {
-        "file": "server/src/what-if-check.ts",
-        "loc": 793
       },
       {
         "file": "app/src/components/tasks/task-thread.tsx",
@@ -1982,32 +1458,16 @@
         "loc": 768
       },
       {
-        "file": "server/src/plugins/skill-marketplace-routes.ts",
-        "loc": 766
-      },
-      {
         "file": "server/src/background-agents/drivers/cli-jsonl-driver.ts",
         "loc": 754
-      },
-      {
-        "file": "server/src/agents/tool-search.ts",
-        "loc": 752
       },
       {
         "file": "server/src/agents/handoff-runner.ts",
         "loc": 750
       },
       {
-        "file": "server/src/plugins/route-groups/grants.ts",
-        "loc": 750
-      },
-      {
         "file": "app/src/lib/settings/bot-avatars.ts",
         "loc": 747
-      },
-      {
-        "file": "server/src/telemetry/product.ts",
-        "loc": 746
       },
       {
         "file": "app/src/components/plugins/broker-directory.tsx",
@@ -2022,28 +1482,8 @@
         "loc": 732
       },
       {
-        "file": "server/src/plugins/composio-client/model.ts",
-        "loc": 729
-      },
-      {
-        "file": "server/src/plugins/arcade.ts",
-        "loc": 727
-      },
-      {
         "file": "server/src/background-agents/runtime/driver-context.ts",
         "loc": 725
-      },
-      {
-        "file": "server/src/runtime/google-oauth-stream.ts",
-        "loc": 721
-      },
-      {
-        "file": "server/src/plugins/composio-client/consent.ts",
-        "loc": 719
-      },
-      {
-        "file": "server/src/plugins/composio-client/fields.ts",
-        "loc": 717
       },
       {
         "file": "app/src/components/navigation/mobile-tab-bar.tsx",
@@ -2066,14 +1506,6 @@
         "loc": 708
       },
       {
-        "file": "server/src/admin/capability-translate.ts",
-        "loc": 706
-      },
-      {
-        "file": "server/src/plugins/builtin-routines.ts",
-        "loc": 699
-      },
-      {
         "file": "app/src/components/channels/conversation-view.tsx",
         "loc": 695
       },
@@ -2084,14 +1516,6 @@
       {
         "file": "app/src/components/audit/audit-filters.tsx",
         "loc": 693
-      },
-      {
-        "file": "server/src/computer/policy.ts",
-        "loc": 693
-      },
-      {
-        "file": "server/src/plugins/tools.ts",
-        "loc": 691
       },
       {
         "file": "app/src/components/artifacts/widget-bridge.ts",
@@ -2108,10 +1532,6 @@
       {
         "file": "app/src/components/action-board/action-board-page.tsx",
         "loc": 680
-      },
-      {
-        "file": "server/src/learning/auto-assign.ts",
-        "loc": 676
       },
       {
         "file": "server/src/responsibilities/triggers.ts",
@@ -2194,24 +1614,12 @@
         "loc": 631
       },
       {
-        "file": "server/src/approvals/types.ts",
-        "loc": 630
-      },
-      {
         "file": "server/src/db/schema/core.ts",
         "loc": 630
       },
       {
-        "file": "server/src/plugins/personal-defaults.ts",
-        "loc": 628
-      },
-      {
         "file": "app/src/components/manage/audit-page.tsx",
         "loc": 626
-      },
-      {
-        "file": "server/src/chat/runner.ts",
-        "loc": 624
       },
       {
         "file": "server/src/chat/store.ts",
@@ -2266,10 +1674,6 @@
         "loc": 613
       },
       {
-        "file": "server/src/v2/memory.ts",
-        "loc": 613
-      },
-      {
         "file": "server/src/background-agents/runtime/types.ts",
         "loc": 611
       },
@@ -2292,22 +1696,9 @@
       {
         "file": "app/src/components/routines/routine-runs-drawer.tsx",
         "loc": 603
-      },
-      {
-        "file": "server/src/approvals/rule-translate.ts",
-        "loc": 603
-      },
-      {
-        "file": "server/src/chat/pause-tools.ts",
-        "loc": 603
       }
     ],
-    "server_imports_agent_computer": [
-      {
-        "file": "server/src/computer/policy-network.ts",
-        "specifier": "../../../agent-computer/src/egress"
-      }
-    ],
+    "server_imports_agent_computer": [],
     "transport_direct_db_imports": [],
     "type_safety_escapes": {
       "app/src/components/agents/orb/ai-core.tsx": 1,
@@ -2321,40 +1712,22 @@
       "app/src/lib/cva.ts": 3,
       "app/src/lib/dictation/live.ts": 1,
       "app/src/lib/utils.ts": 1,
-      "server/src/admin/routes.ts": 1,
-      "server/src/admin/settings-store.ts": 1,
       "server/src/agent-builder.ts": 1,
       "server/src/agents/handoff-delivery.ts": 2,
       "server/src/agents/handoff-runner.ts": 3,
       "server/src/agents/handoff-wiring.ts": 1,
-      "server/src/agents/plan-model.ts": 3,
       "server/src/agents/wake-up.ts": 1,
-      "server/src/app.ts": 1,
-      "server/src/approvals/store.ts": 3,
-      "server/src/audit-ask.ts": 2,
       "server/src/auth/encrypt-sso-config.ts": 3,
       "server/src/auth/entra.ts": 1,
       "server/src/channels/attachments.ts": 2,
-      "server/src/chat/headless-turn.ts": 1,
       "server/src/computer/headless-tools.ts": 1,
       "server/src/computer/page-frames.ts": 1,
-      "server/src/computer/policy.ts": 3,
       "server/src/http-server.ts": 2,
       "server/src/identity/retire.ts": 1,
       "server/src/index.ts": 1,
-      "server/src/intelligence-types.ts": 27,
-      "server/src/learning/review.ts": 4,
-      "server/src/learning/runtime.ts": 1,
       "server/src/model-billing.ts": 1,
-      "server/src/plugins/plugin-store/connections.ts": 1,
-      "server/src/plugins/plugin-store/context.ts": 1,
-      "server/src/plugins/remote-oauth.ts": 4,
-      "server/src/plugins/shared-use-store.ts": 1,
       "server/src/recorder/connections.ts": 2,
-      "server/src/runtime/pi-agent.ts": 2,
-      "server/src/telemetry/product.ts": 2,
       "server/src/v2/org.ts": 1,
-      "server/src/voice/live-sideband.ts": 1,
       "server/src/work/queue.ts": 1,
       "shared/ag-ui-types.ts": 7,
       "shared/recorder-masking.ts": 8,
@@ -2364,7 +1737,6 @@
       "server/src/action-cards/tools.ts:createActionCardTools",
       "server/src/agents/handoff-tool.ts:createCoordinationTools",
       "server/src/agents/handoff-tool.ts:handoffTool",
-      "server/src/agents/tool-search.ts:searchToolsTool",
       "server/src/artifacts/tools.ts:createArtifactTools",
       "server/src/background-agents/tools.ts:createBackgroundAgentToolsForRun",
       "server/src/chat/sandboxed-ui-tool.ts:createGenerateSandboxedUiTool",
