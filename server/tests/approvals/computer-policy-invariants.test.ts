@@ -99,6 +99,25 @@ describe("non-CEL computer/policy.ts: structured rules, parity, and fail-closed 
       );
       expect(ER[added]).toBeGreaterThanOrEqual(Math.max(ER[base], ER[st]));
     }
+    expect(
+      CP.evaluateComputerAction(
+        [
+          {
+            id: "r3",
+            effect: "deny",
+            toolGlob: "computer_*",
+            hostGlob: "*.example.com",
+          },
+          { id: "r4", effect: "allow", toolGlob: "*" },
+        ],
+        ctxF({
+          page: {
+            url: "https://APP.EXAMPLE.COM/orders/42",
+            host: "APP.EXAMPLE.COM",
+          },
+        }),
+      ),
+    ).toBe("deny");
     const t0 = performance.now();
     expect(CP.matchGlob(`${"*a".repeat(25)}*b`, `${"a".repeat(60)}c`)).toBe(
       false,
@@ -153,12 +172,40 @@ describe("non-CEL computer/policy.ts: structured rules, parity, and fail-closed 
       'matches(page.url, "(a+)+$")',
       'matches(page.url, "(a*)*b")',
       'matches(page.url, "(a+){2,}c")',
+      'matches(page.url, "([a-z]{1,10})+$")',
+      'matches(page.url, "(a|aa)+$")',
+      'matches(page.url, "(?:a|aa)+$")',
+      'matches(page.url, "((a+)b)+$")',
+      'matches(page.url, "(?=a+)b")',
       'matches(page.url, "(a)\\\\1")',
+      `matches(page.url, "${"a".repeat(257)}")`,
+      "has(page.__proto__)",
+      "has(tool.constructor)",
+      "has(unknown.field)",
       `${"(".repeat(80)}true${")".repeat(80)}`,
     ];
     const ctx = ctxF({
       page: { url: `https://a.test/${"a".repeat(35)}!`, host: "a.test" },
     });
+    expect(
+      CP.evaluateComputerAction(
+        [
+          {
+            id: "r3",
+            effect: "deny",
+            toolGlob: "computer_*",
+            hostGlob: "*.example.com",
+          },
+          { id: "r4", effect: "allow", toolGlob: "*" },
+        ],
+        ctxF({
+          page: {
+            url: "https://APP.EXAMPLE.COM/orders/42",
+            host: "APP.EXAMPLE.COM",
+          },
+        }),
+      ),
+    ).toBe("deny");
     const t0 = performance.now();
     for (const rule of bad) {
       expect(CP.checkPolicyRule(rule).ok).toBe(false);

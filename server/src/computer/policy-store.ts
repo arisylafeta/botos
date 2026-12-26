@@ -331,7 +331,7 @@ export function policyChange(
  * must never happen here: an operator would believe a restriction is in force when it is not.
  *
  * Only the shape is checked here. Whether each rule can be evaluated is `checkPolicyRule`'s question
- * (`./policy.ts`), asked by the routes that save and replay a policy, with cel-js's own parser, so
+ * (`./policy.ts`), asked by the routes that save and replay a policy, with the policy parser, so
  * there is one parser and nothing to keep in agreement with it.
  */
 export function parseActionPolicy(

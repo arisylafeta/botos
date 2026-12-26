@@ -274,15 +274,21 @@ export function parseApprovalContinuation(v: unknown): ApprovalContinuation {
     ...(i.initiator ? { initiator: i.initiator } : {}),
   };
 }
-const canon = (v: unknown): string =>
-  v === null || typeof v !== "object"
-    ? (JSON.stringify(v) ?? "null")
-    : Array.isArray(v)
-      ? `[${v.map(canon).join(",")}]`
+const canon = (v: unknown, seen = new WeakSet<object>()): string => {
+  if (v === null || typeof v !== "object") return JSON.stringify(v) ?? "null";
+  if (seen.has(v)) return '"[Circular]"';
+  seen.add(v);
+  try {
+    return Array.isArray(v)
+      ? `[${v.map((x) => canon(x, seen)).join(",")}]`
       : `{${Object.entries(v)
           .sort(([a], [b]) => a.localeCompare(b))
-          .map(([k, x]) => `${JSON.stringify(k)}:${canon(x)}`)
+          .map(([k, x]) => `${JSON.stringify(k)}:${canon(x, seen)}`)
           .join(",")}}`;
+  } finally {
+    seen.delete(v);
+  }
+};
 export function approvalAction(c: ApprovalCandidate): C.ApprovalAction {
   const cont = c.continuation ?? currentApprovalContext();
   if (!cont?.runId || !cont.threadId || !cont.toolCallId)

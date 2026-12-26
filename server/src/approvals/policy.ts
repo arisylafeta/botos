@@ -286,7 +286,9 @@ export function evaluatePolicy(i: PolicyEvaluationInput): O {
     const { rule: r, layer } = hit;
     const pre =
       r.behaviour === "pre_approved" &&
-      Boolean(rev?.preApproved && !rev.failedClosed);
+      Boolean(
+        rev?.preApproved && !rev.failedClosed && rev.verdict === "proceed",
+      );
     const beh: O["behaviour"] =
       r.behaviour === "hand_off"
         ? "hand_off"
@@ -307,7 +309,12 @@ export function evaluatePolicy(i: PolicyEvaluationInput): O {
       }),
     );
   }
-  if (rev && i.autoReview && reviewable(c) && rev.verdict !== "proceed")
+  if (
+    rev &&
+    rev.verdict !== "proceed" &&
+    ((!rev.failedClosed && rev.verdict === "hand_off") ||
+      (i.autoReview && reviewable(c)))
+  )
     outs.push(
       out(
         rev.verdict === "hand_off" ? "hand_off" : "ask",

@@ -455,5 +455,41 @@ describe("adversarial security bypass probes", () => {
       false,
     );
     expect(performance.now() - t0).toBeLessThan(50);
+
+    // pre_approved with autoReview: false must never downgrade hand_off or needs_approval
+    expect(
+      ev(op, {
+        personalRules: [pR("pre_approved")],
+        autoReview: false,
+        review: rv("hand_off", "payments", true),
+      }),
+    ).toMatchObject({ behaviour: "hand_off", source: "auto_review" });
+    expect(
+      ev(op, {
+        personalRules: [pR("pre_approved")],
+        autoReview: false,
+        review: rv("needs_approval", "none", true),
+      }),
+    ).toMatchObject({ behaviour: "ask", source: "personal_rule" });
+
+    // Cycle-safe canonical actionDigest never stack-overflows
+    const cyc: Record<string, unknown> = { a: 1 };
+    cyc.self = cyc;
+    const shared = { x: 1 };
+    expect(
+      T.approvalAction({ ...cand({ args: cyc }), continuation: CONT })
+        .actionDigest,
+    ).toHaveLength(64);
+    expect(
+      T.approvalAction({
+        ...cand({ args: { p: shared, q: shared } }),
+        continuation: CONT,
+      }).actionDigest,
+    ).toBe(
+      T.approvalAction({
+        ...cand({ args: { q: { x: 1 }, p: { x: 1 } } }),
+        continuation: CONT,
+      }).actionDigest,
+    );
   });
 });

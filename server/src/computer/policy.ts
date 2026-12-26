@@ -55,11 +55,11 @@ export const setPolicyOverlay = (next: PolicyOverlay | null): void => {
   overlay = next;
 };
 export const policyInitiator = (
-  init?: AuditInitiator,
-): PolicyContext["initiator"] =>
-  init
-    ? { kind: init.kind, id: "id" in init ? init.id : "" }
-    : { kind: "person", id: "" };
+  i?: AuditInitiator,
+): PolicyContext["initiator"] => ({
+  kind: i?.kind ?? "person",
+  id: i && "id" in i ? i.id : "",
+});
 export function matchGlob(pattern: string, value: string): boolean {
   let [p, v, star, mark] = [0, 0, -1, 0];
   while (v < value.length) {
@@ -77,25 +77,43 @@ export function evaluateComputerAction(
   ctx: PolicyContext,
 ): "allow" | "ask" | "deny" {
   let best: StructuredActionRule["effect"] | null = null;
+  const host = ctx.page.host.toLowerCase();
   const role = ctx.element?.role ?? "";
   for (const r of rules) {
-    if (
-      !matchGlob(r.toolGlob, ctx.tool.name) ||
-      (r.hostGlob !== undefined && !matchGlob(r.hostGlob, ctx.page.host)) ||
-      (r.roleGlob !== undefined && !matchGlob(r.roleGlob, role))
-    )
+    if (!matchGlob(r.toolGlob, ctx.tool.name)) continue;
+    if (r.hostGlob !== undefined && !matchGlob(r.hostGlob.toLowerCase(), host))
       continue;
-    if (best === null || EFFECT_RANK[r.effect] > EFFECT_RANK[best]) {
+    if (r.roleGlob !== undefined && !matchGlob(r.roleGlob, role)) continue;
+    if (best === null || EFFECT_RANK[r.effect] > EFFECT_RANK[best])
       best = r.effect;
-      if (best === "deny") return "deny";
-    }
+    if (best === "deny") return "deny";
   }
   return best ?? "deny";
 }
-const NESTED_Q = /\([^)]*[+*][^)]*\)[+*{]|\\[1-9]/;
+function unsafeRegex(pat: string): boolean {
+  if (pat.length > 256 || /\\[1-9]|\(\?[=!<]/.test(pat)) return true;
+  const risk: boolean[] = [];
+  let inClass = false;
+  for (let i = 0; i < pat.length; i++) {
+    const c = pat[i] ?? "";
+    if (c === "\\") i++;
+    else if (inClass) inClass = c !== "]";
+    else if (c === "[") inClass = true;
+    else if (c === "(") {
+      if (risk.length) risk[risk.length - 1] = true;
+      risk.push(false);
+    } else if (c === ")") {
+      if (risk.pop() && /[+*{]/.test(pat[i + 1] ?? "")) return true;
+    } else if (risk.length && /[+*{|?]/.test(c)) {
+      if (!(c === "?" && pat[i - 1] === "(" && pat[i + 1] === ":"))
+        risk[risk.length - 1] = true;
+    }
+  }
+  return false;
+}
 const CMP = new Set("== != in < <= > >=".split(" "));
 const OPS = new Set("! && || ?: [] == != in < <= > >=".split(" "));
-const FUNCS = ["contains", "matches", "size", "has"] as const;
+const FUNCS: readonly string[] = ["contains", "matches", "size", "has"];
 const ESC: Record<string, string> = { n: "\n", t: "\t", r: "\r" };
 const END_ERR =
   "This rule stops before it's finished. Check for a missing value after an operator, or a missing bracket or quote.";
@@ -124,18 +142,21 @@ function tokenize(src: string): Tok[] {
     if (op) out.push({ k: "op", v: op });
     else if (str) {
       const q = str[0] ?? '"';
-      const v = str
-        .slice(1, -1)
-        .replace(/\\(.)/g, (_, c: string) =>
-          c === q || c === "\\" ? c : (ESC[c] ?? `\\${c}`),
-        );
-      out.push({ k: "str", v });
+      out.push({
+        k: "str",
+        v: str
+          .slice(1, -1)
+          .replace(/\\(.)/g, (_, c: string) =>
+            c === q || c === "\\" ? c : (ESC[c] ?? `\\${c}`),
+          ),
+      });
     } else if (num) out.push({ k: "num", v: num });
-    else if (id) {
-      const k =
-        id === "true" || id === "false" ? "bool" : id === "in" ? "op" : "id";
-      out.push({ k, v: id });
-    } else if (unclosed) throw new Error(END_ERR);
+    else if (id)
+      out.push({
+        k: id === "true" || id === "false" ? "bool" : id === "in" ? "op" : "id",
+        v: id,
+      });
+    else if (unclosed) throw new Error(END_ERR);
     else if (bad) throw new Error(badTok({ k: "op", v: bad }));
   }
   out.push({ k: "eof", v: "" });
@@ -143,8 +164,7 @@ function tokenize(src: string): Tok[] {
 }
 function parseExpression(src: string): Expr {
   const toks = tokenize(src);
-  let pos = 0;
-  let depth = 0;
+  let [pos, depth] = [0, 0];
   const peek = (): Tok => toks[pos] ?? { k: "eof", v: "" };
   const eat = (op: string) => {
     if (peek().k !== "op" || peek().v !== op) return false;
@@ -156,15 +176,15 @@ function parseExpression(src: string): Expr {
   };
   const seq = (close: string): Expr[] => {
     const a: Expr[] = [];
-    if (eat(close)) return a;
-    for (;;) {
+    while (!eat(close)) {
       a.push(cond());
       if (!eat(",")) {
         req(close);
-        return a;
+        break;
       }
-      if (close === "]" && eat("]")) return a;
+      if (close === "]" && eat("]")) break;
     }
+    return a;
   };
   const chain = (op: string, sub: () => Expr): Expr => {
     let l = sub();
@@ -190,11 +210,9 @@ function parseExpression(src: string): Expr {
   const cmp = (): Expr => {
     const l = unary();
     const t = peek();
-    if (t.k === "op" && CMP.has(t.v)) {
-      pos++;
-      return { k: "call", n: t.v, a: [l, unary()] };
-    }
-    return l;
+    if (t.k !== "op" || !CMP.has(t.v)) return l;
+    pos++;
+    return { k: "call", n: t.v, a: [l, unary()] };
   };
   const unary = (): Expr =>
     enter(() => {
@@ -271,19 +289,20 @@ function evalExpr(node: Expr, ctx: object): unknown {
     return readOwnPath(ctx, a[0].s) !== undefined;
   }
   if (n === "&&" || n === "||") {
-    const l = needBool(evalExpr(a[0] as Expr, ctx), n);
-    return (n === "&&" ? !l : l) ? l : needBool(evalExpr(a[1] as Expr, ctx), n);
+    const [e0, e1] = a;
+    if (!e0 || !e1) throw new Error(`${n} expects two operands`);
+    const l = needBool(evalExpr(e0, ctx), n);
+    return (n === "&&" ? !l : l) ? l : needBool(evalExpr(e1, ctx), n);
   }
-  if (n === "?:")
-    return evalExpr(
-      (needBool(evalExpr(a[0] as Expr, ctx), "?:") ? a[1] : a[2]) as Expr,
-      ctx,
-    );
+  if (n === "?:") {
+    const [e0, e1, e2] = a;
+    if (!e0 || !e1 || !e2) throw new Error("?: expects three operands");
+    return evalExpr(needBool(evalExpr(e0, ctx), "?:") ? e1 : e2, ctx);
+  }
   const v = a.map((x) => evalExpr(x, ctx));
   if (n === "[]") return v;
   if (n === "!") return !needBool(v[0], "!");
-  if (n === "==") return v[0] === v[1];
-  if (n === "!=") return v[0] !== v[1];
+  if (n === "==" || n === "!=") return (v[0] === v[1]) === (n === "==");
   if (n === "in") {
     if (!Array.isArray(v[1])) throw new Error("in expects a list");
     return v[1].includes(v[0]);
@@ -292,8 +311,7 @@ function evalExpr(node: Expr, ctx: object): unknown {
     return String(v[0]).toLowerCase().includes(String(v[1]).toLowerCase());
   if (n === "matches" && v.length === 2) {
     const pat = String(v[1]);
-    if (pat.length > 512 || NESTED_Q.test(pat))
-      throw new Error(`unsafe pattern: ${pat}`);
+    if (unsafeRegex(pat)) throw new Error(`unsafe pattern: ${pat}`);
     try {
       return new RegExp(pat, "i").test(String(v[0]));
     } catch {
@@ -311,29 +329,30 @@ function evalExpr(node: Expr, ctx: object): unknown {
     (typeof a0 === "number" && typeof a1 === "number") ||
     (typeof a0 === "string" && typeof a1 === "string")
   ) {
-    if (n === "<") return a0 < a1;
-    if (n === "<=") return a0 <= a1;
-    if (n === ">") return a0 > a1;
-    if (n === ">=") return a0 >= a1;
+    if (n === "<" || n === "<=") return n === "<" ? a0 < a1 : a0 <= a1;
+    if (n === ">" || n === ">=") return n === ">" ? a0 > a1 : a0 >= a1;
   }
   throw new Error(`invalid call or operands for ${n}`);
 }
+const logErr = (type: string, error: unknown, extra?: object) =>
+  console.error(JSON.stringify({ type, ...extra, error: String(error) }));
+const NO_ALLOW =
+  "No rule in this deployment's policy permits that action, so it was refused. An administrator can add one.";
 function matches(expr: string, ctx: PolicyContext, onError: boolean): boolean {
   try {
-    const res = evalExpr(parseExpression(expr), ctx);
+    const ast = parseExpression(expr);
+    const bad = namingProblem(ast);
+    if (bad) throw new Error(bad);
+    const res = evalExpr(ast, ctx);
     if (typeof res === "boolean") return res;
     throw new Error(
       `expected boolean, got ${res === null ? "null" : typeof res}`,
     );
   } catch (e) {
-    console.error(
-      JSON.stringify({
-        type: "computer-policy-expression-error",
-        expression: expr,
-        error: String(e),
-        treatedAs: onError,
-      }),
-    );
+    logErr("computer-policy-expression-error", e, {
+      expression: expr,
+      treatedAs: onError,
+    });
     return onError;
   }
 }
@@ -346,12 +365,7 @@ export function evaluateActionPolicy(
       const hit = overlay(context);
       if (hit) return hit;
     } catch (e) {
-      console.error(
-        JSON.stringify({
-          type: "enterprise-policy-overlay-error",
-          error: String(e),
-        }),
-      );
+      logErr("enterprise-policy-overlay-error", e);
       return {
         allowed: false,
         mode: "enforce",
@@ -370,38 +384,31 @@ export function evaluateBoundaryRules(
   context: PolicyContext,
 ): PolicyDecision {
   const mode: PolicyMode = policy?.mode ?? "enforce";
+  const labels = policy?.labels;
   const pick = (
-    allowed: boolean,
-    source: PolicyDecision["source"],
-    matched: string | null,
+    s: PolicyDecision["source"],
+    m: string | null,
     reason: string,
-  ): PolicyDecision => {
-    const lbl =
-      matched && policy?.labels && Object.hasOwn(policy.labels, matched)
-        ? policy.labels[matched]
-        : undefined;
+  ) => {
+    const rn =
+      m && labels && Object.hasOwn(labels, m) ? labels[m]?.name : undefined;
     return {
-      allowed,
+      allowed: s === "allow",
       mode,
-      matched,
-      ...(lbl?.name ? { ruleName: lbl.name } : {}),
-      source,
-      forward: allowed || mode === "dry-run",
+      matched: m,
+      ...(rn ? { ruleName: rn } : {}),
+      source: s,
+      forward: s === "allow" || mode === "dry-run",
       reason,
     };
   };
   for (const expr of policy?.deny ?? [])
     if (matches(expr, context, true))
-      return pick(false, "deny", expr, describeRefusal(context, expr));
+      return pick("deny", expr, describeRefusal(context, expr));
   for (const expr of policy?.allow ?? [])
     if (matches(expr, context, false))
-      return pick(true, "allow", expr, "Permitted by policy.");
-  return pick(
-    false,
-    "default",
-    null,
-    "No rule in this deployment's policy permits that action, so it was refused. An administrator can add one.",
-  );
+      return pick("allow", expr, "Permitted by policy.");
+  return pick("default", null, NO_ALLOW);
 }
 function describeRefusal(ctx: PolicyContext, expr: string): string {
   const what = ctx.command
@@ -443,7 +450,7 @@ function namingProblem(node: Expr): string | null {
         : `A rule can't call ${node.n}() on ${p}. Use contains(${p}, "…") or matches(${p}, "…").`)
     );
   }
-  if (!OPS.has(node.n) && !(FUNCS as readonly string[]).includes(node.n))
+  if (!OPS.has(node.n) && !FUNCS.includes(node.n))
     return `A rule can't use ${node.n}(). It can use ${listed(FUNCS.map((f) => `${f}()`))}.`;
   return node.a.map(namingProblem).find(Boolean) ?? null;
 }
@@ -458,12 +465,8 @@ export function checkPolicyRule(
     if (bad) return fail(bad);
     const ans = evalExpr(ast, RULE_SCHEMA);
     if (typeof ans === "boolean") return { ok: true };
-    const w =
-      ans === null
-        ? "nothing"
-        : typeof ans === "string"
-          ? "text"
-          : `a ${typeof ans}`;
+    const t = typeof ans;
+    const w = ans === null ? "nothing" : t === "string" ? "text" : `a ${t}`;
     return fail(
       `This rule gives ${w}, not true or false. Compare a value with == or use contains(…).`,
     );
@@ -482,7 +485,8 @@ export function uncheckableRule(
 ): { rule: string; error: string } | null {
   const skip = new Set([...(inForce?.deny ?? []), ...(inForce?.allow ?? [])]);
   for (const rule of [...policy.deny, ...policy.allow]) {
-    const c = skip.has(rule) ? { ok: true as const } : checkPolicyRule(rule);
+    if (skip.has(rule)) continue;
+    const c = checkPolicyRule(rule);
     if (!c.ok) return { rule, error: c.error };
   }
   return null;
