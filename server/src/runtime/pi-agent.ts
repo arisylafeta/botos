@@ -4,7 +4,14 @@ import type { PiRuntimeTool } from "./pi-turn";
 
 export * from "./pi-turn";
 
-type RunStream = ReturnType<Ag.AbstractAgent["run"]>;
+export type AgUiAgent = Ag.AbstractAgent;
+export const AgUiAbstractAgent = Ag.AbstractAgent;
+export const AgUiEventType = Ag.EventType;
+export type AgUiBaseEvent = Ag.BaseEvent;
+export type AgUiRunInput = Ag.RunAgentInput;
+export type AgUiMessage = Ag.Message;
+export type AgUiRunStream = ReturnType<Ag.AbstractAgent["run"]>;
+type RunStream = AgUiRunStream;
 export type PiAgUiAgentHooks = C.AgHooks<
   Ag.Message,
   Ag.RunAgentInput,
@@ -21,6 +28,17 @@ const asTool = (tool: Ag.Tool) => ({
   description: tool.description,
   parameters: tool.parameters,
 });
+
+/** Emits AG-UI events on an RxJS-compatible stream without callers importing `rxjs` or `@ag-ui/client`. */
+export const createAgUiEventStream = (
+  subscribeFn: C.StreamSubscribeFn<Ag.BaseEvent>,
+): RunStream => C.proxyStream<RunStream, Ag.BaseEvent>(SHELL, subscribeFn);
+
+export const createAgUiErrorStream = (message: string): RunStream =>
+  createAgUiEventStream((obs) => {
+    obs.next?.({ type: Ag.EventType.RUN_ERROR, message });
+    obs.complete?.();
+  });
 
 export class PiAgUiAgent extends Ag.AbstractAgent {
   private readonly options: PiAgUiAgentOptions;

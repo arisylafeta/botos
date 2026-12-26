@@ -568,6 +568,16 @@ const OWN_TOOLS: Record<string, OwnTool> = {
     done: "Looked for a tool",
     answersTheModel: true,
   },
+  list_tools: {
+    running: "Listing available tools",
+    done: "Listed available tools",
+    answersTheModel: true,
+  },
+  skill_view: {
+    running: "Reading a skill",
+    done: "Read a skill",
+    answersTheModel: true,
+  },
   // Claude Code's own search over the tools a Claude Agent SDK Bot holds, the same step as the one
   // above (`TOOL_SEARCH` in agent-claude-sdk/src/adapter.py).
   ToolSearch: {
@@ -700,6 +710,7 @@ const OWN_TOOLS: Record<string, OwnTool> = {
     done: "Checked available skills",
   },
   save_bot: { running: "Proposing a new Bot", done: "Proposed a new Bot" },
+  create_bot: { running: "Creating a Bot", done: "Created a Bot" },
 
   // Its memory of you.
   recall_personal_memory: {
@@ -840,6 +851,11 @@ const OWN_TOOLS: Record<string, OwnTool> = {
     running: "Running a command",
     done: "Ran a command",
     attempted: "Run a command",
+  },
+  host_access: {
+    running: "Accessing your computer",
+    done: "Accessed your computer",
+    attempted: "Access your computer",
   },
 
   // Asking the person, from the computer.
