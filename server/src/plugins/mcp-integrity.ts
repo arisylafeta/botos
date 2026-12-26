@@ -1,6 +1,11 @@
-import type { FingerprintedMcpTool, ListedTool } from "./connector-types";
+import {
+  FINGERPRINT_BRAND,
+  type FingerprintedMcpTool,
+  type ListedTool,
+} from "./connector-types";
 
 export type { FingerprintedMcpTool };
+export { FINGERPRINT_BRAND };
 
 /** Maximum concurrent tool discovery operations allowed across MCP servers. */
 export const MAX_DISCOVERY_CONCURRENCY = 4;
@@ -37,7 +42,12 @@ export function canonicalJson(value: unknown): string {
 
 type FingerprintableTool = Pick<
   ListedTool,
-  "name" | "description" | "inputSchema" | "destructive" | "declaredRead"
+  | "name"
+  | "description"
+  | "inputSchema"
+  | "destructive"
+  | "unclassified"
+  | "declaredRead"
 > & {
   effect?: string | null;
 };
@@ -50,6 +60,7 @@ export function fingerprintTool(tool: FingerprintableTool): string {
     inputSchema: tool.inputSchema,
     effect: tool.effect ?? null,
     destructive: tool.destructive === true,
+    unclassified: tool.unclassified === true,
     declaredRead: tool.declaredRead === true,
   });
   return new Bun.CryptoHasher("sha256").update(payload).digest("hex");
@@ -105,15 +116,15 @@ export function brandFingerprintedTools(
   options?: { trustedFirstParty?: boolean },
 ): readonly FingerprintedMcpTool[] {
   const trusted = options?.trustedFirstParty === true;
-  return tools.map((tool) => {
-    const branded = {
+  return tools.map(
+    (tool): FingerprintedMcpTool => ({
       ...tool,
+      [FINGERPRINT_BRAND]: true,
       sha256Digest: fingerprintTool(tool),
       effectiveReadOnly:
         trusted && tool.effect === "read" && tool.destructive !== true,
-    };
-    return branded as FingerprintedMcpTool;
-  });
+    }),
+  );
 }
 
 /** Runs async discovery tasks with concurrency strictly clamped to `<= MAX_DISCOVERY_CONCURRENCY`. */

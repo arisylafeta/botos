@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ComposioVendor } from "./client/model";
 
@@ -37,37 +39,34 @@ type ComposioConstructor = new (
   options: ComposioSdkOptions,
 ) => ComposioSdkInstance;
 
-function resolveComposioEntry(): string | null {
-  const candidates = [
-    import.meta.dir,
-    fileURLToPath(new URL("../../../server/src/index.ts", import.meta.url)),
-  ];
-  for (const from of candidates) {
+let cachedCtor: ComposioConstructor | null = null;
+
+/** Lazily load the optional `@composio/core` peer dependency on first client instantiation. */
+function loadComposioCtor(): ComposioConstructor {
+  if (cachedCtor !== null) return cachedCtor;
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const serverDir = path.resolve(here, "../../../server");
+  const req = createRequire(import.meta.url);
+  for (const baseDir of [here, serverDir]) {
     try {
-      return Bun.resolveSync("@composio/core", from);
+      const target = Bun.resolveSync("@composio/core", baseDir);
+      const mod = req(target) as { Composio?: ComposioConstructor };
+      if (typeof mod.Composio === "function") {
+        cachedCtor = mod.Composio;
+        return cachedCtor;
+      }
     } catch {
       // Optional peerDependency may reside in the host workspace or be omitted.
     }
   }
-  return null;
-}
-
-let cachedCtor: ComposioConstructor | null = null;
-const entry = resolveComposioEntry();
-if (entry !== null) {
-  const mod = (await import(entry)) as { Composio?: ComposioConstructor };
-  if (typeof mod.Composio === "function") {
-    cachedCtor = mod.Composio;
-  }
+  throw new Error(
+    'Optional peer dependency "@composio/core" is not installed. Install @composio/core to enable the Composio extension.',
+  );
 }
 
 export function instantiateComposio(
   options: ComposioSdkOptions,
 ): ComposioSdkInstance {
-  if (cachedCtor === null) {
-    throw new Error(
-      'Optional peer dependency "@composio/core" is not installed. Install @composio/core to enable the Composio extension.',
-    );
-  }
-  return new cachedCtor(options);
+  const Ctor = loadComposioCtor();
+  return new Ctor(options);
 }

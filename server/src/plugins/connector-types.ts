@@ -25,7 +25,7 @@ export type ListedTool = McpTool & {
   version?: string;
 };
 
-declare const FINGERPRINT_BRAND: unique symbol;
+export const FINGERPRINT_BRAND: unique symbol = Symbol("FingerprintedMcpTool");
 
 export type FingerprintedMcpTool = ListedTool & {
   readonly [FINGERPRINT_BRAND]: true;

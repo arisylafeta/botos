@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export type ArcadeConnectionRow = {
@@ -75,45 +77,59 @@ export type ArcadeClientLike = {
 };
 
 type ArcadeConstructor = new (options: { apiKey: string }) => ArcadeClientLike;
-type ApiErrorConstructor = new (...args: never[]) => ArcadeApiErrorLike;
+type ApiErrorConstructor = abstract new (
+  ...args: never[]
+) => ArcadeApiErrorLike;
 
-function resolveArcadeEntry(): string | null {
-  const candidates = [
-    import.meta.dir,
-    fileURLToPath(new URL("../../../server/src/index.ts", import.meta.url)),
-  ];
-  for (const from of candidates) {
+type LoadedArcadeSdk = {
+  Arcade: ArcadeConstructor;
+  APIError: ApiErrorConstructor | null;
+};
+
+let cachedSdk: LoadedArcadeSdk | null = null;
+
+/** Lazily load the optional `@arcadeai/arcadejs` peer dependency on first use. */
+function loadArcadeSdk(): LoadedArcadeSdk {
+  if (cachedSdk !== null) return cachedSdk;
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const serverDir = path.resolve(here, "../../../server");
+  const req = createRequire(import.meta.url);
+  for (const baseDir of [here, serverDir]) {
     try {
-      return Bun.resolveSync("@arcadeai/arcadejs", from);
+      const target = Bun.resolveSync("@arcadeai/arcadejs", baseDir);
+      const mod = req(target) as {
+        default?: ArcadeConstructor;
+        Arcade?: ArcadeConstructor;
+        APIError?: ApiErrorConstructor;
+      };
+      const ctor = mod.default ?? mod.Arcade;
+      if (typeof ctor === "function") {
+        cachedSdk = {
+          Arcade: ctor,
+          APIError: typeof mod.APIError === "function" ? mod.APIError : null,
+        };
+        return cachedSdk;
+      }
     } catch {
       // Optional peerDependency may reside in the host workspace or be omitted.
     }
   }
-  return null;
+  throw new Error(
+    'Optional peer dependency "@arcadeai/arcadejs" is not installed. Install @arcadeai/arcadejs to enable the Arcade extension.',
+  );
 }
 
-let cachedArcadeCtor: ArcadeConstructor | null = null;
-let cachedApiErrorCtor: ApiErrorConstructor | null = null;
-
-const entry = resolveArcadeEntry();
-if (entry !== null) {
-  const mod = (await import(entry)) as {
-    default?: ArcadeConstructor;
-    APIError?: ApiErrorConstructor;
-  };
-  if (typeof mod.default === "function") cachedArcadeCtor = mod.default;
-  if (typeof mod.APIError === "function") cachedApiErrorCtor = mod.APIError;
-}
-
+/** Whether `error` is an `@arcadeai/arcadejs` `APIError` instance (safe when SDK is absent). */
 export function isArcadeApiError(error: unknown): error is ArcadeApiErrorLike {
-  return cachedApiErrorCtor !== null && error instanceof cachedApiErrorCtor;
+  try {
+    const { APIError } = loadArcadeSdk();
+    return APIError !== null && error instanceof APIError;
+  } catch {
+    return false;
+  }
 }
 
 export function instantiateArcade(apiKey: string): ArcadeClientLike {
-  if (cachedArcadeCtor === null) {
-    throw new Error(
-      'Optional peer dependency "@arcadeai/arcadejs" is not installed. Install @arcadeai/arcadejs to enable the Arcade extension.',
-    );
-  }
-  return new cachedArcadeCtor({ apiKey });
+  const { Arcade } = loadArcadeSdk();
+  return new Arcade({ apiKey });
 }

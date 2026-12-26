@@ -54,6 +54,18 @@ function checkRawPath(candidate: string, original: string): void {
   if (candidate.includes("\0")) {
     throw new SkillTraversalError(original, "NUL byte is not allowed");
   }
+  if (candidate.includes("\\")) {
+    throw new SkillTraversalError(
+      original,
+      "backslashes are not allowed in skill resource paths",
+    );
+  }
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(candidate)) {
+    throw new SkillTraversalError(
+      original,
+      "URI schemes are not allowed in skill resource paths",
+    );
+  }
   for (let i = 0; i < candidate.length; i += 1) {
     const code = candidate.charCodeAt(i);
     if (code < 0x20 || code === 0x7f) {
@@ -66,12 +78,11 @@ function checkRawPath(candidate: string, original: string): void {
   if (
     path.isAbsolute(candidate) ||
     candidate.startsWith("/") ||
-    candidate.startsWith("\\") ||
     /^[A-Za-z]:/.test(candidate)
   ) {
     throw new SkillTraversalError(original, "absolute paths are not allowed");
   }
-  const segments = candidate.split(/[\\/]+/);
+  const segments = candidate.split("/");
   for (const segment of segments) {
     if (!segment || segment === "." || segment === "..") {
       throw new SkillTraversalError(
@@ -103,7 +114,7 @@ function assertSafeRelativeResourcePath(relativePath: string): string {
       );
     }
   }
-  return relativePath.split(/[\\/]+/).join(path.sep);
+  return relativePath.split("/").join(path.sep);
 }
 
 type DiscoveryCandidate = {

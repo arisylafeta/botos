@@ -175,6 +175,7 @@ export class ServerRefreshRepo {
         inputSchema: tool.inputSchema as Record<string, unknown>,
         effect: tool.effect ?? undefined,
         destructive: tool.destructive,
+        unclassified: tool.unclassified,
         declaredRead: tool.declaredRead,
       })),
     );
@@ -184,6 +185,7 @@ export class ServerRefreshRepo {
       inputSchema: tool.inputSchema,
       effect: tool.effect ?? undefined,
       destructive: tool.destructive,
+      unclassified: tool.unclassified,
       declaredRead: tool.declaredRead,
     }));
     const driftedTools =
@@ -290,33 +292,37 @@ export class ServerRefreshRepo {
       .select({ id: mcpServers.id })
       .from(mcpServers)
       .orderBy(asc(mcpServers.id));
-    for (const { id } of rows) {
-      const kind = catalogueEntry(id)?.transport;
-      if (!kind || !transportFor(kind).listIsThisCode) continue;
-      try {
-        const { row, entry } = await this.ctx.requireServer(id);
-        const listed = await transportFor(kind).listTools({
-          url: effectiveUrl(row, entry),
-          tokenHeader: tokenHeaderFor(entry),
-        });
-        const held = await this.ctx.database
-          .select()
-          .from(mcpTools)
-          .where(eq(mcpTools.serverId, id));
-        if (sameListing(held, storableTools(id, listed).rows)) continue;
-        await this.refreshTools(id);
-        refreshed.push(id);
-      } catch (error) {
-        console.warn(
-          JSON.stringify({
-            type: "own-app-tools-refresh-failed",
-            serverId: id,
-            error: reasonWithoutStatement(error),
-          }),
-        );
-      }
-    }
-    return refreshed;
+    await mapWithConcurrency(
+      rows,
+      MAX_DISCOVERY_CONCURRENCY,
+      async ({ id }) => {
+        const kind = catalogueEntry(id)?.transport;
+        if (!kind || !transportFor(kind).listIsThisCode) return;
+        try {
+          const { row, entry } = await this.ctx.requireServer(id);
+          const listed = await transportFor(kind).listTools({
+            url: effectiveUrl(row, entry),
+            tokenHeader: tokenHeaderFor(entry),
+          });
+          const held = await this.ctx.database
+            .select()
+            .from(mcpTools)
+            .where(eq(mcpTools.serverId, id));
+          if (sameListing(held, storableTools(id, listed).rows)) return;
+          await this.refreshTools(id);
+          refreshed.push(id);
+        } catch (error) {
+          console.warn(
+            JSON.stringify({
+              type: "own-app-tools-refresh-failed",
+              serverId: id,
+              error: reasonWithoutStatement(error),
+            }),
+          );
+        }
+      },
+    );
+    return refreshed.sort();
   }
 
   async relistOutdatedBrokeredApps(): Promise<string[]> {

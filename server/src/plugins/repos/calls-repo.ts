@@ -7,7 +7,7 @@ import { isProactiveInitiator } from "../../proactive/initiator";
 import { accountArgumentFor } from "../account-argument";
 import { classifyTool, labelledRead, tokenHeaderFor } from "../catalogue";
 import { VERSION_ARG } from "../connector-types";
-import { fingerprintTool } from "../mcp-integrity";
+import { fingerprintTool, McpToolDriftError } from "../mcp-integrity";
 import { filedUnderPerson } from "../shared-accounts";
 import { withReadRetries } from "../transient";
 import { transportFor } from "../transport";
@@ -272,16 +272,14 @@ export class CallsRepo {
           ? pinned.vendorUserId
           : vendorUserId;
       const expectedFingerprint =
-        !injectedVendor &&
-        access.transport === "mcp" &&
-        row.provenance === "custom" &&
-        advertised[0]
+        !injectedVendor && access.transport === "mcp" && advertised[0]
           ? fingerprintTool({
               name: advertised[0].name,
               description: advertised[0].description,
               inputSchema: advertised[0].inputSchema as Record<string, unknown>,
               effect: advertised[0].effect ?? undefined,
               destructive: advertised[0].destructive,
+              unclassified: advertised[0].unclassified,
               declaredRead: advertised[0].declaredRead,
             })
           : undefined;
@@ -326,6 +324,20 @@ export class CallsRepo {
       refused = result.accountGone ? "account" : "action";
       reachedVendorAs = runsAs;
     } catch (error) {
+      if (error instanceof McpToolDriftError) {
+        await recordAuditEvent(auditStore, {
+          eventType: "mcp.call_rejected",
+          targetType: "mcp_tool",
+          targetId: input.ref,
+          ...(input.initiator ? { initiator: input.initiator } : {}),
+          payload: {
+            ...decided,
+            refusal: "mcp_tool_drift",
+            driftedTools: [...error.driftedTools],
+          },
+        });
+        throw new PluginRefusedError(error.message, null);
+      }
       await recordAuditEvent(auditStore, {
         eventType: "mcp.call_failed",
         targetType: "mcp_tool",
