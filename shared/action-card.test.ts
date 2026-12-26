@@ -6,6 +6,8 @@ import {
   ActionCardSchema,
   ActionCardStageSchema,
   AwaySummaryCountsSchema,
+  DeleteActionCardInputSchema,
+  ListActionCardsInputSchema,
   ProposeActionCardInputSchema,
   ResolveActionCardInputSchema,
   SteerActionCardInputSchema,
@@ -389,5 +391,44 @@ describe("shared/action-card Zod schemas", () => {
         doneToday: 4,
       }).success,
     ).toBe(true);
+  });
+
+  test("validates ListActionCardsInputSchema and DeleteActionCardInputSchema", () => {
+    const defaults = ListActionCardsInputSchema.parse({});
+    expect(defaults).toEqual({
+      includeResolved: false,
+      limit: 20,
+    });
+
+    const filtered = ListActionCardsInputSchema.parse({
+      status: "needs_you",
+      includeResolved: true,
+      limit: 50,
+    });
+    expect(filtered).toEqual({
+      status: "needs_you",
+      includeResolved: true,
+      limit: 50,
+    });
+
+    expect(ListActionCardsInputSchema.safeParse({ limit: 0 }).success).toBe(
+      false,
+    );
+    expect(ListActionCardsInputSchema.safeParse({ limit: 51 }).success).toBe(
+      false,
+    );
+    expect(ListActionCardsInputSchema.safeParse({ limit: 2.5 }).success).toBe(
+      false,
+    );
+    expect(
+      ListActionCardsInputSchema.safeParse({ status: "bogus" }).success,
+    ).toBe(false);
+
+    expect(DeleteActionCardInputSchema.parse({ cardId: "  card_1  " })).toEqual(
+      { cardId: "card_1" },
+    );
+    expect(
+      DeleteActionCardInputSchema.safeParse({ cardId: "   " }).success,
+    ).toBe(false);
   });
 });

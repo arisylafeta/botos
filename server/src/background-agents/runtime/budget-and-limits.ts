@@ -13,6 +13,8 @@ import { redactSecrets } from "@openbot/shared/run-error";
 import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { recordAuditEvent } from "../../audit";
 import {
+  agentProfiles,
+  agents,
   type BackgroundAgentMessageRow,
   type BackgroundAgentRow,
   type BackgroundAgentRunRow,
@@ -22,6 +24,7 @@ import {
   backgroundAgentSessions,
   backgroundAgents,
 } from "../../db/schema";
+import { BgAgentForbiddenError } from "../errors";
 import {
   BG_AGENT_CALLBACK_KIND,
   BG_AGENT_CONTROL_KIND,
@@ -151,6 +154,45 @@ export function createBudgetAndLimits(core: RuntimeCore) {
     return { message: inserted, inserted: true };
   }
 
+  function sanitizeBackgroundCardRows(
+    rows: ActionCard["rows"] | undefined,
+  ): ActionCard["rows"] {
+    if (!rows || rows.length === 0) return [];
+    return rows.slice(0, ACTION_CARD_LIMITS.rowsMax).map((row) => ({
+      key: clipText(row.key, ACTION_CARD_LIMITS.rowKeyMax) || "Detail",
+      lead:
+        clipText(redactSecrets(row.lead), ACTION_CARD_LIMITS.rowLeadMax) ||
+        "See details",
+      ...(row.tone ? { tone: row.tone } : {}),
+      ...(row.details && row.details.length > 0
+        ? {
+            details: row.details
+              .slice(0, ACTION_CARD_LIMITS.rowDetailsMax)
+              .map((detail) => ({
+                k:
+                  clipText(detail.k, ACTION_CARD_LIMITS.rowDetailKeyMax) ||
+                  "Item",
+                v:
+                  clipText(
+                    redactSecrets(detail.v),
+                    ACTION_CARD_LIMITS.rowDetailValueMax,
+                  ) || "-",
+                ...(detail.full !== undefined ? { full: detail.full } : {}),
+              })),
+          }
+        : {}),
+      ...(row.body?.trim()
+        ? {
+            body: clipText(
+              redactSecrets(row.body),
+              ACTION_CARD_LIMITS.rowBodyMax,
+            ),
+          }
+        : {}),
+      ...(row.table ? { table: row.table } : {}),
+    }));
+  }
+
   async function upsertBackgroundActionCard(input: {
     session: BackgroundAgentSessionRow;
     agent: BackgroundAgentRow;
@@ -177,13 +219,20 @@ export function createBudgetAndLimits(core: RuntimeCore) {
       kind: input.kind,
       status: input.status,
       stopReason: input.stopReason,
-      headline: clipText(input.headline, ACTION_CARD_LIMITS.headlineMax),
-      summary: clipText(
-        redactSecrets(input.summary),
-        ACTION_CARD_LIMITS.summaryMax,
-      ),
-      ctaLabel: clipText(input.ctaLabel, ACTION_CARD_LIMITS.ctaLabelMax),
-      ...(input.safetyFloor
+      headline:
+        clipText(input.headline, ACTION_CARD_LIMITS.headlineMax) ||
+        clipText(
+          `${input.agent.name} update`,
+          ACTION_CARD_LIMITS.headlineMax,
+        ) ||
+        "Background agent update",
+      summary:
+        clipText(redactSecrets(input.summary), ACTION_CARD_LIMITS.summaryMax) ||
+        "Review update.",
+      ctaLabel:
+        clipText(input.ctaLabel, ACTION_CARD_LIMITS.ctaLabelMax) ||
+        "Slide to confirm",
+      ...(input.safetyFloor?.trim()
         ? {
             safetyFloor: clipText(
               input.safetyFloor,
@@ -191,7 +240,7 @@ export function createBudgetAndLimits(core: RuntimeCore) {
             ),
           }
         : {}),
-      ...(input.recommendation
+      ...(input.recommendation?.trim()
         ? {
             recommendation: clipText(
               input.recommendation,
@@ -199,9 +248,11 @@ export function createBudgetAndLimits(core: RuntimeCore) {
             ),
           }
         : {}),
-      rows: input.rows ?? [],
+      rows: sanitizeBackgroundCardRows(input.rows),
       ...(input.preview ? { preview: input.preview } : {}),
-      ...(input.icons ? { icons: input.icons } : {}),
+      ...(input.icons && input.icons.length > 0
+        ? { icons: input.icons.slice(0, ACTION_CARD_LIMITS.iconsMax) }
+        : {}),
     });
 
     await database
@@ -217,6 +268,138 @@ export function createBudgetAndLimits(core: RuntimeCore) {
       card,
     });
     return card;
+  }
+
+  async function upsertProactiveBackgroundActionCard(input: {
+    agent: BackgroundAgentRow;
+    sourceRefToken?: string;
+    kind: "briefing" | "decision" | "questions" | "approval";
+    status: ActionCard["status"];
+    stopReason: ActionCard["stopReason"];
+    headline: string;
+    summary: string;
+    ctaLabel: string;
+    safetyFloor?: string;
+    recommendation?: string;
+    rows?: ActionCard["rows"];
+    preview?: ActionCard["preview"];
+    icons?: ActionCard["icons"];
+  }): Promise<{ card: ActionCard; created: boolean } | null> {
+    if (!actionCards) return null;
+    if (!input.agent.ownerUserId || !input.agent.defaultBotId) {
+      throw new Error(
+        "Background Agent is missing ownerUserId or defaultBotId.",
+      );
+    }
+
+    const ownerUserId = input.agent.ownerUserId;
+    const botId = input.agent.defaultBotId;
+
+    const [bot] = await database
+      .select({
+        id: agents.id,
+        type: agents.type,
+        ownerUserId: agentProfiles.ownerUserId,
+        visibility: agentProfiles.visibility,
+        deletedAt: agentProfiles.deletedAt,
+      })
+      .from(agents)
+      .leftJoin(agentProfiles, eq(agentProfiles.agentId, agents.id))
+      .where(eq(agents.id, botId))
+      .limit(1);
+
+    if (bot?.type !== "built_in" || bot.deletedAt !== null) {
+      throw new BgAgentForbiddenError(
+        "The default Bot bound to this Background Agent is unavailable or has been deleted.",
+      );
+    }
+    if (bot.visibility === "private" && bot.ownerUserId !== ownerUserId) {
+      throw new BgAgentForbiddenError(
+        "The default Bot bound to this Background Agent is not accessible to the owner.",
+      );
+    }
+
+    let channelId: string | null = null;
+    if (core.resolveDirectThread) {
+      const direct = await core
+        .resolveDirectThread(ownerUserId, botId)
+        .catch(() => null);
+      if (!direct) {
+        throw new BgAgentForbiddenError(
+          "Could not resolve the canonical direct conversation for default_bot_id.",
+        );
+      }
+      channelId = direct.channelId;
+    }
+
+    const rawToken = input.sourceRefToken?.trim() ?? "";
+    const safeToken =
+      rawToken.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 80) || randomUUID();
+    // Security invariant: NEVER allow bg-perm: or bg-session: prefixes on proactive remote cards.
+    const forcedSourceRef = clipText(
+      `bg-proactive:${input.agent.id}:${safeToken}`,
+      ACTION_CARD_LIMITS.sourceRefMax,
+    );
+
+    const { card, created } = await actionCards.store.upsertCard({
+      ownerUserId,
+      botId,
+      channelId,
+      sourceKind: "background_agent",
+      sourceRef: forcedSourceRef,
+      kind: input.kind,
+      status: input.status,
+      stopReason: input.stopReason,
+      headline:
+        clipText(input.headline, ACTION_CARD_LIMITS.headlineMax) ||
+        clipText(
+          `${input.agent.name} update`,
+          ACTION_CARD_LIMITS.headlineMax,
+        ) ||
+        "Background agent update",
+      summary:
+        clipText(redactSecrets(input.summary), ACTION_CARD_LIMITS.summaryMax) ||
+        "Review update.",
+      ctaLabel:
+        clipText(input.ctaLabel, ACTION_CARD_LIMITS.ctaLabelMax) ||
+        "Acknowledge",
+      ...(input.safetyFloor?.trim()
+        ? {
+            safetyFloor: clipText(
+              input.safetyFloor,
+              ACTION_CARD_LIMITS.safetyFloorMax,
+            ),
+          }
+        : {}),
+      ...(input.recommendation?.trim()
+        ? {
+            recommendation: clipText(
+              input.recommendation,
+              ACTION_CARD_LIMITS.recommendationMax,
+            ),
+          }
+        : {}),
+      rows: sanitizeBackgroundCardRows(input.rows),
+      ...(input.preview ? { preview: input.preview } : {}),
+      ...(input.icons && input.icons.length > 0
+        ? { icons: input.icons.slice(0, ACTION_CARD_LIMITS.iconsMax) }
+        : {}),
+    });
+
+    actionCards.events.publish(ownerUserId, {
+      type: created ? "card.created" : "card.updated",
+      card,
+    });
+
+    if (actionCards.notifyPush) {
+      try {
+        actionCards.notifyPush(card, ownerUserId);
+      } catch {
+        // Non-blocking: push errors must never fail proactive card delivery.
+      }
+    }
+
+    return { card, created };
   }
 
   /**
@@ -295,10 +478,19 @@ export function createBudgetAndLimits(core: RuntimeCore) {
         rows: [
           {
             key: "Session",
-            lead: input.session.title,
+            lead:
+              clipText(input.session.title, ACTION_CARD_LIMITS.rowLeadMax) ||
+              "Background session",
             tone: "warn",
             details: [
-              { k: "Agent", v: input.agent.name },
+              {
+                k: "Agent",
+                v:
+                  clipText(
+                    input.agent.name,
+                    ACTION_CARD_LIMITS.rowDetailValueMax,
+                  ) || "Background agent",
+              },
               {
                 k: "Wakeups",
                 v: `${current?.wakeupCount ?? maxWakeups}/${maxWakeups}`,
@@ -612,6 +804,7 @@ export function createBudgetAndLimits(core: RuntimeCore) {
     autoBindDefaultBotIfUnset,
     appendMessage,
     upsertBackgroundActionCard,
+    upsertProactiveBackgroundActionCard,
     scheduleBotWakeupOrTripBreaker,
     syncGoalWaitBarrierOnSessionOpen,
     clearGoalWaitBarrierIfDone,

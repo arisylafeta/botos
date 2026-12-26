@@ -1472,3 +1472,611 @@ describe("Wave 2 PE fixes (B2, B6, M1, M3)", () => {
     ).rejects.toThrow(ActionCardConflictError);
   });
 });
+
+describe("action card management (list, delete, SSE card.deleted) and interactive feedback", () => {
+  test("store.deleteCard enforces owner & scope isolation and clears sourceIndex for re-proposing", async () => {
+    const store = createInMemoryActionCardStore();
+    const { card: bot1Tool } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      sourceRef: "weekly-brief",
+    });
+    const { card: approvalCard } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "approval",
+      sourceRef: "apr_protected",
+    });
+    const { card: bgCard } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "background_agent",
+      sourceRef: "bg-perm:sess_1:req_1",
+    });
+
+    // Wrong owner rejected
+    await expect(
+      store.deleteCard("user_b", bot1Tool.id, {
+        botId: "bot_1",
+        sourceKind: "tool",
+      }),
+    ).rejects.toThrow(ActionCardNotFoundError);
+
+    // Wrong bot rejected
+    await expect(
+      store.deleteCard("user_a", bot1Tool.id, {
+        botId: "bot_2",
+        sourceKind: "tool",
+      }),
+    ).rejects.toThrow(ActionCardNotFoundError);
+
+    // Non-tool sourceKind cards CANNOT be deleted with tool scope
+    await expect(
+      store.deleteCard("user_a", approvalCard.id, {
+        botId: "bot_1",
+        sourceKind: "tool",
+      }),
+    ).rejects.toThrow(ActionCardNotFoundError);
+    await expect(
+      store.deleteCard("user_a", bgCard.id, {
+        botId: "bot_1",
+        sourceKind: "tool",
+      }),
+    ).rejects.toThrow(ActionCardNotFoundError);
+
+    // Own tool card deletes cleanly and clears sourceIndex
+    const deleted = await store.deleteCard("user_a", bot1Tool.id, {
+      botId: "bot_1",
+      sourceKind: "tool",
+    });
+    expect(deleted.deleted).toBe(true);
+    expect(deleted.card.id).toBe(bot1Tool.id);
+    expect(await store.getForOwner("user_a", bot1Tool.id)).toBeNull();
+    expect(
+      await store.findBySource("user_a", "tool", "weekly-brief"),
+    ).toBeNull();
+
+    // Re-proposing the same sourceRef creates a fresh card
+    const reproposed = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      sourceRef: "weekly-brief",
+    });
+    expect(reproposed.created).toBe(true);
+    expect(reproposed.card.id).not.toBe(bot1Tool.id);
+  });
+
+  test("list_action_cards and delete_action_card enforce strict scoping, compact shape, and card.deleted SSE", async () => {
+    const store = createInMemoryActionCardStore();
+    const events = createActionCardEventHub();
+    const published: ActionCardEvent[] = [];
+    events.subscribe("user_a", (ev) => published.push(ev));
+
+    const bot1Tools = createActionCardTools({
+      store,
+      events,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      channelId: "chan_1",
+    });
+    const bot2Tools = createActionCardTools({
+      store,
+      events,
+      ownerUserId: "user_a",
+      botId: "bot_2",
+      channelId: "chan_2",
+    });
+
+    const bot1List = bot1Tools.find(
+      (t) => t.definition.name === "list_action_cards",
+    )!;
+    const bot1Delete = bot1Tools.find(
+      (t) => t.definition.name === "delete_action_card",
+    )!;
+    const bot2List = bot2Tools.find(
+      (t) => t.definition.name === "list_action_cards",
+    )!;
+    const bot2Delete = bot2Tools.find(
+      (t) => t.definition.name === "delete_action_card",
+    )!;
+
+    const { card: bot1Card } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      sourceRef: "bot1-ref",
+      rows: [{ key: "Big", lead: "Heavy row payload" }],
+    });
+    const { card: bot1Done } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      headline: "Already done card",
+    });
+    await store.resolveCard("user_a", bot1Done.id, { outcome: "approved" });
+
+    const { card: bot1Approval } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "approval",
+      sourceRef: "apr_guard",
+    });
+    const { card: bot1Bg } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "background_agent",
+      sourceRef: "bg-session:s1",
+    });
+    const { card: bot1Routine } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "routine",
+      sourceRef: "rtn_1",
+    });
+    const { card: bot2Card } = await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_a",
+      botId: "bot_2",
+      sourceKind: "tool",
+      headline: "Bot 2 private card",
+    });
+    await store.upsertCard({
+      ...baseProposal,
+      ownerUserId: "user_b",
+      botId: "bot_1",
+      sourceKind: "tool",
+      headline: "Other owner card",
+    });
+
+    const ctx = { signal: new AbortController().signal, toolCallId: "tc_mgmt" };
+
+    // list_action_cards returns only bot_1's open cards for user_a in compact shape
+    const listOpen = (await bot1List.execute({}, ctx)) as {
+      ok: boolean;
+      cards: Array<Record<string, unknown>>;
+      summary: Record<string, number>;
+    };
+    expect(listOpen.ok).toBe(true);
+    const openIds = listOpen.cards.map((c) => c.id);
+    expect(openIds).toContain(bot1Card.id);
+    expect(openIds).not.toContain(bot1Done.id);
+    expect(openIds).not.toContain(bot2Card.id);
+    // Compact entry omits rows/preview while retaining key metadata
+    const compactEntry = listOpen.cards.find((c) => c.id === bot1Card.id)!;
+    expect(compactEntry).toMatchObject({
+      id: bot1Card.id,
+      ref: bot1Card.ref,
+      sourceKind: "tool",
+      sourceRef: "bot1-ref",
+      kind: bot1Card.kind,
+      status: bot1Card.status,
+      stopReason: bot1Card.stopReason,
+      headline: bot1Card.headline,
+      summary: bot1Card.summary,
+      resolvedAt: null,
+      resolution: null,
+    });
+    expect("rows" in compactEntry).toBe(false);
+    expect("preview" in compactEntry).toBe(false);
+
+    // includeResolved: true surfaces done cards for this bot only
+    const listAll = (await bot1List.execute(
+      { includeResolved: true },
+      ctx,
+    )) as { ok: boolean; cards: Array<{ id: string }> };
+    expect(listAll.ok).toBe(true);
+    expect(listAll.cards.map((c) => c.id)).toContain(bot1Done.id);
+    expect(listAll.cards.map((c) => c.id)).not.toContain(bot2Card.id);
+
+    // Bot 2 sees ONLY Bot 2's card AND Bot 2's summary excludes Bot 1's counts
+    const bot2Listed = (await bot2List.execute({}, ctx)) as {
+      ok: boolean;
+      cards: Array<{ id: string }>;
+      summary: {
+        needsYou: number;
+        ready: number;
+        failed: number;
+        working: number;
+        doneToday: number;
+      };
+    };
+    expect(bot2Listed.cards.map((c) => c.id)).toEqual([bot2Card.id]);
+    expect(bot2Listed.summary).toEqual({
+      needsYou: 1,
+      ready: 0,
+      failed: 0,
+      working: 0,
+      doneToday: 0,
+    });
+    // Bot 1's summary reflects Bot 1's cards only (4 open needs_you + 1 doneToday, excluding Bot 2's card)
+    expect(listOpen.summary).toEqual({
+      needsYou: 4,
+      ready: 0,
+      failed: 0,
+      working: 0,
+      doneToday: 1,
+    });
+
+    // Security: Bot 2 cannot delete Bot 1's card; Bot 1 cannot delete approval/background_agent/routine cards
+    for (const forbidden of [
+      bot2Delete.execute({ cardId: bot1Card.id }, ctx),
+      bot1Delete.execute({ cardId: bot1Approval.id }, ctx),
+      bot1Delete.execute({ cardId: bot1Bg.id }, ctx),
+      bot1Delete.execute({ cardId: bot1Routine.id }, ctx),
+    ]) {
+      const res = (await forbidden) as { ok: boolean; error?: string };
+      expect(res.ok).toBe(false);
+    }
+    expect(published.filter((e) => e.type === "card.deleted")).toHaveLength(0);
+    expect(await store.getForOwner("user_a", bot1Approval.id)).not.toBeNull();
+    expect(await store.getForOwner("user_a", bot1Bg.id)).not.toBeNull();
+    expect(await store.getForOwner("user_a", bot1Routine.id)).not.toBeNull();
+
+    // Bot 1 CAN delete its own tool card and emits card.deleted SSE event
+    const delRes = (await bot1Delete.execute({ cardId: bot1Card.id }, ctx)) as {
+      ok: boolean;
+      deleted?: boolean;
+      cardId?: string;
+    };
+    expect(delRes).toEqual({ ok: true, deleted: true, cardId: bot1Card.id });
+    expect(published).toContainEqual({
+      type: "card.deleted",
+      cardId: bot1Card.id,
+    });
+    expect(await store.getForOwner("user_a", bot1Card.id)).toBeNull();
+
+    // Prompt guidance documents all 4 management tools
+    expect(ACTION_CARD_PROMPT_GUIDANCE).toContain("list_action_cards");
+    expect(ACTION_CARD_PROMPT_GUIDANCE).toContain("update_action_card");
+    expect(ACTION_CARD_PROMPT_GUIDANCE).toContain("delete_action_card");
+  });
+
+  test("wiring wakes Bot for interactive tool decisions/approvals/rejections, stays silent for briefing/routine/failed_run/trigger, and handles failures safely", async () => {
+    const store = createInMemoryActionCardStore();
+    const events = createActionCardEventHub();
+    const wakeups: Array<{
+      cardId: string;
+      botId: string;
+      instruction: string;
+    }> = [];
+    const loggedErrors: Array<{
+      type: string;
+      cardId?: string;
+      error: string;
+    }> = [];
+    const published: ActionCardEvent[] = [];
+    events.subscribe("user_a", (e) => published.push(e));
+
+    let failNextWakeup = false;
+
+    const wiring = createActionCardWiring({
+      store,
+      events,
+      approvals: {
+        get: async () => null,
+        decide: async () => {
+          throw new Error("unused");
+        },
+      },
+      resolveSteerThread: async () => "thread_feedback",
+      runSteerTurn: async (input, card) => {
+        if (failNextWakeup) {
+          failNextWakeup = false;
+          throw new Error("Transient model failure");
+        }
+        wakeups.push({
+          cardId: card.id,
+          botId: input.agentId,
+          instruction: input.instruction,
+        });
+        return { replyText: "Acknowledged." };
+      },
+      logError: (event) => loggedErrors.push(event),
+    });
+
+    const app = buildTestApp({
+      store,
+      events,
+      onResolve: wiring.onResolve,
+    });
+
+    const resolveViaHttp = (cardId: string, body: Record<string, unknown>) =>
+      app.request(`/api/action-cards/${cardId}/resolve`, {
+        method: "POST",
+        headers: {
+          "x-test-user": "user_a",
+          [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+
+    // 1. Decision card (kind: "decision") approve -> wakes Bot with choiceId, title & meta
+    const { card: decisionCard } = await store.upsertCard({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "decision",
+      headline: "Pick deploy window",
+      summary: "Choose rollout slot.",
+      ctaLabel: "Confirm choice",
+      rows: [],
+      preview: {
+        type: "choices",
+        options: [
+          { id: "now", title: "Deploy now", meta: "Low traffic" },
+          { id: "tonight", title: "Deploy at 02:00 UTC", meta: "Zero users" },
+        ],
+      },
+    });
+    // Invalid choiceId -> 400 and 0 wakeups
+    const badChoice = await resolveViaHttp(decisionCard.id, {
+      outcome: "approved",
+      choiceId: "bogus",
+    });
+    expect(badChoice.status).toBe(400);
+    await Bun.sleep(20);
+    expect(wakeups).toHaveLength(0);
+
+    const goodChoice = await resolveViaHttp(decisionCard.id, {
+      outcome: "approved",
+      choiceId: "tonight",
+    });
+    expect(goodChoice.status).toBe(200);
+    await Bun.sleep(20);
+    expect(wakeups).toHaveLength(1);
+    expect(wakeups[0]!.instruction).toContain("tonight");
+    expect(wakeups[0]!.instruction).toContain("Deploy at 02:00 UTC");
+    expect(wakeups[0]!.instruction).toContain("Zero users");
+
+    // 2. Approval card (kind: "approval", preview: "draft") approve -> wakes Bot with ref/headline/cta/recipient
+    const { card: draftApproval } = await store.upsertCard({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "approval",
+      headline: "Send investor update email",
+      summary: "Q4 numbers ready to send.",
+      ctaLabel: "Slide to send",
+      rows: [],
+      preview: {
+        type: "draft",
+        channel: "email",
+        to: "investors@example.test",
+        subject: "Q4 Update",
+        body: "Revenue grew 3x.",
+      },
+    });
+    expect(
+      (await resolveViaHttp(draftApproval.id, { outcome: "approved" })).status,
+    ).toBe(200);
+    await Bun.sleep(20);
+    expect(wakeups).toHaveLength(2);
+    expect(wakeups[1]!.instruction).toContain(draftApproval.ref);
+    expect(wakeups[1]!.instruction).toContain("Send investor update email");
+    expect(wakeups[1]!.instruction).toContain("Slide to send");
+    expect(wakeups[1]!.instruction).toContain("investors@example.test");
+
+    // 3. Approval card (kind: "approval", preview: "command") approve with forward failure -> REOPENS card!
+    const { card: cmdApproval } = await store.upsertCard({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "approval",
+      headline: "Run database migration",
+      summary: "Applies migration 0099.",
+      ctaLabel: "Slide to run",
+      rows: [],
+      preview: {
+        type: "command",
+        command: "bun run db:migrate",
+        target: "staging-db",
+        impact: "Adds index on action_cards",
+      },
+    });
+    failNextWakeup = true;
+    expect(
+      (await resolveViaHttp(cmdApproval.id, { outcome: "approved" })).status,
+    ).toBe(200);
+    await Bun.sleep(25);
+    const reopenedCmd = await store.getForOwner("user_a", cmdApproval.id);
+    expect(reopenedCmd?.status).toBe("needs_you");
+    expect(reopenedCmd?.resolution).toBeNull();
+    expect(loggedErrors.length).toBeGreaterThanOrEqual(1);
+
+    // Succeed on retry and verify command details forwarded
+    expect(
+      (await resolveViaHttp(cmdApproval.id, { outcome: "approved" })).status,
+    ).toBe(200);
+    await Bun.sleep(20);
+    expect(wakeups).toHaveLength(3);
+    expect(wakeups[2]!.instruction).toContain("bun run db:migrate");
+    expect(wakeups[2]!.instruction).toContain("staging-db");
+
+    // 4. Briefing card approve & dismiss -> 100% SILENT (0 wakeups)
+    const { card: briefingDismiss } = await store.upsertCard({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "briefing",
+      status: "ready",
+      stopReason: "review",
+      headline: "Daily digest ready",
+      summary: "3 items summarized.",
+      ctaLabel: "Acknowledge",
+      rows: [],
+    });
+    const { card: briefingApprove } = await store.upsertCard({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "briefing",
+      status: "ready",
+      stopReason: "review",
+      headline: "Research notes ready",
+      summary: "All links verified.",
+      ctaLabel: "Acknowledge",
+      rows: [],
+    });
+    expect(
+      (await resolveViaHttp(briefingDismiss.id, { outcome: "rejected" }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await resolveViaHttp(briefingApprove.id, { outcome: "approved" }))
+        .status,
+    ).toBe(200);
+    await Bun.sleep(20);
+    expect(wakeups).toHaveLength(3);
+
+    // 5. Interactive tool cards (approval, decision, questions) REJECT -> wakes Bot with exact rejection note
+    const { card: rejectedDecision } = await store.upsertCard({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "decision",
+      headline: "Switch CDN vendor",
+      summary: "Pick CDN option.",
+      ctaLabel: "Confirm",
+      rows: [],
+      preview: {
+        type: "choices",
+        options: [
+          { id: "cf", title: "Cloudflare", meta: "Fast" },
+          { id: "fastly", title: "Fastly", meta: "Flexible" },
+        ],
+      },
+    });
+    expect(
+      (await resolveViaHttp(rejectedDecision.id, { outcome: "rejected" }))
+        .status,
+    ).toBe(200);
+    await Bun.sleep(20);
+    expect(wakeups).toHaveLength(4);
+    expect(wakeups[3]!.instruction).toBe(
+      `Human rejected/dismissed Action Card ${rejectedDecision.ref} (cardId: ${rejectedDecision.id}, headline: "Switch CDN vendor"). Do not perform the proposed action or re-propose the same card unless asked.`,
+    );
+
+    // 6. Interactive tool REJECT forward failure -> logs cleanly WITHOUT reopening the dismissed card!
+    const { card: rejectedFailCard } = await store.upsertCard({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "questions",
+      headline: "Confirm release notes",
+      summary: "Need 1 quick detail.",
+      ctaLabel: "Submit",
+      rows: [],
+      preview: {
+        type: "questions",
+        items: [{ id: "q1", prompt: "Include changelog?" }],
+      },
+    });
+    const errorsBeforeRejectFail = loggedErrors.length;
+    const updatedCountBefore = published.filter(
+      (e) => e.type === "card.updated" && e.card.id === rejectedFailCard.id,
+    ).length;
+    failNextWakeup = true;
+    expect(
+      (await resolveViaHttp(rejectedFailCard.id, { outcome: "rejected" }))
+        .status,
+    ).toBe(200);
+    await Bun.sleep(25);
+    const stayedDismissed = await store.getForOwner(
+      "user_a",
+      rejectedFailCard.id,
+    );
+    expect(stayedDismissed?.status).toBe("done");
+    expect(stayedDismissed?.resolution?.outcome).toBe("rejected");
+    expect(loggedErrors.length).toBe(errorsBeforeRejectFail + 1);
+    expect(
+      published.filter(
+        (e) => e.type === "card.updated" && e.card.id === rejectedFailCard.id,
+      ).length,
+    ).toBe(updatedCountBefore);
+
+    // 7. routine, failed_run, trigger cards stay silent on dismiss (and approve)
+    for (const sourceKind of ["routine", "failed_run", "trigger"] as const) {
+      const { card: sysCard } = await store.upsertCard({
+        ownerUserId: "user_a",
+        botId: "bot_1",
+        sourceKind,
+        kind: sourceKind === "failed_run" ? "error" : "briefing",
+        status: sourceKind === "failed_run" ? "failed" : "ready",
+        stopReason: sourceKind === "failed_run" ? "failed" : "review",
+        headline: `System ${sourceKind} card`,
+        summary: "Non-interactive card.",
+        ctaLabel: "Clear",
+        rows: [],
+      });
+      expect(
+        (await resolveViaHttp(sysCard.id, { outcome: "rejected" })).status,
+      ).toBe(200);
+    }
+    await Bun.sleep(20);
+    expect(wakeups).toHaveLength(4);
+
+    // 8. Proactive bg-proactive: interactive card wakes bound Bot; bg-proactive: briefing stays silent
+    const { card: proactiveDecision } = await store.upsertCard({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "background_agent",
+      sourceRef: "bg-proactive:bga_remote:deploy-choice",
+      kind: "decision",
+      status: "needs_you",
+      stopReason: "decision",
+      headline: "Remote agent asks deploy mode",
+      summary: "Select canary or full.",
+      ctaLabel: "Confirm choice",
+      rows: [],
+      preview: {
+        type: "choices",
+        options: [
+          { id: "canary", title: "Canary 10%", meta: "Safer" },
+          { id: "full", title: "Full 100%", meta: "Faster" },
+        ],
+      },
+    });
+    const { card: proactiveBriefing } = await store.upsertCard({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "background_agent",
+      sourceRef: "bg-proactive:bga_remote:nightly-ok",
+      kind: "briefing",
+      status: "ready",
+      stopReason: "review",
+      headline: "Nightly check passed",
+      summary: "All green.",
+      ctaLabel: "Acknowledge",
+      rows: [],
+    });
+
+    expect(
+      (
+        await resolveViaHttp(proactiveDecision.id, {
+          outcome: "approved",
+          choiceId: "canary",
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await resolveViaHttp(proactiveBriefing.id, { outcome: "rejected" }))
+        .status,
+    ).toBe(200);
+    await Bun.sleep(20);
+    expect(wakeups).toHaveLength(5);
+    expect(wakeups[4]!.botId).toBe("bot_1");
+    expect(wakeups[4]!.instruction).toContain("Canary 10%");
+  });
+});

@@ -15,6 +15,7 @@ import {
 } from "@openbot/shared/background-agents";
 import type { ActionCardEventHub } from "../../action-cards/events";
 import type { ActionCardStore } from "../../action-cards/store";
+import type { ActionCardPushNotifier } from "../../action-cards/tools";
 import type { DnsLookup } from "../../agents/endpoint";
 import type { AuditInitiator, AuditStore } from "../../audit";
 import type { BotGoalsStore } from "../../bot-dock/goals-store";
@@ -307,6 +308,7 @@ export type BackgroundAgentRuntimeDeps = {
   actionCards?: {
     store: ActionCardStore;
     events: ActionCardEventHub;
+    notifyPush?: ActionCardPushNotifier;
   };
   goalsStore?: BotGoalsStore;
   streamBus?: BgStreamBus;

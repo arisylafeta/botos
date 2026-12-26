@@ -5,7 +5,11 @@ import type {
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type ActionCardListResponse, actionCardsStreamUrl } from "./api";
-import { actionCardKeys, upsertCardInList } from "./queries";
+import {
+  actionCardKeys,
+  removeCardFromList,
+  upsertCardInList,
+} from "./queries";
 
 export interface LiveSteerState {
   active: boolean;
@@ -20,6 +24,7 @@ type StreamEventPayload =
   | { type: "card.created"; card: ActionCard }
   | { type: "card.updated"; card: ActionCard }
   | { type: "card.resolved"; card: ActionCard }
+  | { type: "card.deleted"; cardId: string }
   | {
       type: "card.steer.start";
       cardId: string;
@@ -45,6 +50,7 @@ const SSE_EVENT_TYPES = [
   "card.created",
   "card.updated",
   "card.resolved",
+  "card.deleted",
   "card.steer.start",
   "card.steer.delta",
   "card.steer.done",
@@ -112,6 +118,20 @@ export function useActionCardStream(enabled = true) {
             { queryKey: actionCardKeys.all },
             (prev) => upsertCardInList(prev, payload.card),
           );
+          void queryClient.invalidateQueries({ queryKey: actionCardKeys.all });
+          break;
+        }
+        case "card.deleted": {
+          queryClient.setQueriesData<ActionCardListResponse>(
+            { queryKey: actionCardKeys.all },
+            (prev) => removeCardFromList(prev, payload.cardId),
+          );
+          setLiveSteers((prev) => {
+            if (!(payload.cardId in prev)) return prev;
+            const next = { ...prev };
+            delete next[payload.cardId];
+            return next;
+          });
           void queryClient.invalidateQueries({ queryKey: actionCardKeys.all });
           break;
         }

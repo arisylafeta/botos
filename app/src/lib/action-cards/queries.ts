@@ -48,6 +48,18 @@ export function upsertCardInList(
   };
 }
 
+export function removeCardFromList(
+  current: ActionCardListResponse | undefined,
+  cardId: string,
+): ActionCardListResponse | undefined {
+  if (!current) return current;
+  if (!current.cards.some((c) => c.id === cardId)) return current;
+  return {
+    ...current,
+    cards: current.cards.filter((c) => c.id !== cardId),
+  };
+}
+
 export function useResolveActionCard() {
   const queryClient = useQueryClient();
   return useMutation({

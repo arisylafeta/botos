@@ -168,6 +168,8 @@ const FORBIDDEN_SUBAGENT_TOOLS = new Set<string>(
     ESCALATE_TOOL,
     "propose_action_card",
     "update_action_card",
+    "list_action_cards",
+    "delete_action_card",
     "schedule_follow_up",
     "start_bot_goal",
     "save_observed_memory",

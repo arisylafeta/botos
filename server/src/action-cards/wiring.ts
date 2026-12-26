@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type {
-  ActionCard,
-  ResolveActionCardInput,
+import {
+  type ActionCard,
+  type ResolveActionCardInput,
+  resolveCardArchetype,
 } from "@openbot/shared/action-card";
 import { sanitizeRunError } from "@openbot/shared/run-error";
 import type { TurnRunner } from "@openbot/toolkit/turn-types";
@@ -134,6 +135,49 @@ function buildAnswerDecisionNote(
   ].join("\n");
 }
 
+function buildChoiceDecisionNote(
+  card: ActionCard,
+  choiceId: string | undefined,
+): string {
+  const matchedOption =
+    choiceId && card.preview?.type === "choices"
+      ? card.preview.options.find((opt) => opt.id === choiceId)
+      : undefined;
+  const selectionLine = matchedOption
+    ? `Selected option: ${matchedOption.title} (choiceId: ${matchedOption.id}${matchedOption.meta ? ` — ${matchedOption.meta}` : ""}).`
+    : choiceId
+      ? `Selected choiceId: ${choiceId}.`
+      : "Owner confirmed the decision.";
+  return [
+    `Human made a decision on Action Card ${card.ref} (cardId: ${card.id}, headline: "${card.headline}").`,
+    selectionLine,
+    "Act on this choice and call `update_action_card` if further updates are needed.",
+  ].join("\n");
+}
+
+function buildApprovalDecisionNote(card: ActionCard): string {
+  const lines = [
+    `Human approved Action Card ${card.ref} (cardId: ${card.id}, headline: "${card.headline}", action: "${card.ctaLabel}").`,
+  ];
+  if (card.preview?.type === "draft") {
+    lines.push(
+      `Approved ${card.preview.channel} draft to ${card.preview.to}${card.preview.subject ? ` (subject: "${card.preview.subject}")` : ""}.`,
+    );
+  } else if (card.preview?.type === "command") {
+    lines.push(
+      `Approved command: \`${card.preview.command}\`${card.preview.target ? ` on ${card.preview.target}` : ""} (impact: ${card.preview.impact}).`,
+    );
+  }
+  lines.push(
+    "Proceed with the approved action and call `update_action_card` if further updates are needed.",
+  );
+  return lines.join("\n");
+}
+
+function buildRejectionDecisionNote(card: ActionCard): string {
+  return `Human rejected/dismissed Action Card ${card.ref} (cardId: ${card.id}, headline: "${card.headline}"). Do not perform the proposed action or re-propose the same card unless asked.`;
+}
+
 export function createActionCardWiring(deps: ActionCardWiringDeps) {
   const generateId = deps.generateId ?? randomUUID;
   const logError =
@@ -193,6 +237,48 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
         )}`,
       });
     }
+  }
+
+  function wakeBotWithNote(
+    ownerUserId: string,
+    card: ActionCard,
+    note: string,
+    options: { reopenOnFailure: boolean },
+  ): void {
+    void (async () => {
+      const threadId = await deps.resolveSteerThread(ownerUserId, card);
+      await deps.runSteerTurn(
+        {
+          ownerUserId,
+          routineId: `action-card:${card.id}`,
+          agentId: card.botId,
+          threadId,
+          instruction: note,
+          initiator: PERSON_INITIATOR,
+          userMessage: {
+            id: generateId(),
+            role: "user",
+            content: note,
+          },
+          telemetry: {
+            trigger: "human",
+            surface: "web",
+          },
+        },
+        card,
+      );
+    })().catch((error: unknown) => {
+      if (options.reopenOnFailure) {
+        return reopenCardAfterForwardFailure(ownerUserId, card.id, error);
+      }
+      logError({
+        type: "action-card-answer-forward-failed",
+        cardId: card.id,
+        error: sanitizeRunError(
+          error instanceof Error ? error.message : String(error),
+        ),
+      });
+    });
   }
 
   async function reconcileCardFromApproval(
@@ -285,40 +371,77 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
     }
 
     if (card.sourceKind !== "approval") {
-      if (formattedAnswers) {
+      const isProactiveBgCard =
+        card.sourceKind === "background_agent" &&
+        Boolean(card.sourceRef?.startsWith("bg-proactive:"));
+      if (card.sourceKind !== "tool" && !isProactiveBgCard) {
+        return;
+      }
+      if (resolution.outcome === "undo") {
+        return;
+      }
+
+      const archetype = resolveCardArchetype(card);
+
+      if (resolution.outcome === "approved") {
+        if (formattedAnswers) {
+          const resolvedCard = await deps.store.resolveCard(
+            ownerUserId,
+            card.id,
+            resolution,
+          );
+          const decisionNote = buildAnswerDecisionNote(card, formattedAnswers);
+          wakeBotWithNote(ownerUserId, card, decisionNote, {
+            reopenOnFailure: true,
+          });
+          return { card: resolvedCard };
+        }
+        if (archetype === "decision") {
+          const resolvedCard = await deps.store.resolveCard(
+            ownerUserId,
+            card.id,
+            resolution,
+          );
+          const decisionNote = buildChoiceDecisionNote(
+            card,
+            resolution.choiceId,
+          );
+          wakeBotWithNote(ownerUserId, card, decisionNote, {
+            reopenOnFailure: true,
+          });
+          return { card: resolvedCard };
+        }
+        if (archetype === "approval") {
+          const resolvedCard = await deps.store.resolveCard(
+            ownerUserId,
+            card.id,
+            resolution,
+          );
+          const decisionNote = buildApprovalDecisionNote(card);
+          wakeBotWithNote(ownerUserId, card, decisionNote, {
+            reopenOnFailure: true,
+          });
+          return { card: resolvedCard };
+        }
+        return;
+      }
+
+      if (resolution.outcome === "rejected") {
+        if (archetype === "briefing") {
+          return;
+        }
         const resolvedCard = await deps.store.resolveCard(
           ownerUserId,
           card.id,
           resolution,
         );
-        const decisionNote = buildAnswerDecisionNote(card, formattedAnswers);
-        void (async () => {
-          const threadId = await deps.resolveSteerThread(ownerUserId, card);
-          await deps.runSteerTurn(
-            {
-              ownerUserId,
-              routineId: `action-card:${card.id}`,
-              agentId: card.botId,
-              threadId,
-              instruction: decisionNote,
-              initiator: PERSON_INITIATOR,
-              userMessage: {
-                id: generateId(),
-                role: "user",
-                content: decisionNote,
-              },
-              telemetry: {
-                trigger: "human",
-                surface: "web",
-              },
-            },
-            card,
-          );
-        })().catch((error: unknown) =>
-          reopenCardAfterForwardFailure(ownerUserId, card.id, error),
-        );
+        const rejectionNote = buildRejectionDecisionNote(card);
+        wakeBotWithNote(ownerUserId, card, rejectionNote, {
+          reopenOnFailure: false,
+        });
         return { card: resolvedCard };
       }
+
       return;
     }
 

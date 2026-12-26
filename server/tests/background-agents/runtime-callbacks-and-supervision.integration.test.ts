@@ -3304,4 +3304,727 @@ describe("Verifier Adversarial Regressions (3 Blockers & 6 Majors)", () => {
       config: { project: "alpha" },
     });
   });
+
+  test("Postgres deleteCard scoping, request_human_decision 2-4 choices alignment, and connection MCP post_action_card security & wakeups", async () => {
+    const { actor, botId, agent, callbackToken } = await seedFixture({
+      issueCallbackToken: true,
+      maxCallbacksPerMinute: 25,
+    });
+    const otherFixture = await seedFixture({
+      issueCallbackToken: true,
+    });
+    const app = makeTestApp(actor);
+
+    // 1. Postgres `actionCardStore.deleteCard` enforces owner + bot + sourceKind scope
+    const { card: pgToolCard } = await actionCardStore.upsertCard({
+      ownerUserId: actor.id,
+      botId,
+      sourceKind: "tool",
+      sourceRef: "pg-delete-ref",
+      kind: "briefing",
+      status: "ready",
+      stopReason: "review",
+      headline: "PG deletable briefing",
+      summary: "Owned by botId.",
+      ctaLabel: "Acknowledge",
+      rows: [],
+    });
+    const { card: pgApprovalCard } = await actionCardStore.upsertCard({
+      ownerUserId: actor.id,
+      botId,
+      sourceKind: "approval",
+      sourceRef: "apr-pg-guard",
+      kind: "steps",
+      status: "needs_you",
+      stopReason: "decision",
+      headline: "PG protected approval",
+      summary: "Cannot be deleted by Bot.",
+      ctaLabel: "Approve",
+      rows: [],
+    });
+
+    await expect(
+      actionCardStore.deleteCard(otherFixture.actor.id, pgToolCard.id, {
+        botId,
+        sourceKind: "tool",
+      }),
+    ).rejects.toThrow();
+    await expect(
+      actionCardStore.deleteCard(actor.id, pgToolCard.id, {
+        botId: otherFixture.botId,
+        sourceKind: "tool",
+      }),
+    ).rejects.toThrow();
+    await expect(
+      actionCardStore.deleteCard(actor.id, pgApprovalCard.id, {
+        botId,
+        sourceKind: "tool",
+      }),
+    ).rejects.toThrow();
+
+    const deletedPg = await actionCardStore.deleteCard(
+      actor.id,
+      pgToolCard.id,
+      {
+        botId,
+        sourceKind: "tool",
+      },
+    );
+    expect(deletedPg.deleted).toBe(true);
+    expect(
+      await actionCardStore.getForOwner(actor.id, pgToolCard.id),
+    ).toBeNull();
+    expect(
+      await actionCardStore.getForOwner(actor.id, pgApprovalCard.id),
+    ).not.toBeNull();
+
+    // Re-proposing with same sourceRef works cleanly in Postgres after delete
+    const reproposedPg = await actionCardStore.upsertCard({
+      ownerUserId: actor.id,
+      botId,
+      sourceKind: "tool",
+      sourceRef: "pg-delete-ref",
+      kind: "briefing",
+      status: "ready",
+      stopReason: "review",
+      headline: "Re-proposed after delete",
+      summary: "Fresh row.",
+      ctaLabel: "Acknowledge",
+      rows: [],
+    });
+    expect(reproposedPg.created).toBe(true);
+    expect(reproposedPg.card.id).not.toBe(pgToolCard.id);
+
+    // 1b. Postgres `listForOwner` with `scopeSummaryToBot: true` excludes other Bots' counts
+    const secondBotId = `bot_rt_b2_${randomUUID().slice(0, 8)}`;
+    await database.insert(agents).values({
+      id: secondBotId,
+      name: "Second Bot",
+      type: "built_in",
+      configuration: {},
+    });
+    await database.insert(agentProfiles).values({
+      agentId: secondBotId,
+      ownerUserId: actor.id,
+      title: "Helper",
+      roleDescription: "Secondary bot.",
+      avatarSeed: secondBotId,
+      visibility: "private",
+    });
+    createdBotIds.push(secondBotId);
+
+    const { card: secondBotCard } = await actionCardStore.upsertCard({
+      ownerUserId: actor.id,
+      botId: secondBotId,
+      sourceKind: "tool",
+      kind: "briefing",
+      status: "working",
+      stopReason: "stalled",
+      headline: "Bot 2 working card",
+      summary: "Only visible to Bot 2.",
+      ctaLabel: "Acknowledge",
+      rows: [],
+    });
+
+    const bot2Scoped = await actionCardStore.listForOwner(actor.id, {
+      botId: secondBotId,
+      scopeSummaryToBot: true,
+    });
+    expect(bot2Scoped.cards.map((c) => c.id)).toEqual([secondBotCard.id]);
+    expect(bot2Scoped.summary).toEqual({
+      needsYou: 0,
+      ready: 0,
+      failed: 0,
+      working: 1,
+      doneToday: 0,
+    });
+    // Default (`scopeSummaryToBot` unset) preserves owner-wide board counts
+    const ownerWide = await actionCardStore.listForOwner(actor.id, {
+      botId: secondBotId,
+    });
+    expect(ownerWide.summary.needsYou).toBe(1);
+    expect(ownerWide.summary.ready).toBe(1);
+    expect(ownerWide.summary.working).toBe(1);
+
+    // 2. Session MCP `request_human_decision` enforces 2–4 choices & Wave 2 schema alignment
+    const session = await runtime.createSession({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_mcp_decision",
+      title: "Decision schema test",
+    });
+    const run = await runtime.startRun({
+      actor,
+      sessionId: session.id,
+      prompt: "Decide rollout",
+    });
+
+    const sessionListRes = await app.request(
+      `/api/background-agents/mcp/${session.id}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${run.ephemeralToken}`,
+          "X-Supabots-Run-Assertion": run.runAssertion,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: "s-list",
+          method: "tools/list",
+        }),
+      },
+    );
+    const sessionListBody = (await sessionListRes.json()) as {
+      result: {
+        tools: Array<{
+          name: string;
+          inputSchema: {
+            properties?: {
+              choices?: { minItems?: number; maxItems?: number };
+            };
+          };
+        }>;
+      };
+    };
+    const rhdTool = sessionListBody.result.tools.find(
+      (t) => t.name === "request_human_decision",
+    );
+    expect(rhdTool?.inputSchema.properties?.choices?.minItems).toBe(2);
+    expect(rhdTool?.inputSchema.properties?.choices?.maxItems).toBe(4);
+
+    const callSessionDecision = async (
+      reqId: string,
+      args: Record<string, unknown>,
+    ) => {
+      const res = await app.request(
+        `/api/background-agents/mcp/${session.id}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${run.ephemeralToken}`,
+            "X-Supabots-Run-Assertion": run.runAssertion,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: reqId,
+            method: "tools/call",
+            params: { name: "request_human_decision", arguments: args },
+          }),
+        },
+      );
+      return (await res.json()) as {
+        result: { isError?: boolean; content: Array<{ text: string }> };
+      };
+    };
+
+    // 1 choice rejected; 5 choices rejected
+    const oneChoice = await callSessionDecision("d-1", {
+      headline: "Bad single choice",
+      summary: "Only one option.",
+      choices: [{ id: "only", title: "Only option" }],
+    });
+    expect(oneChoice.result.isError).toBe(true);
+
+    const fiveChoices = await callSessionDecision("d-5", {
+      headline: "Too many choices",
+      summary: "Five options.",
+      choices: [
+        { id: "c1", title: "C1" },
+        { id: "c2", title: "C2" },
+        { id: "c3", title: "C3" },
+        { id: "c4", title: "C4" },
+        { id: "c5", title: "C5" },
+      ],
+    });
+    expect(fiveChoices.result.isError).toBe(true);
+
+    // 2 choices accepted -> creates Wave-2 valid `decision` card
+    const twoChoices = await callSessionDecision("d-2", {
+      headline: "Pick release branch",
+      summary: "Choose target branch for release.",
+      choices: [
+        { id: "main", title: "Main branch", meta: "Immediate prod" },
+        { id: "staging", title: "Staging branch", meta: "QA first" },
+      ],
+    });
+    expect(twoChoices.result.isError).toBeUndefined();
+    const twoChoicesPayload = JSON.parse(
+      twoChoices.result.content[0]!.text,
+    ) as { ok: boolean; action_card_id: string };
+    expect(twoChoicesPayload.ok).toBe(true);
+    const decisionDbCard = await actionCardStore.getForOwner(
+      actor.id,
+      twoChoicesPayload.action_card_id,
+    );
+    expect(decisionDbCard?.kind).toBe("decision");
+    expect(decisionDbCard?.preview?.type).toBe("choices");
+
+    // 0 choices accepted -> creates `steps` card (approval archetype on needs_you)
+    const noChoices = await callSessionDecision("d-0", {
+      headline: "Confirm schema migration",
+      summary: "Requires explicit sign-off before running.",
+    });
+    expect(noChoices.result.isError).toBeUndefined();
+    const noChoicesPayload = JSON.parse(noChoices.result.content[0]!.text) as {
+      ok: boolean;
+      action_card_id: string;
+    };
+    const stepsDbCard = await actionCardStore.getForOwner(
+      actor.id,
+      noChoicesPayload.action_card_id,
+    );
+    expect(stepsDbCard?.kind).toBe("steps");
+    expect(stepsDbCard?.status).toBe("needs_you");
+
+    // 3. Connection MCP `post_action_card` security gates, idempotency, Wave 2 shapes, and wakeups
+    const callConnMcp = async (
+      reqId: string,
+      method: string,
+      params?: Record<string, unknown>,
+      targetAgentId = agent.id,
+      token = callbackToken!,
+    ) => {
+      const res = await app.request(
+        `/api/background-agents/mcp/connections/${targetAgentId}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: reqId,
+            method,
+            ...(params ? { params } : {}),
+          }),
+        },
+      );
+      return {
+        status: res.status,
+        body: (await res.json()) as {
+          result?: {
+            isError?: boolean;
+            content?: Array<{ text: string }>;
+            tools?: Array<{ name: string }>;
+          };
+          error?: { code: number; message: string };
+        },
+      };
+    };
+
+    // Listed in connection MCP `tools/list`
+    const connList = await callConnMcp("c-list", "tools/list");
+    expect(connList.status).toBe(200);
+    expect(connList.body.result?.tools?.map((t) => t.name)).toContain(
+      "post_action_card",
+    );
+
+    // Gate A: Denied when `allowProactiveNotify` is false
+    await database
+      .update(backgroundAgents)
+      .set({ allowProactiveNotify: false })
+      .where(eq(backgroundAgents.id, agent.id));
+    const disabledRes = await callConnMcp("p-disabled", "tools/call", {
+      name: "post_action_card",
+      arguments: {
+        kind: "briefing",
+        headline: "Blocked proactive card",
+        summary: "Should fail when disabled.",
+      },
+    });
+    expect(disabledRes.body.result?.isError).toBe(true);
+
+    // Gate B: Denied when `defaultBotId` is null (even when allowProactiveNotify is true)
+    await database
+      .update(backgroundAgents)
+      .set({ allowProactiveNotify: true, defaultBotId: null })
+      .where(eq(backgroundAgents.id, agent.id));
+    const noBotRes = await callConnMcp("p-nobot", "tools/call", {
+      name: "post_action_card",
+      arguments: {
+        kind: "briefing",
+        headline: "Unbound proactive card",
+        summary: "Should fail without defaultBotId.",
+      },
+    });
+    expect(noBotRes.body.result?.isError).toBe(true);
+
+    // Restore valid `defaultBotId`
+    await database
+      .update(backgroundAgents)
+      .set({ defaultBotId: botId })
+      .where(eq(backgroundAgents.id, agent.id));
+
+    // Gate C: Denied with 401 when owner is revoked
+    ownerActiveFlag = false;
+    const revokedRes = await callConnMcp("p-revoked", "tools/call", {
+      name: "post_action_card",
+      arguments: {
+        kind: "briefing",
+        headline: "Revoked owner",
+        summary: "Must return 401.",
+      },
+    });
+    expect(revokedRes.status).toBe(401);
+    ownerActiveFlag = true;
+
+    // Gate D: Reject spoofed `source_ref` containing `:` (`bg-perm:` / `bg-session:`)
+    for (const spoofRef of [
+      `bg-perm:${session.id}:perm_1`,
+      `bg-session:${session.id}`,
+    ]) {
+      const spoofRes = await callConnMcp(`p-spoof-${spoofRef}`, "tools/call", {
+        name: "post_action_card",
+        arguments: {
+          kind: "briefing",
+          source_ref: spoofRef,
+          headline: "Spoof attempt",
+          summary: "Must reject colons in source_ref.",
+        },
+      });
+      expect(spoofRes.body.result?.isError).toBe(true);
+    }
+
+    // Valid briefing with `source_ref` -> created=true, forced `bg-proactive:<agentId>:<ref>`, idempotent update!
+    const brief1 = await callConnMcp("p-brief-1", "tools/call", {
+      name: "post_action_card",
+      arguments: {
+        kind: "briefing",
+        source_ref: "nightly-health",
+        headline: "Nightly checks passed",
+        summary: "All 42 smoke checks passed across staging.",
+        rows: [{ key: "Checks", lead: "42/42 passing", tone: "good" }],
+      },
+    });
+    expect(brief1.body.result?.isError).toBeUndefined();
+    const brief1Data = JSON.parse(brief1.body.result!.content![0]!.text) as {
+      ok: boolean;
+      created: boolean;
+      action_card_id: string;
+      ref: string;
+    };
+    expect(brief1Data.ok).toBe(true);
+    expect(brief1Data.created).toBe(true);
+    const storedBrief1 = await actionCardStore.getForOwner(
+      actor.id,
+      brief1Data.action_card_id,
+    );
+    expect(storedBrief1?.sourceKind).toBe("background_agent");
+    expect(storedBrief1?.sourceRef).toBe(
+      `bg-proactive:${agent.id}:nightly-health`,
+    );
+    expect(storedBrief1?.status).toBe("ready");
+
+    // Re-post with same `source_ref` -> updates in place (created=false, same card ID)
+    const brief2 = await callConnMcp("p-brief-2", "tools/call", {
+      name: "post_action_card",
+      arguments: {
+        kind: "briefing",
+        source_ref: "nightly-health",
+        headline: "Nightly checks passed (re-run)",
+        summary: "43/43 checks green.",
+      },
+    });
+    const brief2Data = JSON.parse(brief2.body.result!.content![0]!.text) as {
+      ok: boolean;
+      created: boolean;
+      action_card_id: string;
+    };
+    expect(brief2Data.ok).toBe(true);
+    expect(brief2Data.created).toBe(false);
+    expect(brief2Data.action_card_id).toBe(brief1Data.action_card_id);
+
+    // Proactive `approval` with `command` (redacts secrets!) + omitted `source_ref` still prefixes `bg-proactive:<agentId>:`
+    const approvalCmd = await callConnMcp("p-cmd", "tools/call", {
+      name: "post_action_card",
+      arguments: {
+        kind: "approval",
+        headline: "Restart staging worker",
+        summary: "Memory usage crossed 90% threshold.",
+        command: {
+          command: "curl -H 'Authorization: Bearer sk-proj-secret1234567890'",
+          target: "staging-worker-2",
+          impact: "Brief 5s restart",
+        },
+        safety_note: "Causes 5s worker pause.",
+      },
+    });
+    expect(approvalCmd.body.result?.isError).toBeUndefined();
+    const approvalCmdData = JSON.parse(
+      approvalCmd.body.result!.content![0]!.text,
+    ) as { action_card_id: string };
+    const storedCmd = await actionCardStore.getForOwner(
+      actor.id,
+      approvalCmdData.action_card_id,
+    );
+    expect(storedCmd?.sourceRef?.startsWith(`bg-proactive:${agent.id}:`)).toBe(
+      true,
+    );
+    expect(storedCmd?.preview?.type).toBe("command");
+    if (storedCmd?.preview?.type === "command") {
+      expect(storedCmd.preview.command).not.toContain("sk-proj-secret");
+      expect(storedCmd.preview.command).toContain("[REDACTED]");
+    }
+
+    // Proactive `decision` + `questions` -> resolving interactive card wakes bound Bot while briefing stays silent!
+    const decisionCardRes = await callConnMcp("p-dec", "tools/call", {
+      name: "post_action_card",
+      arguments: {
+        kind: "decision",
+        source_ref: "scale-decision",
+        headline: "Scale cluster replicas?",
+        summary: "Traffic doubled in eu-west.",
+        choices: [
+          { id: "scale_4", title: "Scale to 4", meta: "+$40/mo" },
+          { id: "hold", title: "Keep at 2", meta: "Monitor only" },
+        ],
+      },
+    });
+    expect(decisionCardRes.body.result?.isError).toBeUndefined();
+    const decisionCardId = (
+      JSON.parse(decisionCardRes.body.result!.content![0]!.text) as {
+        action_card_id: string;
+      }
+    ).action_card_id;
+
+    const questionsCardRes = await callConnMcp("p-q", "tools/call", {
+      name: "post_action_card",
+      arguments: {
+        kind: "questions",
+        source_ref: "release-q",
+        headline: "Confirm release inputs",
+        summary: "Need target tag before building.",
+        questions: [{ id: "tag", prompt: "Release tag?" }],
+      },
+    });
+    expect(questionsCardRes.body.result?.isError).toBeUndefined();
+
+    // Wire `/board` resolution against real runtime bridge and verify wakeups
+    const woken: Array<{ botId: string; instruction: string }> = [];
+    const wiring = createActionCardWiring({
+      store: actionCardStore,
+      events: actionCardEvents,
+      approvals: {
+        get: async () => null,
+        decide: async () => {
+          throw new Error("unused");
+        },
+      },
+      backgroundAgents: {
+        findSessionForCard: (input) => runtime.findSessionForActionCard(input),
+        resolveCardAction: (input) => runtime.resolveActionCard(input),
+        steerRunningSession: (input) => runtime.steerFromActionCard(input),
+      },
+      resolveSteerThread: async () => `direct_${actor.id}_${botId}`,
+      runSteerTurn: async (input) => {
+        woken.push({ botId: input.agentId, instruction: input.instruction });
+        return { replyText: "Handled proactive decision." };
+      },
+    });
+
+    const loadedDecision = (await actionCardStore.getForOwner(
+      actor.id,
+      decisionCardId,
+    ))!;
+    const loadedBriefing = (await actionCardStore.getForOwner(
+      actor.id,
+      brief1Data.action_card_id,
+    ))!;
+
+    // Proactive briefing dismiss -> silent (0 wakeups)
+    await wiring.onResolve({
+      ownerUserId: actor.id,
+      card: loadedBriefing,
+      resolution: { outcome: "rejected" },
+    });
+    await Bun.sleep(20);
+    expect(woken).toHaveLength(0);
+
+    // Proactive decision approve -> wakes bound Bot with chosen option!
+    const decResolved = await wiring.onResolve({
+      ownerUserId: actor.id,
+      card: loadedDecision,
+      resolution: { outcome: "approved", choiceId: "scale_4" },
+    });
+    expect(decResolved?.card?.status).toBe("done");
+    await Bun.sleep(20);
+    expect(woken).toHaveLength(1);
+    expect(woken[0]!.botId).toBe(botId);
+    expect(woken[0]!.instruction).toContain("Scale to 4");
+
+    // Gate E: Connection rate limiter returns 429 on burst for `post_action_card`
+    const tightFixture = await seedFixture({
+      issueCallbackToken: true,
+      maxCallbacksPerMinute: 2,
+    });
+    await database
+      .update(backgroundAgents)
+      .set({ allowProactiveNotify: true, defaultBotId: tightFixture.botId })
+      .where(eq(backgroundAgents.id, tightFixture.agent.id));
+    const tightApp = makeTestApp(tightFixture.actor);
+    const sendBurst = (idx: number) =>
+      tightApp.request(
+        `/api/background-agents/mcp/connections/${tightFixture.agent.id}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${tightFixture.callbackToken}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: `burst-${idx}`,
+            method: "tools/call",
+            params: {
+              name: "post_action_card",
+              arguments: {
+                kind: "briefing",
+                headline: `Burst ${idx}`,
+                summary: "Testing rate limiter.",
+              },
+            },
+          }),
+        },
+      );
+    expect((await sendBurst(1)).status).toBe(200);
+    expect((await sendBurst(2)).status).toBe(200);
+    expect((await sendBurst(3)).status).toBe(429);
+
+    // Gate F: Soft-deleted `defaultBotId`, inaccessible private Bot owned by another user,
+    // and failing `resolveDirectThread` all fail closed + audit `bg_agent.callback_refused`!
+    const softDeletedBotId = `bot_rt_del_${randomUUID().slice(0, 8)}`;
+    await database.insert(agents).values({
+      id: softDeletedBotId,
+      name: "Deleted Bot",
+      type: "built_in",
+      configuration: {},
+    });
+    await database.insert(agentProfiles).values({
+      agentId: softDeletedBotId,
+      ownerUserId: actor.id,
+      title: "Retired",
+      roleDescription: "Soft-deleted bot.",
+      avatarSeed: softDeletedBotId,
+      visibility: "private",
+      deletedAt: new Date(),
+    });
+    createdBotIds.push(softDeletedBotId);
+
+    // F1: Soft-deleted defaultBotId rejected
+    await database
+      .update(backgroundAgents)
+      .set({ defaultBotId: softDeletedBotId })
+      .where(eq(backgroundAgents.id, agent.id));
+    const cardsBeforeSoftDel = (
+      await actionCardStore.listForOwner(actor.id, { includeResolved: true })
+    ).cards.length;
+    const auditBeforeSoftDel = auditLog.length;
+    const softDelRes = await callConnMcp("p-soft-del", "tools/call", {
+      name: "post_action_card",
+      arguments: {
+        kind: "briefing",
+        headline: "Should fail for deleted bot",
+        summary: "Soft-deleted defaultBotId must fail closed.",
+      },
+    });
+    expect(softDelRes.body.result?.isError).toBe(true);
+    expect(
+      (await actionCardStore.listForOwner(actor.id, { includeResolved: true }))
+        .cards.length,
+    ).toBe(cardsBeforeSoftDel);
+    expect(
+      auditLog
+        .slice(auditBeforeSoftDel)
+        .some(
+          (ev) =>
+            ev.eventType === "bg_agent.callback_refused" &&
+            ev.payload?.reason === "inaccessible_default_bot",
+        ),
+    ).toBe(true);
+
+    // F2: Private Bot owned by another user rejected
+    await database
+      .update(backgroundAgents)
+      .set({ defaultBotId: otherFixture.botId })
+      .where(eq(backgroundAgents.id, agent.id));
+    const foreignBotRes = await callConnMcp("p-foreign-bot", "tools/call", {
+      name: "post_action_card",
+      arguments: {
+        kind: "briefing",
+        headline: "Should fail for foreign private bot",
+        summary: "Private bot owned by another user must fail closed.",
+      },
+    });
+    expect(foreignBotRes.body.result?.isError).toBe(true);
+    expect(
+      (await actionCardStore.listForOwner(actor.id, { includeResolved: true }))
+        .cards.length,
+    ).toBe(cardsBeforeSoftDel);
+
+    // F3: Failing `resolveDirectThread` returns null -> fails closed without creating card
+    await database
+      .update(backgroundAgents)
+      .set({ defaultBotId: botId })
+      .where(eq(backgroundAgents.id, agent.id));
+    const failDirectRuntime = createBackgroundAgentRuntime({
+      database,
+      queue,
+      driverRegistry,
+      encryptionKey,
+      auditStore,
+      actionCards: { store: actionCardStore, events: actionCardEvents },
+      callbackBaseUrl: "http://127.0.0.1:3001",
+      resolveDirectThread: async () => null,
+    });
+    const failDirectIngress = createBgCallbackIngress({
+      runtime: failDirectRuntime,
+      isOwnerActive: async () => true,
+    });
+    const failDirectMcp = createMcpCallbackServer({
+      runtime: failDirectRuntime,
+      ingress: failDirectIngress,
+      databaseUrl,
+    });
+    try {
+      const failDirectOut = await failDirectMcp.handleConnectionMcp({
+        backgroundAgentId: agent.id,
+        rawBody: JSON.stringify({
+          jsonrpc: "2.0",
+          id: "p-no-direct",
+          method: "tools/call",
+          params: {
+            name: "post_action_card",
+            arguments: {
+              kind: "briefing",
+              headline: "Should fail when direct thread missing",
+              summary:
+                "Must fail closed when resolveDirectThread returns null.",
+            },
+          },
+        }),
+        headers: new Headers({
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${callbackToken}`,
+        }),
+      });
+      const failDirectResult = failDirectOut.body.result as {
+        isError?: boolean;
+      };
+      expect(failDirectResult.isError).toBe(true);
+      expect(
+        (
+          await actionCardStore.listForOwner(actor.id, {
+            includeResolved: true,
+          })
+        ).cards.length,
+      ).toBe(cardsBeforeSoftDel);
+    } finally {
+      await failDirectMcp.close();
+      await failDirectRuntime.disposeAll();
+    }
+  });
 });

@@ -879,6 +879,14 @@ const OWN_TOOLS: Record<string, OwnTool> = {
     running: "Updating an action card",
     done: "Updated an action card",
   },
+  list_action_cards: {
+    running: "Checking action cards",
+    done: "Checked action cards",
+  },
+  delete_action_card: {
+    running: "Removing an action card",
+    done: "Removed an action card",
+  },
   todo_list: {
     running: "Updating the task list",
     done: "Updated the task list",

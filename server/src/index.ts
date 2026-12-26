@@ -2659,6 +2659,7 @@ const backgroundAgentRuntime = createBackgroundAgentRuntime({
   actionCards: {
     store: actionCardStore,
     events: actionCardEvents,
+    notifyPush: notifyPushForActionCard,
   },
   goalsStore: botGoalsStore,
   callbackBaseUrl: config.publicUrl ?? `http://127.0.0.1:${port}`,
