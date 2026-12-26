@@ -23,7 +23,10 @@ import { cn } from "@/lib/utils";
 import {
   ApprovalCardBody,
   BriefingCardBody,
+  BrowserControlCardBody,
   DecisionCardBody,
+  MediaCardBody,
+  MergeCardBody,
   QuestionsCardBody,
 } from "./cards";
 import { SwipeableActionCard } from "./swipeable-action-card";
@@ -694,6 +697,9 @@ export function ActionCard({
 
   const bodyRendersSummary =
     archetype === "briefing" ||
+    (archetype === "browser_control" &&
+      card.preview?.type === "browser_control" &&
+      card.summary?.trim() === card.preview.reason.trim()) ||
     (archetype === "approval" && !card.preview && card.rows.length === 0) ||
     (archetype === "questions" &&
       !(card.preview?.type === "questions" && card.preview.items.length > 0) &&
@@ -722,6 +728,15 @@ export function ActionCard({
     !isNonUndoableActionCard(card) &&
     card.preview?.type !== "command";
 
+  const swipeRejectLabel =
+    archetype === "approval"
+      ? "Reject"
+      : archetype === "merge"
+        ? "Request changes"
+        : archetype === "browser_control"
+          ? "Cancel"
+          : "Dismiss";
+
   const summaryCanExpand = Boolean(
     card.summary &&
       !bodyRendersSummary &&
@@ -735,7 +750,7 @@ export function ActionCard({
       disabled={resolving || listening || showTextFallback}
       onApprove={() => onResolve(card.id, { outcome: "approved" })}
       onReject={() => onResolve(card.id, { outcome: "rejected" })}
-      rejectLabel={archetype === "approval" ? "Reject" : "Dismiss"}
+      rejectLabel={swipeRejectLabel}
     >
       <article
         className={cn(
@@ -874,6 +889,39 @@ export function ActionCard({
                 ? card.ctaLabel
                 : "Submit"
             }
+          />
+        ) : archetype === "merge" ? (
+          <MergeCardBody
+            card={card}
+            onApprove={() => onResolve(card.id, { outcome: "approved" })}
+            onReject={() => onResolve(card.id, { outcome: "rejected" })}
+            resolving={resolving}
+          />
+        ) : archetype === "media" ? (
+          <MediaCardBody
+            card={card}
+            onApprove={
+              card.status === "needs_you"
+                ? () => onResolve(card.id, { outcome: "approved" })
+                : undefined
+            }
+            onDismiss={() => onResolve(card.id, { outcome: "rejected" })}
+            onOpen={briefingOpenAction?.handler}
+            openLabel={briefingOpenAction?.label}
+            resolving={resolving}
+          />
+        ) : archetype === "browser_control" ? (
+          <BrowserControlCardBody
+            card={card}
+            onCancel={() => onResolve(card.id, { outcome: "rejected" })}
+            onTakeControl={
+              card.channelId && onOpenChat
+                ? () => {
+                    if (card.channelId) onOpenChat(card.channelId);
+                  }
+                : undefined
+            }
+            resolving={resolving}
           />
         ) : (
           <BriefingCardBody

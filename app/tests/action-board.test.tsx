@@ -690,4 +690,201 @@ describe("ActionBoardView", () => {
       transcribeSpy.mockRestore();
     }
   });
+
+  it("renders MergeCardBody with branch, PR link, file list, expandable patch, and Approve/Request changes actions", async () => {
+    const resolved: Array<{ id: string; input: ResolveActionCardInput }> = [];
+    const mergeCard = makeCard({
+      id: "c-merge",
+      ref: "ACT-050",
+      kind: "merge",
+      ctaLabel: undefined,
+      headline: "Merge auth token refresh fix",
+      summary: "Fixes race on concurrent 401 refresh.",
+      rows: [],
+      preview: {
+        type: "diff",
+        branch: "feat/auth-refresh",
+        baseBranch: "main",
+        prUrl: "https://github.com/arisylafeta/supabots/pull/42",
+        prNumber: 42,
+        commitCount: 2,
+        filesChanged: 2,
+        insertions: 48,
+        deletions: 12,
+        files: [
+          {
+            path: "server/src/auth/refresh.ts",
+            status: "modified",
+            additions: 36,
+            deletions: 12,
+          },
+          {
+            path: "server/tests/auth-refresh.test.ts",
+            status: "added",
+            additions: 12,
+            deletions: 0,
+          },
+        ],
+        patchPreview: "@@ -1,2 +1,2 @@\n-oldLine()\n+newLine()",
+      },
+    });
+
+    const view = renderWithQuery(
+      <ActionBoardView
+        botsById={{ "bot-sourcing": { name: "Devin", avatarSeed: "d1" } }}
+        cards={[mergeCard]}
+        liveSteers={{}}
+        onResolve={(id, input) => resolved.push({ id, input })}
+        onSteer={() => {}}
+      />,
+    );
+
+    expect(view.getByText("feat/auth-refresh")).toBeTruthy();
+    expect(view.getByText("main")).toBeTruthy();
+    const prLink = view.getByRole("link", { name: /PR #42/i });
+    expect(prLink.getAttribute("href")).toBe(
+      "https://github.com/arisylafeta/supabots/pull/42",
+    );
+    expect(prLink.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(view.getByText("server/src/auth/refresh.ts")).toBeTruthy();
+    expect(view.getByText("+48")).toBeTruthy();
+    expect(view.getAllByText("-12").length).toBeGreaterThanOrEqual(1);
+
+    // Expandable patch preview
+    expect(
+      view.container.querySelector('[data-slot="merge-patch-preview"]'),
+    ).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "View patch" }));
+    expect(
+      view.container.querySelector('[data-slot="merge-patch-preview"]')
+        ?.textContent,
+    ).toContain("+newLine()");
+
+    fireEvent.click(view.getByRole("button", { name: "Approve & Merge" }));
+    fireEvent.click(view.getByRole("button", { name: "Request changes" }));
+    expect(resolved).toEqual([
+      { id: "c-merge", input: { outcome: "approved" } },
+      { id: "c-merge", input: { outcome: "rejected" } },
+    ]);
+  });
+
+  it("renders MediaCardBody with image lightbox, video controls, and Approve/Dismiss actions", async () => {
+    const resolved: Array<{ id: string; input: ResolveActionCardInput }> = [];
+    const mediaCard = makeCard({
+      id: "c-media",
+      ref: "ACT-051",
+      kind: "media",
+      status: "needs_you",
+      ctaLabel: undefined,
+      headline: "Review homepage hero renders",
+      rows: [],
+      preview: {
+        type: "media",
+        items: [
+          {
+            url: "/api/artifacts/art-1/raw",
+            mimeType: "image/png",
+            alt: "Homepage hero dark mode",
+            caption: "Updated dither sky backdrop",
+          },
+          {
+            url: "https://cdn.example.com/demo.mp4",
+            mimeType: "video/mp4",
+            alt: "Transition walkthrough",
+          },
+        ],
+      },
+    });
+
+    const view = renderWithQuery(
+      <ActionBoardView
+        botsById={{ "bot-sourcing": { name: "Designer", avatarSeed: "d2" } }}
+        cards={[mediaCard]}
+        liveSteers={{}}
+        onResolve={(id, input) => resolved.push({ id, input })}
+        onSteer={() => {}}
+      />,
+    );
+
+    const img = view.getByAltText(
+      "Homepage hero dark mode",
+    ) as HTMLImageElement;
+    expect(img.getAttribute("src")).toBe("/api/artifacts/art-1/raw");
+    const video = view.container.querySelector("video");
+    expect(video?.getAttribute("src")).toBe("https://cdn.example.com/demo.mp4");
+
+    fireEvent.click(view.getByRole("button", { name: "Approve" }));
+    fireEvent.click(view.getByRole("button", { name: "Dismiss" }));
+    expect(resolved).toEqual([
+      { id: "c-media", input: { outcome: "approved" } },
+      { id: "c-media", input: { outcome: "rejected" } },
+    ]);
+
+    // Clicking image opens lightbox dialog
+    fireEvent.click(
+      view.getByRole("button", { name: "Inspect Homepage hero dark mode" }),
+    );
+    await waitFor(() => {
+      expect(view.getByRole("dialog")).toBeTruthy();
+      expect(view.getByText("Updated dither sky backdrop")).toBeTruthy();
+    });
+  });
+
+  it("renders BrowserControlCardBody with mode badge, target site, screenshot, Enter secret CTA, and Cancel", () => {
+    const resolved: Array<{ id: string; input: ResolveActionCardInput }> = [];
+    const openedChannels: string[] = [];
+    const browserCard = makeCard({
+      id: "c-browser",
+      ref: "ACT-052",
+      kind: "browser_control",
+      ctaLabel: undefined,
+      channelId: "ch-live-browser",
+      headline: "Stripe dashboard requires 2FA",
+      summary: "Enter your authenticator code to finish exporting invoices.",
+      rows: [],
+      preview: {
+        type: "browser_control",
+        mode: "secret",
+        site: "dashboard.stripe.com",
+        url: "https://dashboard.stripe.com/login",
+        reason: "Enter your authenticator code to finish exporting invoices.",
+        fieldLabel: "6-digit verification code",
+        screenshotUrl: "/api/computer/sessions/s1/frame.png",
+      },
+    });
+
+    const view = renderWithQuery(
+      <ActionBoardView
+        botsById={{ "bot-sourcing": { name: "Ops", avatarSeed: "o1" } }}
+        cards={[browserCard]}
+        liveSteers={{}}
+        onOpenChat={(channelId) => openedChannels.push(channelId)}
+        onResolve={(id, input) => resolved.push({ id, input })}
+        onSteer={() => {}}
+      />,
+    );
+
+    expect(view.getByText("Secret input")).toBeTruthy();
+    expect(view.getByText("dashboard.stripe.com")).toBeTruthy();
+    expect(view.getByText("6-digit verification code")).toBeTruthy();
+    // Reason matches summary, so it should only appear once (not duplicated)
+    expect(
+      view.getAllByText(
+        "Enter your authenticator code to finish exporting invoices.",
+      ),
+    ).toHaveLength(1);
+    expect(
+      view
+        .getByAltText("Browser screen for dashboard.stripe.com")
+        .getAttribute("src"),
+    ).toBe("/api/computer/sessions/s1/frame.png");
+
+    fireEvent.click(view.getByRole("button", { name: "Enter secret" }));
+    expect(openedChannels).toEqual(["ch-live-browser"]);
+
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }));
+    expect(resolved).toEqual([
+      { id: "c-browser", input: { outcome: "rejected" } },
+    ]);
+  });
 });
