@@ -1,15 +1,10 @@
-import { defineTool, z } from "@openbot/toolkit/tool";
-import type { AuditInitiator, AuditStore } from "../../audit";
+import { defineTool, type ToolContext, z } from "@openbot/toolkit/tool";
 import type { HostAccessBroker } from "../../host-access/broker";
-import { hostAccessTools } from "../../host-access/tools";
-import { REFUSAL_MARKER } from "../../plugins/tools";
 
-export type HostAccessDeps = {
+export type HostAccessToolDeps = {
   readonly broker: HostAccessBroker;
   readonly botId: string;
-  readonly actorId?: string;
-  readonly auditStore?: AuditStore;
-  readonly initiator?: AuditInitiator;
+  readonly onDispatch?: (op: string, grantId?: string) => Promise<void>;
 };
 
 export const hostAccessInputSchema = z
@@ -29,24 +24,13 @@ export const hostAccessInputSchema = z
   })
   .strict();
 
-const TOOL_NAME_BY_OP: Record<
-  z.infer<typeof hostAccessInputSchema>["operation"],
-  string
-> = {
-  list_folders: "host_list_folders",
-  list_files: "host_list_files",
-  read_file: "host_read_file",
-  write_file: "host_write_file",
-  run_command: "host_run_command",
-};
-
-export default defineTool<typeof hostAccessInputSchema, HostAccessDeps>({
+export default defineTool({
   name: "host_access",
   label: "Access local host folder",
   toolset: "host",
   deferred: true,
   description:
-    "List, read, write, or run an owner-approved command inside a host folder granted by the user via Supabots Desktop.",
+    "Access explicitly granted local host folders (list folders/files, read/write files, or run owner-confirmed commands).",
   promptSnippet:
     "Inspect, edit, or run commands in an owner-granted host folder.",
   promptGuidelines: [
@@ -56,23 +40,66 @@ export default defineTool<typeof hostAccessInputSchema, HostAccessDeps>({
   access: "destructive",
   actionKind: "deleting",
   input: hostAccessInputSchema,
-  async execute(args, ctx) {
-    const tools = hostAccessTools({
-      broker: ctx.deps.broker,
-      botId: ctx.deps.botId,
-      actorId: ctx.deps.actorId ?? ctx.scope.actorId,
-      auditStore: ctx.deps.auditStore,
-      initiator: ctx.deps.initiator,
-    });
-    const targetName = TOOL_NAME_BY_OP[args.operation];
-    const tool = tools.find((t) => t.name === targetName);
-    if (!tool) {
-      return {
-        content: `${REFUSAL_MARKER} Host folder operation "${args.operation}" is unavailable while the desktop is offline or no folder is granted.`,
+  async execute(args, ctx: ToolContext<HostAccessToolDeps>) {
+    const actorId = ctx.scope.actorId;
+    const { broker, botId, onDispatch } = ctx.deps;
+    const status = broker.statusFor(actorId);
+    const grants = status.grants.filter((g) => g.botId === botId && !g.revoked);
+    if (args.operation === "list_folders") {
+      const payload = {
+        connected: status.connected,
+        folders: grants.map((g) => ({
+          grantId: g.id,
+          displayName: g.displayName,
+        })),
       };
+      return { content: JSON.stringify(payload), details: payload };
     }
-    const { operation: _, ...payload } = args;
-    const content = await tool.execute(payload, { signal: ctx.signal });
-    return { content };
+    if (!args.grantId) {
+      throw new Error("grantId is required for host operations.");
+    }
+    const hooks = {
+      onDispatch: () =>
+        onDispatch?.(args.operation, args.grantId) ?? Promise.resolve(),
+    };
+    const req =
+      args.operation === "list_files"
+        ? {
+            kind: "list_files" as const,
+            botId,
+            actorId,
+            grantId: args.grantId,
+            relativePath: args.path ?? ".",
+          }
+        : args.operation === "read_file"
+          ? {
+              kind: "read_file" as const,
+              botId,
+              actorId,
+              grantId: args.grantId,
+              relativePath: args.path ?? "",
+            }
+          : args.operation === "write_file"
+            ? {
+                kind: "write_file" as const,
+                botId,
+                actorId,
+                grantId: args.grantId,
+                relativePath: args.path ?? "",
+                content: args.content ?? "",
+              }
+            : {
+                kind: "run_command" as const,
+                botId,
+                actorId,
+                grantId: args.grantId,
+                relativePath: args.path,
+                command: args.command ?? "",
+                writable: args.writable === true,
+              };
+    const result = await broker.callHost(req, hooks);
+    const content =
+      typeof result === "string" ? result : JSON.stringify(result ?? {});
+    return { content, details: result };
   },
 });

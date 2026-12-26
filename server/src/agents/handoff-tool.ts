@@ -1,5 +1,6 @@
 import { HANDED_OVER } from "@openbot/shared/handoff-markers";
 import type { GrantedTool } from "@openbot/toolkit/granted-tool";
+import { brandOrgScope } from "@openbot/toolkit/tool";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -16,6 +17,7 @@ import type {
   PrivateShareInput,
   ShareAudience,
 } from "../proactive/private-share";
+import messageBotTool from "../tools/bots/message_bot.tool";
 import type { RunAssertion } from "./callback-token";
 import {
   ESCALATE_TOOL,
@@ -61,11 +63,10 @@ const parameters = z.object({
 
 function offeredParameters(reachable: readonly { id: string; name: string }[]) {
   const counts = new Map<string, number>();
-  for (const b of reachable)
-    counts.set(
-      b.name.toLowerCase(),
-      (counts.get(b.name.toLowerCase()) ?? 0) + 1,
-    );
+  for (const bot of reachable) {
+    const k = bot.name.toLowerCase();
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
   const choices = reachable.map((b) =>
     (counts.get(b.name.toLowerCase()) ?? 0) > 1 ? b.id : b.name,
   );
@@ -139,13 +140,9 @@ export const handoffTool = (options: {
     approvalGate,
     privateShare,
   } = options;
-  if (
-    maxDepth <= 0 ||
-    maxPerRun <= 0 ||
-    !hasSomebodyToAsk ||
-    (from.depth ?? 0) >= maxDepth
-  )
-    return null;
+  if (maxDepth <= 0 || maxPerRun <= 0 || !hasSomebodyToAsk) return null;
+  if ((from.depth ?? 0) >= maxDepth) return null;
+
   return {
     name: HANDOFF_TOOL,
     ref: `bot/${HANDOFF_TOOL}`,
@@ -160,65 +157,55 @@ export const handoffTool = (options: {
       const parsed = parameters.safeParse(args);
       if (!parsed.success)
         return "That handoff was not sent: name the Bot and say what you are asking it to do.";
-      const self = await desk.addressesSelf?.(from, parsed.data.bot);
-      if (self) return self;
-      if (approvalGate) {
-        try {
-          const approval = await approvalGate({
-            actorId: from.actorId,
-            botId: from.botId,
-            toolRef: `bot/${HANDOFF_TOOL}`,
-            effect: "delegate",
-            scope: parsed.data.bot,
-            args: parsed.data,
-            target: { bot: parsed.data.bot },
-            continuation: currentApprovalContext(),
-          });
-          if (approval && "replay" in approval) {
-            return typeof approval.replay === "string"
-              ? approval.replay
-              : JSON.stringify(approval.replay);
-          }
-        } catch (error) {
-          if (error instanceof ApprovalRefusedError)
-            return `That handoff was not sent: ${error.message}`;
-          throw error;
-        }
-      }
-      const audience = await privateShare?.audienceFor(from, parsed.data.bot);
-      if (privateShare && audience) {
-        const held = await sharePermission(privateShare, {
+      const result = await messageBotTool.execute(parsed.data, {
+        scope: brandOrgScope({
+          orgId: "default",
+          actorId: from.actorId || "system",
+          role: "user",
+        }),
+        signal: new AbortController().signal,
+        safeFetch: fetch,
+        deps: {
+          desk,
           from,
-          audience,
-          origin: { kind: "private_conversation" },
-          content: [
-            parsed.data.task,
-            parsed.data.constraints,
-            parsed.data.expecting,
-          ],
-          refused: "That handoff was not sent",
-        });
-        if (held) return held;
-      }
-      const outcome = await desk.send({
-        from,
-        target: parsed.data.bot,
-        envelope: {
-          task: parsed.data.task,
-          ...(parsed.data.constraints
-            ? { constraints: parsed.data.constraints }
-            : {}),
-          ...(parsed.data.expecting
-            ? { expecting: parsed.data.expecting }
-            : {}),
+          beforeSend: async (data) => {
+            if (approvalGate) {
+              try {
+                const approval = await approvalGate({
+                  actorId: from.actorId,
+                  botId: from.botId,
+                  toolRef: `bot/${HANDOFF_TOOL}`,
+                  effect: "delegate",
+                  scope: data.bot,
+                  args: data,
+                  target: { bot: data.bot },
+                  continuation: currentApprovalContext(),
+                });
+                if (approval && "replay" in approval)
+                  return typeof approval.replay === "string"
+                    ? approval.replay
+                    : JSON.stringify(approval.replay);
+              } catch (error) {
+                if (error instanceof ApprovalRefusedError)
+                  return `That handoff was not sent: ${error.message}`;
+                throw error;
+              }
+            }
+            const audience = await privateShare?.audienceFor(from, data.bot);
+            if (privateShare && audience) {
+              return sharePermission(privateShare, {
+                from,
+                audience,
+                origin: { kind: "private_conversation" },
+                content: [data.task, data.constraints, data.expecting],
+                refused: "That handoff was not sent",
+              });
+            }
+            return undefined;
+          },
         },
-        ...(parsed.data.attachments?.length
-          ? { attachments: parsed.data.attachments }
-          : {}),
       });
-      return outcome.ok
-        ? `${HANDED_OVER}${outcome.toName}. It has not replied yet: its answer arrives later as a separate message in this conversation. End your turn now with one sentence telling the person you asked it and what for, and do not answer on its behalf. Anything you say is its answer before then would be made up, even if you know the answer yourself.`
-        : outcome.refusal;
+      return result.content;
     },
   };
 };
@@ -226,9 +213,11 @@ export const handoffTool = (options: {
 export type CoordinationRunAuthority = {
   canUseBot: (run: RunAssertion) => Promise<boolean>;
   sourceThread: (run: RunAssertion) => Promise<{ botId: string } | null>;
-  delegationFor: (
-    claim: NonNullable<RunAssertion["handoff"]>,
-  ) => Promise<{ work: HandoffWork; owner: string; active: boolean } | null>;
+  delegationFor: (claim: NonNullable<RunAssertion["handoff"]>) => Promise<{
+    work: HandoffWork;
+    owner: string;
+    active: boolean;
+  } | null>;
 };
 
 const baseRootInitiator = z.discriminatedUnion("kind", [
@@ -307,14 +296,14 @@ export async function authoriseCoordinationRun(
   if (!run.handoff) return (run.depth ?? 0) === 0 && source.botId === run.botId;
   const claim = await authority.delegationFor(run.handoff);
   if (!claim?.active || claim.owner !== run.handoff.owner) return false;
-  const work = claim.work;
-  const wi = work.initiator ?? PERSON_INITIATOR;
+  const w = claim.work;
+  const wi = w.initiator ?? PERSON_INITIATOR;
   const ri = run.initiator ?? PERSON_INITIATOR;
   return (
-    work.toBotId === run.botId &&
-    work.actorId === run.actorId &&
-    work.threadId === run.threadId &&
-    work.depth === (run.depth ?? 0) &&
+    w.toBotId === run.botId &&
+    w.actorId === run.actorId &&
+    w.threadId === run.threadId &&
+    w.depth === (run.depth ?? 0) &&
     wi.kind === ri.kind &&
     ("id" in wi ? wi.id : undefined) === ("id" in ri ? ri.id : undefined)
   );
@@ -340,8 +329,8 @@ export const createCoordinationTools = (options: {
       auditStore: options.auditStore,
     });
     const gate = options.privateShare;
-    if (!gate?.questionAudience) return tool;
-    const questionAudience = gate.questionAudience;
+    const questionAudience = gate?.questionAudience;
+    if (!gate || !questionAudience) return tool;
     return {
       ...tool,
       execute: async (args: unknown) => {
@@ -364,6 +353,12 @@ export const createCoordinationTools = (options: {
       },
     };
   };
+
+  const gates = {
+    ...(options.approvalGate ? { approvalGate: options.approvalGate } : {}),
+    ...(options.privateShare ? { privateShare: options.privateShare } : {}),
+  };
+
   return {
     async toolsForRun(from: RunAssertion): Promise<GrantedTool[]> {
       if (!(await options.authoriseRun(from))) return [];
@@ -383,12 +378,7 @@ export const createCoordinationTools = (options: {
             hasSomebodyToAsk,
             ...(reachable?.length ? { reachable } : {}),
             ...options.caps,
-            ...(options.approvalGate
-              ? { approvalGate: options.approvalGate }
-              : {}),
-            ...(options.privateShare
-              ? { privateShare: options.privateShare }
-              : {}),
+            ...gates,
           })
         : null;
       return passing ? [passing, asking(from)] : [asking(from)];
@@ -425,12 +415,7 @@ export const createCoordinationTools = (options: {
               hasSomebodyToAsk: true,
               maxDepth: Number.POSITIVE_INFINITY,
               maxPerRun: Number.POSITIVE_INFINITY,
-              ...(options.approvalGate
-                ? { approvalGate: options.approvalGate }
-                : {}),
-              ...(options.privateShare
-                ? { privateShare: options.privateShare }
-                : {}),
+              ...gates,
             })
           : asking(input.run);
       if (!tool)

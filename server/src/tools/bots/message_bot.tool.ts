@@ -1,57 +1,38 @@
-import { defineTool, z } from "@openbot/toolkit/tool";
+import { HANDED_OVER } from "@openbot/shared/handoff-markers";
+import {
+  defineTool,
+  type ToolContext,
+  type ToolResult,
+  z,
+} from "@openbot/toolkit/tool";
 import type { RunAssertion } from "../../agents/callback-token";
-import type { HandoffDesk } from "../../agents/handoff";
-import { handoffTool, type PrivateShareGate } from "../../agents/handoff-tool";
-import type { ApprovalGate } from "../../approvals/types";
+import type { HandoffDesk, HandoffOutcome } from "../../agents/handoff";
+
+export const messageBotInputSchema = z
+  .object({
+    bot: z.string().describe("Name or ID of the target Bot in the roster."),
+    task: z.string().describe("What you are asking that Bot to do."),
+    constraints: z.string().optional().describe("Bounds, rules, or systems."),
+    expecting: z.string().optional().describe("Expected shape of the answer."),
+    attachments: z.array(z.string()).max(5).optional(),
+  })
+  .strict();
 
 export type MessageBotDeps = {
   readonly desk: HandoffDesk;
   readonly from: RunAssertion;
-  readonly hasSomebodyToAsk: boolean;
-  readonly maxDepth: number;
-  readonly maxPerRun: number;
-  readonly reachable?: readonly { id: string; name: string }[];
-  readonly approvalGate?: ApprovalGate;
-  readonly privateShare?: PrivateShareGate;
+  readonly beforeSend?: (
+    args: z.infer<typeof messageBotInputSchema>,
+  ) => Promise<string | undefined>;
 };
 
-export const messageBotInputSchema = z
-  .object({
-    bot: z
-      .string()
-      .trim()
-      .min(1)
-      .describe(
-        "The name of the Bot to hand this to, as it appears in the roster",
-      ),
-    task: z
-      .string()
-      .trim()
-      .min(1)
-      .describe("What you are asking that Bot to do, in a sentence or two"),
-    constraints: z
-      .string()
-      .optional()
-      .describe(
-        "Anything that bounds the work: a date range, a system to look in, a rule it must not break",
-      ),
-    expecting: z
-      .string()
-      .optional()
-      .describe(
-        "What a good answer looks like coming back: a list, a number, a recommendation with reasons",
-      ),
-    attachments: z
-      .array(z.string())
-      .max(5)
-      .optional()
-      .describe(
-        "Optional attachment IDs (from /api/attachments/<id>) in this conversation to share with the target Bot.",
-      ),
-  })
-  .strict();
+type MessageBotDetails = HandoffOutcome | { ok: false; refusal: string };
 
-export default defineTool<typeof messageBotInputSchema, MessageBotDeps>({
+export default defineTool<
+  typeof messageBotInputSchema,
+  MessageBotDeps,
+  MessageBotDetails
+>({
   name: "message_bot",
   label: "Ask another Bot",
   toolset: "bots",
@@ -66,15 +47,27 @@ export default defineTool<typeof messageBotInputSchema, MessageBotDeps>({
   access: "write",
   actionKind: "sending",
   input: messageBotInputSchema,
-  async execute(args, ctx) {
-    const tool = handoffTool(ctx.deps);
-    if (!tool) {
-      return {
-        content:
-          "That handoff was not sent: no other Bot can be reached from this run.",
-      };
-    }
-    const content = await tool.execute(args, { signal: ctx.signal });
-    return { content };
+  async execute(
+    args,
+    ctx: ToolContext<MessageBotDeps>,
+  ): Promise<ToolResult<MessageBotDetails>> {
+    const self = await ctx.deps.desk.addressesSelf?.(ctx.deps.from, args.bot);
+    if (self) return { content: self, details: { ok: false, refusal: self } };
+    const held = await ctx.deps.beforeSend?.(args);
+    if (held) return { content: held, details: { ok: false, refusal: held } };
+    const outcome = await ctx.deps.desk.send({
+      from: ctx.deps.from,
+      target: args.bot,
+      envelope: {
+        task: args.task,
+        ...(args.constraints ? { constraints: args.constraints } : {}),
+        ...(args.expecting ? { expecting: args.expecting } : {}),
+      },
+      ...(args.attachments?.length ? { attachments: args.attachments } : {}),
+    });
+    const content = outcome.ok
+      ? `${HANDED_OVER}${outcome.toName}. It has not replied yet: its answer arrives later as a separate message in this conversation. End your turn now with one sentence telling the person you asked it and what for, and do not answer on its behalf. Anything you say is its answer before then would be made up, even if you know the answer yourself.`
+      : outcome.refusal;
+    return { content, details: outcome };
   },
 });

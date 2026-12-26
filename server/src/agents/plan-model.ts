@@ -99,6 +99,7 @@ export class PlanModel {
       if (ev.type === "TEXT_MESSAGE_CONTENT") text += String(ev.delta ?? "");
       else if (ev.type === "RUN_ERROR") {
         const err = new Error(String(ev.message ?? "Plan run error."));
+        if (typeof ev.code === "string") Object.assign(err, { code: ev.code });
         if (ev.code === "OPENBOT_MODEL_AUTH_REQUIRED") {
           err.name = "OpenBotModelAuthenticationError";
           const code = "provider_authentication_failed" as const;

@@ -60,7 +60,7 @@ export function toTypeBoxSchema(p: unknown): Pi.TSchema {
   if (!("_zod" in p) && typeof zFn !== "function")
     return Pi.Type.Unsafe(p as R);
   try {
-    return Pi.Type.Unsafe(z.toJSONSchema(p as z.ZodType) as R);
+    return Pi.Type.Unsafe(z.toJSONSchema(p as z.ZodType, { io: "input" }) as R);
   } catch {
     return Pi.Type.Object({});
   }

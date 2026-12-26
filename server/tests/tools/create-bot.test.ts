@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { validateToolArguments } from "@mariozechner/pi-ai";
 import {
   BOT_AVATAR_COLORS,
   BOT_AVATAR_EYEWEAR,
@@ -16,10 +17,15 @@ import {
 import type { AgentActor } from "../../src/agents/profile-types";
 import type { Database } from "../../src/db/client";
 import { agentProfiles, agents } from "../../src/db/schema";
-import { compileToPiTool } from "../../src/runtime/tool-adapter";
+import {
+  compileToPiTool,
+  toTypeBoxSchema,
+} from "../../src/runtime/tool-adapter";
 import createBotTool, {
   createBotInputSchema,
 } from "../../src/tools/bots/create_bot.tool";
+import delegateSubagentTool from "../../src/tools/core/delegate_subagent.tool";
+import startBotGoalTool from "../../src/tools/core/start_bot_goal.tool";
 import { REGISTERED_TOOLS } from "../../src/tools/registry.generated";
 
 type StoredAgentRow = {
@@ -258,6 +264,45 @@ describe("create_bot declarative manifest & AgentProfileStore avatar generation"
     if (ok.success) {
       expect(ok.data.visibility).toBe("private");
     }
+  });
+
+  test("toTypeBoxSchema uses io: 'input' so Pi AJV accepts omitted defaulted fields on create_bot, delegate_subagent, and start_bot_goal", async () => {
+    const { db } = createInMemoryProfileDb();
+    const store = createAgentProfileStore(db);
+    const piTool = compileToPiTool(createBotTool, {
+      scope: SCOPE,
+      deps: { profileStore: store },
+      safeFetch: fetch,
+    });
+    const createSchema = toTypeBoxSchema(createBotTool.input) as {
+      required?: string[];
+    };
+    expect(createSchema.required ?? []).not.toContain("visibility");
+    expect(
+      (toTypeBoxSchema(delegateSubagentTool.input) as { required?: string[] })
+        .required ?? [],
+    ).not.toContain("mode");
+    expect(
+      (toTypeBoxSchema(startBotGoalTool.input) as { required?: string[] })
+        .required ?? [],
+    ).not.toContain("maxTurns");
+
+    const validated = validateToolArguments(piTool, {
+      type: "toolCall",
+      id: "tc-ajv-1",
+      name: "create_bot",
+      arguments: {
+        name: "AJV Verified Bot",
+        roleDescription: "Verify Pi AJV input schema defaults",
+      },
+    });
+    const out = await piTool.execute(
+      "tc-ajv-1",
+      validated,
+      new AbortController().signal,
+    );
+    expect(out.content[0]?.type).toBe("text");
+    expect((out.details as { kind?: string }).kind).toBe("bot_created");
   });
 
   test("compileToPiTool rejects unknown keys at runtime before execute runs", async () => {
