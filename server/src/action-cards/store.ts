@@ -172,8 +172,15 @@ function reopenedStateFor(card: Pick<ActionCard, "kind" | "sourceKind">): {
   if (card.kind === "error" || card.sourceKind === "failed_run") {
     return { status: "failed", stopReason: "failed" };
   }
+  if (card.kind === "browser_control") {
+    return { status: "needs_you", stopReason: "blocked" };
+  }
   if (card.sourceKind === "background_agent") {
-    if (card.kind === "artifact" || card.kind === "briefing") {
+    if (
+      card.kind === "artifact" ||
+      card.kind === "briefing" ||
+      card.kind === "media"
+    ) {
       return { status: "ready", stopReason: "review" };
     }
     return { status: "needs_you", stopReason: "decision" };
@@ -281,6 +288,21 @@ function assertKindPreviewInvariant(
       'preview: Approval cards require preview.type === "draft" or "command".',
     );
   }
+  if (kind === "merge" && preview?.type !== "diff") {
+    throw new ActionCardValidationError(
+      'preview: Merge cards require preview.type === "diff".',
+    );
+  }
+  if (kind === "media" && preview?.type !== "media") {
+    throw new ActionCardValidationError(
+      'preview: Media cards require preview.type === "media" with 1–4 items.',
+    );
+  }
+  if (kind === "browser_control" && preview?.type !== "browser_control") {
+    throw new ActionCardValidationError(
+      'preview: Browser control cards require preview.type === "browser_control".',
+    );
+  }
 }
 
 function assertValidChoiceSelection(
@@ -344,6 +366,18 @@ function sanitizePreview(
         ? { target: redactSecrets(preview.target) }
         : {}),
       impact: redactSecrets(preview.impact),
+    };
+  }
+  if (preview.type === "diff" && preview.patchPreview !== undefined) {
+    return {
+      ...preview,
+      patchPreview: redactSecrets(preview.patchPreview).slice(0, 4000),
+    };
+  }
+  if (preview.type === "browser_control") {
+    return {
+      ...preview,
+      reason: redactSecrets(preview.reason).slice(0, 300),
     };
   }
   return preview;

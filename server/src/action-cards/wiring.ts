@@ -70,6 +70,14 @@ export type ActionCardWiringDeps = {
   approvals: ApprovalBridge;
   /** Optional bridge syncing Background Agent permissions, loop resets, and live steers. */
   backgroundAgents?: BackgroundAgentActionCardBridge;
+  /** Optional hook cancelling a live browser control help request when its card is dismissed. */
+  computerControl?: {
+    cancelHelpRequest: (input: {
+      ownerUserId: string;
+      botId: string;
+      requestId: string;
+    }) => Promise<void>;
+  };
   /** Resolve the threadId to steer on for an owner + card. */
   resolveSteerThread: (
     ownerUserId: string,
@@ -91,6 +99,12 @@ export type ActionCardWiringDeps = {
       | {
           type: "action-card-answer-forward-failed";
           cardId: string;
+          error: string;
+        }
+      | {
+          type: "action-card-computer-control-cancel-failed";
+          cardId: string;
+          requestId: string;
           error: string;
         },
   ) => void;
@@ -176,6 +190,50 @@ function buildApprovalDecisionNote(card: ActionCard): string {
 
 function buildRejectionDecisionNote(card: ActionCard): string {
   return `Human rejected/dismissed Action Card ${card.ref} (cardId: ${card.id}, headline: "${card.headline}"). Do not perform the proposed action or re-propose the same card unless asked.`;
+}
+
+function buildMergeApprovedNote(card: ActionCard): string {
+  const lines = [
+    `Human approved merging Action Card ${card.ref} (cardId: ${card.id}, headline: "${card.headline}", action: "${card.ctaLabel}").`,
+  ];
+  if (card.preview?.type === "diff") {
+    const branchPart = card.preview.baseBranch
+      ? `${card.preview.branch} -> ${card.preview.baseBranch}`
+      : card.preview.branch;
+    const prPart = card.preview.prUrl
+      ? ` (PR${card.preview.prNumber ? ` #${card.preview.prNumber}` : ""}: ${card.preview.prUrl})`
+      : card.preview.prNumber
+        ? ` (PR #${card.preview.prNumber})`
+        : "";
+    lines.push(
+      `Approved branch: ${branchPart}${prPart} (${card.preview.filesChanged} file(s), +${card.preview.insertions}/-${card.preview.deletions}).`,
+    );
+  }
+  lines.push(
+    "Proceed with merging these changes and call `update_action_card` if further updates are needed.",
+  );
+  return lines.join("\n");
+}
+
+function buildMergeRejectedNote(card: ActionCard): string {
+  const branchInfo =
+    card.preview?.type === "diff"
+      ? ` for branch "${card.preview.branch}"${card.preview.prUrl ? ` (${card.preview.prUrl})` : ""}`
+      : "";
+  return `Human rejected/requested changes on merge Action Card ${card.ref} (cardId: ${card.id}, headline: "${card.headline}")${branchInfo}. Do not merge yet; wait for feedback or address requested changes before re-proposing.`;
+}
+
+function buildMediaApprovedNote(card: ActionCard): string {
+  const count = card.preview?.type === "media" ? card.preview.items.length : 0;
+  const mediaLine =
+    count > 0
+      ? `Approved ${count} media item${count === 1 ? "" : "s"}.`
+      : "Approved media deliverable.";
+  return [
+    `Human approved Action Card ${card.ref} (cardId: ${card.id}, headline: "${card.headline}", action: "${card.ctaLabel}").`,
+    mediaLine,
+    "Proceed with the approved media and call `update_action_card` if further updates are needed.",
+  ].join("\n");
 }
 
 export function createActionCardWiring(deps: ActionCardWiringDeps) {
@@ -371,6 +429,44 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
     }
 
     if (card.sourceKind !== "approval") {
+      if (
+        card.sourceKind === "trigger" &&
+        card.sourceRef?.startsWith("computer-control:")
+      ) {
+        if (resolution.outcome === "rejected" && deps.computerControl) {
+          const requestId =
+            card.sourceRef.slice("computer-control:".length).trim() ||
+            (card.preview?.type === "browser_control"
+              ? card.preview.requestId
+              : undefined);
+          const resolvedCard = await deps.store.resolveCard(
+            ownerUserId,
+            card.id,
+            resolution,
+          );
+          if (requestId) {
+            try {
+              await deps.computerControl.cancelHelpRequest({
+                ownerUserId,
+                botId: card.botId,
+                requestId,
+              });
+            } catch (error) {
+              logError({
+                type: "action-card-computer-control-cancel-failed",
+                cardId: card.id,
+                requestId,
+                error: sanitizeRunError(
+                  error instanceof Error ? error.message : String(error),
+                ),
+              });
+            }
+          }
+          return { card: resolvedCard };
+        }
+        return;
+      }
+
       const isProactiveBgCard =
         card.sourceKind === "background_agent" &&
         Boolean(card.sourceRef?.startsWith("bg-proactive:"));
@@ -423,11 +519,38 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
           });
           return { card: resolvedCard };
         }
+        if (archetype === "merge") {
+          const resolvedCard = await deps.store.resolveCard(
+            ownerUserId,
+            card.id,
+            resolution,
+          );
+          const decisionNote = buildMergeApprovedNote(card);
+          wakeBotWithNote(ownerUserId, card, decisionNote, {
+            reopenOnFailure: true,
+          });
+          return { card: resolvedCard };
+        }
+        if (archetype === "media") {
+          if (card.status !== "needs_you") {
+            return;
+          }
+          const resolvedCard = await deps.store.resolveCard(
+            ownerUserId,
+            card.id,
+            resolution,
+          );
+          const decisionNote = buildMediaApprovedNote(card);
+          wakeBotWithNote(ownerUserId, card, decisionNote, {
+            reopenOnFailure: true,
+          });
+          return { card: resolvedCard };
+        }
         return;
       }
 
       if (resolution.outcome === "rejected") {
-        if (archetype === "briefing") {
+        if (archetype === "briefing" || archetype === "media") {
           return;
         }
         const resolvedCard = await deps.store.resolveCard(
@@ -435,7 +558,10 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
           card.id,
           resolution,
         );
-        const rejectionNote = buildRejectionDecisionNote(card);
+        const rejectionNote =
+          archetype === "merge"
+            ? buildMergeRejectedNote(card)
+            : buildRejectionDecisionNote(card);
         wakeBotWithNote(ownerUserId, card, rejectionNote, {
           reopenOnFailure: false,
         });

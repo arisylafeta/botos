@@ -146,6 +146,36 @@ export type ActionActor = {
   initiator?: AuditInitiator;
 };
 
+export type ComputerControlHelpRequestedEvent = {
+  ownerUserId: string;
+  botId: string;
+  channelId: string | null;
+  requestId: string;
+  mode: "takeover" | "sign_in";
+  reason: string;
+  source: RequestHelpSource;
+  url?: string;
+  site?: string;
+};
+
+export type ComputerControlSecretRequestedEvent = {
+  ownerUserId: string;
+  botId: string;
+  channelId: string | null;
+  requestId: string;
+  fieldLabel: string;
+  reason: string;
+  url?: string;
+  site?: string;
+};
+
+export type ComputerControlSettledEvent = {
+  ownerUserId: string;
+  botId: string;
+  requestId: string;
+  outcome: "approved" | "rejected";
+};
+
 export type ComputerGatewayOptions = {
   approvalGate?: ApprovalGate;
   provider: ComputerProvider;
@@ -193,6 +223,18 @@ export type ComputerGatewayOptions = {
    * is a computer of its own named by a hash, so without this the admin screen cannot say whose it is.
    */
   browserOwners?: (computerIds: string[]) => Promise<Map<string, string>>;
+  /** Non-blocking lifecycle callback invoked when a Bot requests browser takeover / sign-in help. */
+  onHelpRequested?: (
+    event: ComputerControlHelpRequestedEvent,
+  ) => void | Promise<void>;
+  /** Non-blocking lifecycle callback invoked when a Bot requests a human-entered secret. */
+  onSecretRequested?: (
+    event: ComputerControlSecretRequestedEvent,
+  ) => void | Promise<void>;
+  /** Non-blocking lifecycle callback invoked when a browser control request is released or cancelled. */
+  onControlSettled?: (
+    event: ComputerControlSettledEvent,
+  ) => void | Promise<void>;
 };
 
 /** One computer, or one seat on the shared computer, as the admin screen lists it. */
@@ -404,6 +446,21 @@ export function createComputerGateway(
   const seats: ComputerSeatResolver = options.seats ?? {
     seatFor: async (botId, personId) => personSeat(personId, botId),
   };
+
+  function fireLifecycle<T>(
+    callback: ((event: T) => void | Promise<void>) | undefined,
+    event: T,
+  ): void {
+    if (!callback) return;
+    try {
+      const result = callback(event);
+      if (result && typeof (result as Promise<unknown>).catch === "function") {
+        void (result as Promise<unknown>).catch(() => {});
+      }
+    } catch {
+      // Non-blocking: lifecycle emitters must never fail the underlying browser control call.
+    }
+  }
 
   /**
    * What names a seat to the computer.
@@ -1061,6 +1118,34 @@ export function createComputerGateway(
         actor,
         reason,
       });
+      if (options.onHelpRequested && !isPersonBrowserId(seat.botId)) {
+        const requestId = state.request?.id ?? toolCallId;
+        if (requestId) {
+          const storedUrl = state.request?.url
+            ? undefined
+            : (await snapshots.load(seatText(seat)).catch(() => undefined))
+                ?.url;
+          const url = state.request?.url ?? storedUrl;
+          const site = url ? hostOf(url) || undefined : undefined;
+          const resolvedReason = state.request?.reason ?? reason;
+          const mode: "takeover" | "sign_in" = /^sign\s*in\b/i.test(
+            resolvedReason,
+          )
+            ? "sign_in"
+            : "takeover";
+          fireLifecycle(options.onHelpRequested, {
+            ownerUserId: actor.userId ?? actor.id,
+            botId: seat.botId,
+            channelId: currentApprovalContext()?.threadId ?? null,
+            requestId,
+            mode,
+            reason: resolvedReason,
+            source,
+            ...(url ? { url } : {}),
+            ...(site ? { site } : {}),
+          });
+        }
+      }
       return state;
     },
 
@@ -1097,6 +1182,14 @@ export function createComputerGateway(
         seat,
         actor,
       });
+      if (options.onControlSettled && !isPersonBrowserId(seat.botId)) {
+        fireLifecycle(options.onControlSettled, {
+          ownerUserId: actor.userId ?? actor.id,
+          botId: seat.botId,
+          requestId,
+          outcome: "approved",
+        });
+      }
       return state;
     },
 
@@ -1112,6 +1205,14 @@ export function createComputerGateway(
         seat,
         actor,
       });
+      if (options.onControlSettled && !isPersonBrowserId(seat.botId)) {
+        fireLifecycle(options.onControlSettled, {
+          ownerUserId: actor.userId ?? actor.id,
+          botId: seat.botId,
+          requestId,
+          outcome: "rejected",
+        });
+      }
       return state;
     },
 
@@ -1331,6 +1432,28 @@ export function createComputerGateway(
         actor,
         reason: `${input.label} (into ${input.ref})`,
       });
+      if (options.onSecretRequested && !isPersonBrowserId(seat.botId)) {
+        const requestId =
+          state.secretId ??
+          state.request?.id ??
+          `secret:${seat.botId}:${input.snapshotId}:${input.ref}`;
+        const storedUrl = state.request?.url
+          ? undefined
+          : (await snapshots.load(seatText(seat)).catch(() => undefined))?.url;
+        const url = state.request?.url ?? storedUrl;
+        const site = url ? hostOf(url) || undefined : undefined;
+        const fieldLabel = state.secretWanted ?? input.label;
+        fireLifecycle(options.onSecretRequested, {
+          ownerUserId: actor.userId ?? actor.id,
+          botId: seat.botId,
+          channelId: currentApprovalContext()?.threadId ?? null,
+          requestId,
+          fieldLabel,
+          reason: `Enter ${fieldLabel} directly into the page.`,
+          ...(url ? { url } : {}),
+          ...(site ? { site } : {}),
+        });
+      }
       return state;
     },
 

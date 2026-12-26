@@ -342,6 +342,12 @@ export const ALLOWED: Allowed[] = [
       why: "validates that a relative artifact document URL stays under /api/ without path traversal; it calls nothing",
     }),
   ),
+  {
+    file: "shared/action-card.ts",
+    what: "/api/",
+    rule: "transport",
+    why: "validates that a relative Action Card media or screenshot URL stays under /api/ without path traversal; it calls nothing",
+  },
   // Clients already released.
   {
     file: "shared/recorder-api.ts",

@@ -708,6 +708,13 @@
       "when": 1798145000000,
       "tag": "0100_action_card_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1798150000000,
+      "tag": "0101_action_card_extended_kinds",
+      "breakpoints": true
     }
   ]
 }

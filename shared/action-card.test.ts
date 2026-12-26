@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ACTION_CARD_ARCHETYPES,
+  ACTION_CARD_ICONS,
+  ACTION_CARD_KINDS,
   ACTION_CARD_LIMITS,
   ACTION_CARD_READ_LIMITS,
+  ActionCardPreviewBrowserControlSchema,
+  ActionCardPreviewDiffSchema,
+  ActionCardPreviewMediaSchema,
   ActionCardPreviewSchema,
   ActionCardSchema,
   ActionCardStageSchema,
@@ -10,6 +16,9 @@ import {
   ListActionCardsInputSchema,
   ProposeActionCardInputSchema,
   ResolveActionCardInputSchema,
+  resolveCardArchetype,
+  SafeHttpUrlSchema,
+  SafeMediaUrlSchema,
   SteerActionCardInputSchema,
   UpdateActionCardInputSchema,
 } from "./action-card";
@@ -430,5 +439,267 @@ describe("shared/action-card Zod schemas", () => {
     expect(
       DeleteActionCardInputSchema.safeParse({ cardId: "   " }).success,
     ).toBe(false);
+  });
+
+  test("SafeHttpUrlSchema accepts http/https without credentials and rejects unsafe schemes", () => {
+    for (const good of [
+      "https://github.com/org/repo/pull/42",
+      "http://localhost:3000/dashboard?tab=1",
+      "https://app.example.com/login#step2",
+    ]) {
+      expect(SafeHttpUrlSchema.safeParse(good).success).toBe(true);
+    }
+
+    for (const bad of [
+      "",
+      "   ",
+      "javascript:alert(1)",
+      "JAVASCRIPT:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "file:///etc/passwd",
+      "ftp://example.com/file",
+      "blob:https://example.com/abc",
+      "//example.com/path",
+      "/api/artifacts/1",
+      "https://user:pass@example.com/repo",
+      "https://user@example.com/repo",
+      "https://example.com/a\nb",
+      "not a url",
+    ]) {
+      expect(SafeHttpUrlSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+
+  test("SafeMediaUrlSchema accepts relative /api/ paths and https:// URLs only, rejecting traversal and unsafe schemes", () => {
+    for (const good of [
+      "/api/artifacts/art_123/raw",
+      "/api/attachments/att_1?download=1",
+      "https://cdn.example.com/renders/hero.png",
+      "https://media.example.com/video.mp4?token=abc",
+    ]) {
+      expect(SafeMediaUrlSchema.safeParse(good).success).toBe(true);
+    }
+
+    for (const bad of [
+      "",
+      "   ",
+      "/api/",
+      "//evil.com/api/x.png",
+      "/other/image.png",
+      "/api/../etc/passwd",
+      "/api/artifacts/../../secret",
+      "/api/%2e%2e/secret",
+      "/api/foo%2f..%2fbar",
+      "/api/foo\\bar.png",
+      "/api/foo\nbar.png",
+      "http://cdn.example.com/img.png",
+      "javascript:alert(1)",
+      "data:image/png;base64,iVBORw0KGgo=",
+      "blob:https://example.com/123",
+      "file:///tmp/a.png",
+      "https://user:pass@cdn.example.com/img.png",
+      "https://cdn.example.com/a\r\nb.png",
+    ]) {
+      expect(SafeMediaUrlSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+
+  test("validates diff, media, and browser_control previews, new icons, resolveCardArchetype, and kind/preview invariants", () => {
+    expect(ACTION_CARD_ARCHETYPES).toContain("merge");
+    expect(ACTION_CARD_ARCHETYPES).toContain("media");
+    expect(ACTION_CARD_ARCHETYPES).toContain("browser_control");
+    expect(ACTION_CARD_KINDS).toContain("merge");
+    expect(ACTION_CARD_KINDS).toContain("media");
+    expect(ACTION_CARD_KINDS).toContain("browser_control");
+    expect(ACTION_CARD_ICONS).toContain("browser");
+    expect(ACTION_CARD_ICONS).toContain("media");
+
+    const diffPreview = ActionCardPreviewDiffSchema.parse({
+      type: "diff",
+      branch: "feat/new-card-types",
+      baseBranch: "main",
+      prUrl: "https://github.com/org/repo/pull/108",
+      prNumber: 108,
+      commitCount: 3,
+      filesChanged: 4,
+      insertions: 120,
+      deletions: 14,
+      files: [
+        {
+          path: "shared/action-card.ts",
+          status: "modified",
+          additions: 90,
+          deletions: 10,
+        },
+        {
+          path: "server/drizzle/0101_action_card_extended_kinds.sql",
+          status: "added",
+          additions: 3,
+          deletions: 0,
+        },
+      ],
+      patchPreview:
+        "diff --git a/shared/action-card.ts b/shared/action-card.ts",
+    });
+    expect(diffPreview.files).toHaveLength(2);
+    expect(ActionCardPreviewSchema.safeParse(diffPreview).success).toBe(true);
+
+    // Diff defaults `files` to [] and enforces max 12 files and safe prUrl
+    const minimalDiff = ActionCardPreviewDiffSchema.parse({
+      type: "diff",
+      branch: "fix/auth",
+      filesChanged: 1,
+      insertions: 2,
+      deletions: 1,
+    });
+    expect(minimalDiff.files).toEqual([]);
+    expect(
+      ActionCardPreviewDiffSchema.safeParse({
+        ...minimalDiff,
+        prUrl: "javascript:alert(1)",
+      }).success,
+    ).toBe(false);
+    expect(
+      ActionCardPreviewDiffSchema.safeParse({
+        ...minimalDiff,
+        files: Array.from({ length: 13 }, (_, i) => ({
+          path: `file_${i}.ts`,
+        })),
+      }).success,
+    ).toBe(false);
+
+    const mediaPreview = ActionCardPreviewMediaSchema.parse({
+      type: "media",
+      items: [
+        {
+          url: "/api/artifacts/art_1/raw",
+          mimeType: "image/png",
+          alt: "Generated hero banner",
+          caption: "Variant A",
+          width: 1280,
+          height: 720,
+          artifactId: "art_1",
+        },
+        {
+          url: "https://cdn.example.com/demo.mp4",
+          mimeType: "video/mp4",
+          alt: "Product walkthrough clip",
+        },
+      ],
+    });
+    expect(mediaPreview.items).toHaveLength(2);
+    expect(ActionCardPreviewSchema.safeParse(mediaPreview).success).toBe(true);
+    expect(
+      ActionCardPreviewMediaSchema.safeParse({ type: "media", items: [] })
+        .success,
+    ).toBe(false);
+    expect(
+      ActionCardPreviewMediaSchema.safeParse({
+        type: "media",
+        items: Array.from({ length: 5 }, (_, i) => ({
+          url: `/api/artifacts/a_${i}/raw`,
+          alt: `Img ${i}`,
+        })),
+      }).success,
+    ).toBe(false);
+    expect(
+      ActionCardPreviewMediaSchema.safeParse({
+        type: "media",
+        items: [{ url: "http://insecure.example.com/a.png", alt: "Bad" }],
+      }).success,
+    ).toBe(false);
+
+    const browserPreview = ActionCardPreviewBrowserControlSchema.parse({
+      type: "browser_control",
+      requestId: "req_42",
+      url: "https://portal.example.com/login",
+      site: "portal.example.com",
+      reason: "Complete 2FA challenge to continue.",
+      screenshotUrl: "/api/computers/bot_1/frame",
+    });
+    expect(browserPreview.mode).toBe("takeover");
+    expect(ActionCardPreviewSchema.safeParse(browserPreview).success).toBe(
+      true,
+    );
+    expect(
+      ActionCardPreviewBrowserControlSchema.safeParse({
+        type: "browser_control",
+        mode: "secret",
+        reason: "Enter OTP code",
+        fieldLabel: "One-time code",
+        url: "javascript:void(0)",
+      }).success,
+    ).toBe(false);
+
+    // resolveCardArchetype maps new kinds directly regardless of sourceKind
+    expect(
+      resolveCardArchetype({
+        kind: "merge",
+        sourceKind: "background_agent",
+        status: "ready",
+      }),
+    ).toBe("merge");
+    expect(resolveCardArchetype({ kind: "media", sourceKind: "tool" })).toBe(
+      "media",
+    );
+    expect(
+      resolveCardArchetype({
+        kind: "browser_control",
+        sourceKind: "trigger",
+        status: "needs_you",
+      }),
+    ).toBe("browser_control");
+
+    // Kind/preview invariants enforced in ProposeActionCardInputSchema
+    expect(
+      ProposeActionCardInputSchema.safeParse({
+        kind: "merge",
+        headline: "Merge OAuth fix",
+        summary: "Ready for merge.",
+      }).success,
+    ).toBe(false);
+    expect(
+      ProposeActionCardInputSchema.safeParse({
+        kind: "merge",
+        icons: ["pr"],
+        headline: "Merge OAuth fix",
+        summary: "Ready for merge.",
+        preview: diffPreview,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      ProposeActionCardInputSchema.safeParse({
+        kind: "media",
+        headline: "Brand mockups ready",
+        summary: "2 concepts attached.",
+      }).success,
+    ).toBe(false);
+    expect(
+      ProposeActionCardInputSchema.safeParse({
+        kind: "media",
+        icons: ["media"],
+        headline: "Brand mockups ready",
+        summary: "2 concepts attached.",
+        preview: mediaPreview,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      ProposeActionCardInputSchema.safeParse({
+        kind: "browser_control",
+        headline: "Take browser control",
+        summary: "Blocked on CAPTCHA.",
+      }).success,
+    ).toBe(false);
+    expect(
+      ProposeActionCardInputSchema.safeParse({
+        kind: "browser_control",
+        icons: ["browser"],
+        headline: "Take browser control",
+        summary: "Blocked on CAPTCHA.",
+        preview: browserPreview,
+      }).success,
+    ).toBe(true);
   });
 });

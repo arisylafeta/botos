@@ -1261,6 +1261,39 @@ const computerGateway = computerProvider
       pageFrames: pageFrameStore,
       allowPrivateHosts: config.computer?.allowPrivateHosts,
       token: config.computer?.token,
+      onHelpRequested: (event) => {
+        if (event.source === "manual") return;
+        actionCardEmitters.emitBrowserControlRequested({
+          ownerUserId: event.ownerUserId,
+          botId: event.botId,
+          channelId: event.channelId,
+          requestId: event.requestId,
+          mode: event.mode,
+          reason: event.reason,
+          ...(event.url ? { url: event.url } : {}),
+          ...(event.site ? { site: event.site } : {}),
+        });
+      },
+      onSecretRequested: (event) => {
+        actionCardEmitters.emitBrowserControlRequested({
+          ownerUserId: event.ownerUserId,
+          botId: event.botId,
+          channelId: event.channelId,
+          requestId: event.requestId,
+          mode: "secret",
+          reason: event.reason,
+          fieldLabel: event.fieldLabel,
+          ...(event.url ? { url: event.url } : {}),
+          ...(event.site ? { site: event.site } : {}),
+        });
+      },
+      onControlSettled: (event) => {
+        actionCardEmitters.syncBrowserControlSettled({
+          ownerUserId: event.ownerUserId,
+          requestId: event.requestId,
+          outcome: event.outcome,
+        });
+      },
     })
   : undefined;
 
@@ -4273,6 +4306,32 @@ const app = createApp(
           steerRunningSession: (input) =>
             backgroundAgentRuntime.steerFromActionCard(input),
         },
+        ...(computerGateway
+          ? {
+              computerControl: {
+                cancelHelpRequest: async ({
+                  ownerUserId,
+                  botId,
+                  requestId,
+                }) => {
+                  const actor = await actorFor(ownerUserId);
+                  const seat = await computerGateway.seatFor(
+                    botId,
+                    ownerUserId,
+                  );
+                  await computerGateway.cancelControl(
+                    seat,
+                    {
+                      id: actor.id,
+                      userId: ownerUserId,
+                      initiator: PERSON_INITIATOR,
+                    },
+                    requestId,
+                  );
+                },
+              },
+            }
+          : {}),
         resolveSteerThread: async (ownerUserId, card) => {
           const actor = await actorFor(ownerUserId);
           const channel = card.channelId

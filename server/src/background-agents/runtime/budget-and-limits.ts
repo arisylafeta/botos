@@ -273,7 +273,13 @@ export function createBudgetAndLimits(core: RuntimeCore) {
   async function upsertProactiveBackgroundActionCard(input: {
     agent: BackgroundAgentRow;
     sourceRefToken?: string;
-    kind: "briefing" | "decision" | "questions" | "approval";
+    kind:
+      | "briefing"
+      | "decision"
+      | "questions"
+      | "approval"
+      | "merge"
+      | "media";
     status: ActionCard["status"];
     stopReason: ActionCard["stopReason"];
     headline: string;

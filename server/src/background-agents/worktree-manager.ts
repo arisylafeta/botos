@@ -374,7 +374,38 @@ export function createGitWorktreeManager(
         baseRef,
       ]);
 
+      const statusByPath = new Map<
+        string,
+        "added" | "modified" | "deleted" | "renamed"
+      >();
+      try {
+        const { stdout: nameStatusOut } = await runGit(safeWorktree, [
+          "diff",
+          "--name-status",
+          baseRef,
+        ]);
+        for (const line of nameStatusOut.split("\n")) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+          const parts = trimmed.split("\t");
+          const code = parts[0] ?? "";
+          if (code.startsWith("R") && parts.length >= 3) {
+            const renamedTo = parts[2]?.trim();
+            if (renamedTo) statusByPath.set(renamedTo, "renamed");
+          } else if (parts.length >= 2) {
+            const p = parts[1]?.trim();
+            if (!p) continue;
+            if (code === "A") statusByPath.set(p, "added");
+            else if (code === "D") statusByPath.set(p, "deleted");
+            else statusByPath.set(p, "modified");
+          }
+        }
+      } catch {
+        // Optional enrichment: fall back to "modified" if --name-status fails.
+      }
+
       const changedFiles = new Set<string>();
+      const files: NonNullable<BackgroundAgentDiffSummary["files"]> = [];
       let insertions = 0;
       let deletions = 0;
 
@@ -386,13 +417,39 @@ export function createGitWorktreeManager(
         const add = Number.parseInt(parts[0] ?? "0", 10);
         const del = Number.parseInt(parts[1] ?? "0", 10);
         const filePath = parts.slice(2).join("\t");
-        if (Number.isFinite(add)) insertions += add;
-        if (Number.isFinite(del)) deletions += del;
-        if (filePath) changedFiles.add(filePath);
+        const safeAdd = Number.isFinite(add) && add >= 0 ? add : 0;
+        const safeDel = Number.isFinite(del) && del >= 0 ? del : 0;
+        insertions += safeAdd;
+        deletions += safeDel;
+        if (filePath) {
+          changedFiles.add(filePath);
+          if (files.length < 12) {
+            const status =
+              statusByPath.get(filePath) ??
+              (filePath.includes(" => ") ? "renamed" : "modified");
+            files.push({
+              path: filePath.slice(0, 260),
+              status,
+              additions: Math.min(1_000_000, safeAdd),
+              deletions: Math.min(1_000_000, safeDel),
+            });
+          }
+        }
       }
 
       for (const untracked of untrackedFiles) {
-        if (untracked) changedFiles.add(untracked);
+        if (untracked) {
+          const isNew = !changedFiles.has(untracked);
+          changedFiles.add(untracked);
+          if (isNew && files.length < 12) {
+            files.push({
+              path: untracked.slice(0, 260),
+              status: "added",
+              additions: 0,
+              deletions: 0,
+            });
+          }
+        }
       }
 
       let commits: string[] = [];
@@ -444,6 +501,7 @@ export function createGitWorktreeManager(
         deletions,
         commits,
         dirty,
+        ...(files.length > 0 ? { files } : {}),
         ...(patchPreview ? { patchPreview } : {}),
         ...(prUrl ? { prUrl } : {}),
       };

@@ -43,12 +43,20 @@ const createdAt = () =>
 const updatedAt = () =>
   timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
 
+export type BackgroundAgentDiffFile = {
+  path: string;
+  status: "added" | "modified" | "deleted" | "renamed";
+  additions: number;
+  deletions: number;
+};
+
 export type BackgroundAgentDiffSummary = {
   filesChanged: number;
   insertions: number;
   deletions: number;
   commits: string[];
   dirty: boolean;
+  files?: BackgroundAgentDiffFile[];
   patchPreview?: string;
   prUrl?: string;
 };

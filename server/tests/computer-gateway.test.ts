@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { withApprovalContext } from "../src/approvals/types";
 import type { AuditEventInput, AuditStore } from "../src/audit";
 import { StaleSnapshotError } from "../src/computer/client";
 import {
@@ -2173,5 +2174,183 @@ describe("seats on the shared computer", () => {
       ["ada", "pub-bot"],
       ["bo", "pub-bot"],
     ]);
+  });
+});
+
+describe("browser control action-card lifecycle callbacks", () => {
+  test("invokes onHelpRequested, onSecretRequested, and onControlSettled with actor/seat/context and never fails on callback errors", async () => {
+    const helpEvents: Array<Record<string, unknown>> = [];
+    const secretEvents: Array<Record<string, unknown>> = [];
+    const settledEvents: Array<Record<string, unknown>> = [];
+    let shouldThrow = false;
+
+    const { provider, fetchImpl } = fakeComputer({
+      routes: {
+        "/control/request": () =>
+          Response.json({
+            holder: "bot",
+            since: "2026-12-26T00:00:00.000Z",
+            requested: true,
+            reason: "Clear Turnstile challenge",
+            request: {
+              id: "req_help_1",
+              reason: "Clear Turnstile challenge",
+              source: "model",
+              status: "waiting",
+              url: "https://portal.example.com/verify",
+              createdAt: "2026-12-26T00:00:00.000Z",
+              updatedAt: "2026-12-26T00:00:00.000Z",
+            },
+            transitioning: false,
+            resumeSnapshotRequired: false,
+            recoveryRequired: false,
+          }),
+        "/control/secret": () =>
+          Response.json({
+            holder: "bot",
+            since: "2026-12-26T00:00:00.000Z",
+            requested: false,
+            secretId: "sec_req_9",
+            secretWanted: "One-time passcode",
+            secretRef: "e1",
+            secretSnapshotId: 7,
+            transitioning: false,
+            resumeSnapshotRequired: false,
+            recoveryRequired: false,
+          }),
+        "/control/release": () =>
+          Response.json({
+            holder: "bot",
+            since: "2026-12-26T00:01:00.000Z",
+            requested: false,
+            transitioning: false,
+            resumeSnapshotRequired: true,
+            recoveryRequired: false,
+          }),
+        "/control/cancel": () =>
+          Response.json({
+            holder: "bot",
+            since: "2026-12-26T00:02:00.000Z",
+            requested: false,
+            transitioning: false,
+            resumeSnapshotRequired: false,
+            recoveryRequired: false,
+          }),
+      },
+    });
+
+    const gateway = createComputerGateway({
+      provider,
+      fetchImpl,
+      auditStore: fakeAudit().store,
+      policy: () => PERMISSIVE,
+      onHelpRequested: (event) => {
+        if (shouldThrow) throw new Error("emitter boom");
+        helpEvents.push(event);
+      },
+      onSecretRequested: async (event) => {
+        if (shouldThrow) throw new Error("async emitter boom");
+        secretEvents.push(event);
+      },
+      onControlSettled: (event) => {
+        if (shouldThrow) throw new Error("settled emitter boom");
+        settledEvents.push(event);
+      },
+    });
+
+    const seat = personSeat("user_owner", "bot_browser");
+    const actor = { id: "local_actor", userId: "user_owner" };
+
+    // Take a snapshot so requestSecret can fall back to the stored page URL.
+    await gateway.snapshot(seat);
+
+    await withApprovalContext(
+      {
+        runId: "run_1",
+        threadId: "thr_browser_1",
+        toolCallId: "tc_1",
+        toolName: "computer_request_help",
+        args: {},
+        messages: [],
+        state: {},
+        context: [],
+        forwardedProps: {},
+      },
+      async () => {
+        await gateway.requestHelp(
+          seat,
+          actor,
+          "Clear Turnstile challenge",
+          "tc_1",
+        );
+        await gateway.requestSecret(seat, actor, {
+          label: "One-time passcode",
+          ref: "e1",
+          snapshotId: 7,
+        });
+      },
+    );
+
+    await gateway.releaseControl(seat, actor, "req_help_1");
+    await gateway.cancelControl(seat, actor, "sec_req_9");
+
+    expect(helpEvents).toEqual([
+      {
+        ownerUserId: "user_owner",
+        botId: "bot_browser",
+        channelId: "thr_browser_1",
+        requestId: "req_help_1",
+        mode: "takeover",
+        reason: "Clear Turnstile challenge",
+        source: "model",
+        url: "https://portal.example.com/verify",
+        site: "portal.example.com",
+      },
+    ]);
+    expect(secretEvents).toEqual([
+      {
+        ownerUserId: "user_owner",
+        botId: "bot_browser",
+        channelId: "thr_browser_1",
+        requestId: "sec_req_9",
+        fieldLabel: "One-time passcode",
+        reason: "Enter One-time passcode directly into the page.",
+        url: "https://example.com/order",
+        site: "example.com",
+      },
+    ]);
+    expect(settledEvents).toEqual([
+      {
+        ownerUserId: "user_owner",
+        botId: "bot_browser",
+        requestId: "req_help_1",
+        outcome: "approved",
+      },
+      {
+        ownerUserId: "user_owner",
+        botId: "bot_browser",
+        requestId: "sec_req_9",
+        outcome: "rejected",
+      },
+    ]);
+
+    // Failing callbacks NEVER break browser control calls
+    shouldThrow = true;
+    await expect(
+      gateway.requestHelp(seat, actor, "Clear Turnstile challenge"),
+    ).resolves.toMatchObject({ requested: true });
+    await expect(
+      gateway.requestSecret(seat, actor, {
+        label: "OTP",
+        ref: "e1",
+        snapshotId: 7,
+      }),
+    ).resolves.toMatchObject({ secretWanted: "One-time passcode" });
+    await expect(
+      gateway.releaseControl(seat, actor, "req_help_1"),
+    ).resolves.toMatchObject({ holder: "bot" });
+    await expect(
+      gateway.cancelControl(seat, actor, "sec_req_9"),
+    ).resolves.toMatchObject({ holder: "bot" });
   });
 });

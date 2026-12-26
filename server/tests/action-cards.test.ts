@@ -2079,4 +2079,391 @@ describe("action card management (list, delete, SSE card.deleted) and interactiv
     expect(wakeups[4]!.botId).toBe("bot_1");
     expect(wakeups[4]!.instruction).toContain("Canary 10%");
   });
+
+  test("merge, media, and browser_control store invariants, secret redaction, emitters, and wiring", async () => {
+    const store = createInMemoryActionCardStore();
+    const events = createActionCardEventHub();
+    const published: ActionCardEvent[] = [];
+    events.subscribe("user_a", (e) => published.push(e));
+
+    // 1. Prompt guidance documents all 3 new archetypes
+    expect(ACTION_CARD_PROMPT_GUIDANCE).toContain('kind: "merge"');
+    expect(ACTION_CARD_PROMPT_GUIDANCE).toContain('kind: "media"');
+    expect(ACTION_CARD_PROMPT_GUIDANCE).toContain('kind: "browser_control"');
+
+    // 2. Store redacts secrets inside diff.patchPreview and enforces kind/preview invariants on update
+    const { card: mergeCard } = await store.upsertCard({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "merge",
+      status: "needs_you",
+      stopReason: "decision",
+      icons: ["pr"],
+      headline: "Merge OAuth callback fix",
+      summary: "All tests pass on feat/oauth-fix.",
+      ctaLabel: "Merge PR #412",
+      rows: [],
+      preview: {
+        type: "diff",
+        branch: "feat/oauth-fix",
+        baseBranch: "main",
+        prUrl: "https://github.com/org/repo/pull/412",
+        prNumber: 412,
+        commitCount: 2,
+        filesChanged: 2,
+        insertions: 48,
+        deletions: 7,
+        files: [
+          {
+            path: "server/src/auth/oauth.ts",
+            status: "modified",
+            additions: 40,
+            deletions: 7,
+          },
+        ],
+        patchPreview:
+          "+const token = 'Bearer sk-proj-supersecretkey1234567890';",
+      },
+    });
+    expect(mergeCard.preview?.type).toBe("diff");
+    if (mergeCard.preview?.type === "diff") {
+      expect(mergeCard.preview.patchPreview).not.toContain(
+        "sk-proj-supersecretkey",
+      );
+      expect(mergeCard.preview.patchPreview).toContain("[REDACTED]");
+    }
+
+    // Clearing preview on a merge card fails invariant
+    await expect(
+      store.updateCard("user_a", { cardId: mergeCard.id, preview: null }),
+    ).rejects.toThrow(ActionCardValidationError);
+
+    // Switching kind to media without media preview fails invariant
+    await expect(
+      store.updateCard("user_a", { cardId: mergeCard.id, kind: "media" }),
+    ).rejects.toThrow(ActionCardValidationError);
+
+    // Switching kind to browser_control without browser_control preview fails invariant
+    await expect(
+      store.updateCard("user_a", {
+        cardId: mergeCard.id,
+        kind: "browser_control",
+      }),
+    ).rejects.toThrow(ActionCardValidationError);
+
+    // 3. Emitters: emitBrowserControlRequested & syncBrowserControlSettled
+    const emitters = createActionCardEmitters({ store, events });
+    emitters.emitBrowserControlRequested({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      channelId: "chan_1",
+      requestId: "req_cap_1",
+      mode: "takeover",
+      url: "https://dashboard.example.com/verify",
+      reason: "Clear Cloudflare Turnstile challenge",
+      botName: "Atlas",
+    });
+    emitters.emitBrowserControlRequested({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      channelId: "chan_1",
+      requestId: "req_sec_2",
+      mode: "secret",
+      url: "about:blank", // Non-http URL must be ignored cleanly rather than failing validation
+      site: "bank.example.com",
+      fieldLabel: "2FA code",
+      reason: "Enter 2FA code directly into the page.",
+      botName: "Atlas",
+    });
+    emitters.emitBrowserControlRequested({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      channelId: "chan_1",
+      requestId: "req_sign_3",
+      mode: "sign_in",
+      url: "https://github.com/login",
+      reason: "Sign in to github.com",
+      botName: "Atlas",
+    });
+    await Bun.sleep(25);
+
+    const capCard = await store.findBySource(
+      "user_a",
+      "trigger",
+      "computer-control:req_cap_1",
+    );
+    expect(capCard).not.toBeNull();
+    expect(capCard?.kind).toBe("browser_control");
+    expect(capCard?.status).toBe("needs_you");
+    expect(capCard?.stopReason).toBe("blocked");
+    expect(capCard?.ctaLabel).toBe("Take control");
+    expect(capCard?.icons).toEqual(["browser"]);
+    expect(capCard?.preview).toMatchObject({
+      type: "browser_control",
+      mode: "takeover",
+      requestId: "req_cap_1",
+      url: "https://dashboard.example.com/verify",
+      site: "dashboard.example.com",
+      reason: "Clear Cloudflare Turnstile challenge",
+    });
+
+    const secCard = await store.findBySource(
+      "user_a",
+      "trigger",
+      "computer-control:req_sec_2",
+    );
+    expect(secCard).not.toBeNull();
+    expect(secCard?.ctaLabel).toBe("Enter secret");
+    if (secCard?.preview?.type === "browser_control") {
+      expect(secCard.preview.mode).toBe("secret");
+      expect(secCard.preview.url).toBeUndefined();
+      expect(secCard.preview.fieldLabel).toBe("2FA code");
+    }
+
+    const signCard = await store.findBySource(
+      "user_a",
+      "trigger",
+      "computer-control:req_sign_3",
+    );
+    expect(signCard?.ctaLabel).toBe("Sign in");
+
+    // syncBrowserControlSettled resolves as approved on release & broadcasts card.resolved
+    const resolvedBefore = published.filter(
+      (e) => e.type === "card.resolved" && e.card.id === capCard!.id,
+    ).length;
+    emitters.syncBrowserControlSettled({
+      ownerUserId: "user_a",
+      requestId: "req_cap_1",
+      outcome: "approved",
+    });
+    await Bun.sleep(25);
+    const settledCap = await store.getForOwner("user_a", capCard!.id);
+    expect(settledCap?.status).toBe("done");
+    expect(settledCap?.resolution?.outcome).toBe("approved");
+    expect(
+      published.filter(
+        (e) => e.type === "card.resolved" && e.card.id === capCard!.id,
+      ).length,
+    ).toBe(resolvedBefore + 1);
+
+    // Calling syncBrowserControlSettled again is an idempotent no-op
+    emitters.syncBrowserControlSettled({
+      ownerUserId: "user_a",
+      requestId: "req_cap_1",
+      outcome: "approved",
+    });
+    await Bun.sleep(20);
+    expect(
+      published.filter(
+        (e) => e.type === "card.resolved" && e.card.id === capCard!.id,
+      ).length,
+    ).toBe(resolvedBefore + 1);
+
+    // 4. Wiring for merge, media, and browser_control cancelHelpRequest
+    const wakeups: Array<{ cardId: string; instruction: string }> = [];
+    const cancelledRequests: Array<{
+      ownerUserId: string;
+      botId: string;
+      requestId: string;
+    }> = [];
+    const loggedErrors: Array<{ type: string; error: string }> = [];
+    let failNextWakeup = false;
+    let failCancel = false;
+
+    const wiring = createActionCardWiring({
+      store,
+      events,
+      approvals: {
+        get: async () => null,
+        decide: async () => {
+          throw new Error("unused");
+        },
+      },
+      computerControl: {
+        cancelHelpRequest: async (input) => {
+          if (failCancel) {
+            failCancel = false;
+            throw new Error("Request already expired");
+          }
+          cancelledRequests.push(input);
+        },
+      },
+      resolveSteerThread: async () => "thr_new_cards",
+      runSteerTurn: async (input, card) => {
+        if (failNextWakeup) {
+          failNextWakeup = false;
+          throw new Error("Transient wakeup error");
+        }
+        wakeups.push({ cardId: card.id, instruction: input.instruction });
+        return { replyText: "Done." };
+      },
+      logError: (event) => loggedErrors.push(event),
+    });
+    const app = buildTestApp({ store, events, onResolve: wiring.onResolve });
+    const resolveViaHttp = (cardId: string, body: Record<string, unknown>) =>
+      app.request(`/api/action-cards/${cardId}/resolve`, {
+        method: "POST",
+        headers: {
+          "x-test-user": "user_a",
+          [CHAT_CSRF_HEADER]: CHAT_CSRF_VALUE,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+
+    // 4a. Merge approve failure reopens card (reopenOnFailure: true); retry succeeds with branch/PR details
+    failNextWakeup = true;
+    expect(
+      (await resolveViaHttp(mergeCard.id, { outcome: "approved" })).status,
+    ).toBe(200);
+    await Bun.sleep(25);
+    expect((await store.getForOwner("user_a", mergeCard.id))?.status).toBe(
+      "needs_you",
+    );
+
+    expect(
+      (await resolveViaHttp(mergeCard.id, { outcome: "approved" })).status,
+    ).toBe(200);
+    await Bun.sleep(25);
+    expect(wakeups).toHaveLength(1);
+    expect(wakeups[0]!.instruction).toContain("feat/oauth-fix -> main");
+    expect(wakeups[0]!.instruction).toContain(
+      "https://github.com/org/repo/pull/412",
+    );
+    expect(wakeups[0]!.instruction).toContain("#412");
+
+    // 4b. Merge reject wakes Bot with rejection note and does NOT reopen on wakeup failure
+    const { card: mergeRejectCard } = await store.upsertCard({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "merge",
+      status: "needs_you",
+      stopReason: "decision",
+      headline: "Merge billing refactor",
+      summary: "Refactors invoice retries.",
+      ctaLabel: "Merge branch",
+      rows: [],
+      preview: {
+        type: "diff",
+        branch: "refactor/billing",
+        filesChanged: 3,
+        insertions: 90,
+        deletions: 45,
+        files: [],
+      },
+    });
+    expect(
+      (await resolveViaHttp(mergeRejectCard.id, { outcome: "rejected" }))
+        .status,
+    ).toBe(200);
+    await Bun.sleep(25);
+    expect(wakeups).toHaveLength(2);
+    expect(wakeups[1]!.instruction).toContain("refactor/billing");
+    expect(wakeups[1]!.instruction).toContain("rejected/requested changes");
+
+    // 4c. Media card: dismiss is silent; ready-status approve is silent; needs_you approve wakes Bot
+    const { card: readyMediaCard } = await store.upsertCard({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "media",
+      status: "ready",
+      stopReason: "review",
+      icons: ["media"],
+      headline: "Generated launch banner",
+      summary: "PNG export ready.",
+      ctaLabel: "Acknowledge",
+      rows: [],
+      preview: {
+        type: "media",
+        items: [{ url: "/api/artifacts/art_banner/raw", alt: "Launch banner" }],
+      },
+    });
+    const { card: dismissMediaCard } = await store.upsertCard({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "media",
+      status: "needs_you",
+      stopReason: "decision",
+      icons: ["media"],
+      headline: "Approve hero video",
+      summary: "Review before publishing.",
+      ctaLabel: "Approve video",
+      rows: [],
+      preview: {
+        type: "media",
+        items: [
+          {
+            url: "https://cdn.example.com/hero.mp4",
+            mimeType: "video/mp4",
+            alt: "Hero clip",
+          },
+        ],
+      },
+    });
+    const { card: approveMediaCard } = await store.upsertCard({
+      ownerUserId: "user_a",
+      botId: "bot_1",
+      sourceKind: "tool",
+      kind: "media",
+      status: "needs_you",
+      stopReason: "decision",
+      icons: ["media"],
+      headline: "Approve ad creatives",
+      summary: "2 images ready for sign-off.",
+      ctaLabel: "Publish creatives",
+      rows: [],
+      preview: {
+        type: "media",
+        items: [
+          { url: "/api/artifacts/ad_1/raw", alt: "Ad 1" },
+          { url: "/api/artifacts/ad_2/raw", alt: "Ad 2" },
+        ],
+      },
+    });
+
+    expect(
+      (await resolveViaHttp(readyMediaCard.id, { outcome: "approved" })).status,
+    ).toBe(200);
+    expect(
+      (await resolveViaHttp(dismissMediaCard.id, { outcome: "rejected" }))
+        .status,
+    ).toBe(200);
+    await Bun.sleep(25);
+    expect(wakeups).toHaveLength(2); // Both stayed silent!
+
+    expect(
+      (await resolveViaHttp(approveMediaCard.id, { outcome: "approved" }))
+        .status,
+    ).toBe(200);
+    await Bun.sleep(25);
+    expect(wakeups).toHaveLength(3);
+    expect(wakeups[2]!.instruction).toContain("Approve ad creatives");
+    expect(wakeups[2]!.instruction).toContain("2 media items");
+
+    // 4d. Dismissing trigger computer-control card cancels the live browser help request
+    expect(
+      (await resolveViaHttp(secCard!.id, { outcome: "rejected" })).status,
+    ).toBe(200);
+    expect(cancelledRequests).toEqual([
+      { ownerUserId: "user_a", botId: "bot_1", requestId: "req_sec_2" },
+    ]);
+    expect((await store.getForOwner("user_a", secCard!.id))?.status).toBe(
+      "done",
+    );
+
+    // If cancelHelpRequest throws (already expired), dismiss STILL succeeds cleanly
+    failCancel = true;
+    const errorsBeforeCancel = loggedErrors.length;
+    expect(
+      (await resolveViaHttp(signCard!.id, { outcome: "rejected" })).status,
+    ).toBe(200);
+    expect((await store.getForOwner("user_a", signCard!.id))?.status).toBe(
+      "done",
+    );
+    expect(loggedErrors.length).toBe(errorsBeforeCancel + 1);
+  });
 });

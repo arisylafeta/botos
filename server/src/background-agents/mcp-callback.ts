@@ -3,6 +3,8 @@ import {
   ActionCardDataRowSchema,
   type ActionCardIcon,
   type ActionCardPreview,
+  ActionCardPreviewDiffSchema,
+  ActionCardPreviewMediaItemSchema,
   ActionCardPreviewQuestionItemSchema,
 } from "@openbot/shared/action-card";
 import { sanitizeRunError } from "@openbot/shared/run-error";
@@ -69,7 +71,7 @@ const PROACTIVE_SOURCE_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 export const PostProactiveActionCardSchema = z
   .object({
     kind: z
-      .enum(["briefing", "decision", "questions", "approval"])
+      .enum(["briefing", "decision", "questions", "approval", "merge", "media"])
       .default("briefing"),
     headline: z.string().trim().min(1).max(ACTION_CARD_LIMITS.headlineMax),
     summary: z.string().trim().min(1).max(ACTION_CARD_LIMITS.summaryMax),
@@ -113,6 +115,12 @@ export const PostProactiveActionCardSchema = z
         target: z.string().trim().min(1).max(160).optional(),
         impact: z.string().trim().min(1).max(240),
       })
+      .optional(),
+    diff: ActionCardPreviewDiffSchema.omit({ type: true }).optional(),
+    media: z
+      .array(ActionCardPreviewMediaItemSchema)
+      .min(1, "media requires at least 1 item.")
+      .max(4, "media allows at most 4 items.")
       .optional(),
     rows: z
       .array(ActionCardDataRowSchema)
@@ -164,6 +172,18 @@ export const PostProactiveActionCardSchema = z
           message: 'Provide either "draft" or "command", not both.',
         });
       }
+    } else if (data.kind === "merge" && !data.diff) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["diff"],
+        message: 'kind "merge" requires "diff".',
+      });
+    } else if (data.kind === "media" && !data.media) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["media"],
+        message: 'kind "media" requires 1–4 media items.',
+      });
     }
   });
 
@@ -290,7 +310,7 @@ const CONNECTION_MCP_TOOLS = [
   {
     name: "post_action_card",
     description:
-      'Proactively post or update an Action Card on the owner\'s /board (requires allow_proactive_notify and a bound default Bot). Pick kind: "briefing", "decision" (requires 2–4 choices), "questions" (requires 1–4 questions), or "approval" (requires draft or command). Pass source_ref to update the same card idempotently.',
+      'Proactively post or update an Action Card on the owner\'s /board (requires allow_proactive_notify and a bound default Bot). Pick kind: "briefing", "decision" (requires 2–4 choices), "questions" (requires 1–4 questions), "approval" (requires draft or command), "merge" (requires diff), or "media" (requires 1–4 media items). Pass source_ref to update the same card idempotently.',
     inputSchema: z.toJSONSchema(PostProactiveActionCardSchema),
   },
 ] as const;
@@ -1201,7 +1221,7 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
       let preview: ActionCardPreview | undefined;
       let ctaLabel: string;
       let icons: ActionCardIcon[];
-      const isBriefing = data.kind === "briefing";
+      const isReviewReady = data.kind === "briefing" || data.kind === "media";
 
       if (data.kind === "decision" && data.choices) {
         preview = { type: "choices", options: data.choices };
@@ -1219,6 +1239,14 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
         preview = { type: "command", ...data.command };
         ctaLabel = data.cta_label ?? "Slide to approve";
         icons = ["terminal", "bot"];
+      } else if (data.kind === "merge" && data.diff) {
+        preview = { type: "diff", ...data.diff };
+        ctaLabel = data.cta_label ?? "Merge changes";
+        icons = ["pr", "bot"];
+      } else if (data.kind === "media" && data.media) {
+        preview = { type: "media", items: data.media };
+        ctaLabel = data.cta_label ?? "Acknowledge";
+        icons = ["media", "bot"];
       } else {
         ctaLabel = data.cta_label ?? "Acknowledge";
         icons = ["bot"];
@@ -1232,8 +1260,8 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
           agent: auth.agent,
           sourceRefToken: data.source_ref,
           kind: data.kind,
-          status: isBriefing ? "ready" : "needs_you",
-          stopReason: isBriefing ? "review" : "decision",
+          status: isReviewReady ? "ready" : "needs_you",
+          stopReason: isReviewReady ? "review" : "decision",
           headline: data.headline,
           summary: data.summary,
           ctaLabel,

@@ -4027,4 +4027,308 @@ describe("Verifier Adversarial Regressions (3 Blockers & 6 Majors)", () => {
       await failDirectRuntime.disposeAll();
     }
   });
+
+  test("migration 0101 extended kinds (merge, media, browser_control), event-projector auto diff card, and proactive merge/media MCP cards", async () => {
+    const { actor, botId, agent, callbackToken } = await seedFixture({
+      issueCallbackToken: true,
+      maxCallbacksPerMinute: 30,
+    });
+    const app = makeTestApp(actor);
+
+    // 1. Postgres CHECK constraint accepts merge, media, and browser_control kinds
+    const { card: pgBrowserCard } = await actionCardStore.upsertCard({
+      ownerUserId: actor.id,
+      botId,
+      sourceKind: "trigger",
+      sourceRef: "computer-control:req_pg_0101",
+      kind: "browser_control",
+      status: "needs_you",
+      stopReason: "blocked",
+      icons: ["browser"],
+      headline: "Atlas needs browser control on example.com",
+      summary: "Complete login verification.",
+      ctaLabel: "Take control",
+      rows: [],
+      preview: {
+        type: "browser_control",
+        mode: "sign_in",
+        requestId: "req_pg_0101",
+        url: "https://example.com/login",
+        site: "example.com",
+        reason: "Complete login verification.",
+      },
+    });
+    expect(pgBrowserCard.kind).toBe("browser_control");
+    const loadedBrowser = await actionCardStore.getForOwner(
+      actor.id,
+      pgBrowserCard.id,
+    );
+    expect(loadedBrowser?.preview?.type).toBe("browser_control");
+
+    // 2. Event projector emits `kind: "merge"` + `preview: { type: "diff" }` when completed run has a real git diff
+    const diffSession = await runtime.createSession({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_pg_merge",
+      title: "Implement OAuth nonce guard",
+      callbackMode: "action_card_only",
+    });
+    const diffRun = await runtime.startRun({
+      actor,
+      sessionId: diffSession.id,
+      prompt: "Add nonce check",
+    });
+
+    // Seed ground-truth diffSummary + branch on the session (simulating worktree diff output)
+    await database
+      .update(backgroundAgentSessions)
+      .set({
+        worktreeBranch: "bga/oauth-nonce-guard",
+        diffSummary: {
+          filesChanged: 2,
+          insertions: 35,
+          deletions: 4,
+          commits: ["abc1234 feat: add oauth state nonce"],
+          dirty: false,
+          prUrl: "https://github.com/org/repo/pull/501",
+          patchPreview: [
+            "diff --git a/server/src/auth/oauth.ts b/server/src/auth/oauth.ts",
+            "--- a/server/src/auth/oauth.ts",
+            "+++ b/server/src/auth/oauth.ts",
+            "@@ -1,2 +1,3 @@",
+            "+const nonce = verifyNonce();",
+            "+const leaked = 'Bearer sk-proj-supersecretkey1234567890';",
+            "-const old = true;",
+          ].join("\n"),
+        },
+      })
+      .where(eq(backgroundAgentSessions.id, diffSession.id));
+
+    const terminalRes = await runtime.recordEvent({
+      sessionId: diffSession.id,
+      runId: diffRun.run.id,
+      event: {
+        type: "run.terminal",
+        outcome: "completed",
+        summary: "Added OAuth state nonce validation with full test coverage.",
+        ts: Date.now(),
+      },
+    });
+    expect(terminalRes.latched).toBe(true);
+    expect(terminalRes.actionCardId).toBeTruthy();
+
+    const mergeDeliverableCard = await actionCardStore.getForOwner(
+      actor.id,
+      terminalRes.actionCardId!,
+    );
+    expect(mergeDeliverableCard?.kind).toBe("merge");
+    expect(mergeDeliverableCard?.status).toBe("ready");
+    expect(mergeDeliverableCard?.stopReason).toBe("review");
+    expect(mergeDeliverableCard?.icons).toEqual(["pr", "bot"]);
+    expect(mergeDeliverableCard?.preview?.type).toBe("diff");
+    if (mergeDeliverableCard?.preview?.type === "diff") {
+      expect(mergeDeliverableCard.preview.branch).toBe("bga/oauth-nonce-guard");
+      expect(mergeDeliverableCard.preview.prUrl).toBe(
+        "https://github.com/org/repo/pull/501",
+      );
+      expect(mergeDeliverableCard.preview.prNumber).toBe(501);
+      expect(mergeDeliverableCard.preview.filesChanged).toBe(2);
+      expect(mergeDeliverableCard.preview.insertions).toBe(35);
+      expect(mergeDeliverableCard.preview.deletions).toBe(4);
+      expect(mergeDeliverableCard.preview.commitCount).toBe(1);
+      expect(mergeDeliverableCard.preview.files).toEqual([
+        {
+          path: "server/src/auth/oauth.ts",
+          status: "modified",
+          additions: 2,
+          deletions: 1,
+        },
+      ]);
+      expect(mergeDeliverableCard.preview.patchPreview).not.toContain(
+        "sk-proj-supersecretkey",
+      );
+      expect(mergeDeliverableCard.preview.patchPreview).toContain("[REDACTED]");
+    }
+
+    // 2b. Completed run WITHOUT a git diff continues to emit `kind: "artifact"`
+    const noDiffSession = await runtime.createSession({
+      actor,
+      backgroundAgentId: agent.id,
+      botId,
+      originThreadId: "thr_pg_nodiff",
+      title: "Research caching options",
+      callbackMode: "action_card_only",
+    });
+    const noDiffRun = await runtime.startRun({
+      actor,
+      sessionId: noDiffSession.id,
+      prompt: "Summarize options",
+    });
+    const noDiffTerm = await runtime.recordEvent({
+      sessionId: noDiffSession.id,
+      runId: noDiffRun.run.id,
+      event: {
+        type: "run.terminal",
+        outcome: "completed",
+        summary: "Compared Redis vs Valkey.",
+        ts: Date.now(),
+      },
+    });
+    const artifactCard = await actionCardStore.getForOwner(
+      actor.id,
+      noDiffTerm.actionCardId!,
+    );
+    expect(artifactCard?.kind).toBe("artifact");
+
+    // 3. Connection MCP `post_action_card` supports proactive `"merge"` and `"media"` under allowProactiveNotify + bg-proactive: guard
+    await database
+      .update(backgroundAgents)
+      .set({ allowProactiveNotify: true, defaultBotId: botId })
+      .where(eq(backgroundAgents.id, agent.id));
+
+    const callProactive = async (
+      reqId: string,
+      args: Record<string, unknown>,
+    ) => {
+      const res = await app.request(
+        `/api/background-agents/mcp/connections/${agent.id}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${callbackToken}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: reqId,
+            method: "tools/call",
+            params: { name: "post_action_card", arguments: args },
+          }),
+        },
+      );
+      return (await res.json()) as {
+        result?: { isError?: boolean; content?: Array<{ text: string }> };
+      };
+    };
+
+    // Missing diff on kind: "merge" rejected
+    const badMerge = await callProactive("pm-bad", {
+      kind: "merge",
+      headline: "Missing diff",
+      summary: "Should fail validation.",
+    });
+    expect(badMerge.result?.isError).toBe(true);
+
+    // Valid proactive merge card persists in Postgres with bg-proactive: sourceRef & redacted patchPreview
+    const goodMerge = await callProactive("pm-ok", {
+      kind: "merge",
+      source_ref: "pr-777",
+      headline: "Merge cache invalidation PR",
+      summary: "Fixes stale Redis keys on logout.",
+      diff: {
+        branch: "fix/cache-logout",
+        baseBranch: "main",
+        prUrl: "https://github.com/org/repo/pull/777",
+        prNumber: 777,
+        commitCount: 2,
+        filesChanged: 1,
+        insertions: 18,
+        deletions: 3,
+        files: [
+          {
+            path: "server/src/auth/logout.ts",
+            status: "modified",
+            additions: 18,
+            deletions: 3,
+          },
+        ],
+        patchPreview: "+const apiKey = 'Bearer sk-proj-secretmergekey123456';",
+      },
+    });
+    expect(goodMerge.result?.isError).toBeUndefined();
+    const mergeOut = JSON.parse(goodMerge.result!.content![0]!.text) as {
+      ok: boolean;
+      action_card_id: string;
+    };
+    const pgProactiveMerge = await actionCardStore.getForOwner(
+      actor.id,
+      mergeOut.action_card_id,
+    );
+    expect(pgProactiveMerge?.kind).toBe("merge");
+    expect(pgProactiveMerge?.status).toBe("needs_you");
+    expect(pgProactiveMerge?.sourceRef).toBe(`bg-proactive:${agent.id}:pr-777`);
+    if (pgProactiveMerge?.preview?.type === "diff") {
+      expect(pgProactiveMerge.preview.patchPreview).not.toContain(
+        "sk-proj-secretmergekey",
+      );
+      expect(pgProactiveMerge.preview.patchPreview).toContain("[REDACTED]");
+    }
+
+    // Unsafe media URL rejected on kind: "media"
+    const badMedia = await callProactive("pmed-bad", {
+      kind: "media",
+      headline: "Unsafe media",
+      summary: "Should reject javascript URL.",
+      media: [{ url: "javascript:alert(1)", alt: "XSS" }],
+    });
+    expect(badMedia.result?.isError).toBe(true);
+
+    // Valid proactive media card persists in Postgres with status: "ready" & bg-proactive: sourceRef
+    const goodMedia = await callProactive("pmed-ok", {
+      kind: "media",
+      source_ref: "renders-v1",
+      headline: "Hero mockups rendered",
+      summary: "Two high-res variants ready for review.",
+      media: [
+        {
+          url: "/api/artifacts/art_render_1/raw",
+          mimeType: "image/png",
+          alt: "Dark mode mockup",
+          width: 1920,
+          height: 1080,
+          artifactId: "art_render_1",
+        },
+        {
+          url: "https://cdn.example.com/render-light.webp",
+          mimeType: "image/webp",
+          alt: "Light mode mockup",
+        },
+      ],
+    });
+    expect(goodMedia.result?.isError).toBeUndefined();
+    const mediaOut = JSON.parse(goodMedia.result!.content![0]!.text) as {
+      ok: boolean;
+      action_card_id: string;
+    };
+    const pgProactiveMedia = await actionCardStore.getForOwner(
+      actor.id,
+      mediaOut.action_card_id,
+    );
+    expect(pgProactiveMedia?.kind).toBe("media");
+    expect(pgProactiveMedia?.status).toBe("ready");
+    expect(pgProactiveMedia?.stopReason).toBe("review");
+    expect(pgProactiveMedia?.sourceRef).toBe(
+      `bg-proactive:${agent.id}:renders-v1`,
+    );
+    expect(pgProactiveMedia?.preview?.type).toBe("media");
+
+    // Disabled allowProactiveNotify blocks proactive merge/media cards too
+    await database
+      .update(backgroundAgents)
+      .set({ allowProactiveNotify: false })
+      .where(eq(backgroundAgents.id, agent.id));
+    const blockedMerge = await callProactive("pm-blocked", {
+      kind: "merge",
+      headline: "Blocked merge",
+      summary: "Proactive notify disabled.",
+      diff: {
+        branch: "feat/x",
+        filesChanged: 1,
+        insertions: 1,
+        deletions: 0,
+      },
+    });
+    expect(blockedMerge.result?.isError).toBe(true);
+  });
 });

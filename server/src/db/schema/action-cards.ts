@@ -92,7 +92,7 @@ export const actionCards = pgTable(
     ),
     check(
       "action_cards_kind_check",
-      sql`${table.kind} IN ('approval', 'decision', 'questions', 'briefing', 'draft', 'steps', 'choice', 'artifact', 'error')`,
+      sql`${table.kind} IN ('draft', 'steps', 'choice', 'artifact', 'error', 'approval', 'decision', 'questions', 'briefing', 'merge', 'media', 'browser_control')`,
     ),
   ],
 );

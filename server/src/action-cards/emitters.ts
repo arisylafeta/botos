@@ -1,12 +1,24 @@
 import {
   ACTION_CARD_LIMITS,
   type ActionCard,
+  SafeHttpUrlSchema,
+  SafeMediaUrlSchema,
 } from "@openbot/shared/action-card";
-import { classifyRunError, sanitizeRunError } from "@openbot/shared/run-error";
+import {
+  classifyRunError,
+  redactSecrets,
+  sanitizeRunError,
+} from "@openbot/shared/run-error";
 import type { ActionCardEventHub } from "./events";
 import type { ChannelPresenceTracker } from "./presence";
-import type { ActionCardStore } from "./store";
+import { ActionCardConflictError, type ActionCardStore } from "./store";
 import type { ActionCardPushNotifier } from "./tools";
+
+export type ActionCardEmitterName =
+  | "failed_run"
+  | "approval"
+  | "routine"
+  | "browser_control";
 
 export type ActionCardEmittersDeps = {
   store: ActionCardStore;
@@ -15,7 +27,7 @@ export type ActionCardEmittersDeps = {
   notifyPush?: ActionCardPushNotifier;
   logError?: (event: {
     type: "action-card-emitter-failed";
-    emitter: "failed_run" | "approval" | "routine";
+    emitter: ActionCardEmitterName;
     error: string;
   }) => void;
 };
@@ -50,6 +62,26 @@ export type EmitRoutineCompletedInput = {
   routineName?: string;
   instruction: string;
   replyText: string;
+};
+
+export type EmitBrowserControlRequestedInput = {
+  ownerUserId: string;
+  botId: string;
+  channelId?: string | null;
+  requestId: string;
+  mode?: "takeover" | "secret" | "sign_in";
+  reason: string;
+  url?: string;
+  site?: string;
+  fieldLabel?: string;
+  screenshotUrl?: string;
+  botName?: string;
+};
+
+export type SyncBrowserControlSettledInput = {
+  ownerUserId: string;
+  requestId: string;
+  outcome: "approved" | "rejected";
 };
 
 /**
@@ -89,7 +121,7 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
     });
 
   const safeRun = (
-    emitter: "failed_run" | "approval" | "routine",
+    emitter: ActionCardEmitterName,
     work: () => Promise<void>,
   ): void => {
     void work().catch((error: unknown) => {
@@ -103,7 +135,11 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
     });
   };
 
-  const maybeNotifyPush = (ownerUserId: string, card: ActionCard): void => {
+  const maybeNotifyPush = (
+    ownerUserId: string,
+    card: ActionCard,
+    emitter: ActionCardEmitterName,
+  ): void => {
     if (!deps.notifyPush) return;
     if (deps.presence?.isUserViewingChannel(ownerUserId, card.channelId)) {
       return;
@@ -113,7 +149,7 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
     } catch (error) {
       logError({
         type: "action-card-emitter-failed",
-        emitter: "routine",
+        emitter,
         error: sanitizeRunError(
           error instanceof Error ? error.message : String(error),
         ),
@@ -177,7 +213,7 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
           type: created ? "card.created" : "card.updated",
           card,
         });
-        maybeNotifyPush(input.ownerUserId, card);
+        maybeNotifyPush(input.ownerUserId, card, "failed_run");
       });
     },
 
@@ -235,7 +271,7 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
           type: created ? "card.created" : "card.updated",
           card,
         });
-        maybeNotifyPush(input.ownerUserId, card);
+        maybeNotifyPush(input.ownerUserId, card, "approval");
       });
     },
 
@@ -295,7 +331,167 @@ export function createActionCardEmitters(deps: ActionCardEmittersDeps) {
           type: created ? "card.created" : "card.updated",
           card,
         });
-        maybeNotifyPush(input.ownerUserId, card);
+        maybeNotifyPush(input.ownerUserId, card, "routine");
+      });
+    },
+
+    emitBrowserControlRequested(input: EmitBrowserControlRequestedInput): void {
+      safeRun("browser_control", async () => {
+        const cleanRequestId = truncate(input.requestId, 128);
+        if (!cleanRequestId) return;
+        const mode = input.mode ?? "takeover";
+        const actor = input.botName?.trim() || "Your Bot";
+        const parsedUrl = input.url
+          ? SafeHttpUrlSchema.max(500).safeParse(input.url)
+          : null;
+        const validUrl = parsedUrl?.success ? parsedUrl.data : undefined;
+        let derivedHost: string | undefined;
+        if (validUrl) {
+          try {
+            derivedHost = new URL(validUrl).hostname || undefined;
+          } catch {
+            derivedHost = undefined;
+          }
+        }
+        const cleanSite = input.site?.trim()
+          ? truncate(input.site, 160)
+          : derivedHost
+            ? truncate(derivedHost, 160)
+            : undefined;
+        const cleanFieldLabel = input.fieldLabel?.trim()
+          ? truncate(redactSecrets(input.fieldLabel), 120)
+          : undefined;
+        const cleanReason =
+          truncate(redactSecrets(input.reason), 300) ||
+          "Browser session needs your attention.";
+        const parsedScreenshot = input.screenshotUrl
+          ? SafeMediaUrlSchema.safeParse(input.screenshotUrl)
+          : null;
+        const validScreenshotUrl = parsedScreenshot?.success
+          ? parsedScreenshot.data
+          : undefined;
+
+        const headline = truncate(
+          mode === "secret"
+            ? `${actor} needs ${cleanFieldLabel ?? "a secret"}`
+            : mode === "sign_in"
+              ? `${actor} needs sign-in${cleanSite ? ` on ${cleanSite}` : ""}`
+              : `${actor} needs browser control${cleanSite ? ` on ${cleanSite}` : ""}`,
+          ACTION_CARD_LIMITS.headlineMax,
+        );
+        const summary = truncate(cleanReason, ACTION_CARD_LIMITS.summaryMax);
+        const ctaLabel =
+          mode === "secret"
+            ? "Enter secret"
+            : mode === "sign_in"
+              ? "Sign in"
+              : "Take control";
+        const topic =
+          mode === "secret"
+            ? "Secret entry"
+            : mode === "sign_in"
+              ? "Sign in"
+              : "Browser";
+        const sourceRef = truncate(
+          `computer-control:${cleanRequestId}`,
+          ACTION_CARD_LIMITS.sourceRefMax,
+        );
+
+        const rows: ActionCard["rows"] = [];
+        if (cleanSite) {
+          rows.push({
+            key: "Site",
+            lead: truncate(cleanSite, ACTION_CARD_LIMITS.rowLeadMax),
+            tone: "warn",
+          });
+        }
+        if (cleanFieldLabel) {
+          rows.push({
+            key: "Field",
+            lead: truncate(cleanFieldLabel, ACTION_CARD_LIMITS.rowLeadMax),
+            tone: "warn",
+          });
+        }
+
+        const { card, created } = await deps.store.upsertCard({
+          ownerUserId: input.ownerUserId,
+          botId: input.botId,
+          channelId: input.channelId ?? null,
+          sourceKind: "trigger",
+          sourceRef,
+          ref: shortRef("BRW", cleanRequestId),
+          topic,
+          status: "needs_you",
+          stopReason: "blocked",
+          kind: "browser_control",
+          icons: ["browser"],
+          headline,
+          summary,
+          rows,
+          preview: {
+            type: "browser_control",
+            mode,
+            requestId: cleanRequestId,
+            ...(validUrl ? { url: validUrl } : {}),
+            ...(cleanSite ? { site: cleanSite } : {}),
+            reason: cleanReason,
+            ...(cleanFieldLabel ? { fieldLabel: cleanFieldLabel } : {}),
+            ...(validScreenshotUrl
+              ? { screenshotUrl: validScreenshotUrl }
+              : {}),
+          },
+          ctaLabel,
+        });
+
+        deps.events.publish(input.ownerUserId, {
+          type: created ? "card.created" : "card.updated",
+          card,
+        });
+        maybeNotifyPush(input.ownerUserId, card, "browser_control");
+      });
+    },
+
+    syncBrowserControlSettled(input: SyncBrowserControlSettledInput): void {
+      safeRun("browser_control", async () => {
+        const cleanRequestId = truncate(input.requestId, 128);
+        if (!cleanRequestId) return;
+        const sourceRef = truncate(
+          `computer-control:${cleanRequestId}`,
+          ACTION_CARD_LIMITS.sourceRefMax,
+        );
+        const card = await deps.store.findBySource(
+          input.ownerUserId,
+          "trigger",
+          sourceRef,
+        );
+        if (!card) return;
+        if (
+          card.status === "done" &&
+          card.resolution?.outcome === input.outcome
+        ) {
+          return;
+        }
+        let resolved: ActionCard;
+        try {
+          resolved = await deps.store.resolveCard(input.ownerUserId, card.id, {
+            outcome: input.outcome,
+          });
+        } catch (error) {
+          if (error instanceof ActionCardConflictError) {
+            const latest = await deps.store.getForOwner(
+              input.ownerUserId,
+              card.id,
+            );
+            if (latest?.status === "done") {
+              return;
+            }
+          }
+          throw error;
+        }
+        deps.events.publish(input.ownerUserId, {
+          type: "card.resolved",
+          card: resolved,
+        });
       });
     },
   };

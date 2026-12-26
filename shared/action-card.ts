@@ -63,6 +63,9 @@ export const ACTION_CARD_ARCHETYPES = [
   "decision",
   "questions",
   "briefing",
+  "merge",
+  "media",
+  "browser_control",
 ] as const;
 
 export const ACTION_CARD_KINDS = [
@@ -70,6 +73,9 @@ export const ACTION_CARD_KINDS = [
   "decision",
   "questions",
   "briefing",
+  "merge",
+  "media",
+  "browser_control",
   "draft",
   "steps",
   "choice",
@@ -101,6 +107,8 @@ export const ACTION_CARD_ICONS = [
   "warning",
   "error",
   "bot",
+  "browser",
+  "media",
 ] as const;
 
 export const ActionCardStatusSchema = z.enum(ACTION_CARD_STATUSES);
@@ -274,6 +282,164 @@ export const ActionCardPreviewQuestionsSchema = z.object({
     .max(4, "Questions preview allows at most 4 items."),
 });
 
+function hasControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function isSafeHttpUrl(value: string): boolean {
+  if (!value || hasControlChars(value)) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    return false;
+  }
+  if (parsed.username || parsed.password || !parsed.hostname) {
+    return false;
+  }
+  return true;
+}
+
+function isSafeRelativeApiPath(value: string): boolean {
+  if (!value.startsWith("/api/") || value.startsWith("//")) return false;
+  if (value.length <= "/api/".length) return false;
+  if (hasControlChars(value) || value.includes("\\")) return false;
+  const pathOnly = value.split(/[?#]/, 1)[0] ?? "";
+  for (const segment of pathOnly.split("/")) {
+    if (segment === "..") return false;
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      return false;
+    }
+    if (
+      decoded === ".." ||
+      decoded.includes("/") ||
+      decoded.includes("\\") ||
+      hasControlChars(decoded)
+    ) {
+      return false;
+    }
+  }
+  try {
+    const resolved = new URL(value, "https://local.invalid");
+    if (resolved.origin !== "https://local.invalid") return false;
+    if (!resolved.pathname.startsWith("/api/")) return false;
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+function isSafeMediaUrl(value: string): boolean {
+  if (!value || hasControlChars(value)) return false;
+  if (value.startsWith("/")) {
+    return isSafeRelativeApiPath(value);
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:") return false;
+  if (parsed.username || parsed.password || !parsed.hostname) return false;
+  return true;
+}
+
+export const SafeHttpUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .refine(isSafeHttpUrl, {
+    message: "URL must be a valid http:// or https:// URL without credentials.",
+  });
+
+export const SafeMediaUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2048)
+  .refine(isSafeMediaUrl, {
+    message:
+      "Media URL must be an https:// URL without credentials or a relative /api/ path without traversal.",
+  });
+
+export const ActionCardPreviewDiffFileSchema = z.object({
+  path: z.string().trim().min(1).max(260),
+  status: z
+    .enum(["added", "modified", "deleted", "renamed"])
+    .default("modified"),
+  additions: z.number().int().min(0).max(1_000_000).default(0),
+  deletions: z.number().int().min(0).max(1_000_000).default(0),
+});
+export type ActionCardPreviewDiffFile = z.infer<
+  typeof ActionCardPreviewDiffFileSchema
+>;
+
+export const ActionCardPreviewDiffSchema = z.object({
+  type: z.literal("diff"),
+  branch: z.string().trim().min(1).max(120),
+  baseBranch: z.string().trim().min(1).max(120).optional(),
+  prUrl: SafeHttpUrlSchema.max(500).optional(),
+  prNumber: z.number().int().positive().optional(),
+  commitCount: z.number().int().min(0).max(10_000).optional(),
+  filesChanged: z.number().int().min(0).max(10_000),
+  insertions: z.number().int().min(0).max(10_000_000),
+  deletions: z.number().int().min(0).max(10_000_000),
+  files: z.array(ActionCardPreviewDiffFileSchema).max(12).default([]),
+  patchPreview: z.string().max(4000).optional(),
+});
+
+export const ActionCardPreviewMediaItemSchema = z.object({
+  url: SafeMediaUrlSchema,
+  mimeType: z
+    .enum([
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "image/gif",
+      "video/mp4",
+      "video/webm",
+    ])
+    .optional(),
+  alt: z.string().trim().min(1).max(200),
+  caption: z.string().trim().max(240).optional(),
+  width: z.number().int().positive().max(16384).optional(),
+  height: z.number().int().positive().max(16384).optional(),
+  artifactId: z.string().trim().min(1).max(128).optional(),
+});
+export type ActionCardPreviewMediaItem = z.infer<
+  typeof ActionCardPreviewMediaItemSchema
+>;
+
+export const ActionCardPreviewMediaSchema = z.object({
+  type: z.literal("media"),
+  items: z
+    .array(ActionCardPreviewMediaItemSchema)
+    .min(1, "Media preview requires at least 1 item.")
+    .max(4, "Media preview allows at most 4 items."),
+});
+
+export const ActionCardPreviewBrowserControlSchema = z.object({
+  type: z.literal("browser_control"),
+  mode: z.enum(["takeover", "secret", "sign_in"]).default("takeover"),
+  requestId: z.string().trim().min(1).max(128).optional(),
+  url: SafeHttpUrlSchema.max(500).optional(),
+  site: z.string().trim().max(160).optional(),
+  reason: z.string().trim().min(1).max(300),
+  fieldLabel: z.string().trim().max(120).optional(),
+  screenshotUrl: SafeMediaUrlSchema.optional(),
+});
+
 export const ActionCardPreviewSchema = z.discriminatedUnion("type", [
   ActionCardPreviewDraftSchema,
   ActionCardPreviewStepsSchema,
@@ -282,6 +448,9 @@ export const ActionCardPreviewSchema = z.discriminatedUnion("type", [
   ActionCardPreviewErrorSchema,
   ActionCardPreviewCommandSchema,
   ActionCardPreviewQuestionsSchema,
+  ActionCardPreviewDiffSchema,
+  ActionCardPreviewMediaSchema,
+  ActionCardPreviewBrowserControlSchema,
 ]);
 export type ActionCardPreview = z.infer<typeof ActionCardPreviewSchema>;
 
@@ -293,6 +462,9 @@ const ActionCardPreviewInputSchema = z.discriminatedUnion("type", [
   ActionCardPreviewErrorSchema,
   ActionCardPreviewCommandSchema,
   ActionCardPreviewQuestionsSchema,
+  ActionCardPreviewDiffSchema,
+  ActionCardPreviewMediaSchema,
+  ActionCardPreviewBrowserControlSchema,
 ]);
 
 export function resolveCardArchetype(card: {
@@ -310,6 +482,12 @@ export function resolveCardArchetype(card: {
       return "decision";
     case "questions":
       return "questions";
+    case "merge":
+      return "merge";
+    case "media":
+      return "media";
+    case "browser_control":
+      return "browser_control";
     case "briefing":
     case "steps":
     case "artifact":
@@ -526,6 +704,28 @@ export const ProposeActionCardInputSchema = z
         path: ["preview"],
         message:
           'Approval cards require preview.type === "draft" or "command".',
+      });
+    } else if (card.kind === "merge" && card.preview?.type !== "diff") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["preview"],
+        message: 'Merge cards require preview.type === "diff".',
+      });
+    } else if (card.kind === "media" && card.preview?.type !== "media") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["preview"],
+        message: 'Media cards require preview.type === "media" with 1–4 items.',
+      });
+    } else if (
+      card.kind === "browser_control" &&
+      card.preview?.type !== "browser_control"
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["preview"],
+        message:
+          'Browser control cards require preview.type === "browser_control".',
       });
     }
   });
