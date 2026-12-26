@@ -163,16 +163,57 @@ describe("botos setup --yes", () => {
     expect(env.SUPABOTS_MODEL).toBeUndefined();
   });
 
-  test("takes the key from the shell environment when --api-key is absent", () => {
+  test("takes the key from the shell environment (canonical GOOGLE_API_KEY and GEMINI_API_KEY fallback)", () => {
     const dir = home();
-    const config = configFromArgs(
-      parseArgs(["setup", "--provider", "gemini"]),
-      { env: { GEMINI_API_KEY: "from-env" } },
+    const canonical = configFromArgs(
+      parseArgs(["setup", "--provider", "google"]),
+      { env: { GOOGLE_API_KEY: "from-google-env" } },
       {},
       dir,
     );
-    expect(config.provider).toBe("google");
-    expect(config.credential).toBe("from-env");
+    expect(canonical.provider).toBe("google");
+    expect(canonical.credential).toBe("from-google-env");
+
+    const fallback = configFromArgs(
+      parseArgs(["setup", "--provider", "gemini"]),
+      { env: { GEMINI_API_KEY: "from-gemini-env" } },
+      {},
+      dir,
+    );
+    expect(fallback.provider).toBe("google");
+    expect(fallback.credential).toBe("from-gemini-env");
+
+    const preferred = configFromArgs(
+      parseArgs(["setup", "--provider", "google"]),
+      {
+        env: {
+          GOOGLE_API_KEY: "canonical-key",
+          GEMINI_API_KEY: "legacy-key",
+        },
+      },
+      {},
+      dir,
+    );
+    expect(preferred.credential).toBe("canonical-key");
+  });
+
+  test("upgrades an existing .env with legacy GEMINI_API_KEY to canonical GOOGLE_API_KEY", async () => {
+    const dir = home();
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, ".env"),
+      "SUPABOTS_PROVIDER=google\nGEMINI_API_KEY=legacy-google-key\n",
+      { mode: 0o600 },
+    );
+    const code = await main(
+      ["setup", "--yes", "--no-start", "--home", dir],
+      fakeRuntime(),
+    );
+    expect(code).toBe(0);
+    const env = parseEnv(readFileSync(join(dir, ".env"), "utf8"));
+    expect(env.SUPABOTS_PROVIDER).toBe("google");
+    expect(env.GOOGLE_API_KEY).toBe("legacy-google-key");
+    expect(env.GEMINI_API_KEY).toBeUndefined();
   });
 
   test("claude-oauth is recognised again from an existing .env", () => {

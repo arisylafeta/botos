@@ -4,41 +4,13 @@ import { loadVoicePrompt } from "./prompts";
 import {
   isVoiceSdp,
   MAX_VOICE_SDP_BYTES,
+  readBoundedText,
   VoiceError,
   type VoiceProvider,
   type VoiceTransport,
-} from "./provider";
+} from "./protocol";
 
 const MAX_SESSION_ID_LENGTH = 256;
-
-async function readBoundedText(
-  response: Response,
-  maxBytes: number,
-): Promise<string> {
-  if (!response.body) {
-    throw new VoiceError("The voice service returned an invalid response.");
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let bytes = 0;
-  let text = "";
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      bytes += value.byteLength;
-      if (bytes > maxBytes) {
-        await reader.cancel();
-        throw new VoiceError("The voice service returned an invalid response.");
-      }
-      text += decoder.decode(value, { stream: true });
-    }
-    text += decoder.decode();
-  } finally {
-    reader.releaseLock();
-  }
-  return text;
-}
 
 async function requireSuccess(response: Response): Promise<void> {
   if (response.ok) return;

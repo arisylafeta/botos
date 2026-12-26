@@ -14,7 +14,7 @@
  */
 import { computerTokenFor } from "@openbot/shared/computer-token";
 import type { ComputerKey } from "./computer-key";
-import type { ComputerProvider } from "./provider";
+import type { ComputerProvider } from "./provider-types";
 
 /** The token of a computer made for `key` alone: a person's, an isolated Bot's, a person's own browser's. */
 export function ownComputerToken(

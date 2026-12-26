@@ -40,7 +40,7 @@ npx botos setup --yes --provider openrouter --api-key sk-or-... \
 | `--yes`, `-y` | Do not ask anything. Values come from the flags, then the existing `.env`, then the defaults |
 | `--home <dir>` | Where settings live. Default: `$SUPABOTS_HOME`, else `~/.botos` |
 | `--provider <id>` | `anthropic`, `claude-oauth`, `google`, `openai`, `openrouter` or `ollama` |
-| `--api-key <key>` | The provider's key or token. If you leave it out, the matching environment variable is used (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`), which keeps it out of your shell history |
+| `--api-key <key>` | The provider's key or token. If you leave it out, the matching environment variable is used (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `GOOGLE_API_KEY` or `GEMINI_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`), which keeps it out of your shell history |
 | `--model <id>` | The model. Default: the provider's default |
 | `--ollama-url <url>` | Ollama's address as the container sees it. Default: `http://host.docker.internal:11434/v1` |
 | `--domain <host>` | Serve `https://<host>` through Caddy, which gets the certificate itself. Point DNS at the machine and open ports 80 and 443 |
