@@ -357,6 +357,8 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
     appendMessage: budget.appendMessage,
     scheduleBotWakeupOrTripBreaker: budget.scheduleBotWakeupOrTripBreaker,
     upsertBackgroundActionCard: budget.upsertBackgroundActionCard,
+    upsertProactiveBackgroundActionCard:
+      budget.upsertProactiveBackgroundActionCard,
     enqueueHostCommand: driverCtx.enqueueHostCommand,
     leaseNextHostCommand: driverCtx.leaseNextHostCommand,
     recordHostEvent: driverCtx.recordHostEvent,

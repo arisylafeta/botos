@@ -967,7 +967,9 @@ export async function buildAgents(
               const hasActionCardTools = (runInput.tools ?? []).some(
                 (tool) =>
                   tool.name === "propose_action_card" ||
-                  tool.name === "update_action_card",
+                  tool.name === "update_action_card" ||
+                  tool.name === "list_action_cards" ||
+                  tool.name === "delete_action_card",
               );
               const hasDiscover = resolvedTurnTools.some(
                 (tool) => tool.name === DISCOVER_APPS_TOOL,

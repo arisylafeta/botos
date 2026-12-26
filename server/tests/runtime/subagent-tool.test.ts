@@ -125,6 +125,9 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
       makeDummyTool("message_bot"),
       makeDummyTool("ask_person"),
       makeDummyTool("propose_action_card"),
+      makeDummyTool("update_action_card"),
+      makeDummyTool("list_action_cards"),
+      makeDummyTool("delete_action_card"),
     ];
 
     // Research mode: ONLY reads===true OR exact safe built-in allowlist (no name guessing!)
@@ -167,6 +170,9 @@ describe("Hermes-grade delegate_subagent Pi tool", () => {
     expect(workerNames).not.toContain("message_bot");
     expect(workerNames).not.toContain("ask_person");
     expect(workerNames).not.toContain("propose_action_card");
+    expect(workerNames).not.toContain("update_action_card");
+    expect(workerNames).not.toContain("list_action_cards");
+    expect(workerNames).not.toContain("delete_action_card");
   });
 
   test("fans out in parallel, forces cacheRetention='short', marks untrusted, and flags REFUSAL_MARKER in toolTrace (M3, M9)", async () => {

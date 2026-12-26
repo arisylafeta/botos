@@ -607,6 +607,18 @@ export const UpdateActionCardInputSchema = z
   );
 export type UpdateActionCardInput = z.infer<typeof UpdateActionCardInputSchema>;
 
+export const ListActionCardsInputSchema = z.object({
+  status: ActionCardStatusSchema.optional(),
+  includeResolved: z.boolean().default(false),
+  limit: z.number().int().min(1).max(50).default(20),
+});
+export type ListActionCardsInput = z.infer<typeof ListActionCardsInputSchema>;
+
+export const DeleteActionCardInputSchema = z.object({
+  cardId: z.string().trim().min(1),
+});
+export type DeleteActionCardInput = z.infer<typeof DeleteActionCardInputSchema>;
+
 export const ResolveActionCardInputSchema = z.object({
   outcome: z.enum(["approved", "rejected", "undo"]),
   choiceId: z.string().trim().min(1).max(64).optional(),

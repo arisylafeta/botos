@@ -211,19 +211,20 @@ export function createEventProjector(
     const detailRows: ActionCard["rows"] = [
       {
         key: event.kind === "command" ? "Command" : "Target",
-        lead: clipText(
-          event.command ?? event.filePath ?? event.title,
-          ACTION_CARD_LIMITS.rowLeadMax,
-        ),
+        lead:
+          clipText(
+            event.command ?? event.filePath ?? event.title,
+            ACTION_CARD_LIMITS.rowLeadMax,
+          ) || "Requested action",
         tone: "danger",
         details: [
-          { k: "Agent", v: clipText(agent.name, 100) },
-          { k: "Tool", v: clipText(event.toolName, 100) },
-          ...(session.worktreeBranch
+          { k: "Agent", v: clipText(agent.name, 100) || "Background agent" },
+          { k: "Tool", v: clipText(event.toolName, 100) || "tool" },
+          ...(session.worktreeBranch?.trim()
             ? [{ k: "Branch", v: clipText(session.worktreeBranch, 100) }]
             : []),
         ],
-        ...(event.diff
+        ...(event.diff?.trim()
           ? {
               body: clipText(
                 redactSecrets(event.diff),
@@ -604,7 +605,7 @@ export function createEventProjector(
         rows: [
           {
             key: "Ground Truth",
-            lead: diffLine,
+            lead: clipText(diffLine, ACTION_CARD_LIMITS.rowLeadMax),
             tone: event.outcome === "failed" ? "danger" : "good",
             details: [
               { k: "Status", v: event.outcome },
@@ -615,14 +616,22 @@ export function createEventProjector(
                     session.totalCostUsdMicros,
                 ),
               },
-              ...(session.worktreeBranch
-                ? [{ k: "Branch", v: session.worktreeBranch }]
+              ...(session.worktreeBranch?.trim()
+                ? [
+                    {
+                      k: "Branch",
+                      v: clipText(
+                        session.worktreeBranch,
+                        ACTION_CARD_LIMITS.rowDetailValueMax,
+                      ),
+                    },
+                  ]
                 : []),
             ],
-            ...(diffSummary?.patchPreview
+            ...(diffSummary?.patchPreview?.trim()
               ? {
                   body: clipText(
-                    diffSummary.patchPreview,
+                    redactSecrets(diffSummary.patchPreview),
                     ACTION_CARD_LIMITS.rowBodyMax,
                   ),
                 }

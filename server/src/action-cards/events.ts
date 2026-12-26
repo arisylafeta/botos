@@ -32,6 +32,10 @@ export type ActionCardEvent =
       card: ActionCard;
     }
   | {
+      type: "card.deleted";
+      cardId: string;
+    }
+  | {
       type: "card.steer.start";
       cardId: string;
       steerId: string;

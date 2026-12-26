@@ -1,3 +1,11 @@
+import {
+  ACTION_CARD_LIMITS,
+  ActionCardDataRowSchema,
+  type ActionCardIcon,
+  type ActionCardPreview,
+  ActionCardPreviewQuestionItemSchema,
+} from "@openbot/shared/action-card";
+import { sanitizeRunError } from "@openbot/shared/run-error";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import postgres from "postgres";
 import { z } from "zod";
@@ -45,14 +53,118 @@ const RequestHumanDecisionSchema = z.object({
       z.object({
         id: z.string().trim().min(1).max(64),
         title: z.string().trim().min(1).max(120),
-        meta: z.string().max(160).default(""),
+        meta: z.string().trim().max(160).default(""),
       }),
     )
-    .max(6)
+    .min(2, "choices requires at least 2 options.")
+    .max(4, "choices allows at most 4 options.")
     .optional(),
   recommendation: z.string().max(400).optional(),
   safety_note: z.string().max(400).optional(),
 });
+
+const PROACTIVE_SOURCE_REF_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+
+export const PostProactiveActionCardSchema = z
+  .object({
+    kind: z
+      .enum(["briefing", "decision", "questions", "approval"])
+      .default("briefing"),
+    headline: z.string().trim().min(1).max(ACTION_CARD_LIMITS.headlineMax),
+    summary: z.string().trim().min(1).max(ACTION_CARD_LIMITS.summaryMax),
+    source_ref: z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .regex(
+        PROACTIVE_SOURCE_REF_RE,
+        "source_ref must start with an alphanumeric character and use only letters, digits, '.', '_', or '-'.",
+      )
+      .optional(),
+    choices: z
+      .array(
+        z.object({
+          id: z.string().trim().min(1).max(64),
+          title: z.string().trim().min(1).max(120),
+          meta: z.string().trim().max(160).default(""),
+        }),
+      )
+      .min(2, "choices requires at least 2 options.")
+      .max(4, "choices allows at most 4 options.")
+      .optional(),
+    questions: z
+      .array(ActionCardPreviewQuestionItemSchema)
+      .min(1, "questions requires at least 1 item.")
+      .max(4, "questions allows at most 4 items.")
+      .optional(),
+    draft: z
+      .object({
+        channel: z.enum(["email", "message"]),
+        to: z.string().trim().min(1).max(160),
+        subject: z.string().trim().max(160).optional(),
+        body: z.string().trim().min(1).max(4000),
+      })
+      .optional(),
+    command: z
+      .object({
+        command: z.string().trim().min(1).max(500),
+        target: z.string().trim().min(1).max(160).optional(),
+        impact: z.string().trim().min(1).max(240),
+      })
+      .optional(),
+    rows: z
+      .array(ActionCardDataRowSchema)
+      .max(ACTION_CARD_LIMITS.rowsMax)
+      .optional(),
+    recommendation: z
+      .string()
+      .trim()
+      .min(1)
+      .max(ACTION_CARD_LIMITS.recommendationMax)
+      .optional(),
+    safety_note: z
+      .string()
+      .trim()
+      .min(1)
+      .max(ACTION_CARD_LIMITS.safetyFloorMax)
+      .optional(),
+    cta_label: z
+      .string()
+      .trim()
+      .min(1)
+      .max(ACTION_CARD_LIMITS.ctaLabelMax)
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.kind === "decision" && !data.choices) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["choices"],
+        message: 'kind "decision" requires 2–4 choices.',
+      });
+    } else if (data.kind === "questions" && !data.questions) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["questions"],
+        message: 'kind "questions" requires 1–4 questions.',
+      });
+    } else if (data.kind === "approval") {
+      if (!data.draft && !data.command) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["draft"],
+          message: 'kind "approval" requires either "draft" or "command".',
+        });
+      } else if (data.draft && data.command) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["draft"],
+          message: 'Provide either "draft" or "command", not both.',
+        });
+      }
+    }
+  });
 
 const NotifyBotSchema = z.object({
   message: z.string().trim().min(1).max(16_000),
@@ -139,6 +251,8 @@ const SESSION_MCP_TOOLS = [
         summary: { type: "string" },
         choices: {
           type: "array",
+          minItems: 2,
+          maxItems: 4,
           items: {
             type: "object",
             required: ["id", "title"],
@@ -171,6 +285,12 @@ const CONNECTION_MCP_TOOLS = [
         session_id: { type: "string" },
       },
     },
+  },
+  {
+    name: "post_action_card",
+    description:
+      'Proactively post or update an Action Card on the owner\'s /board (requires allow_proactive_notify and a bound default Bot). Pick kind: "briefing", "decision" (requires 2–4 choices), "questions" (requires 1–4 questions), or "approval" (requires draft or command). Pass source_ref to update the same card idempotently.',
+    inputSchema: z.toJSONSchema(PostProactiveActionCardSchema),
   },
 ] as const;
 
@@ -807,7 +927,7 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
           session: auth.session,
           agent: auth.agent,
           sourceRef: `bg-session:${auth.session.id}`,
-          kind: hasChoices ? "choice" : "steps",
+          kind: hasChoices ? "decision" : "steps",
           status: "needs_you",
           stopReason: "decision",
           headline: data.headline,
@@ -931,74 +1051,269 @@ export function createMcpCallbackServer(deps: McpCallbackServerDeps) {
     }
 
     const toolName = typeof params.name === "string" ? params.name : "";
-    if (toolName !== "notify_bot") {
-      return {
-        status: 200,
-        body: jsonRpcError(
-          id,
-          -32602,
-          `Unknown connection MCP tool "${toolName}".`,
-        ),
-      };
-    }
 
-    const parsed = NotifyBotSchema.safeParse(params.arguments ?? {});
-    if (!parsed.success) {
-      return {
-        status: 200,
-        body: jsonRpcResult(
-          id,
-          mcpToolResult(
-            {
-              error:
-                parsed.error.issues[0]?.message ?? "Invalid notify_bot args.",
-            },
-            true,
+    if (toolName === "notify_bot") {
+      const parsed = NotifyBotSchema.safeParse(params.arguments ?? {});
+      if (!parsed.success) {
+        return {
+          status: 200,
+          body: jsonRpcResult(
+            id,
+            mcpToolResult(
+              {
+                error:
+                  parsed.error.issues[0]?.message ?? "Invalid notify_bot args.",
+              },
+              true,
+            ),
           ),
-        ),
+        };
+      }
+
+      await recordAuditEvent(runtime.auditStore, {
+        eventType: "bg_agent.callback_received",
+        targetType: "background_agent",
+        targetId: auth.agent.id,
+        ...(auth.agent.ownerUserId
+          ? { actorUserId: auth.agent.ownerUserId }
+          : {}),
+        payload: {
+          channel: "mcp_connection",
+          tool: "notify_bot",
+          ...(auth.hermesProfile ? { hermesProfile: auth.hermesProfile } : {}),
+        },
+      }).catch(() => {});
+
+      const notifyResult = await ingress.handleProactiveNotify({
+        agent: auth.agent,
+        message: parsed.data.message,
+        title: parsed.data.title,
+        severity: parsed.data.severity,
+        sessionId: parsed.data.session_id,
+        dedupKey:
+          id !== undefined && id !== null
+            ? `mcp-notify:${auth.agent.id}:${String(id)}`
+            : auth.dedupKey,
+        channel: "mcp_connection",
+      });
+
+      if (!notifyResult.ok) {
+        return {
+          status: 200,
+          body: jsonRpcResult(
+            id,
+            mcpToolResult({ ok: false, error: notifyResult.error }, true),
+          ),
+        };
+      }
+
+      return {
+        status: 200,
+        body: jsonRpcResult(id, mcpToolResult(notifyResult)),
       };
     }
 
-    await recordAuditEvent(runtime.auditStore, {
-      eventType: "bg_agent.callback_received",
-      targetType: "background_agent",
-      targetId: auth.agent.id,
-      ...(auth.agent.ownerUserId
-        ? { actorUserId: auth.agent.ownerUserId }
-        : {}),
-      payload: {
-        channel: "mcp_connection",
-        tool: "notify_bot",
-        ...(auth.hermesProfile ? { hermesProfile: auth.hermesProfile } : {}),
-      },
-    }).catch(() => {});
+    if (toolName === "post_action_card") {
+      if (!auth.agent.allowProactiveNotify) {
+        await recordAuditEvent(runtime.auditStore, {
+          eventType: "bg_agent.callback_refused",
+          targetType: "background_agent_callback",
+          targetId: auth.agent.id,
+          ...(auth.agent.ownerUserId
+            ? { actorUserId: auth.agent.ownerUserId }
+            : {}),
+          payload: {
+            channel: "mcp_connection",
+            tool: "post_action_card",
+            reason: "proactive_notify_disabled",
+          },
+        }).catch(() => {});
+        return {
+          status: 200,
+          body: jsonRpcResult(
+            id,
+            mcpToolResult(
+              {
+                ok: false,
+                error:
+                  "Proactive Action Cards are disabled for this Background Agent.",
+              },
+              true,
+            ),
+          ),
+        };
+      }
 
-    const notifyResult = await ingress.handleProactiveNotify({
-      agent: auth.agent,
-      message: parsed.data.message,
-      title: parsed.data.title,
-      severity: parsed.data.severity,
-      sessionId: parsed.data.session_id,
-      dedupKey:
-        id !== undefined && id !== null
-          ? `mcp-notify:${auth.agent.id}:${String(id)}`
-          : auth.dedupKey,
-      channel: "mcp_connection",
-    });
+      if (!auth.agent.ownerUserId || !auth.agent.defaultBotId) {
+        await recordAuditEvent(runtime.auditStore, {
+          eventType: "bg_agent.callback_refused",
+          targetType: "background_agent_callback",
+          targetId: auth.agent.id,
+          ...(auth.agent.ownerUserId
+            ? { actorUserId: auth.agent.ownerUserId }
+            : {}),
+          payload: {
+            channel: "mcp_connection",
+            tool: "post_action_card",
+            reason: "missing_owner_or_default_bot",
+          },
+        }).catch(() => {});
+        return {
+          status: 200,
+          body: jsonRpcResult(
+            id,
+            mcpToolResult(
+              {
+                ok: false,
+                error:
+                  "No default Bot is bound to this Background Agent. Have a Bot message this agent first or configure default_bot_id.",
+              },
+              true,
+            ),
+          ),
+        };
+      }
 
-    if (!notifyResult.ok) {
+      const parsed = PostProactiveActionCardSchema.safeParse(
+        params.arguments ?? {},
+      );
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        const path =
+          issue && issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
+        return {
+          status: 200,
+          body: jsonRpcResult(
+            id,
+            mcpToolResult(
+              {
+                ok: false,
+                error: `${path}${issue?.message ?? "Invalid post_action_card args."}`,
+              },
+              true,
+            ),
+          ),
+        };
+      }
+
+      const data = parsed.data;
+      let preview: ActionCardPreview | undefined;
+      let ctaLabel: string;
+      let icons: ActionCardIcon[];
+      const isBriefing = data.kind === "briefing";
+
+      if (data.kind === "decision" && data.choices) {
+        preview = { type: "choices", options: data.choices };
+        ctaLabel = data.cta_label ?? "Confirm choice";
+        icons = ["approval", "bot"];
+      } else if (data.kind === "questions" && data.questions) {
+        preview = { type: "questions", items: data.questions };
+        ctaLabel = data.cta_label ?? "Submit answers";
+        icons = ["bot"];
+      } else if (data.kind === "approval" && data.draft) {
+        preview = { type: "draft", ...data.draft };
+        ctaLabel = data.cta_label ?? "Slide to send";
+        icons = [data.draft.channel === "email" ? "email" : "message", "bot"];
+      } else if (data.kind === "approval" && data.command) {
+        preview = { type: "command", ...data.command };
+        ctaLabel = data.cta_label ?? "Slide to approve";
+        icons = ["terminal", "bot"];
+      } else {
+        ctaLabel = data.cta_label ?? "Acknowledge";
+        icons = ["bot"];
+      }
+
+      let upserted: Awaited<
+        ReturnType<typeof runtime.upsertProactiveBackgroundActionCard>
+      >;
+      try {
+        upserted = await runtime.upsertProactiveBackgroundActionCard({
+          agent: auth.agent,
+          sourceRefToken: data.source_ref,
+          kind: data.kind,
+          status: isBriefing ? "ready" : "needs_you",
+          stopReason: isBriefing ? "review" : "decision",
+          headline: data.headline,
+          summary: data.summary,
+          ctaLabel,
+          ...(data.recommendation
+            ? { recommendation: data.recommendation }
+            : {}),
+          ...(data.safety_note ? { safetyFloor: data.safety_note } : {}),
+          ...(data.rows ? { rows: data.rows } : {}),
+          ...(preview ? { preview } : {}),
+          icons,
+        });
+      } catch (error) {
+        return {
+          status: 200,
+          body: jsonRpcResult(
+            id,
+            mcpToolResult(
+              {
+                ok: false,
+                error: sanitizeRunError(
+                  error instanceof Error ? error.message : String(error),
+                ),
+              },
+              true,
+            ),
+          ),
+        };
+      }
+
+      if (!upserted) {
+        return {
+          status: 200,
+          body: jsonRpcResult(
+            id,
+            mcpToolResult(
+              {
+                ok: false,
+                error: "Action Board is not configured on this server.",
+              },
+              true,
+            ),
+          ),
+        };
+      }
+
+      await recordAuditEvent(runtime.auditStore, {
+        eventType: "bg_agent.callback_received",
+        targetType: "background_agent",
+        targetId: auth.agent.id,
+        actorUserId: auth.agent.ownerUserId,
+        payload: {
+          channel: "mcp_connection",
+          tool: "post_action_card",
+          ...(auth.hermesProfile ? { hermesProfile: auth.hermesProfile } : {}),
+          actionCardId: upserted.card.id,
+          kind: data.kind,
+          created: upserted.created,
+        },
+      }).catch(() => {});
+
       return {
         status: 200,
         body: jsonRpcResult(
           id,
-          mcpToolResult({ ok: false, error: notifyResult.error }, true),
+          mcpToolResult({
+            ok: true,
+            created: upserted.created,
+            action_card_id: upserted.card.id,
+            ref: upserted.card.ref,
+          }),
         ),
       };
     }
 
     return {
       status: 200,
-      body: jsonRpcResult(id, mcpToolResult(notifyResult)),
+      body: jsonRpcError(
+        id,
+        -32602,
+        `Unknown connection MCP tool "${toolName}".`,
+      ),
     };
   }
 

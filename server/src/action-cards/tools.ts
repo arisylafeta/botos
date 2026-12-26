@@ -1,5 +1,7 @@
 import {
   type ActionCard,
+  DeleteActionCardInputSchema,
+  ListActionCardsInputSchema,
   ProposeActionCardInputSchema,
   UpdateActionCardInputSchema,
 } from "@openbot/shared/action-card";
@@ -16,7 +18,7 @@ export type ActionCardPushNotifier = (
 ) => void;
 
 export const ACTION_CARD_PROMPT_GUIDANCE = [
-  "## Action Board (`propose_action_card` & `update_action_card`)",
+  "## Action Board (`propose_action_card`, `list_action_cards`, `update_action_card`, `delete_action_card`)",
   "- **Cards are tool-authored only:** Chat replies are never auto-scraped onto `/board`. Call `propose_action_card` yourself whenever you finish a substantial deliverable, research brief, multi-step plan, or need an explicit approval, decision, or set of structured answers.",
   "- **When NOT to call `propose_action_card`:** Quick back-and-forth small talk, single inline clarifying questions, or trivial acknowledgements in live chat.",
   "- **Pick the right archetype (`kind` + matching `preview.type`):**",
@@ -25,7 +27,7 @@ export const ACTION_CARD_PROMPT_GUIDANCE = [
   '  - `kind: "questions"` — blocked on 1–4 structured inputs from the owner. MUST include `preview.type: "questions"` with 1–4 `items`; never dump questions into prose `rows`.',
   '  - `kind: "briefing"` — completed deliverable, research summary, or status report (optional `preview` such as `steps`, `artifact`, or `error`).',
   "- **Keep cards tight and scannable:** `headline` <= 72 chars (4–8 word action title), `summary` <= 220 chars (1–2 plain sentences; never paste raw markdown tables or pre-tool narration). Keep `rows` <= 4 with the cleanest payload per row — `details` (2-column KV grid) for metrics/metadata, `body` (short prose/bullets) for narrative/tradeoffs, or `table` (<= 6 cols × 10 rows) for comparisons. Omit `ref`, `topic`, and `stage` unless genuinely helpful.",
-  "- **Updating in place:** Pass a stable `sourceRef` on `propose_action_card` or call `update_action_card` with `cardId` to refine an existing card instead of creating duplicates.",
+  "- **Keep the board tidy:** Pass a stable `sourceRef` on `propose_action_card` or call `update_action_card` with `cardId` to refine an existing card in place instead of creating duplicates. Call `list_action_cards` to inspect your open/recent cards and `delete_action_card` to remove obsolete or duplicate tool-authored cards.",
 ].join("\n");
 
 export type ActionCardToolsDeps = {
@@ -140,6 +142,91 @@ export function createActionCardTools(
             card,
           });
           return { ok: true, card };
+        } catch (error) {
+          return formatToolError(error);
+        }
+      },
+    },
+    {
+      definition: {
+        name: "list_action_cards",
+        description:
+          "Inspect your own open (or recent, with includeResolved: true) Action Cards on the owner's /board so you can check statuses, refs, and resolutions before updating or removing stale cards.",
+        parameters: z.toJSONSchema(ListActionCardsInputSchema),
+      },
+      execute: async (rawArgs) => {
+        try {
+          const parsed = ListActionCardsInputSchema.safeParse(rawArgs ?? {});
+          if (!parsed.success) {
+            return {
+              ok: false,
+              error: formatZodValidationError(
+                "Invalid action card list filter",
+                parsed.error.issues,
+              ),
+            };
+          }
+          const { cards, summary } = await store.listForOwner(ownerUserId, {
+            botId,
+            ...(parsed.data.status ? { status: parsed.data.status } : {}),
+            includeResolved: parsed.data.includeResolved,
+            limit: parsed.data.limit,
+          });
+          return {
+            ok: true,
+            cards: cards.map((card) => ({
+              id: card.id,
+              ref: card.ref,
+              sourceKind: card.sourceKind,
+              sourceRef: card.sourceRef ?? null,
+              kind: card.kind,
+              status: card.status,
+              stopReason: card.stopReason,
+              headline: card.headline,
+              summary: card.summary,
+              updatedAt: card.updatedAt,
+              resolvedAt: card.resolvedAt ?? null,
+              resolution: card.resolution ?? null,
+            })),
+            summary,
+          };
+        } catch (error) {
+          return formatToolError(error);
+        }
+      },
+    },
+    {
+      definition: {
+        name: "delete_action_card",
+        description:
+          "Remove one of your own tool-authored Action Cards from the owner's /board when it is obsolete, superseded, or duplicated. Cannot delete approval, background agent, routine, or another Bot's cards.",
+        parameters: z.toJSONSchema(DeleteActionCardInputSchema),
+      },
+      execute: async (rawArgs) => {
+        try {
+          const parsed = DeleteActionCardInputSchema.safeParse(rawArgs);
+          if (!parsed.success) {
+            return {
+              ok: false,
+              error: formatZodValidationError(
+                "Invalid action card delete request",
+                parsed.error.issues,
+              ),
+            };
+          }
+          const { card } = await store.deleteCard(
+            ownerUserId,
+            parsed.data.cardId,
+            {
+              botId,
+              sourceKind: "tool",
+            },
+          );
+          events?.publish(ownerUserId, {
+            type: "card.deleted",
+            cardId: card.id,
+          });
+          return { ok: true, deleted: true, cardId: card.id };
         } catch (error) {
           return formatToolError(error);
         }

@@ -101,6 +101,11 @@ export type ActionCardStore = {
     cardId: string,
     input: ResolveActionCardInput,
   ): Promise<ActionCard>;
+  deleteCard(
+    ownerUserId: string,
+    cardId: string,
+    scope?: UpdateActionCardScope,
+  ): Promise<{ deleted: true; card: ActionCard }>;
 };
 
 function startOfUtcDay(now: Date): Date {
@@ -756,6 +761,30 @@ export function createActionCardStore(
       }
       return rowToActionCard(updated);
     },
+
+    async deleteCard(ownerUserId, cardId, scope) {
+      const owner = assertNonEmptyId(ownerUserId, "ownerUserId");
+      const id = assertNonEmptyId(cardId, "cardId");
+      const conditions = [
+        eq(actionCards.id, id),
+        eq(actionCards.ownerUserId, owner),
+      ];
+      if (scope) {
+        const scopedBotId = assertNonEmptyId(scope.botId, "botId");
+        conditions.push(
+          eq(actionCards.botId, scopedBotId),
+          eq(actionCards.sourceKind, scope.sourceKind),
+        );
+      }
+      const [deleted] = await database
+        .delete(actionCards)
+        .where(and(...conditions))
+        .returning();
+      if (!deleted) {
+        throw new ActionCardNotFoundError(id);
+      }
+      return { deleted: true, card: rowToActionCard(deleted) };
+    },
   };
 }
 
@@ -1091,6 +1120,36 @@ export function createInMemoryActionCardStore(
       };
       cards.set(id, { ownerUserId: owner, card: next });
       return structuredClone(next);
+    },
+
+    async deleteCard(ownerUserId, cardId, scope) {
+      const owner = assertNonEmptyId(ownerUserId, "ownerUserId");
+      const id = assertNonEmptyId(cardId, "cardId");
+      const scopedBotId = scope
+        ? assertNonEmptyId(scope.botId, "botId")
+        : undefined;
+      const entry = cards.get(id);
+      if (
+        !entry ||
+        entry.ownerUserId !== owner ||
+        (scope &&
+          (entry.card.botId !== scopedBotId ||
+            entry.card.sourceKind !== scope.sourceKind))
+      ) {
+        throw new ActionCardNotFoundError(id);
+      }
+      cards.delete(id);
+      if (entry.card.sourceRef) {
+        const key = sourceKey(
+          owner,
+          entry.card.sourceKind,
+          entry.card.sourceRef,
+        );
+        if (sourceIndex.get(key) === id) {
+          sourceIndex.delete(key);
+        }
+      }
+      return { deleted: true, card: structuredClone(entry.card) };
     },
   };
 }
