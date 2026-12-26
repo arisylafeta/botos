@@ -140,7 +140,7 @@ describe("ActionBoardView", () => {
       />,
     );
 
-    fireEvent.click(view.getByRole("button", { name: /Details/i }));
+    fireEvent.click(view.getByRole("button", { name: /^Details$/i }));
 
     const offerBtn = view.getByRole("button", { name: /^Offer\b/i });
     expect(offerBtn.getAttribute("aria-expanded")).toBe("false");
@@ -190,7 +190,7 @@ describe("ActionBoardView", () => {
     );
 
     // Expand active card details and click SlideToConfirm
-    fireEvent.click(view.getByRole("button", { name: /Details/i }));
+    fireEvent.click(view.getByRole("button", { name: /^Details$/i }));
     fireEvent.click(view.getByRole("button", { name: "Slide to send" }));
     expect(resolvedCalls).toEqual([
       { cardId: "c-active", input: { outcome: "approved" } },
@@ -770,7 +770,7 @@ describe("ActionBoardView", () => {
     ]);
   });
 
-  it("renders MediaCardBody with image lightbox, video controls, and Approve/Dismiss actions", async () => {
+  it("renders MediaCardBody with image lightbox, video controls, and Approve action without Dismiss", async () => {
     const resolved: Array<{ id: string; input: ResolveActionCardInput }> = [];
     const mediaCard = makeCard({
       id: "c-media",
@@ -815,11 +815,10 @@ describe("ActionBoardView", () => {
     const video = view.container.querySelector("video");
     expect(video?.getAttribute("src")).toBe("https://cdn.example.com/demo.mp4");
 
+    expect(view.queryByRole("button", { name: "Dismiss" })).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "Approve" }));
-    fireEvent.click(view.getByRole("button", { name: "Dismiss" }));
     expect(resolved).toEqual([
       { id: "c-media", input: { outcome: "approved" } },
-      { id: "c-media", input: { outcome: "rejected" } },
     ]);
 
     // Clicking image opens lightbox dialog
@@ -991,5 +990,236 @@ describe("ActionBoardView", () => {
       name: "Approve",
     }) as HTMLButtonElement;
     expect(approveBtn.disabled).toBe(true);
+  });
+
+  it("hides card.summary behind the headline InfoTip rather than rendering it inline", async () => {
+    const card = makeCard({
+      id: "c-summary-tip",
+      ref: "ACT-060",
+      headline: "Approve vendor payout",
+      summary: "Wire transfer verified against signed PO #8841.",
+      rows: [],
+      preview: undefined,
+    });
+
+    const view = renderWithQuery(
+      <ActionBoardView
+        botsById={{ "bot-sourcing": { name: "Finance", avatarSeed: "f1" } }}
+        cards={[card]}
+        liveSteers={{}}
+        onResolve={() => {}}
+        onSteer={() => {}}
+      />,
+    );
+
+    expect(
+      view.queryByText("Wire transfer verified against signed PO #8841."),
+    ).toBeNull();
+
+    const tipTrigger = view.getByRole("button", {
+      name: "Details for Approve vendor payout",
+    });
+    expect(tipTrigger.getAttribute("data-slot")).toBe("info-tip");
+
+    fireEvent.click(tipTrigger);
+    await waitFor(() => {
+      expect(
+        view.getByText("Wire transfer verified against signed PO #8841."),
+      ).toBeTruthy();
+    });
+  });
+
+  it("renders QuestionsCardBody as a single checkpoint list with zero inputs, zero Send answers/Dismiss, and non-interactive option pills", () => {
+    const questionsCard = makeCard({
+      id: "c-questions",
+      ref: "ACT-061",
+      kind: "questions",
+      headline: "Clarify launch rollout details",
+      summary: "Need two quick answers before publishing.",
+      rows: [],
+      preview: {
+        type: "questions",
+        items: [
+          {
+            id: "q-region",
+            prompt: "Which region should go live first?",
+            options: ["eu-central-1", "us-east-1"],
+          },
+          {
+            id: "q-notify",
+            prompt: "Should we notify beta customers?",
+            options: ["Yes, email", "Hold off"],
+          },
+        ],
+      },
+    });
+
+    const view = renderWithQuery(
+      <ActionBoardView
+        botsById={{ "bot-sourcing": { name: "Launch", avatarSeed: "l1" } }}
+        cards={[questionsCard]}
+        liveSteers={{}}
+        onResolve={() => {}}
+        onSteer={() => {}}
+      />,
+    );
+
+    const body = view.container.querySelector(
+      '[data-slot="questions-card-body"]',
+    );
+    expect(body).toBeTruthy();
+    const lists = body?.querySelectorAll("ol") ?? [];
+    expect(lists).toHaveLength(1);
+    expect(lists[0]?.querySelectorAll("li")).toHaveLength(2);
+    expect(body?.querySelectorAll("input")).toHaveLength(0);
+    expect(body?.querySelectorAll("button")).toHaveLength(0);
+
+    expect(view.queryByRole("button", { name: /Send answers/i })).toBeNull();
+    expect(view.queryByRole("button", { name: /Dismiss/i })).toBeNull();
+
+    const pill = view.getByText("eu-central-1");
+    expect(pill.tagName).toBe("SPAN");
+    expect(view.getByText("us-east-1").tagName).toBe("SPAN");
+    expect(view.getByText("Should we notify beta customers?")).toBeTruthy();
+  });
+
+  it("omits Dismiss buttons on DecisionCardBody, BriefingCardBody, and MediaCardBody", () => {
+    const resolved: Array<{ id: string; input: ResolveActionCardInput }> = [];
+    const decisionCard = makeCard({
+      id: "c-decision",
+      ref: "ACT-062",
+      kind: "decision",
+      ctaLabel: undefined,
+      headline: "Choose shipping carrier",
+      rows: [],
+      preview: {
+        type: "choices",
+        options: [
+          { id: "dhl", title: "DHL Express", meta: "2 days · €1,420" },
+          { id: "kn", title: "Kühne+Nagel", meta: "4 days · €1,180" },
+        ],
+      },
+    });
+    const briefingCard = makeCard({
+      id: "c-briefing",
+      ref: "ACT-063",
+      kind: "briefing",
+      status: "ready",
+      stopReason: "review",
+      channelId: "ch-briefing",
+      headline: "Weekly margin digest",
+      summary: "All regions closed above target.",
+      rows: [{ key: "Net margin", lead: "14.8%", tone: "good" }],
+      preview: undefined,
+    });
+    const mediaCard = makeCard({
+      id: "c-media-nodismiss",
+      ref: "ACT-064",
+      kind: "media",
+      status: "needs_you",
+      ctaLabel: undefined,
+      headline: "Approve launch banner",
+      rows: [],
+      preview: {
+        type: "media",
+        items: [
+          {
+            url: "/api/artifacts/banner-1/raw",
+            mimeType: "image/png",
+            alt: "Launch banner preview",
+          },
+        ],
+      },
+    });
+
+    const view = renderWithQuery(
+      <ActionBoardView
+        botsById={{ "bot-sourcing": { name: "Ops", avatarSeed: "o1" } }}
+        cards={[decisionCard, briefingCard, mediaCard]}
+        liveSteers={{}}
+        onOpenChat={() => {}}
+        onResolve={(id, input) => resolved.push({ id, input })}
+        onSteer={() => {}}
+      />,
+    );
+
+    expect(view.queryAllByRole("button", { name: /Dismiss/i })).toHaveLength(0);
+
+    fireEvent.click(view.getByRole("radio", { name: /Kühne\+Nagel/i }));
+    fireEvent.click(view.getByRole("button", { name: "Confirm" }));
+    expect(resolved).toEqual([
+      { id: "c-decision", input: { outcome: "approved", choiceId: "kn" } },
+    ]);
+    expect(view.getByRole("button", { name: "Open chat" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "Approve" })).toBeTruthy();
+  });
+
+  it("renders BrowserControlCardBody InfoTip only when reason exceeds 90 characters", async () => {
+    const shortReason = "Session expired, please sign in again.";
+    const longReason =
+      "The billing portal detected a new device fingerprint and requires you to complete hardware security key verification before invoice export can resume.";
+    expect(shortReason.length).toBeLessThanOrEqual(90);
+    expect(longReason.length).toBeGreaterThan(90);
+
+    const shortCard = makeCard({
+      id: "c-browser-short",
+      ref: "ACT-065",
+      kind: "browser_control",
+      headline: "Short browser reason",
+      summary: "",
+      rows: [],
+      preview: {
+        type: "browser_control",
+        mode: "sign_in",
+        site: "short.example.com",
+        reason: shortReason,
+      },
+    });
+    const longCard = makeCard({
+      id: "c-browser-long",
+      ref: "ACT-066",
+      kind: "browser_control",
+      headline: "Long browser reason",
+      summary: "",
+      rows: [],
+      preview: {
+        type: "browser_control",
+        mode: "takeover",
+        site: "billing.example.com",
+        reason: longReason,
+      },
+    });
+
+    const view = renderWithQuery(
+      <ActionBoardView
+        botsById={{ "bot-sourcing": { name: "Ops", avatarSeed: "o1" } }}
+        cards={[shortCard, longCard]}
+        liveSteers={{}}
+        onOpenChat={() => {}}
+        onResolve={() => {}}
+        onSteer={() => {}}
+      />,
+    );
+
+    const shortEl = view.container.querySelector(
+      '[data-card-id="c-browser-short"]',
+    );
+    const longEl = view.container.querySelector(
+      '[data-card-id="c-browser-long"]',
+    );
+
+    expect(
+      shortEl?.querySelector('[aria-label="Full browser control reason"]'),
+    ).toBeNull();
+    const reasonTip = longEl?.querySelector(
+      '[aria-label="Full browser control reason"]',
+    );
+    expect(reasonTip).toBeTruthy();
+    expect(reasonTip?.getAttribute("data-slot")).toBe("info-tip");
+
+    fireEvent.click(reasonTip as HTMLElement);
+    await waitFor(() => {
+      expect(view.getAllByText(longReason).length).toBeGreaterThanOrEqual(2);
+    });
   });
 });

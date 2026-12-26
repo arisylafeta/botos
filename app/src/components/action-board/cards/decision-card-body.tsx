@@ -14,7 +14,6 @@ export function DecisionCardBody({
   card,
   resolving = false,
   confirmLabel = "Confirm",
-  dismissLabel = "Dismiss",
   onResolve,
 }: DecisionCardBodyProps) {
   const options = useMemo(
@@ -37,24 +36,24 @@ export function DecisionCardBody({
   }, [options]);
 
   return (
-    <div className="flex flex-col gap-3" data-slot="decision-card-body">
+    <div className="flex flex-col gap-2.5" data-slot="decision-card-body">
       {options.length > 0 ? (
         <div
           aria-label={card.headline}
-          className="flex flex-col gap-2"
+          className="divide-y divide-[var(--glass-hairline)] overflow-hidden rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))]"
           role="radiogroup"
         >
           {options.map((opt) => {
             const selected = selectedChoiceId === opt.id;
             return (
-              // biome-ignore lint/a11y/useSemanticElements: custom radio card option inside radiogroup
+              // biome-ignore lint/a11y/useSemanticElements: custom radio option row inside radiogroup
               <button
                 aria-checked={selected}
                 className={cn(
-                  "flex w-full cursor-pointer items-start gap-2 rounded-[8px] border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11",
+                  "flex w-full cursor-pointer items-start gap-2.5 px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11",
                   selected
-                    ? "border-primary bg-[color-mix(in_oklab,var(--primary)_10%,var(--card))] ring-1 ring-primary"
-                    : "border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))]",
+                    ? "bg-[color-mix(in_oklab,var(--primary)_10%,var(--card))]"
+                    : "hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))]",
                 )}
                 disabled={resolving}
                 key={opt.id}
@@ -74,11 +73,11 @@ export function DecisionCardBody({
                   ) : null}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-[12.5px] font-medium text-foreground">
+                  <span className="truncate text-[12.5px] font-medium leading-[1.35] text-foreground">
                     {opt.title}
                   </span>
                   {opt.meta ? (
-                    <span className="line-clamp-2 text-[11.5px] leading-[1.35] text-muted-foreground">
+                    <span className="truncate text-[11.5px] leading-[1.35] text-muted-foreground">
                       {opt.meta}
                     </span>
                   ) : null}
@@ -97,14 +96,6 @@ export function DecisionCardBody({
           type="button"
         >
           {confirmLabel}
-        </button>
-        <button
-          className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-foreground/[0.06] px-3 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.1] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
-          disabled={resolving}
-          onClick={() => onResolve("rejected")}
-          type="button"
-        >
-          {dismissLabel}
         </button>
       </div>
     </div>

@@ -1,5 +1,4 @@
 import type { ActionCard } from "@openbot/shared/action-card";
-import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 export interface BriefingMetric {
@@ -21,12 +20,8 @@ export function BriefingCardBody({
   card,
   resolving = false,
   openLabel = "Open",
-  dismissLabel = "Dismiss",
   onOpen,
-  onDismiss,
 }: BriefingCardBodyProps) {
-  const [summaryExpanded, setSummaryExpanded] = useState(false);
-
   const resolvedMetrics: BriefingMetric[] = card.rows
     .map((row) => ({
       key: row.key,
@@ -35,46 +30,13 @@ export function BriefingCardBody({
     }))
     .slice(0, 3);
 
-  const summaryText =
-    card.summary ||
-    (card.preview?.type === "artifact" ? card.preview.summary : undefined) ||
-    (card.preview?.type === "error" ? card.preview.summary : undefined);
-  const summaryCanExpand = Boolean(
-    summaryText && (summaryText.length > 160 || summaryText.includes("\n")),
-  );
-
   const stepsPreview =
     card.preview?.type === "steps" && card.preview.steps.length > 0
       ? card.preview
       : null;
 
-  const hasActions = Boolean(onOpen || onDismiss);
-
   return (
     <div className="flex flex-col gap-3" data-slot="briefing-card-body">
-      {summaryText ? (
-        <div className="flex flex-col items-start gap-1">
-          <p
-            className={cn(
-              "m-0 whitespace-pre-wrap text-[12px] leading-[1.45] text-muted-foreground",
-              summaryCanExpand && !summaryExpanded && "line-clamp-3",
-            )}
-          >
-            {summaryText}
-          </p>
-          {summaryCanExpand ? (
-            <button
-              aria-expanded={summaryExpanded}
-              className="cursor-pointer rounded text-[11.5px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
-              onClick={() => setSummaryExpanded((prev) => !prev)}
-              type="button"
-            >
-              {summaryExpanded ? "Show less" : "Show more"}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
-
       {stepsPreview ? (
         <div className="flex flex-col gap-2 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-3">
           {stepsPreview.note ? (
@@ -141,28 +103,16 @@ export function BriefingCardBody({
         </div>
       ) : null}
 
-      {hasActions ? (
+      {onOpen ? (
         <div className="flex items-center gap-2">
-          {onOpen ? (
-            <button
-              className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-foreground/[0.06] px-3 text-[12px] font-medium text-foreground transition-colors hover:bg-foreground/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
-              disabled={resolving}
-              onClick={onOpen}
-              type="button"
-            >
-              {openLabel}
-            </button>
-          ) : null}
-          {onDismiss ? (
-            <button
-              className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-foreground/[0.06] px-3 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.1] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
-              disabled={resolving}
-              onClick={onDismiss}
-              type="button"
-            >
-              {dismissLabel}
-            </button>
-          ) : null}
+          <button
+            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-foreground/[0.06] px-3 text-[12px] font-medium text-foreground transition-colors hover:bg-foreground/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
+            disabled={resolving}
+            onClick={onOpen}
+            type="button"
+          >
+            {openLabel}
+          </button>
         </div>
       ) : null}
     </div>

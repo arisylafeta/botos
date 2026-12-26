@@ -4,6 +4,7 @@ import {
 } from "@openbot/shared/action-card";
 import { IconBrowser, IconKey, IconLogin2 } from "@tabler/icons-react";
 import { useId } from "react";
+import { InfoTip } from "@/components/liquid";
 import { cn } from "@/lib/utils";
 
 export interface BrowserControlCardBodyProps {
@@ -79,9 +80,12 @@ export function BrowserControlCardBody({
       : presentation.cta;
 
   return (
-    <div className="flex flex-col gap-3" data-slot="browser-control-card-body">
+    <div
+      className="flex flex-col gap-2.5"
+      data-slot="browser-control-card-body"
+    >
       {preview ? (
-        <div className="flex flex-col gap-2.5 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-3">
+        <div className="flex flex-col gap-2 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-2.5">
           {/* Mode badge + target site */}
           <div className="flex flex-wrap items-center gap-2">
             <span
@@ -101,9 +105,20 @@ export function BrowserControlCardBody({
           </div>
 
           {/* Reason */}
-          <p className="m-0 whitespace-pre-wrap text-[12px] leading-[1.45] text-foreground/85">
-            {preview.reason}
-          </p>
+          <div className="flex items-start gap-1.5">
+            <p className="m-0 line-clamp-2 min-w-0 flex-1 whitespace-pre-wrap text-[12px] leading-[1.45] text-foreground/85">
+              {preview.reason}
+            </p>
+            {preview.reason.length > 90 ? (
+              <InfoTip
+                align="end"
+                className="mt-0.5"
+                label="Full browser control reason"
+              >
+                <p className="m-0 whitespace-pre-wrap">{preview.reason}</p>
+              </InfoTip>
+            ) : null}
+          </div>
 
           {/* Optional secret field label */}
           {preview.fieldLabel ? (

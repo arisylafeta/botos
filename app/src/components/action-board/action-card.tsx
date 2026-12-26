@@ -17,6 +17,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BotOSAvatar } from "@/components/agents/bot-avatar";
 import { useDictation } from "@/components/channels/composer/use-dictation";
+import { InfoTip } from "@/components/liquid";
 import type { LiveSteerState } from "@/lib/action-cards";
 import type { BotAvatarDesign } from "@/lib/settings/bot-avatars";
 import { cn } from "@/lib/utils";
@@ -385,7 +386,6 @@ export function ActionCard({
   onOpenMissionControl,
 }: ActionCardProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
-  const [summaryExpanded, setSummaryExpanded] = useState(false);
 
   useEffect(() => {
     if (defaultExpanded) {
@@ -700,17 +700,6 @@ export function ActionCard({
       ? card.ctaLabel
       : "Approve";
 
-  const bodyRendersSummary =
-    archetype === "briefing" ||
-    (archetype === "browser_control" &&
-      card.preview?.type === "browser_control" &&
-      card.summary?.trim() === card.preview.reason.trim()) ||
-    (archetype === "approval" && !card.preview && card.rows.length === 0) ||
-    (archetype === "questions" &&
-      !(card.preview?.type === "questions" && card.preview.items.length > 0) &&
-      !(card.preview?.type === "steps" && card.preview.steps.length > 0) &&
-      card.rows.length === 0);
-
   const briefingOpenAction =
     card.channelId && onOpenChat
       ? {
@@ -757,12 +746,6 @@ export function ActionCard({
         : archetype === "browser_control"
           ? "Cancel"
           : "Dismiss";
-
-  const summaryCanExpand = Boolean(
-    card.summary &&
-      !bodyRendersSummary &&
-      (card.summary.length > 140 || card.summary.includes("\n")),
-  );
 
   return (
     <SwipeableActionCard
@@ -815,32 +798,15 @@ export function ActionCard({
           </div>
         </div>
 
-        {/* Crisp headline + optional non-duplicated summary */}
-        <div className="flex min-w-0 flex-col gap-1">
-          <h3 className="m-0 text-[14px] leading-snug font-semibold tracking-[-0.01em] text-foreground">
+        {/* Crisp headline + tooltip-hidden summary */}
+        <div className="flex min-w-0 items-start gap-1.5">
+          <h3 className="m-0 min-w-0 flex-1 text-[14px] leading-snug font-semibold tracking-[-0.01em] text-foreground">
             {card.headline}
           </h3>
-          {card.summary && !bodyRendersSummary ? (
-            <div className="flex flex-col items-start gap-0.5">
-              <p
-                className={cn(
-                  "m-0 whitespace-pre-wrap text-[12px] leading-[1.45] text-muted-foreground",
-                  summaryCanExpand && !summaryExpanded && "line-clamp-2",
-                )}
-              >
-                {card.summary}
-              </p>
-              {summaryCanExpand ? (
-                <button
-                  aria-expanded={summaryExpanded}
-                  className="cursor-pointer rounded text-[11.5px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
-                  onClick={() => setSummaryExpanded((prev) => !prev)}
-                  type="button"
-                >
-                  {summaryExpanded ? "Show less" : "Show more"}
-                </button>
-              ) : null}
-            </div>
+          {card.summary?.trim() ? (
+            <InfoTip label={`Details for ${card.headline}`}>
+              <span className="whitespace-pre-wrap">{card.summary}</span>
+            </InfoTip>
           ) : null}
         </div>
 
@@ -865,7 +831,7 @@ export function ActionCard({
               </span>
             ) : null}
             {card.recommendation ? (
-              <span className="min-w-0 truncate text-muted-foreground">
+              <span className="min-w-0 max-w-full truncate text-muted-foreground">
                 {card.recommendation}
               </span>
             ) : null}
