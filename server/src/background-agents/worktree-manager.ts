@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync,
@@ -9,16 +8,17 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
-import { redactSecrets } from "@openbot/shared/run-error";
 import type { BackgroundAgentDiffSummary } from "../db/schema/background-agents";
 import { BgAgentForbiddenError, BgAgentValidationError } from "./errors";
+import {
+  checkWorktreeCleanAndMerged,
+  cleanupRegisteredWorktree,
+  createGitRunner,
+  MAX_PATCH_PREVIEW_BYTES,
+  snapshotWorktreeDiff,
+} from "./worktree-git";
 
-const execFileAsync = promisify(execFile);
-
-export const MAX_PATCH_PREVIEW_BYTES = 64 * 1024;
-const GIT_EXEC_TIMEOUT_MS = 30_000;
-const GIT_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
+export { MAX_PATCH_PREVIEW_BYTES };
 
 export type ProvisionedWorktree = {
   repoRoot: string;
@@ -88,20 +88,15 @@ export function isPathWithinRoot(
 /**
  * Resolves `targetPath` safely even when its leaf does not yet exist by resolving the
  * nearest existing ancestor via `realpathSync` and appending the remaining relative segments.
- * Defeats symlink escapes for not-yet-created files inside a worktree.
  */
 export function resolvePathPreservingSymlinks(targetPath: string): string {
   const resolved = path.resolve(targetPath);
-  if (existsSync(resolved)) {
-    return realpathSync(resolved);
-  }
+  if (existsSync(resolved)) return realpathSync(resolved);
   const missingSegments: string[] = [];
   let cursor = resolved;
   while (!existsSync(cursor)) {
     const parent = path.dirname(cursor);
-    if (parent === cursor) {
-      return resolved;
-    }
+    if (parent === cursor) return resolved;
     missingSegments.unshift(path.basename(cursor));
     cursor = parent;
   }
@@ -134,9 +129,7 @@ function resolveAllowedWorkspaceRoots(
     if (!existsSync(expanded)) continue;
     try {
       const real = realpathSync(expanded);
-      if (statSync(real).isDirectory()) {
-        roots.push(real);
-      }
+      if (statSync(real).isDirectory()) roots.push(real);
     } catch {
       // Skip unreadable/invalid allowed roots; confinement still fails closed below.
     }
@@ -153,37 +146,21 @@ function sanitizeBranchSegment(raw: string, fallback: string): string {
   return cleaned || fallback;
 }
 
-function truncateUtf8Bytes(input: string, maxBytes: number): string {
-  const buf = Buffer.from(input, "utf8");
-  if (buf.byteLength <= maxBytes) return input;
-  const marker = "\n... [diff truncated at 64 KiB]";
-  const budget = Math.max(0, maxBytes - Buffer.byteLength(marker, "utf8"));
-  const sliced = buf.subarray(0, budget).toString("utf8");
-  return `${sliced}${marker}`;
+function ensurePrivateDir(dirPath: string): void {
+  mkdirSync(dirPath, { recursive: true, mode: 0o700 });
+  try {
+    chmodSync(dirPath, 0o700);
+  } catch {
+    // Best-effort tightening when reusing an existing directory.
+  }
 }
 
 export function createGitWorktreeManager(
   options: GitWorktreeManagerOptions = {},
 ): GitWorktreeManager {
-  const gitBinary = options.gitBinary ?? "git";
+  const runGit = createGitRunner(options.gitBinary ?? "git");
   const defaultWorktreeBaseDir =
     options.worktreeBaseDir ?? path.join(tmpdir(), "supabots-worktrees");
-
-  async function runGit(
-    cwd: string,
-    args: readonly string[],
-  ): Promise<{ stdout: string; stderr: string }> {
-    return execFileAsync(gitBinary, [...args], {
-      cwd,
-      timeout: GIT_EXEC_TIMEOUT_MS,
-      maxBuffer: GIT_MAX_BUFFER_BYTES,
-      env: {
-        PATH: process.env.PATH ?? "/usr/local/bin:/usr/bin:/bin",
-        HOME: process.env.HOME ?? tmpdir(),
-        GIT_TERMINAL_PROMPT: "0",
-      },
-    });
-  }
 
   function resolveConfinedWorkspace(
     requestedWorkspace: string | undefined,
@@ -202,8 +179,6 @@ export function createGitWorktreeManager(
     if (!rawChosen) return null;
 
     assertNoNulByte(rawChosen, "Workspace path");
-
-    // Fail closed when no `allowedWorkspaces` roots are configured (matches `env-guard.ts`).
     if (allowedList.length === 0) {
       throw new BgAgentForbiddenError(
         "No allowedWorkspaces configured for local host workspace confinement.",
@@ -233,10 +208,7 @@ export function createGitWorktreeManager(
     }
 
     const allowedRoots = resolveAllowedWorkspaceRoots(allowedList);
-    const permitted = allowedRoots.some((root) =>
-      isPathWithinRoot(candidateReal, root),
-    );
-    if (!permitted) {
+    if (!allowedRoots.some((root) => isPathWithinRoot(candidateReal, root))) {
       throw new BgAgentForbiddenError(
         `Workspace "${rawChosen}" is outside the configured allowedWorkspaces boundary.`,
       );
@@ -306,19 +278,9 @@ export function createGitWorktreeManager(
         .update(repoRoot)
         .digest("hex")
         .slice(0, 12);
-      mkdirSync(defaultWorktreeBaseDir, { recursive: true, mode: 0o700 });
-      try {
-        chmodSync(defaultWorktreeBaseDir, 0o700);
-      } catch {
-        // Best-effort tightening when reusing an existing base directory.
-      }
+      ensurePrivateDir(defaultWorktreeBaseDir);
       const repoWorktreeParent = path.join(defaultWorktreeBaseDir, repoHash);
-      mkdirSync(repoWorktreeParent, { recursive: true, mode: 0o700 });
-      try {
-        chmodSync(repoWorktreeParent, 0o700);
-      } catch {
-        // Best-effort tightening when reusing an existing repo parent directory.
-      }
+      ensurePrivateDir(repoWorktreeParent);
       const worktreeTarget = path.join(
         repoWorktreeParent,
         `${slugSegment}-${sessionTail}-${uniqueSuffix}`,
@@ -341,250 +303,9 @@ export function createGitWorktreeManager(
       };
     },
 
-    async snapshotDiff({ worktreePath, baseCommit, prUrl }) {
-      if (!existsSync(worktreePath)) {
-        return {
-          filesChanged: 0,
-          insertions: 0,
-          deletions: 0,
-          commits: [],
-          dirty: false,
-          ...(prUrl ? { prUrl } : {}),
-        };
-      }
-
-      const safeWorktree = realpathSync(worktreePath);
-      const { stdout: statusOut } = await runGit(safeWorktree, [
-        "status",
-        "--porcelain",
-      ]);
-      const statusLines = statusOut
-        .split("\n")
-        .map((line) => line.trimEnd())
-        .filter(Boolean);
-      const dirty = statusLines.length > 0;
-      const untrackedFiles = statusLines
-        .filter((line) => line.startsWith("?? "))
-        .map((line) => line.slice(3).trim());
-
-      const baseRef = baseCommit?.trim() || "HEAD";
-      const { stdout: numstatOut } = await runGit(safeWorktree, [
-        "diff",
-        "--numstat",
-        baseRef,
-      ]);
-
-      const statusByPath = new Map<
-        string,
-        "added" | "modified" | "deleted" | "renamed"
-      >();
-      try {
-        const { stdout: nameStatusOut } = await runGit(safeWorktree, [
-          "diff",
-          "--name-status",
-          baseRef,
-        ]);
-        for (const line of nameStatusOut.split("\n")) {
-          const trimmed = line.trim();
-          if (!trimmed) continue;
-          const parts = trimmed.split("\t");
-          const code = parts[0] ?? "";
-          if (code.startsWith("R") && parts.length >= 3) {
-            const renamedTo = parts[2]?.trim();
-            if (renamedTo) statusByPath.set(renamedTo, "renamed");
-          } else if (parts.length >= 2) {
-            const p = parts[1]?.trim();
-            if (!p) continue;
-            if (code === "A") statusByPath.set(p, "added");
-            else if (code === "D") statusByPath.set(p, "deleted");
-            else statusByPath.set(p, "modified");
-          }
-        }
-      } catch {
-        // Optional enrichment: fall back to "modified" if --name-status fails.
-      }
-
-      const changedFiles = new Set<string>();
-      const files: NonNullable<BackgroundAgentDiffSummary["files"]> = [];
-      let insertions = 0;
-      let deletions = 0;
-
-      for (const line of numstatOut.split("\n")) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        const parts = trimmed.split("\t");
-        if (parts.length < 3) continue;
-        const add = Number.parseInt(parts[0] ?? "0", 10);
-        const del = Number.parseInt(parts[1] ?? "0", 10);
-        const filePath = parts.slice(2).join("\t");
-        const safeAdd = Number.isFinite(add) && add >= 0 ? add : 0;
-        const safeDel = Number.isFinite(del) && del >= 0 ? del : 0;
-        insertions += safeAdd;
-        deletions += safeDel;
-        if (filePath) {
-          changedFiles.add(filePath);
-          if (files.length < 12) {
-            const status =
-              statusByPath.get(filePath) ??
-              (filePath.includes(" => ") ? "renamed" : "modified");
-            files.push({
-              path: filePath.slice(0, 260),
-              status,
-              additions: Math.min(1_000_000, safeAdd),
-              deletions: Math.min(1_000_000, safeDel),
-            });
-          }
-        }
-      }
-
-      for (const untracked of untrackedFiles) {
-        if (untracked) {
-          const isNew = !changedFiles.has(untracked);
-          changedFiles.add(untracked);
-          if (isNew && files.length < 12) {
-            files.push({
-              path: untracked.slice(0, 260),
-              status: "added",
-              additions: 0,
-              deletions: 0,
-            });
-          }
-        }
-      }
-
-      let commits: string[] = [];
-      if (baseCommit?.trim()) {
-        try {
-          const { stdout: logOut } = await runGit(safeWorktree, [
-            "log",
-            "--oneline",
-            `${baseCommit.trim()}..HEAD`,
-          ]);
-          commits = logOut
-            .split("\n")
-            .map((line) => line.trim())
-            .filter(Boolean);
-        } catch {
-          commits = [];
-        }
-      }
-
-      let patchPreview: string | undefined;
-      try {
-        const { stdout: diffOut } = await runGit(safeWorktree, [
-          "diff",
-          baseRef,
-        ]);
-        const pieces: string[] = [];
-        if (diffOut.trim()) {
-          pieces.push(diffOut.trimEnd());
-        }
-        if (untrackedFiles.length > 0) {
-          pieces.push(
-            `Untracked files:\n${untrackedFiles.map((f) => `+ ${f}`).join("\n")}`,
-          );
-        }
-        const combined = pieces.join("\n\n");
-        if (combined) {
-          patchPreview = truncateUtf8Bytes(
-            redactSecrets(combined),
-            MAX_PATCH_PREVIEW_BYTES,
-          );
-        }
-      } catch {
-        patchPreview = undefined;
-      }
-
-      return {
-        filesChanged: changedFiles.size,
-        insertions,
-        deletions,
-        commits,
-        dirty,
-        ...(files.length > 0 ? { files } : {}),
-        ...(patchPreview ? { patchPreview } : {}),
-        ...(prUrl ? { prUrl } : {}),
-      };
-    },
-
-    async cleanupWorktree({ repoRoot, worktreePath, branch, force = false }) {
-      if (!existsSync(repoRoot)) {
-        return { removed: false };
-      }
-      const realRepoRoot = realpathSync(repoRoot);
-      const targetResolved = existsSync(worktreePath)
-        ? realpathSync(worktreePath)
-        : path.resolve(worktreePath);
-
-      // Verify `worktreePath` is an actual registered worktree of `repoRoot` before removing!
-      const { stdout: listOut } = await runGit(realRepoRoot, [
-        "worktree",
-        "list",
-        "--porcelain",
-      ]);
-      const registeredPaths = listOut
-        .split("\n")
-        .filter((line) => line.startsWith("worktree "))
-        .map((line) => {
-          const raw = line.slice("worktree ".length).trim();
-          return existsSync(raw) ? realpathSync(raw) : path.resolve(raw);
-        });
-
-      const isRegistered = registeredPaths.some(
-        (registered) =>
-          registered === targetResolved && registered !== realRepoRoot,
-      );
-      if (!isRegistered) {
-        return { removed: false };
-      }
-
-      const removeArgs = force
-        ? ["worktree", "remove", "--force", targetResolved]
-        : ["worktree", "remove", targetResolved];
-      await runGit(realRepoRoot, removeArgs);
-      await runGit(realRepoRoot, ["worktree", "prune"]).catch(() => {});
-
-      if (branch?.startsWith("supabots/")) {
-        await runGit(realRepoRoot, [
-          "branch",
-          force ? "-D" : "-d",
-          branch,
-        ]).catch(() => {});
-      }
-
-      return { removed: true };
-    },
-
-    async isWorktreeCleanAndMerged({
-      repoRoot,
-      worktreePath,
-      branch,
-      baseCommit,
-    }) {
-      if (!existsSync(worktreePath) || !existsSync(repoRoot)) {
-        return true;
-      }
-      try {
-        const { stdout: statusOut } = await runGit(worktreePath, [
-          "status",
-          "--porcelain",
-        ]);
-        if (statusOut.trim().length > 0) return false;
-
-        if (branch && baseCommit) {
-          // If branch has unmerged commits not reachable from baseCommit/HEAD of main repo, keep it!
-          const { stdout: aheadOut } = await runGit(repoRoot, [
-            "rev-list",
-            "--count",
-            `HEAD..${branch}`,
-          ]);
-          const ahead = Number.parseInt(aheadOut.trim(), 10);
-          if (Number.isFinite(ahead) && ahead > 0) return false;
-        }
-        return true;
-      } catch {
-        return false;
-      }
-    },
+    snapshotDiff: (input) => snapshotWorktreeDiff(runGit, input),
+    cleanupWorktree: (input) => cleanupRegisteredWorktree(runGit, input),
+    isWorktreeCleanAndMerged: (input) =>
+      checkWorktreeCleanAndMerged(runGit, input),
   };
 }

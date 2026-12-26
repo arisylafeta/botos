@@ -1,11 +1,12 @@
 import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { isThreadBusy } from "@openbot/toolkit/lease";
-import { RunAlreadyActiveError } from "../chat/store";
 import { BOT_PAUSED_REASON, isBotPaused } from "../agents/lifecycle";
+import { RESPONSIBILITY_WORK_KIND } from "../automation/triggers";
+import { RunAlreadyActiveError } from "../chat/store";
 import type { WorkQueue } from "../work/queue";
 import type { ResponsibilityRunContext, ResponsibilityStore } from "./types";
 
-export const RESPONSIBILITY_RUN_KIND = "responsibility.run";
+export const RESPONSIBILITY_RUN_KIND = RESPONSIBILITY_WORK_KIND;
 export type RunResponsibilityTurn = (
   input: ResponsibilityRunContext & { signal: AbortSignal },
 ) => Promise<{ replyText: string }>;

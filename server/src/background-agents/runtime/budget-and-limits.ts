@@ -1,20 +1,13 @@
 import { randomUUID } from "node:crypto";
-import {
-  ACTION_CARD_LIMITS,
-  type ActionCard,
-} from "@openbot/shared/action-card";
+import { ACTION_CARD_LIMITS } from "@openbot/shared/action-card";
 import {
   ACTIVE_RUN_STATUSES,
   type MessageDirection,
   type MessageKind,
-  OPEN_SESSION_STATUSES,
 } from "@openbot/shared/background-agents";
-import { redactSecrets } from "@openbot/shared/run-error";
 import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { recordAuditEvent } from "../../audit";
 import {
-  agentProfiles,
-  agents,
   type BackgroundAgentMessageRow,
   type BackgroundAgentRow,
   type BackgroundAgentRunRow,
@@ -24,7 +17,8 @@ import {
   backgroundAgentSessions,
   backgroundAgents,
 } from "../../db/schema";
-import { BgAgentForbiddenError } from "../errors";
+import { createBudgetCardOps } from "./budget-cards";
+import { createGoalBarrierOps } from "./goal-barrier";
 import {
   BG_AGENT_CALLBACK_KIND,
   BG_AGENT_CONTROL_KIND,
@@ -41,16 +35,9 @@ import {
 export type BudgetAndLimitsOps = ReturnType<typeof createBudgetAndLimits>;
 
 export function createBudgetAndLimits(core: RuntimeCore) {
-  const {
-    database,
-    queue,
-    auditStore,
-    actionCards,
-    goalsStore,
-    streamBus,
-    onGoalWaitBarrierCleared,
-    now,
-  } = core;
+  const { database, queue, auditStore, streamBus, now } = core;
+  const cards = createBudgetCardOps(core);
+  const goalBarriers = createGoalBarrierOps(core);
 
   async function rollingDailySpendMicros(ownerUserId: string): Promise<number> {
     const since = new Date(now().getTime() - DAY_MS);
@@ -76,10 +63,7 @@ export function createBudgetAndLimits(core: RuntimeCore) {
     if (!agent.allowProactiveNotify || agent.defaultBotId !== null) return;
     await database
       .update(backgroundAgents)
-      .set({
-        defaultBotId: botId,
-        updatedAt: now(),
-      })
+      .set({ defaultBotId: botId, updatedAt: now() })
       .where(
         and(
           eq(backgroundAgents.id, agent.id),
@@ -134,9 +118,7 @@ export function createBudgetAndLimits(core: RuntimeCore) {
       .onConflictDoNothing()
       .returning();
 
-    if (!inserted) {
-      return { message: null, inserted: false };
-    }
+    if (!inserted) return { message: null, inserted: false };
 
     if (input.ownerUserId) {
       streamBus.publish(input.ownerUserId, {
@@ -154,266 +136,6 @@ export function createBudgetAndLimits(core: RuntimeCore) {
     return { message: inserted, inserted: true };
   }
 
-  function sanitizeBackgroundCardRows(
-    rows: ActionCard["rows"] | undefined,
-  ): ActionCard["rows"] {
-    if (!rows || rows.length === 0) return [];
-    return rows.slice(0, ACTION_CARD_LIMITS.rowsMax).map((row) => ({
-      key: clipText(row.key, ACTION_CARD_LIMITS.rowKeyMax) || "Detail",
-      lead:
-        clipText(redactSecrets(row.lead), ACTION_CARD_LIMITS.rowLeadMax) ||
-        "See details",
-      ...(row.tone ? { tone: row.tone } : {}),
-      ...(row.details && row.details.length > 0
-        ? {
-            details: row.details
-              .slice(0, ACTION_CARD_LIMITS.rowDetailsMax)
-              .map((detail) => ({
-                k:
-                  clipText(detail.k, ACTION_CARD_LIMITS.rowDetailKeyMax) ||
-                  "Item",
-                v:
-                  clipText(
-                    redactSecrets(detail.v),
-                    ACTION_CARD_LIMITS.rowDetailValueMax,
-                  ) || "-",
-                ...(detail.full !== undefined ? { full: detail.full } : {}),
-              })),
-          }
-        : {}),
-      ...(row.body?.trim()
-        ? {
-            body: clipText(
-              redactSecrets(row.body),
-              ACTION_CARD_LIMITS.rowBodyMax,
-            ),
-          }
-        : {}),
-      ...(row.table ? { table: row.table } : {}),
-    }));
-  }
-
-  async function upsertBackgroundActionCard(input: {
-    session: BackgroundAgentSessionRow;
-    agent: BackgroundAgentRow;
-    sourceRef: string;
-    kind: ActionCard["kind"];
-    status: ActionCard["status"];
-    stopReason: ActionCard["stopReason"];
-    headline: string;
-    summary: string;
-    ctaLabel: string;
-    safetyFloor?: string;
-    recommendation?: string;
-    rows?: ActionCard["rows"];
-    preview?: ActionCard["preview"];
-    icons?: ActionCard["icons"];
-  }): Promise<ActionCard | null> {
-    if (!actionCards) return null;
-    const { card, created } = await actionCards.store.upsertCard({
-      ownerUserId: input.session.ownerUserId,
-      botId: input.session.botId,
-      channelId: input.session.originChannelId,
-      sourceKind: "background_agent",
-      sourceRef: clipText(input.sourceRef, ACTION_CARD_LIMITS.sourceRefMax),
-      kind: input.kind,
-      status: input.status,
-      stopReason: input.stopReason,
-      headline:
-        clipText(input.headline, ACTION_CARD_LIMITS.headlineMax) ||
-        clipText(
-          `${input.agent.name} update`,
-          ACTION_CARD_LIMITS.headlineMax,
-        ) ||
-        "Background agent update",
-      summary:
-        clipText(redactSecrets(input.summary), ACTION_CARD_LIMITS.summaryMax) ||
-        "Review update.",
-      ctaLabel:
-        clipText(input.ctaLabel, ACTION_CARD_LIMITS.ctaLabelMax) ||
-        "Slide to confirm",
-      ...(input.safetyFloor?.trim()
-        ? {
-            safetyFloor: clipText(
-              input.safetyFloor,
-              ACTION_CARD_LIMITS.safetyFloorMax,
-            ),
-          }
-        : {}),
-      ...(input.recommendation?.trim()
-        ? {
-            recommendation: clipText(
-              input.recommendation,
-              ACTION_CARD_LIMITS.recommendationMax,
-            ),
-          }
-        : {}),
-      rows: sanitizeBackgroundCardRows(input.rows),
-      ...(input.preview ? { preview: input.preview } : {}),
-      ...(input.icons && input.icons.length > 0
-        ? { icons: input.icons.slice(0, ACTION_CARD_LIMITS.iconsMax) }
-        : {}),
-    });
-
-    await database
-      .update(backgroundAgentSessions)
-      .set({
-        actionCardId: card.id,
-        updatedAt: now(),
-      })
-      .where(eq(backgroundAgentSessions.id, input.session.id));
-
-    actionCards.events.publish(input.session.ownerUserId, {
-      type: created ? "card.created" : "card.updated",
-      card,
-    });
-    return card;
-  }
-
-  async function upsertProactiveBackgroundActionCard(input: {
-    agent: BackgroundAgentRow;
-    sourceRefToken?: string;
-    kind:
-      | "briefing"
-      | "decision"
-      | "questions"
-      | "approval"
-      | "merge"
-      | "media";
-    status: ActionCard["status"];
-    stopReason: ActionCard["stopReason"];
-    headline: string;
-    summary: string;
-    ctaLabel: string;
-    safetyFloor?: string;
-    recommendation?: string;
-    rows?: ActionCard["rows"];
-    preview?: ActionCard["preview"];
-    icons?: ActionCard["icons"];
-  }): Promise<{ card: ActionCard; created: boolean } | null> {
-    if (!actionCards) return null;
-    if (!input.agent.ownerUserId || !input.agent.defaultBotId) {
-      throw new Error(
-        "Background Agent is missing ownerUserId or defaultBotId.",
-      );
-    }
-
-    const ownerUserId = input.agent.ownerUserId;
-    const botId = input.agent.defaultBotId;
-
-    const [bot] = await database
-      .select({
-        id: agents.id,
-        type: agents.type,
-        ownerUserId: agentProfiles.ownerUserId,
-        visibility: agentProfiles.visibility,
-        deletedAt: agentProfiles.deletedAt,
-      })
-      .from(agents)
-      .leftJoin(agentProfiles, eq(agentProfiles.agentId, agents.id))
-      .where(eq(agents.id, botId))
-      .limit(1);
-
-    if (bot?.type !== "built_in" || bot.deletedAt !== null) {
-      throw new BgAgentForbiddenError(
-        "The default Bot bound to this Background Agent is unavailable or has been deleted.",
-      );
-    }
-    if (bot.visibility === "private" && bot.ownerUserId !== ownerUserId) {
-      throw new BgAgentForbiddenError(
-        "The default Bot bound to this Background Agent is not accessible to the owner.",
-      );
-    }
-
-    let channelId: string | null = null;
-    if (core.resolveDirectThread) {
-      const direct = await core
-        .resolveDirectThread(ownerUserId, botId)
-        .catch(() => null);
-      if (!direct) {
-        throw new BgAgentForbiddenError(
-          "Could not resolve the canonical direct conversation for default_bot_id.",
-        );
-      }
-      channelId = direct.channelId;
-    }
-
-    const rawToken = input.sourceRefToken?.trim() ?? "";
-    const safeToken =
-      rawToken.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 80) || randomUUID();
-    // Security invariant: NEVER allow bg-perm: or bg-session: prefixes on proactive remote cards.
-    const forcedSourceRef = clipText(
-      `bg-proactive:${input.agent.id}:${safeToken}`,
-      ACTION_CARD_LIMITS.sourceRefMax,
-    );
-
-    const { card, created } = await actionCards.store.upsertCard({
-      ownerUserId,
-      botId,
-      channelId,
-      sourceKind: "background_agent",
-      sourceRef: forcedSourceRef,
-      kind: input.kind,
-      status: input.status,
-      stopReason: input.stopReason,
-      headline:
-        clipText(input.headline, ACTION_CARD_LIMITS.headlineMax) ||
-        clipText(
-          `${input.agent.name} update`,
-          ACTION_CARD_LIMITS.headlineMax,
-        ) ||
-        "Background agent update",
-      summary:
-        clipText(redactSecrets(input.summary), ACTION_CARD_LIMITS.summaryMax) ||
-        "Review update.",
-      ctaLabel:
-        clipText(input.ctaLabel, ACTION_CARD_LIMITS.ctaLabelMax) ||
-        "Acknowledge",
-      ...(input.safetyFloor?.trim()
-        ? {
-            safetyFloor: clipText(
-              input.safetyFloor,
-              ACTION_CARD_LIMITS.safetyFloorMax,
-            ),
-          }
-        : {}),
-      ...(input.recommendation?.trim()
-        ? {
-            recommendation: clipText(
-              input.recommendation,
-              ACTION_CARD_LIMITS.recommendationMax,
-            ),
-          }
-        : {}),
-      rows: sanitizeBackgroundCardRows(input.rows),
-      ...(input.preview ? { preview: input.preview } : {}),
-      ...(input.icons && input.icons.length > 0
-        ? { icons: input.icons.slice(0, ACTION_CARD_LIMITS.iconsMax) }
-        : {}),
-    });
-
-    actionCards.events.publish(ownerUserId, {
-      type: created ? "card.created" : "card.updated",
-      card,
-    });
-
-    if (actionCards.notifyPush) {
-      try {
-        actionCards.notifyPush(card, ownerUserId);
-      } catch {
-        // Non-blocking: push errors must never fail proactive card delivery.
-      }
-    }
-
-    return { card, created };
-  }
-
-  /**
-   * Attempts to increment `wakeup_count` and enqueue `bg_agent.callback`.
-   * If `wakeup_count >= limits.maxWakeupsPerSession`, trips the loop circuit breaker:
-   * transitions session -> `waiting_human`, audits `bg_agent.loop_breaker_tripped`,
-   * upserts a Tier-2 `/board` Action Card, and does NOT wake the Bot.
-   */
   async function scheduleBotWakeupOrTripBreaker(input: {
     session: BackgroundAgentSessionRow;
     agent: BackgroundAgentRow;
@@ -468,7 +190,7 @@ export function createBudgetAndLimits(core: RuntimeCore) {
         },
       });
 
-      await upsertBackgroundActionCard({
+      await cards.upsertBackgroundActionCard({
         session: current ?? input.session,
         agent: input.agent,
         sourceRef: `bg-session:${input.session.id}`,
@@ -513,24 +235,14 @@ export function createBudgetAndLimits(core: RuntimeCore) {
         ],
       });
 
-      streamBus.publish(input.session.ownerUserId, {
-        type: "session.updated",
-        sessionId: input.session.id,
-        backgroundAgentId: input.agent.id,
-        botId: input.session.botId,
+      cards.publishSessionUpdated(current ?? input.session, input.agent.id, {
         status: "waiting_human",
-        title: input.session.title,
         wakeupCount: current?.wakeupCount ?? maxWakeups,
-        totalCostUsdMicros:
-          current?.totalCostUsdMicros ?? input.session.totalCostUsdMicros,
-        ts: now().toISOString(),
       });
 
       return { woken: false, breakerTripped: true };
     }
 
-    // Strictly monotonic unique key so human resets (`wakeupCount = 0`) never collide
-    // with retained finished `work_items` rows from prior wakeups.
     const workKey = `cb:${input.session.id}:${randomUUID()}`;
     await queue.offer({
       kind: BG_AGENT_CALLBACK_KIND,
@@ -541,107 +253,11 @@ export function createBudgetAndLimits(core: RuntimeCore) {
       } satisfies CallbackWorkPayload,
     });
 
-    streamBus.publish(input.session.ownerUserId, {
-      type: "session.updated",
-      sessionId: input.session.id,
-      backgroundAgentId: input.agent.id,
-      botId: input.session.botId,
-      status: incremented.status,
-      title: incremented.title,
+    cards.publishSessionUpdated(incremented, input.agent.id, {
       wakeupCount: incremented.wakeupCount,
-      totalCostUsdMicros: incremented.totalCostUsdMicros,
-      ts: now().toISOString(),
     });
 
     return { woken: true, breakerTripped: false, workKey };
-  }
-
-  async function syncGoalWaitBarrierOnSessionOpen(input: {
-    ownerUserId: string;
-    botId: string;
-    sessionId: string;
-    agentName: string;
-  }): Promise<string | null> {
-    if (!goalsStore) return null;
-    const goal = await goalsStore
-      .getLatestForOwner(input.ownerUserId, input.botId)
-      .catch(() => null);
-    if (goal?.status !== "active") return null;
-
-    const openSessions = await database
-      .select({ id: backgroundAgentSessions.id })
-      .from(backgroundAgentSessions)
-      .where(
-        and(
-          eq(backgroundAgentSessions.ownerUserId, input.ownerUserId),
-          eq(backgroundAgentSessions.botId, input.botId),
-          eq(backgroundAgentSessions.botGoalId, goal.id),
-          inArray(backgroundAgentSessions.status, [...OPEN_SESSION_STATUSES]),
-        ),
-      );
-
-    const hasMultiple =
-      openSessions.filter((row) => row.id !== input.sessionId).length > 0;
-    const target = hasMultiple
-      ? "background_agents"
-      : `bg-session:${input.sessionId}`;
-    const reason = hasMultiple
-      ? "Waiting for active Background Agents to finish."
-      : `Waiting for Background Agent ${input.agentName} (${input.sessionId}).`;
-
-    await goalsStore
-      .setWaitBarrierForOwner(input.ownerUserId, input.botId, {
-        type: "session",
-        target,
-        reason,
-      })
-      .catch(() => null);
-
-    return goal.id;
-  }
-
-  async function clearGoalWaitBarrierIfDone(
-    session: BackgroundAgentSessionRow,
-  ): Promise<void> {
-    if (!goalsStore || !session.botGoalId) return;
-    const remaining = await database
-      .select({ id: backgroundAgentSessions.id })
-      .from(backgroundAgentSessions)
-      .where(
-        and(
-          eq(backgroundAgentSessions.botGoalId, session.botGoalId),
-          inArray(backgroundAgentSessions.status, [...OPEN_SESSION_STATUSES]),
-        ),
-      )
-      .limit(1);
-
-    if (remaining.length > 0) return;
-
-    const clearedSingle = await goalsStore
-      .clearWaitBarrierIfMatches(
-        session.ownerUserId,
-        session.botId,
-        `bg-session:${session.id}`,
-      )
-      .catch(() => null);
-    const clearedMulti = clearedSingle
-      ? null
-      : await goalsStore
-          .clearWaitBarrierIfMatches(
-            session.ownerUserId,
-            session.botId,
-            "background_agents",
-          )
-          .catch(() => null);
-
-    if (clearedSingle || clearedMulti) {
-      await onGoalWaitBarrierCleared?.({
-        userId: session.ownerUserId,
-        botId: session.botId,
-        threadId: session.originThreadId,
-        channelId: session.originChannelId,
-      }).catch(() => {});
-    }
   }
 
   async function enqueueControl(
@@ -649,18 +265,13 @@ export function createBudgetAndLimits(core: RuntimeCore) {
     msgId: string,
     payload: ControlWorkPayload,
   ): Promise<void> {
-    const serialized: Record<string, unknown> = { ...payload };
     await queue.offer({
       kind: BG_AGENT_CONTROL_KIND,
       key: `ctrl:${sessionId}:${msgId}`,
-      payload: serialized,
+      payload: { ...payload },
     });
   }
 
-  /**
-   * Executes a per-run atomic budget circuit breaker when `cost_usd_micros` exceeds
-   * `budget_limit_usd_micros` or the owner's rolling 24h spend exceeds `maxDailyCostUsd`.
-   */
   async function tripBudgetBreaker(input: {
     session: BackgroundAgentSessionRow;
     run: BackgroundAgentRunRow;
@@ -744,7 +355,7 @@ export function createBudgetAndLimits(core: RuntimeCore) {
       },
     });
 
-    await upsertBackgroundActionCard({
+    await cards.upsertBackgroundActionCard({
       session: updatedSession ?? input.session,
       agent: input.agent,
       sourceRef: `bg-session:${input.session.id}`,
@@ -790,17 +401,12 @@ export function createBudgetAndLimits(core: RuntimeCore) {
       costUsdMicros: input.runCostMicros,
       ts: timestamp.toISOString(),
     });
-    streamBus.publish(input.session.ownerUserId, {
-      type: "session.updated",
-      sessionId: input.session.id,
-      backgroundAgentId: input.agent.id,
-      botId: input.session.botId,
-      status: "waiting_human",
-      title: input.session.title,
-      totalCostUsdMicros:
-        updatedSession?.totalCostUsdMicros ?? input.session.totalCostUsdMicros,
-      ts: timestamp.toISOString(),
-    });
+    cards.publishSessionUpdated(
+      updatedSession ?? input.session,
+      input.agent.id,
+      { status: "waiting_human" },
+      timestamp,
+    );
 
     return true;
   }
@@ -809,11 +415,15 @@ export function createBudgetAndLimits(core: RuntimeCore) {
     rollingDailySpendMicros,
     autoBindDefaultBotIfUnset,
     appendMessage,
-    upsertBackgroundActionCard,
-    upsertProactiveBackgroundActionCard,
+    upsertBackgroundActionCard: cards.upsertBackgroundActionCard,
+    upsertProactiveBackgroundActionCard:
+      cards.upsertProactiveBackgroundActionCard,
     scheduleBotWakeupOrTripBreaker,
-    syncGoalWaitBarrierOnSessionOpen,
-    clearGoalWaitBarrierIfDone,
+    getActiveGoalId: goalBarriers.getActiveGoalId,
+    syncGoalWaitBarrierOnSessionOpen:
+      goalBarriers.syncGoalWaitBarrierOnSessionOpen,
+    clearGoalWaitBarrierIfDone: goalBarriers.clearGoalWaitBarrierIfDone,
+    publishSessionUpdated: cards.publishSessionUpdated,
     enqueueControl,
     tripBudgetBreaker,
   };

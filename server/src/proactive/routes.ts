@@ -1,7 +1,6 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { AppVariables } from "../auth/guards";
-import { plainFailure } from "../tasks/state";
 import type { ProactiveEngine } from "./engine";
 import {
   type ProactiveRunRow,
@@ -9,6 +8,7 @@ import {
   STOPPED_BEFORE_FINISHING,
   unreachedApps,
 } from "./store";
+import { plainFailure } from "./tasks/state";
 import {
   ProactiveConflictError,
   ProactiveNotFoundError,

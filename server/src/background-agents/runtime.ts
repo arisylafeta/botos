@@ -4,6 +4,7 @@ import {
   createAgentWebSocketFactory,
 } from "../agents/endpoint";
 import { recordAuditEvent } from "../audit";
+import { createGoalBarrierPort } from "../bot-dock/barrier-port";
 import { type CredentialSecretReader, decryptSecret } from "../credentials";
 import { credentials } from "../db/schema";
 import type { DriverRegistry } from "./drivers/registry";
@@ -78,11 +79,16 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
     encryptionKey,
     auditStore,
     actionCards,
+    goalBarrierPort: explicitGoalBarrierPort,
     goalsStore,
     fetchFn,
     onThreadWorkChanged,
     onGoalWaitBarrierCleared,
   } = deps;
+
+  const goalBarrierPort =
+    explicitGoalBarrierPort ??
+    (goalsStore ? createGoalBarrierPort(goalsStore) : undefined);
 
   const now = deps.now ?? (() => new Date());
   const worktreeManager = deps.worktreeManager ?? createGitWorktreeManager();
@@ -246,6 +252,7 @@ export function createBackgroundAgentRuntime(deps: BackgroundAgentRuntimeDeps) {
     worktreeManager,
     permissionPolicy,
     actionCards,
+    goalBarrierPort,
     goalsStore,
     streamBus,
     callbackBase,

@@ -1,10 +1,11 @@
-import { buildSafeChildEnv, resolveDriverWorkspace } from "./env-guard";
 import {
-  asNumber,
-  createAbortError,
-  getByPath,
-  isRecord,
-} from "./shared/json-utils";
+  type CliJsonlCommandConfig,
+  type CliJsonlParserConfig,
+  normalizeJsonlRecord,
+  renderArgTemplate,
+} from "./cli-jsonl/normalizer";
+import { buildSafeChildEnv, resolveDriverWorkspace } from "./env-guard";
+import { createAbortError, errorMessage, isRecord } from "./shared/json-utils";
 import {
   bindAbortSignal,
   runQuickCommand,
@@ -19,7 +20,6 @@ import type {
   BackgroundAgentDriver,
   BgAgentEvent,
   DriverCapabilities,
-  DriverCommandConfig,
   DriverConnectionContext,
   DriverProbeResult,
   DriverRunHandle,
@@ -27,27 +27,7 @@ import type {
   PermissionReply,
 } from "./types";
 
-export interface CliJsonlParserConfig {
-  textPath?: string;
-  thoughtPath?: string;
-  toolNamePath?: string;
-  toolCallIdPath?: string;
-  toolInputPath?: string;
-  toolOutputPath?: string;
-  sessionIdPath?: string;
-  costUsdPath?: string;
-  errorPath?: string;
-  doneCondition?: { path: string; equals: string | boolean };
-}
-
-export interface CliJsonlCommandConfig extends DriverCommandConfig {
-  promptMode?: "arg-flag" | "positional" | "stdin" | "template";
-  promptFlag?: string;
-  resumeArgs?: readonly string[];
-  cancelSignal?: "SIGINT" | "SIGTERM";
-  versionArgs?: readonly string[];
-  jsonl?: CliJsonlParserConfig;
-}
+export type { CliJsonlCommandConfig, CliJsonlParserConfig };
 
 interface ActiveCliProcess {
   connectionId: string;
@@ -77,319 +57,6 @@ const DEFAULT_CLI_CAPABILITIES: DriverCapabilities = {
 };
 
 const SEMVER_RE = /([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/;
-
-function renderArgTemplate(
-  args: readonly string[],
-  vars: Record<string, string>,
-): { rendered: string[]; hadPromptToken: boolean } {
-  let hadPromptToken = false;
-  const rendered = args.map((arg) => {
-    if (arg.includes("{{prompt}}")) hadPromptToken = true;
-    return arg.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (_m, k: string) => {
-      return vars[k] ?? "";
-    });
-  });
-  return { rendered, hadPromptToken };
-}
-
-function normalizeJsonlRecord(
-  record: Record<string, unknown>,
-  cfg: CliJsonlParserConfig | undefined,
-  ts: number,
-): {
-  events: BgAgentEvent[];
-  sessionId?: string;
-  terminalOutcome?: "completed" | "failed";
-  summary?: string;
-  error?: string;
-} {
-  const events: BgAgentEvent[] = [];
-
-  const sessionIdVal = cfg?.sessionIdPath
-    ? getByPath(record, cfg.sessionIdPath)
-    : (record.session_id ?? record.sessionId ?? record.conversation_id);
-  const sessionId =
-    typeof sessionIdVal === "string" && sessionIdVal.trim()
-      ? sessionIdVal.trim()
-      : undefined;
-
-  // Declarative path extraction first (0-code community manifests).
-  if (cfg) {
-    if (cfg.thoughtPath) {
-      const thought = getByPath(record, cfg.thoughtPath);
-      if (typeof thought === "string" && thought.length > 0) {
-        events.push({
-          type: "text.delta",
-          channel: "thought",
-          delta: thought,
-          ts,
-        });
-      }
-    }
-    if (cfg.textPath) {
-      const text = getByPath(record, cfg.textPath);
-      if (typeof text === "string" && text.length > 0) {
-        events.push({ type: "text.delta", channel: "output", delta: text, ts });
-      }
-    }
-    if (cfg.toolNamePath) {
-      const toolName = getByPath(record, cfg.toolNamePath);
-      if (typeof toolName === "string" && toolName.length > 0) {
-        const callId = String(
-          (cfg.toolCallIdPath
-            ? getByPath(record, cfg.toolCallIdPath)
-            : undefined) ??
-            record.tool_id ??
-            record.callId ??
-            `cli_tool_${ts}`,
-        );
-        const input = cfg.toolInputPath
-          ? getByPath(record, cfg.toolInputPath)
-          : (record.parameters ?? record.input);
-        const output = cfg.toolOutputPath
-          ? getByPath(record, cfg.toolOutputPath)
-          : undefined;
-        events.push({
-          type: "tool.activity",
-          callId,
-          name: toolName,
-          phase: output !== undefined ? "completed" : "started",
-          ...(input !== undefined ? { input } : {}),
-          ...(typeof output === "string" ? { output } : {}),
-          ts,
-        });
-      }
-    }
-    if (cfg.costUsdPath) {
-      const cost = getByPath(record, cfg.costUsdPath);
-      if (typeof cost === "number" && Number.isFinite(cost)) {
-        events.push({
-          type: "usage",
-          costUsdMicros: Math.round(cost * 1_000_000),
-          ts,
-        });
-      }
-    }
-    if (cfg.errorPath) {
-      const err = getByPath(record, cfg.errorPath);
-      if (typeof err === "string" && err.trim()) {
-        return {
-          events,
-          sessionId,
-          terminalOutcome: "failed",
-          error: err.trim(),
-        };
-      }
-    }
-    if (cfg.doneCondition) {
-      const actual = getByPath(record, cfg.doneCondition.path);
-      if (actual === cfg.doneCondition.equals) {
-        const summary =
-          typeof record.summary === "string"
-            ? record.summary
-            : typeof record.result === "string"
-              ? record.result
-              : typeof record.response === "string"
-                ? record.response
-                : undefined;
-        return {
-          events,
-          sessionId,
-          terminalOutcome: "completed",
-          summary,
-        };
-      }
-    }
-    if (events.length > 0 || sessionId) {
-      return { events, sessionId };
-    }
-  }
-
-  // Standard generic NDJSON convention fallback (Amp, custom scripts, stream-json).
-  const kind = String(record.type ?? record.event ?? "").toLowerCase();
-
-  switch (kind) {
-    case "init":
-    case "session":
-      return { events, sessionId };
-
-    case "thought":
-    case "thinking":
-    case "reasoning": {
-      const delta = String(record.delta ?? record.text ?? record.content ?? "");
-      if (delta) {
-        events.push({ type: "text.delta", channel: "thought", delta, ts });
-      }
-      return { events, sessionId };
-    }
-
-    case "text":
-    case "delta":
-    case "text.delta":
-    case "message":
-    case "assistant": {
-      let delta = "";
-      if (typeof record.delta === "string") delta = record.delta;
-      else if (typeof record.text === "string") delta = record.text;
-      else if (typeof record.content === "string") delta = record.content;
-      else if (isRecord(record.message)) {
-        const msg = record.message;
-        if (typeof msg.content === "string") delta = msg.content;
-        else if (Array.isArray(msg.content)) {
-          delta = msg.content
-            .map((p) =>
-              isRecord(p) && typeof p.text === "string" ? p.text : "",
-            )
-            .join("");
-        }
-      }
-      if (delta) {
-        events.push({ type: "text.delta", channel: "output", delta, ts });
-      }
-      return { events, sessionId };
-    }
-
-    case "tool_use":
-    case "tool_call":
-    case "tool_start": {
-      events.push({
-        type: "tool.activity",
-        callId: String(
-          record.callId ?? record.tool_id ?? record.id ?? `tool_${ts}`,
-        ),
-        name: String(record.name ?? record.tool_name ?? "tool"),
-        phase: "started",
-        ...(record.input !== undefined || record.parameters !== undefined
-          ? { input: record.input ?? record.parameters }
-          : {}),
-        ts,
-      });
-      return { events, sessionId };
-    }
-
-    case "tool_result":
-    case "tool_end": {
-      const failed =
-        record.isError === true ||
-        String(record.status ?? "").toLowerCase() === "error";
-      events.push({
-        type: "tool.activity",
-        callId: String(
-          record.callId ?? record.tool_id ?? record.id ?? `tool_${ts}`,
-        ),
-        name: String(record.name ?? record.tool_name ?? "tool"),
-        phase: failed ? "failed" : "completed",
-        ...(typeof record.output === "string"
-          ? { output: record.output }
-          : record.result !== undefined
-            ? { output: String(record.result) }
-            : {}),
-        ts,
-      });
-      return { events, sessionId };
-    }
-
-    case "usage": {
-      const costUsd = asNumber(
-        record.costUsd ?? record.cost_usd ?? record.total_cost_usd,
-      );
-      events.push({
-        type: "usage",
-        inputTokens: asNumber(record.inputTokens ?? record.input_tokens),
-        outputTokens: asNumber(record.outputTokens ?? record.output_tokens),
-        cachedTokens: asNumber(record.cachedTokens ?? record.cached_tokens),
-        ...(costUsd !== undefined
-          ? { costUsdMicros: Math.round(costUsd * 1_000_000) }
-          : {}),
-        ts,
-      });
-      return { events, sessionId };
-    }
-
-    case "artifact": {
-      const rawKind = String(record.kind ?? "file").toLowerCase();
-      const artKind: "pr" | "commit" | "diff" | "file" | "url" =
-        rawKind === "pr" ||
-        rawKind === "commit" ||
-        rawKind === "diff" ||
-        rawKind === "url"
-          ? rawKind
-          : "file";
-      events.push({
-        type: "artifact",
-        kind: artKind,
-        title: String(record.title ?? record.name ?? "Artifact"),
-        ...(typeof (record.uri ?? record.url) === "string"
-          ? { uri: String(record.uri ?? record.url) }
-          : {}),
-        ts,
-      });
-      return { events, sessionId };
-    }
-
-    case "result":
-    case "done":
-    case "completed": {
-      const costUsd = asNumber(
-        record.total_cost_usd ?? record.cost_usd ?? record.costUsd,
-      );
-      if (costUsd !== undefined) {
-        events.push({
-          type: "usage",
-          costUsdMicros: Math.round(costUsd * 1_000_000),
-          ts,
-        });
-      }
-      const failed =
-        record.is_error === true ||
-        String(record.status ?? "").toLowerCase() === "error";
-      const summary =
-        typeof record.summary === "string"
-          ? record.summary
-          : typeof record.result === "string"
-            ? record.result
-            : typeof record.response === "string"
-              ? record.response
-              : undefined;
-      return {
-        events,
-        sessionId,
-        terminalOutcome: failed ? "failed" : "completed",
-        summary,
-        error: failed
-          ? String(record.error ?? summary ?? "CLI run failed")
-          : undefined,
-      };
-    }
-
-    case "error": {
-      const errMsg =
-        typeof record.message === "string"
-          ? record.message
-          : typeof record.error === "string"
-            ? record.error
-            : "CLI JSONL error";
-      return {
-        events,
-        sessionId,
-        terminalOutcome: "failed",
-        error: errMsg,
-      };
-    }
-
-    default: {
-      if (typeof record.text === "string" && record.text.length > 0) {
-        events.push({
-          type: "text.delta",
-          channel: "output",
-          delta: record.text,
-          ts,
-        });
-      }
-      return { events, sessionId };
-    }
-  }
-}
 
 export class CliJsonlDriver implements BackgroundAgentDriver {
   readonly id = "cli_jsonl" as const;
@@ -447,7 +114,7 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
         ok: false,
         status: "offline",
         capabilities: DEFAULT_CLI_CAPABILITIES,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
       };
     }
   }
@@ -473,7 +140,6 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
     const fullPrompt = input.instructions
       ? `${input.instructions}\n\n${input.prompt}`
       : input.prompt;
-
     const rawTemplateArgs =
       input.externalSessionId && cfg.resumeArgs && cfg.resumeArgs.length > 0
         ? cfg.resumeArgs
@@ -523,15 +189,13 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
 
     const externalRunId = input.runId;
     let externalSessionId = input.externalSessionId ?? input.sessionId;
-    const keepStdinOpen = promptMode === "stdin";
-
     const activeEntry: ActiveCliProcess = {
       connectionId: ctx.connectionId,
       externalSessionId,
       externalRunId,
       proc,
       cancelSignal: cfg.cancelSignal ?? "SIGINT",
-      stdinOpen: keepStdinOpen,
+      stdinOpen: promptMode === "stdin",
       cancelled: false,
       terminalEmitted: false,
     };
@@ -594,7 +258,6 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
         try {
           parsed = JSON.parse(trimmed);
         } catch {
-          // Plain-text stdout line fallback (e.g. Aider / mixed CLI output).
           onEvent({
             type: "text.delta",
             channel: "output",
@@ -616,9 +279,7 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
             ts: now,
           });
         }
-        for (const ev of norm.events) {
-          onEvent(ev);
-        }
+        for (const ev of norm.events) onEvent(ev);
         if (norm.terminalOutcome === "completed") {
           emitTerminalOnce({
             type: "run.terminal",
@@ -673,11 +334,7 @@ export class CliJsonlDriver implements BackgroundAgentDriver {
       },
     );
 
-    return {
-      externalSessionId,
-      externalRunId,
-      attachRequired: false,
-    };
+    return { externalSessionId, externalRunId, attachRequired: false };
   }
 
   async steerRun(

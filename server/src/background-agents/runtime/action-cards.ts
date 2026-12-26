@@ -14,9 +14,9 @@ import {
   backgroundAgentSessions,
   backgroundAgents,
 } from "../../db/schema";
+import type { BgAgentActor } from "../actor-types";
 import type { PermissionReply } from "../drivers/types";
 import { BgAgentForbiddenError } from "../errors";
-import type { BgAgentActor } from "../store";
 import type { BudgetAndLimitsOps } from "./budget-and-limits";
 import type { SessionLifecycleOps } from "./session-lifecycle";
 import type { SessionQueries } from "./session-queries";

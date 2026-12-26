@@ -1,3 +1,24 @@
+import type { BgCallbackIngress } from "./callbacks";
+import type { DriverRegistry } from "./drivers/registry";
+import type { McpCallbackServer } from "./mcp-callback";
+import type { BackgroundAgentRunners } from "./runners";
+import type { BackgroundAgentRuntime } from "./runtime";
+import type { BgAgentRegistryStore } from "./store";
+
+/**
+ * Narrow facade describing a wired Background Agents subsystem at the composition root.
+ */
+export interface BackgroundAgentModule {
+  readonly store: BgAgentRegistryStore;
+  readonly runtime: BackgroundAgentRuntime;
+  readonly runners: BackgroundAgentRunners;
+  readonly callbacks: BgCallbackIngress;
+  readonly mcp: McpCallbackServer;
+  readonly driverRegistry: DriverRegistry;
+  dispose(timeoutMs?: number): Promise<void>;
+}
+
+export * from "./actor-types";
 export * from "./callbacks";
 export * from "./drivers/detect-local";
 export * from "./drivers/registry";
