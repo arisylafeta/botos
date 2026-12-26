@@ -359,6 +359,20 @@ describe("shared/action-card Zod schemas", () => {
     expect(proposed.rows).toEqual([]);
     expect(proposed.ctaLabel).toBe("Slide to confirm");
 
+    const omittedSummary = ProposeActionCardInputSchema.parse({
+      kind: "questions",
+      headline: "Quick plan check-in",
+      preview: {
+        type: "questions",
+        items: [{ id: "q1", prompt: "Target weekly budget?" }],
+      },
+    });
+    expect(omittedSummary.summary).toBe("");
+    expect(
+      UpdateActionCardInputSchema.safeParse({ cardId: "card_01", summary: "" })
+        .success,
+    ).toBe(true);
+
     expect(
       UpdateActionCardInputSchema.safeParse({ cardId: "card_01" }).success,
     ).toBe(false);

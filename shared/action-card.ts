@@ -577,7 +577,7 @@ export const ActionCardSchema = z
       .max(ACTION_CARD_LIMITS.iconsMax)
       .optional(),
     headline: z.string().trim().min(1).max(ACTION_CARD_READ_LIMITS.headlineMax),
-    summary: z.string().trim().min(1).max(ACTION_CARD_READ_LIMITS.summaryMax),
+    summary: z.string().trim().max(ACTION_CARD_READ_LIMITS.summaryMax),
     recommendation: z
       .string()
       .trim()
@@ -640,8 +640,8 @@ export const ProposeActionCardInputSchema = z
     summary: z
       .string()
       .trim()
-      .min(1)
-      .max(ACTION_CARD_LIMITS.summaryMax, SUMMARY_MAX_ERROR),
+      .max(ACTION_CARD_LIMITS.summaryMax, SUMMARY_MAX_ERROR)
+      .default(""),
     recommendation: z
       .string()
       .trim()
@@ -761,7 +761,6 @@ export const UpdateActionCardInputSchema = z
     summary: z
       .string()
       .trim()
-      .min(1)
       .max(ACTION_CARD_LIMITS.summaryMax, SUMMARY_MAX_ERROR)
       .optional(),
     recommendation: z

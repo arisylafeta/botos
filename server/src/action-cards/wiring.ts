@@ -670,11 +670,22 @@ export function createActionCardWiring(deps: ActionCardWiringDeps) {
     }
 
     const threadId = await deps.resolveSteerThread(ownerUserId, card);
+    const isQuestionsCard = resolveCardArchetype(card) === "questions";
     const steerInstruction = [
-      `Action Card ${card.ref} (cardId: ${card.id}, headline: "${card.headline}").`,
-      `Current summary: ${card.summary}`,
+      `Action Card ${card.ref} (cardId: ${card.id}, kind: ${card.kind}, headline: "${card.headline}").`,
+      ...(card.summary ? [`Current summary: ${card.summary}`] : []),
+      ...(card.preview?.type === "questions"
+        ? [
+            "Open questions on this card:",
+            ...card.preview.items.map(
+              (item, index) => `${index + 1}. ${item.prompt}`,
+            ),
+          ]
+        : []),
       `Owner instruction: ${prompt}`,
-      "Respond concisely in 1-2 short lines and call `update_action_card` with cardId if the card should be updated in place.",
+      isQuestionsCard
+        ? 'Respond concisely in 1-2 short lines. If the owner answered the questions, act on their answers and either call `update_action_card` with `status: "done"` and `stopReason: "done"` or call `delete_action_card` so the answered card clears from `/board`.'
+        : "Respond concisely in 1-2 short lines and call `update_action_card` with cardId if the card should be updated in place (or `delete_action_card` if obsolete).",
     ].join("\n");
 
     let emittedLength = 0;
