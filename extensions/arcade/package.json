@@ -1,0 +1,17 @@
+{
+  "name": "@openbot/extension-arcade",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "@arcadeai/arcadejs": "^2.4.1"
+  },
+  "peerDependenciesMeta": {
+    "@arcadeai/arcadejs": {
+      "optional": true
+    }
+  }
+}
