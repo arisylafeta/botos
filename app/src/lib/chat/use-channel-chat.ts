@@ -86,6 +86,17 @@ export function isTransientStreamDisconnectError(error: unknown): boolean {
   return BROWSER_DISCONNECT_MESSAGE_RE.test(error.message);
 }
 
+function lastLocalUserMessage(
+  localMessages: readonly BotChatMessage[],
+): BotChatMessage | undefined {
+  for (let i = localMessages.length - 1; i >= 0; i -= 1) {
+    if (localMessages[i]?.role === "user") {
+      return localMessages[i];
+    }
+  }
+  return undefined;
+}
+
 /**
  * Confirms that Postgres persisted the local user's latest turn AND a completed assistant reply
  * after it. Prevents an offline send failure in a multi-turn conversation from being mistaken for
@@ -95,13 +106,7 @@ function hasConfirmedNewCompletedReply(
   localMessages: readonly BotChatMessage[],
   serverMessages: readonly BotChatMessage[],
 ): boolean {
-  let lastLocalUser: BotChatMessage | undefined;
-  for (let i = localMessages.length - 1; i >= 0; i -= 1) {
-    if (localMessages[i]?.role === "user") {
-      lastLocalUser = localMessages[i];
-      break;
-    }
-  }
+  const lastLocalUser = lastLocalUserMessage(localMessages);
   if (!lastLocalUser) return false;
 
   const serverUserIdx = serverMessages.findIndex(
@@ -291,13 +296,44 @@ export function useChannelChat({
 
   const safeResumeStream = useCallback(
     (targetThread: string) => {
-      void resumeStream().catch(() => {
-        if (mountedThreadRef.current === targetThread) {
-          setActiveRun(null);
-        }
-      });
+      const gen = recoveryRef.current.generation;
+      void resumeStream()
+        .then(async () => {
+          if (
+            mountedThreadRef.current !== targetThread ||
+            recoveryRef.current.generation !== gen
+          ) {
+            return;
+          }
+          // If `/stream` returned 204 because the run finished between GET /messages and
+          // GET /stream, AI SDK resolves with status "ready" without firing onFinish/onError.
+          // Pull the completed server state once so activeRun doesn't stay stuck "running".
+          if (chatStatusRef.current === "ready") {
+            try {
+              const data = await fetchChatMessages(targetThread);
+              if (
+                mountedThreadRef.current !== targetThread ||
+                recoveryRef.current.generation !== gen
+              ) {
+                return;
+              }
+              setMessages(data.messages.map(toBotChatMessage));
+              setActiveRun(data.activeRun);
+              setLoadError(null);
+            } catch {
+              if (mountedThreadRef.current === targetThread) {
+                setActiveRun(null);
+              }
+            }
+          }
+        })
+        .catch(() => {
+          if (mountedThreadRef.current === targetThread) {
+            setActiveRun(null);
+          }
+        });
     },
-    [resumeStream],
+    [resumeStream, setMessages],
   );
 
   const refetchMessages = useCallback(
@@ -340,8 +376,12 @@ export function useChannelChat({
       const targetThread = threadId;
       if (mountedThreadRef.current !== targetThread) return;
 
-      // Never interfere with a brand-new outgoing send before the server commits activeRun.
-      if (mode === "foreground_sync" && chatStatusRef.current === "submitted") {
+      // Never interfere with a brand-new outgoing send or overwrite an error state on routine refocus.
+      if (
+        mode === "foreground_sync" &&
+        (chatStatusRef.current === "submitted" ||
+          chatStatusRef.current === "error")
+      ) {
         return;
       }
 
@@ -380,7 +420,10 @@ export function useChannelChat({
         const nextMessages = data.messages.map(toBotChatMessage);
 
         if (mode === "foreground_sync") {
-          if (chatStatusRef.current === "submitted") {
+          if (
+            chatStatusRef.current === "submitted" ||
+            chatStatusRef.current === "error"
+          ) {
             return;
           }
           if (chatStatusRef.current === "streaming") {
@@ -414,6 +457,19 @@ export function useChannelChat({
         }
 
         // mode === "error_recovery"
+        const lastLocalUser = lastLocalUserMessage(messagesRef.current);
+        const turnPersisted =
+          !lastLocalUser ||
+          nextMessages.some((msg) => msg.id === lastLocalUser.id);
+        if (!turnPersisted) {
+          // Local user message never reached Postgres (e.g. offline send while an older run was
+          // waiting_input): keep local messages and surface the error so 1-click Retry stays intact.
+          setActiveRun(data.activeRun);
+          setRecoveringStream(false);
+          rec.phase = "idle";
+          return;
+        }
+
         if (data.activeRun?.status === "running") {
           setMessages(nextMessages);
           setActiveRun(data.activeRun);
@@ -554,6 +610,14 @@ export function useChannelChat({
 
     const handleResume = () => {
       const rec = recoveryRef.current;
+      // Ignore duplicate iOS wake bursts (visibilitychange + pageshow + online) while a fetch is already in flight.
+      if (rec.phase === "fetching") return;
+
+      // Reset reconnect attempt cap on a genuine hidden -> visible foreground transition.
+      if (wasHiddenRef.current) {
+        rec.attempts = 0;
+      }
+
       const needsErrorRecovery =
         rec.phase === "pending_visible" ||
         rec.phase === "waiting_retry" ||
@@ -590,6 +654,7 @@ export function useChannelChat({
 
     const handleOnline = () => {
       const rec = recoveryRef.current;
+      if (rec.phase === "fetching") return;
       if (
         rec.phase === "pending_visible" ||
         rec.phase === "waiting_retry" ||

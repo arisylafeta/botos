@@ -494,4 +494,124 @@ describe("useChannelChat mobile background stream resume", () => {
       fetchSpy.mockRestore();
     }
   });
+
+  it("preserves unsent u2 when an older waiting_input run exists, skips foreground_sync on non-transient error, and ignores wake bursts while fetching", async () => {
+    let fetchCount = 0;
+    let resolveSlowFetch:
+      | ((val: {
+          messages: never[];
+          activeRun: { id: string; status: "running" };
+        }) => void)
+      | null = null;
+    const fetchSpy = spyOn(transport, "fetchChatMessages").mockImplementation(
+      async (tid) => {
+        fetchCount++;
+        if (tid === "t-wait") {
+          return {
+            messages: [
+              {
+                id: "u1",
+                threadId: "t-wait",
+                runId: "r-wait",
+                seq: 1,
+                role: "user",
+                parts: [{ type: "text", text: "Old turn" }],
+                createdAt: "2026-12-26T15:00:00Z",
+              },
+            ],
+            activeRun: { id: "r-wait", status: "waiting_input" },
+          };
+        }
+        if (tid === "t-burst" && fetchCount === 5) {
+          return new Promise((resolve) => {
+            resolveSlowFetch = resolve;
+          });
+        }
+        return { messages: [], activeRun: null };
+      },
+    );
+
+    try {
+      // 1. Unsent u2 while older waiting_input run exists -> must NOT wipe u2 or clear error
+      const waitHarness = renderHarness("t-wait");
+      await waitFor(() => expect(fetchCount).toBe(1));
+
+      act(() => {
+        driver?.setMessages([
+          ...(waitHarness.getLatest()?.messages ?? []),
+          {
+            id: "u2-offline",
+            role: "user",
+            parts: [{ type: "text", text: "Offline follow-up" }],
+          },
+        ]);
+      });
+      act(() => {
+        driver?.triggerStreamError(
+          new TypeError("Failed to fetch"),
+          "submitted",
+        );
+      });
+      await waitFor(() => {
+        expect(fetchCount).toBe(2);
+        expect(mockClearErrorSpy).toHaveBeenCalledTimes(0);
+        expect(waitHarness.getLatest()?.messages.map((m) => m.id)).toContain(
+          "u2-offline",
+        );
+      });
+
+      // 2. Non-transient error + tab refocus must NOT run foreground_sync or wipe u2-offline
+      act(() => {
+        driver?.triggerStreamError(new Error("502 Bad Gateway"), "submitted");
+      });
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "hidden",
+      });
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(fetchCount).toBe(2);
+      expect(waitHarness.getLatest()?.messages.map((m) => m.id)).toContain(
+        "u2-offline",
+      );
+      waitHarness.view.unmount();
+
+      // 3. Wake burst (visibilitychange + online) while recovery fetch is already in-flight must NOT start duplicate fetches
+      const burstHarness = renderHarness("t-burst");
+      await waitFor(() => expect(fetchCount).toBe(3));
+      // One extra fetch for initial settle if needed; drive slow fetch on next recovery
+      fetchCount = 4;
+      act(() => {
+        driver?.triggerStreamError(new TypeError("Load failed"), "streaming");
+      });
+      await waitFor(() => expect(fetchCount).toBe(5));
+
+      act(() => {
+        window.dispatchEvent(new Event("online"));
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      // Still only 1 in-flight recovery fetch (fetchCount remains 5)
+      expect(fetchCount).toBe(5);
+
+      resolveSlowFetch?.({
+        messages: [],
+        activeRun: { id: "r-burst", status: "running" },
+      });
+      await waitFor(() => {
+        expect(mockClearErrorSpy).toHaveBeenCalledTimes(1);
+        expect(mockResumeStream).toHaveBeenCalledTimes(1);
+      });
+      burstHarness.view.unmount();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });
