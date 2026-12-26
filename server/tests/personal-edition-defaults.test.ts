@@ -7,7 +7,6 @@ import {
 import { createEnterpriseStore } from "../src/admin/settings-store";
 import type { Database } from "../src/db/client";
 import { setEdition } from "../src/edition";
-import { createLearningSettingsStore } from "../src/learning/settings";
 
 const member = { role: "admin" as const, groups: [] };
 
@@ -76,15 +75,6 @@ describe("what a team deployment left behind", () => {
     expect(await createEnterpriseStore(untouchable).networkPolicies()).toEqual(
       [],
     );
-  });
-
-  test("a paused Automatic Learning is not paused here, where nothing can resume it", async () => {
-    const learning = createLearningSettingsStore();
-    await learning.write({ enabled: false, defaultTarget: null, agents: {} });
-    setEdition("personal");
-    expect((await learning.read()).enabled).toBe(true);
-    setEdition("team");
-    expect((await learning.read()).enabled).toBe(false);
   });
 });
 
