@@ -1,5 +1,4 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { type BaseEvent, EventType, type RunAgentInput } from "@ag-ui/client";
 import type { StreamFn } from "@mariozechner/pi-agent-core";
 import {
   type Api,
@@ -7,11 +6,16 @@ import {
   createAssistantMessageEventStream,
   type Model,
 } from "@mariozechner/pi-ai";
-import { finalize, lastValueFrom, of, toArray } from "rxjs";
+import {
+  type AgUiBaseEvent as BaseEvent,
+  AgUiEventType as EventType,
+  type AgUiRunInput as RunAgentInput,
+} from "@openbot/toolkit/turn";
 import { z } from "zod";
 import { buildAgents } from "../../src/agent-builder";
 import { createPiRuntimeAgent, PiAgUiAgent } from "../../src/runtime";
 import { sanitizePiMessageToolPairs } from "../../src/runtime/pi-agent";
+import { collectStream, of } from "../support/stream";
 
 const TEST_MODEL: Model<Api> = {
   id: "claude-sonnet-4-5",
@@ -71,7 +75,7 @@ function makeInput(overrides: Partial<RunAgentInput> = {}): RunAgentInput {
 }
 
 async function collectEvents(agent: PiAgUiAgent, input: RunAgentInput) {
-  return lastValueFrom(agent.run(input).pipe(toArray()));
+  return collectStream(agent.run(input));
 }
 
 describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
@@ -479,14 +483,9 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
       streamFn,
     });
 
-    const events = await lastValueFrom(
-      agent.run(makeInput()).pipe(
-        finalize(() => {
-          lockReleased = true;
-        }),
-        toArray(),
-      ),
-    );
+    const events = await collectStream(agent.run(makeInput()), () => {
+      lockReleased = true;
+    });
 
     expect(lockReleased).toBe(true);
     expect(events.map((e) => e.type)).toEqual([
@@ -544,14 +543,9 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
       streamFn,
     });
 
-    const events = await lastValueFrom(
-      agent.run(makeInput()).pipe(
-        finalize(() => {
-          lockReleased = true;
-        }),
-        toArray(),
-      ),
-    );
+    const events = await collectStream(agent.run(makeInput()), () => {
+      lockReleased = true;
+    });
 
     expect(lockReleased).toBe(true);
     expect(events[0]?.type).toBe(EventType.RUN_STARTED);
@@ -812,9 +806,7 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
       const agent = agents["general-assistant"];
       expect(agent).toBeInstanceOf(PiAgUiAgent);
 
-      const events = await lastValueFrom(
-        agent!.run(makeInput()).pipe(toArray()),
-      );
+      const events = await collectStream(agent!.run(makeInput()));
       expect(events[events.length - 1]?.type).toBe(EventType.RUN_FINISHED);
       expect(captured.auth).toBe("Bearer sk-openai-only-key");
       expect(captured.body?.model).toBe("gpt-4.1-mini");
@@ -872,8 +864,8 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
       expect(agents["removed-bot"]?.constructor.name).toBe(
         "UnavailableBotAgent",
       );
-      const tombstoneEvents = await lastValueFrom(
-        agents["removed-bot"]!.run(makeInput()).pipe(toArray()),
+      const tombstoneEvents = await collectStream(
+        agents["removed-bot"]!.run(makeInput()),
       );
       expect(tombstoneEvents).toEqual([
         expect.objectContaining({
@@ -1110,22 +1102,20 @@ describe("PiAgUiAgent (Pi → AG-UI runtime)", () => {
       // Simulate user steering while HeadlessToolsMiddleware is executing computer_run_command (activeTurnAgent === null)
       expect(devin.steer("skip linting, run unit tests")).toBe(true);
 
-      await lastValueFrom(
-        devin
-          .run(
-            makeInput({
-              messages: [
-                { id: "u-1", role: "user", content: "Check the repo" },
-                {
-                  id: "t-1",
-                  role: "tool",
-                  toolCallId: "tc-1",
-                  content: "exit 0",
-                },
-              ],
-            }),
-          )
-          .pipe(toArray()),
+      await collectStream(
+        devin.run(
+          makeInput({
+            messages: [
+              { id: "u-1", role: "user", content: "Check the repo" },
+              {
+                id: "t-1",
+                role: "tool",
+                toolCallId: "tc-1",
+                content: "exit 0",
+              },
+            ],
+          }),
+        ),
       );
 
       expect(seenInputs).toHaveLength(1);

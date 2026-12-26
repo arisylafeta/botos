@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import { z } from "zod";
+import type { GrantedTool } from "../agents/granted-tool";
 import type { ResponsibilityEngine } from "./engine";
 import {
   type GoalRepeats,

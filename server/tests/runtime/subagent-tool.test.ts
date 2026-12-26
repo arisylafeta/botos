@@ -1,5 +1,4 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { EventType } from "@ag-ui/client";
 import type { StreamFn } from "@mariozechner/pi-agent-core";
 import {
   type Api,
@@ -8,7 +7,7 @@ import {
   type Model,
 } from "@mariozechner/pi-ai";
 import { ownToolSubject, readToolName } from "@openbot/shared/tool-name";
-import { of } from "rxjs";
+import { AgUiEventType as EventType } from "@openbot/toolkit/turn";
 import { z } from "zod";
 import { buildAgents } from "../../src/agent-builder";
 import { REFUSAL_MARKER } from "../../src/plugins/tools";
@@ -24,6 +23,7 @@ import {
   TODO_LIST_TOOL,
   truncateHeadTail,
 } from "../../src/runtime";
+import { of } from "../support/stream";
 
 const TEST_MODEL: Model<Api> = {
   id: "claude-sonnet-4-5",

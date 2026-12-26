@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { withApprovalContext } from "@openbot/toolkit/continuation";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
+import { withApprovalContext } from "@openbot/toolkit/turn";
 import { and, eq, inArray } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
+import type { GrantedTool } from "../src/agents/granted-tool";
 import type { AuditInitiator } from "../src/audit";
 import type { AppVariables } from "../src/auth/guards";
 import { createCredentialStore } from "../src/credentials";

@@ -1,6 +1,6 @@
-import { type GrantedTool, parametersFor } from "@openbot/toolkit/granted-tool";
-import type { HeadlessTool } from "@openbot/toolkit/headless-tools";
 import { brandOrgScope } from "@openbot/toolkit/tool";
+import { type GrantedTool, parametersFor } from "../agents/granted-tool";
+import type { HeadlessTool } from "../chat/headless-tools";
 import webFetchManifest from "../tools/web/web_fetch.tool";
 import webSearchManifest from "../tools/web/web_search.tool";
 import {

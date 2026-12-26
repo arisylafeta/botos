@@ -1,9 +1,9 @@
-import type { Message } from "@ag-ui/client";
 import {
   ACCEPTED_IMAGE_MIME,
   MAX_IMAGE_BYTES,
   mediaTypeOf,
 } from "@openbot/shared/attachments";
+import type { AgUiMessage as Message } from "@openbot/toolkit/turn";
 import { sniffMimeType } from "./channels/attachment-mime";
 import {
   canonicalHostname,

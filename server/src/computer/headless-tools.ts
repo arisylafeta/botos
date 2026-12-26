@@ -1,14 +1,14 @@
 import {
-  type HeadlessTool,
-  HeadlessToolSuspension,
-} from "@openbot/toolkit/headless-tools";
-import {
   SECRET_FIELD_BY_REF,
   withFinishedAt,
 } from "@openbot/shared/computer-control";
 import { z } from "zod";
 import { currentApprovalContext } from "../approvals/types";
 import { type AuditStore, recordAuditEvent } from "../audit";
+import {
+  type HeadlessTool,
+  HeadlessToolSuspension,
+} from "../chat/headless-tools";
 import type { ComputerSeat } from "./computer-key";
 import {
   type ActionActor,

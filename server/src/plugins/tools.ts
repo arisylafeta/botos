@@ -1,9 +1,9 @@
 import { DESTRUCTIVE_TOOL_NOTE } from "@openbot/shared/bot-prompt";
 import { addressedTo } from "@openbot/shared/connect-prompt";
-import { type GrantedTool, parametersFor } from "@openbot/toolkit/granted-tool";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
+import { type GrantedTool, parametersFor } from "../agents/granted-tool";
 import { ApprovalRefusedError } from "../approvals/types";
 import type { AuditInitiator } from "../audit";
+import { HeadlessToolSuspension } from "../chat/headless-tools";
 import { markUntrusted } from "../untrusted-content";
 import { withAccountArgument } from "./account-argument";
 import { appCallsOfRun, sameArguments } from "./run-calls";

@@ -13,11 +13,6 @@ import {
   readJsonBody,
 } from "./route-handlers";
 import {
-  SandboxedNotFoundError,
-  SandboxedPublicationRefusedError,
-  type SandboxedStore,
-} from "./sandboxed";
-import {
   ComponentNotFoundError,
   type ComponentStore,
   SandboxedPublicationRequiredError,
@@ -36,7 +31,6 @@ export function createComponentRoutes(
   requireUser: MiddlewareHandler<{ Variables: AppVariables }>,
   auditStore: AuditStore | undefined,
   canUseBot: BotAccessCheck,
-  sandboxedStore?: SandboxedStore,
 ) {
   const routes = new Hono<{ Variables: AppVariables }>();
   const audit = createComponentAuditor(auditStore);
@@ -198,7 +192,6 @@ export function createComponentRoutes(
     }
     const published = body.published;
 
-    let recordedBySource = false;
     try {
       if (published) {
         await store.publish(name, context.var.actor.email);
@@ -207,39 +200,19 @@ export function createComponentRoutes(
       }
     } catch (error) {
       if (error instanceof SandboxedPublicationRequiredError) {
-        if (!sandboxedStore) {
-          return context.json(
-            {
-              error:
-                "The playground source is unavailable, so the component was not published.",
-            },
-            409,
-          );
-        }
-        try {
-          if (published) {
-            await sandboxedStore.publish(name, context.var.actor.email);
-          } else {
-            await sandboxedStore.unpublish(name, context.var.actor.email);
-          }
-          recordedBySource = true;
-        } catch (sourceError) {
-          if (sourceError instanceof SandboxedPublicationRefusedError) {
-            return context.json({ error: sourceError.message }, 409);
-          }
-          if (sourceError instanceof SandboxedNotFoundError) {
-            return context.json({ error: sourceError.message }, 404);
-          }
-          throw sourceError;
-        }
+        return context.json(
+          {
+            error:
+              "Legacy sandboxed components have been retired in favor of Workspace Artifacts (/api/artifacts).",
+          },
+          410,
+        );
       } else if (error instanceof ComponentNotFoundError) {
         return context.json({ error: error.message }, 404);
       } else {
         throw error;
       }
     }
-
-    if (recordedBySource) return context.json({ published });
 
     await audit(
       context,

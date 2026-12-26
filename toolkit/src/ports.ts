@@ -1,5 +1,17 @@
-import type { HeadlessTool } from "./headless-tools";
 import type { AuditInitiator } from "./initiator";
+import type { AgUiTool } from "./stream";
+
+/** Structural shape of a turn-supplied client tool, decoupling toolkit ports from server middleware. */
+export type TurnToolLike = {
+  definition: AgUiTool;
+  hidden?: boolean;
+  concurrent?: boolean;
+  component?: boolean;
+  execute(
+    args: unknown,
+    context: { toolCallId: string; signal: AbortSignal },
+  ): Promise<unknown>;
+};
 
 /**
  * What the toolkit needs from its host, named so the turn code can be read without the server.
@@ -34,7 +46,7 @@ export type ComponentCatalog = {
     agentId: string;
     ownerUserId: string;
     initiator: AuditInitiator;
-  }) => Promise<HeadlessTool[]>;
+  }) => Promise<TurnToolLike[]>;
 };
 
 /**

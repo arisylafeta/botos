@@ -90,7 +90,7 @@ describe("deployment configuration", () => {
         apiKey: "tenant-api-key",
       },
     });
-    expect(config.tenantPackageDirectory).toBe("../examples/fintech");
+    expect(config.tenantPackageDirectory).toBe("defaults/fintech");
   });
 
   test("allows deployment without an authentication provider, when asked to", () => {

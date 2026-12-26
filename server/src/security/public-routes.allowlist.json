@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "routes": [
+    {
+      "name": "health",
+      "basePath": "/health",
+      "reason": "Unauthenticated liveness probe returning only { status: 'ok' }."
+    },
+    {
+      "name": "release-status",
+      "basePath": "/",
+      "reason": "Public release metadata endpoint (/release) required by desktop/client upgrade checks."
+    },
+    {
+      "name": "web-bot-auth-directory",
+      "basePath": "/.well-known/http-message-signatures-directory",
+      "reason": "Public JWKS directory for Web Bot Auth HTTP message signature verification."
+    },
+    {
+      "name": "capabilities",
+      "basePath": "/api/capabilities",
+      "reason": "Pre-login capability projection (never leaks secrets; lists configured OAuth provider ids only)."
+    },
+    {
+      "name": "auth",
+      "basePath": "/api/auth",
+      "reason": "Better Auth sign-in/sign-out/OAuth callback handler and SCIM entrypoint."
+    },
+    {
+      "name": "copilotkit-info",
+      "basePath": "/api/copilotkit/info",
+      "reason": "Compatibility probe for released Desktop shells and start/stop scripts."
+    },
+    {
+      "name": "delivery-webhooks",
+      "basePath": "/api/delivery/webhooks",
+      "reason": "Inbound Slack/Twilio webhooks authenticated by cryptographic provider signatures."
+    },
+    {
+      "name": "event-triggers",
+      "basePath": "/api/events/triggers",
+      "reason": "Inbound webhook triggers verified by per-trigger HMAC/bearer secrets."
+    },
+    {
+      "name": "event-email",
+      "basePath": "/api/events/email",
+      "reason": "Inbound email webhooks verified by provider signing secrets."
+    },
+    {
+      "name": "event-github",
+      "basePath": "/api/events/github",
+      "reason": "Inbound GitHub webhooks verified by X-Hub-Signature-256 HMAC."
+    },
+    {
+      "name": "spa-static",
+      "basePath": "/",
+      "reason": "Built frontend static assets and SPA index.html fallback when APP_DIST_DIR is configured."
+    }
+  ]
+}

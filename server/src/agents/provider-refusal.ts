@@ -17,8 +17,12 @@
  * (the server reads them to notice a retired model, see `model-rejection.ts`), and a harness somebody
  * else runs is told the same way as ours.
  */
-import type { BaseEvent } from "@ag-ui/client";
-import { Observable } from "rxjs";
+import {
+  type AgUiEventStream,
+  type AgUiBaseEvent as BaseEvent,
+  createEventStream,
+} from "@openbot/toolkit/turn";
+import { currentEdition } from "../edition";
 import {
   BILLING,
   billingMessage,
@@ -26,7 +30,6 @@ import {
   bodyMessage,
   chain,
 } from "../model-billing";
-import { currentEdition } from "../edition";
 import { isModelUnavailableMessage } from "../model-rejection";
 
 /** What went wrong, as far as a person needs to know. */
@@ -277,11 +280,11 @@ function logRefusal(
  * can be told from the error, which says more than the text.
  */
 export function sayingProviderRefusals(
-  stream: Observable<BaseEvent>,
+  stream: AgUiEventStream<BaseEvent>,
   bot: { id: string },
   who: RefusingProvider | undefined,
   { untilError = false }: { untilError?: boolean } = {},
-): Observable<BaseEvent> {
+): AgUiEventStream<BaseEvent> {
   const providerFor = (raw: string): RefusingProvider =>
     who ?? {
       provider: providerFromText(raw) ?? "Your model provider",
@@ -325,11 +328,11 @@ export function sayingProviderRefusals(
     });
   };
 
-  return new Observable<BaseEvent>((subscriber) => {
+  return createEventStream<BaseEvent>((subscriber) => {
     let held: BaseEvent | undefined;
     const flush = () => {
       if (!held) return;
-      subscriber.next(fromText(held));
+      subscriber.next?.(fromText(held));
       held = undefined;
     };
     const subscription = stream.subscribe({
@@ -340,23 +343,23 @@ export function sayingProviderRefusals(
           return;
         }
         flush();
-        subscriber.next(event.type === "RUN_ERROR" ? fromText(event) : event);
+        subscriber.next?.(event.type === "RUN_ERROR" ? fromText(event) : event);
       },
       error: (error: unknown) => {
         const said = fromError(error);
         if (held) {
-          subscriber.next(
+          subscriber.next?.(
             said
               ? ({ ...held, message: said.message } as BaseEvent)
               : fromText(held),
           );
           held = undefined;
         }
-        subscriber.error(said ?? error);
+        subscriber.error?.(said ?? error);
       },
       complete: () => {
         flush();
-        subscriber.complete();
+        subscriber.complete?.();
       },
     });
     return () => subscription.unsubscribe();

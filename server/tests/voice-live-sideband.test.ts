@@ -1,15 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
-  AbstractAgent,
-  type BaseEvent,
-  EventType,
-  type RunAgentInput,
-} from "@ag-ui/client";
+  AgUiAbstractAgent as AbstractAgent,
+  type AgUiBaseEvent as BaseEvent,
+  AgUiEventType as EventType,
+  type AgUiRunInput as RunAgentInput,
+} from "@openbot/toolkit/turn";
 import {
   type HeadlessTool,
   HeadlessToolsMiddleware,
-} from "@openbot/toolkit/headless-tools";
-import { Observable } from "rxjs";
+} from "../src/chat/headless-tools";
 import {
   createPiVoiceBrainRunner,
   type LiveSidebandEvent,
@@ -27,6 +26,7 @@ import {
   type MockWsSocket,
   startMockWsServer,
 } from "./support/mock-ws-server";
+import { TestObservable as Observable } from "./support/stream";
 
 type ReceivedMessage = {
   type: string;
@@ -215,31 +215,31 @@ describe("createPiVoiceBrainRunner", () => {
         return {
           run: () =>
             new Observable<BaseEvent>((subscriber) => {
-              subscriber.next({
+              subscriber.next?.({
                 type: EventType.TEXT_MESSAGE_CONTENT,
                 messageId: "m1",
                 delta: "Found Slack Pro is $8.75/seat.",
               } as BaseEvent);
-              subscriber.next({
+              subscriber.next?.({
                 type: EventType.TEXT_MESSAGE_END,
                 messageId: "m1",
               } as BaseEvent);
-              subscriber.next({
+              subscriber.next?.({
                 type: EventType.TOOL_CALL_START,
                 toolCallId: "tc1",
                 toolCallName: "web_search",
               } as BaseEvent);
-              subscriber.next({
+              subscriber.next?.({
                 type: EventType.TEXT_MESSAGE_CONTENT,
                 messageId: "m2",
                 delta: "Slack Pro is $8.75 and Linear is $8.",
               } as BaseEvent);
-              subscriber.next({
+              subscriber.next?.({
                 type: EventType.RUN_FINISHED,
                 threadId: "t1",
                 runId: "r1",
               } as BaseEvent);
-              subscriber.complete();
+              subscriber.complete?.();
             }),
         };
       }
@@ -299,7 +299,7 @@ describe("createPiVoiceBrainRunner", () => {
         );
 
         return new Observable<BaseEvent>((subscriber) => {
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.RUN_STARTED,
             threadId: input.threadId,
             runId: input.runId,
@@ -309,27 +309,27 @@ describe("createPiVoiceBrainRunner", () => {
             expect(input.tools.some((t) => t.name === "lookup_pricing")).toBe(
               true,
             );
-            subscriber.next({
+            subscriber.next?.({
               type: EventType.TOOL_CALL_START,
               toolCallId: "tc-pricing",
               toolCallName: "lookup_pricing",
               parentMessageId: "assistant-1",
             } as BaseEvent);
-            subscriber.next({
+            subscriber.next?.({
               type: EventType.TOOL_CALL_ARGS,
               toolCallId: "tc-pricing",
               delta: JSON.stringify({ plan: "Pro" }),
             } as BaseEvent);
-            subscriber.next({
+            subscriber.next?.({
               type: EventType.TOOL_CALL_END,
               toolCallId: "tc-pricing",
             } as BaseEvent);
-            subscriber.next({
+            subscriber.next?.({
               type: EventType.RUN_FINISHED,
               threadId: input.threadId,
               runId: input.runId,
             } as BaseEvent);
-            subscriber.complete();
+            subscriber.complete?.();
             return;
           }
 
@@ -338,26 +338,26 @@ describe("createPiVoiceBrainRunner", () => {
               ? toolResultMsg.content
               : JSON.stringify(toolResultMsg.content);
 
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.TEXT_MESSAGE_START,
             messageId: "assistant-2",
             role: "assistant",
           } as BaseEvent);
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.TEXT_MESSAGE_CONTENT,
             messageId: "assistant-2",
             delta: "Pro is $8.75 per seat.",
           } as BaseEvent);
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.TEXT_MESSAGE_END,
             messageId: "assistant-2",
           } as BaseEvent);
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.RUN_FINISHED,
             threadId: input.threadId,
             runId: input.runId,
           } as BaseEvent);
-          subscriber.complete();
+          subscriber.complete?.();
         });
       }
     }
@@ -988,8 +988,16 @@ describe("VL-5: full Bot prepared run, tool progress, and structured voice trace
       return {
         threadId: "thread-shared-123",
         priorMessages: [
-          { id: "chat-1", role: "user", content: "Earlier chat question" },
-          { id: "chat-2", role: "assistant", content: "Earlier chat answer" },
+          {
+            id: "chat-1",
+            role: "user" as const,
+            content: "Earlier chat question",
+          },
+          {
+            id: "chat-2",
+            role: "assistant" as const,
+            content: "Earlier chat answer",
+          },
         ],
         tools: [
           {
@@ -1010,22 +1018,22 @@ describe("VL-5: full Bot prepared run, tool progress, and structured voice trace
               toolNames: runInput.tools.map((t) => t.name),
             });
             return new Observable<BaseEvent>((subscriber) => {
-              subscriber.next({
+              subscriber.next?.({
                 type: EventType.TOOL_CALL_START,
                 toolCallId: "tc-cal",
                 toolCallName: "google_calendar_list",
               } as BaseEvent);
-              subscriber.next({
+              subscriber.next?.({
                 type: EventType.TEXT_MESSAGE_CONTENT,
                 messageId: "m-final",
                 delta: "You have two meetings today.",
               } as BaseEvent);
-              subscriber.next({
+              subscriber.next?.({
                 type: EventType.RUN_FINISHED,
                 threadId: runInput.threadId,
                 runId: runInput.runId,
               } as BaseEvent);
-              subscriber.complete();
+              subscriber.complete?.();
             });
           },
         },
@@ -1098,7 +1106,7 @@ describe("VL-5: full Bot prepared run, tool progress, and structured voice trace
         run: (runInput) =>
           new Observable<BaseEvent>((subscriber) => {
             const emit = (event: Record<string, unknown>) =>
-              subscriber.next(event as unknown as BaseEvent);
+              subscriber.next?.(event as unknown as BaseEvent);
             // A gallery call, its args streamed in two chunks.
             emit({
               type: EventType.TOOL_CALL_START,
@@ -1154,7 +1162,7 @@ describe("VL-5: full Bot prepared run, tool progress, and structured voice trace
               threadId: runInput.threadId,
               runId: runInput.runId,
             });
-            subscriber.complete();
+            subscriber.complete?.();
           }),
       },
     }));
@@ -1552,27 +1560,27 @@ describe("live chat streaming SSE events", () => {
     const runner = createPiVoiceBrainRunner(() => ({
       run: () =>
         new Observable<BaseEvent>((subscriber) => {
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.REASONING_MESSAGE_CONTENT,
             messageId: "r1",
             delta: "Weighing sources",
           } as BaseEvent);
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.TEXT_MESSAGE_CONTENT,
             messageId: "m1",
             delta: "Slack Pro ",
           } as BaseEvent);
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.TEXT_MESSAGE_CONTENT,
             messageId: "m1",
             delta: "is $8.75.",
           } as BaseEvent);
-          subscriber.next({
+          subscriber.next?.({
             type: EventType.RUN_FINISHED,
             threadId: "t1",
             runId: "r1",
           } as BaseEvent);
-          subscriber.complete();
+          subscriber.complete?.();
         }),
     }));
 
@@ -1758,21 +1766,21 @@ describe("thread_persisted: live thread sync after a delegation persists", () =>
       agent: {
         run: (runInput) =>
           new Observable<BaseEvent>((subscriber) => {
-            subscriber.next({
+            subscriber.next?.({
               type: EventType.TEXT_MESSAGE_CONTENT,
               messageId: "m-1",
               delta: text,
             } as BaseEvent);
-            subscriber.next({
+            subscriber.next?.({
               type: EventType.TEXT_MESSAGE_END,
               messageId: "m-1",
             } as BaseEvent);
-            subscriber.next({
+            subscriber.next?.({
               type: EventType.RUN_FINISHED,
               threadId: runInput.threadId,
               runId: runInput.runId,
             } as BaseEvent);
-            subscriber.complete();
+            subscriber.complete?.();
           }),
       },
     }));

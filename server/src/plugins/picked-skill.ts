@@ -1,4 +1,4 @@
-import { PICKED_SKILL_PROP } from "@openbot/toolkit/turn-types";
+import { PICKED_SKILL_PROP } from "@openbot/toolkit/turn";
 import { textOf } from "../agents/message-text";
 
 export { PICKED_SKILL_PROP };

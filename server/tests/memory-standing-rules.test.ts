@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import type { AbstractAgent, BaseEvent, RunAgentInput } from "@ag-ui/client";
-import { EMPTY, lastValueFrom } from "rxjs";
+import type {
+  AgUiAbstractAgent as AbstractAgent,
+  AgUiBaseEvent as BaseEvent,
+  AgUiRunInput as RunAgentInput,
+} from "@openbot/toolkit/turn";
 import type { Database } from "../src/db/client";
 import type { MemoryIngestion } from "../src/memory/ingestion";
 import { quoteMemoryContext } from "../src/memory/ingestion";
@@ -17,6 +20,7 @@ import {
   parseMemoryInput,
   parseMemoryPatch,
 } from "../src/memory/types";
+import { EMPTY, lastValueFrom } from "./support/stream";
 
 function makeMemory(overrides: Partial<MemoryRecord> = {}): MemoryRecord {
   const now = new Date("2026-12-24T12:00:00.000Z");

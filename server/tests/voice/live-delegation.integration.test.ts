@@ -7,9 +7,11 @@ import {
   test,
 } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { type BaseEvent, EventType } from "@ag-ui/client";
+import {
+  type AgUiBaseEvent as BaseEvent,
+  AgUiEventType as EventType,
+} from "@openbot/toolkit/turn";
 import { eq, sql } from "drizzle-orm";
-import { Observable } from "rxjs";
 import { toThreadMessages } from "../../src/chat/pause-tools";
 import { createChatStore } from "../../src/chat/store";
 import type {
@@ -36,6 +38,7 @@ import {
   type MockWsSocket,
   startMockWsServer,
 } from "../support/mock-ws-server";
+import { TestObservable as Observable } from "../support/stream";
 
 type ReceivedMessage = {
   type: string;
@@ -201,21 +204,21 @@ describe("Flow 3: LiveSideband delegation + thread_persisted (real Postgres)", (
           run: (runInput) =>
             new Observable<BaseEvent>((subscriber) => {
               if (turnNumber === 1) {
-                subscriber.next({
+                subscriber.next?.({
                   type: EventType.TOOL_CALL_START,
                   toolCallId: "tc-voice-1",
                   toolCallName: "lookupMetrics",
                 } as BaseEvent);
-                subscriber.next({
+                subscriber.next?.({
                   type: EventType.TOOL_CALL_ARGS,
                   toolCallId: "tc-voice-1",
                   delta: '{"metric":"mrr"}',
                 } as BaseEvent);
-                subscriber.next({
+                subscriber.next?.({
                   type: EventType.TOOL_CALL_END,
                   toolCallId: "tc-voice-1",
                 } as BaseEvent);
-                subscriber.next({
+                subscriber.next?.({
                   type: EventType.TOOL_CALL_RESULT,
                   toolCallId: "tc-voice-1",
                   content: '{"value":42000}',
@@ -227,21 +230,21 @@ describe("Flow 3: LiveSideband delegation + thread_persisted (real Postgres)", (
                 turnNumber === 1
                   ? "Current MRR is $42,000."
                   : "That is up 12 percent from last month.";
-              subscriber.next({
+              subscriber.next?.({
                 type: EventType.TEXT_MESSAGE_CONTENT,
                 messageId: `voice-msg-${turnNumber}`,
                 delta: reply,
               } as BaseEvent);
-              subscriber.next({
+              subscriber.next?.({
                 type: EventType.TEXT_MESSAGE_END,
                 messageId: `voice-msg-${turnNumber}`,
               } as BaseEvent);
-              subscriber.next({
+              subscriber.next?.({
                 type: EventType.RUN_FINISHED,
                 threadId: runInput.threadId,
                 runId: runInput.runId,
               } as BaseEvent);
-              subscriber.complete();
+              subscriber.complete?.();
             }),
         },
         onComplete: async (finalText, toolCalls) => {

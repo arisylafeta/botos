@@ -6,9 +6,12 @@ import {
   expect,
   test,
 } from "bun:test";
-import { type BaseEvent, EventType, type RunAgentInput } from "@ag-ui/client";
 import type { OAuthCredentials } from "@mariozechner/pi-ai";
-import { lastValueFrom, toArray } from "rxjs";
+import {
+  type AgUiBaseEvent as BaseEvent,
+  AgUiEventType as EventType,
+  type AgUiRunInput as RunAgentInput,
+} from "@openbot/toolkit/turn";
 import { buildAgents } from "../../src/agent-builder";
 import {
   PiAgUiAgent,
@@ -18,6 +21,7 @@ import {
   type ResolveOAuthApiKeyFn,
   resolvePiProviderAuth,
 } from "../../src/runtime";
+import { collectStream } from "../support/stream";
 
 /**
  * Ticket #7 — provider & OAuth auth matrix, proven on the wire.
@@ -329,7 +333,7 @@ function input(
 
 async function run(options: PiAgUiAgentOptions, runInput = input()) {
   const agent = new PiAgUiAgent({ agentId: "matrix", ...options });
-  return lastValueFrom(agent.run(runInput).pipe(toArray()));
+  return collectStream(agent.run(runInput));
 }
 
 function typesOf(events: BaseEvent[]): string[] {
@@ -1042,8 +1046,8 @@ describe("cross-provider runModel isolation", () => {
       env,
     });
 
-    const first = await lastValueFrom(
-      session.run(input("iso-thread", "iso-run-1")).pipe(toArray()),
+    const first = await collectStream(
+      session.run(input("iso-thread", "iso-run-1")),
     );
     expectFinished(first, "pong-anthropic");
     const anthropicCall = onlyModelCall();
@@ -1057,8 +1061,8 @@ describe("cross-provider runModel isolation", () => {
       model: "gpt-4.1",
       env,
     });
-    const second = await lastValueFrom(
-      switched.run(input("iso-thread", "iso-run-2")).pipe(toArray()),
+    const second = await collectStream(
+      switched.run(input("iso-thread", "iso-run-2")),
     );
     expectFinished(second, "pong-completions");
     const openaiCall = onlyModelCall();
@@ -1067,16 +1071,14 @@ describe("cross-provider runModel isolation", () => {
 
     // And back again, through OpenRouter, still with nothing borrowed.
     requests.length = 0;
-    const third = await lastValueFrom(
+    const third = await collectStream(
       new PiAgUiAgent({
         agentId: "iso",
         provider: "openrouter",
         model: "anthropic/claude-sonnet-4.5",
         baseUrl: `${base}/api/v1`,
         env,
-      })
-        .run(input("iso-thread", "iso-run-3"))
-        .pipe(toArray()),
+      }).run(input("iso-thread", "iso-run-3")),
     );
     expectFinished(third, "pong-completions");
     expect(onlyModelCall().headers.authorization).toBe(
@@ -1115,8 +1117,8 @@ describe("cross-provider runModel isolation", () => {
       apiKey: undefined,
       env: { OPENAI_API_KEY: "test-iso-openai", OPENAI_BASE_URL: base },
     });
-    const events = await lastValueFrom(
-      switched.run(input("iso-thread-2", "iso-run-4")).pipe(toArray()),
+    const events = await collectStream(
+      switched.run(input("iso-thread-2", "iso-run-4")),
     );
     expectFinished(events, "pong-completions");
     expect(onlyModelCall().headers.authorization).toBe(

@@ -1,11 +1,11 @@
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { and, eq, inArray } from "drizzle-orm";
 import { createApprovalService } from "../src/approvals/service";
 import { createApprovalStore } from "../src/approvals/store";
 import { withApprovalContext } from "../src/approvals/types";
 import { createAuditStore } from "../src/audit";
+import { HeadlessToolSuspension } from "../src/chat/headless-tools";
 import { createDatabase } from "../src/db/client";
 import {
   agents,

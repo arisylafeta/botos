@@ -1,7 +1,7 @@
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 import { type AppVariables, requireAdmin } from "../auth/guards";
+import { HeadlessToolSuspension } from "../chat/headless-tools";
 import type { ApprovalService } from "./service";
 import {
   ACTION_KIND_POLICIES,

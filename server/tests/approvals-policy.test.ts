@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import {
   createCoordinationTools,
   handoffTool,
@@ -28,6 +27,7 @@ import {
   type ApprovalTeamSettings,
   withApprovalContext,
 } from "../src/approvals/types";
+import { HeadlessToolSuspension } from "../src/chat/headless-tools";
 import { createHostAccessBroker } from "../src/host-access/broker";
 import { createPrivateShareCheck } from "../src/proactive/private-share";
 

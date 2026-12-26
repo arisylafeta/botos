@@ -1,10 +1,10 @@
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import {
   brandOrgScope,
   defineTool,
   type ToolContext,
   z,
 } from "@openbot/toolkit/tool";
+import type { GrantedTool } from "../../agents/granted-tool";
 import type { AuditInitiator } from "../../audit";
 import { REFUSAL_MARKER } from "../../plugins/tools";
 

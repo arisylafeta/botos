@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
+import type { AgUiRunInput } from "@openbot/toolkit/turn";
 import { eq } from "drizzle-orm";
 import { PERSON_QUESTION_WAITING } from "../approvals/question-resume";
 import type { ApprovalService } from "../approvals/service";
@@ -11,6 +11,7 @@ import {
 } from "../audit";
 import { groupSourceForRun } from "../channels/group";
 import type { ChannelStore } from "../channels/routes";
+import { HeadlessToolSuspension } from "../chat/headless-tools";
 import type { DeploymentConfig } from "../config";
 import type { Database } from "../db/client";
 import { channelMemberships } from "../db/schema";
@@ -244,9 +245,14 @@ export function wireCoordination(deps: {
       initiator: AuditInitiator = PERSON_INITIATOR,
       baseDepth = 0,
     ) =>
-    async (botId: string, input: import("@ag-ui/client").RunAgentInput) => {
+    async (botId: string, input: AgUiRunInput) => {
+      const forwarded = input.forwardedProps as
+        | { openbotRun?: unknown }
+        | undefined;
       const assertion = readRunAssertion(
-        input.forwardedProps?.openbotRun,
+        typeof forwarded?.openbotRun === "string"
+          ? forwarded.openbotRun
+          : undefined,
         config.keyEncryptionKey,
       );
       if (

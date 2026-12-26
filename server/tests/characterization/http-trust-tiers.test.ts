@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Message } from "@ag-ui/client";
+import type { AgUiMessage as Message } from "@openbot/toolkit/turn";
 import { Hono } from "hono";
 import {
   checkAgentEndpoint,

@@ -1,5 +1,5 @@
 import { buildResponsibilityTurn } from "@openbot/shared/responsibility-turn";
-import type { ComponentCatalog } from "@openbot/toolkit/ports";
+import type { ComponentCatalog } from "@openbot/toolkit/turn";
 import { z } from "zod";
 import { canUseComputer } from "../agents/computer-access";
 import type { AgentProfileStore } from "../agents/profile-store";

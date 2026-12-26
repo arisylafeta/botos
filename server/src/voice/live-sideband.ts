@@ -11,7 +11,7 @@ type VoiceContextLike = { description: string; value: string };
 type VoiceToolLike = {
   name: string;
   description: string;
-  parameters?: unknown;
+  parameters?: Record<string, unknown>;
 };
 type VoiceCoreMessage =
   | { id: string; role: "system"; content: string }

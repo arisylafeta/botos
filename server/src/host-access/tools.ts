@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { DECLINED_BY_PERSON } from "@openbot/shared/approval-outcomes";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { brandOrgScope } from "@openbot/toolkit/tool";
 import { z } from "zod";
+import type { GrantedTool } from "../agents/granted-tool";
 import {
   ApprovalAlreadyAnsweredError,
   ApprovalRefusedError,
@@ -14,6 +13,7 @@ import {
   type AuditStore,
   recordAuditEvent,
 } from "../audit";
+import { HeadlessToolSuspension } from "../chat/headless-tools";
 import { currentEdition } from "../edition";
 import { REFUSAL_MARKER } from "../plugins/tools";
 import hostAccessTool from "../tools/host/host_access.tool";

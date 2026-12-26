@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as out from "@openbot/shared/approval-outcomes";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
+import { HeadlessToolSuspension } from "../chat/headless-tools";
 import type * as T from "./types";
 import {
   ApprovalRefusedError,

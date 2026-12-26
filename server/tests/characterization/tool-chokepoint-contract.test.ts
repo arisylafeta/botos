@@ -1,26 +1,25 @@
 import { describe, expect, test } from "bun:test";
-import {
-  AbstractAgent,
-  type BaseEvent,
-  EventType,
-  type RunFinishedEvent,
-} from "@ag-ui/client";
 import { DESTRUCTIVE_TOOL_NOTE } from "@openbot/shared/bot-prompt";
 import {
   classifyRunError,
   redactSecrets,
   sanitizeRunError,
 } from "@openbot/shared/run-error";
-import { parametersFor } from "@openbot/toolkit/granted-tool";
+import {
+  AgUiAbstractAgent as AbstractAgent,
+  type AgUiBaseEvent as BaseEvent,
+  AgUiEventType as EventType,
+  type AgUiRunFinishedEvent as RunFinishedEvent,
+} from "@openbot/toolkit/turn";
+import { z } from "zod";
+import { truncateUtf16 } from "../../src/action-cards/emitters";
+import { parametersFor } from "../../src/agents/granted-tool";
+import { ApprovalRefusedError } from "../../src/approvals/types";
+import { redactAuditPayload } from "../../src/audit";
 import {
   HeadlessToolSuspension,
   HeadlessToolsMiddleware,
-} from "@openbot/toolkit/headless-tools";
-import { of } from "rxjs";
-import { z } from "zod";
-import { truncateUtf16 } from "../../src/action-cards/emitters";
-import { ApprovalRefusedError } from "../../src/approvals/types";
-import { redactAuditPayload } from "../../src/audit";
+} from "../../src/chat/headless-tools";
 import { classify } from "../../src/plugins/arcade";
 import * as cat from "../../src/plugins/catalogue";
 import * as mcp from "../../src/plugins/mcp";
@@ -31,6 +30,7 @@ import * as pTools from "../../src/plugins/tools";
 import * as piAgent from "../../src/runtime/pi-agent";
 import { scrubCommand } from "../../src/telemetry/scrub";
 import * as uc from "../../src/untrusted-content";
+import { of } from "../support/stream";
 import { createOfflinePluginStore } from "./plugin-store-stub";
 
 const ZERO_USAGE = {

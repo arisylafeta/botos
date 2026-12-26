@@ -1,17 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import {
-  AbstractAgent,
-  type BaseEvent,
-  EventType,
-  type RunAgentInput,
-} from "@ag-ui/client";
 import { NOT_SHOWN } from "@openbot/shared/component-markers";
+import {
+  AgUiAbstractAgent as AbstractAgent,
+  type AgUiBaseEvent as BaseEvent,
+  AgUiEventType as EventType,
+  type AgUiRunInput as RunAgentInput,
+} from "@openbot/toolkit/turn";
 import {
   type HeadlessTool,
   HeadlessToolsMiddleware,
-} from "@openbot/toolkit/headless-tools";
-import { Observable } from "rxjs";
+} from "../../src/chat/headless-tools";
 import { createGenerateSandboxedUiTool } from "../../src/chat/sandboxed-ui-tool";
+import { TestObservable as Observable } from "../support/stream";
 
 class ScriptedToolAgent extends AbstractAgent {
   readonly seenTools: string[][] = [];
@@ -23,7 +23,7 @@ class ScriptedToolAgent extends AbstractAgent {
     this.step += 1;
 
     return new Observable<BaseEvent>((subscriber) => {
-      const emit = (event: BaseEvent) => subscriber.next(event);
+      const emit = (event: BaseEvent) => subscriber.next?.(event);
       emit({
         type: EventType.RUN_STARTED,
         threadId: input.threadId,
@@ -92,7 +92,7 @@ class ScriptedToolAgent extends AbstractAgent {
         threadId: input.threadId,
         runId: input.runId,
       });
-      subscriber.complete();
+      subscriber.complete?.();
     });
   }
 }

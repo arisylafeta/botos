@@ -1,10 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import type { AbstractAgent, BaseEvent, Message } from "@ag-ui/client";
-import { LockLapsedError } from "@openbot/toolkit/lease";
-import { Observable } from "rxjs";
+import type {
+  AgUiAbstractAgent as AbstractAgent,
+  AgUiBaseEvent as BaseEvent,
+  AgUiMessage as Message,
+} from "@openbot/toolkit/turn";
+import { LockLapsedError } from "@openbot/toolkit/turn";
 import { createHandoffDelivery } from "../src/agents/handoff-delivery";
 import type { HandoffWork } from "../src/agents/handoff-runner";
 import { serverTurnAdmission } from "../src/agents/turn-admission";
+import { TestObservable as Observable } from "./support/stream";
 
 /**
  * Turning a hop into a turn.
@@ -118,8 +122,8 @@ function delivery(
               : {}),
           });
           return new Observable<BaseEvent>((subscriber) => {
-            for (const event of events) subscriber.next(event);
-            subscriber.complete();
+            for (const event of events) subscriber.next?.(event);
+            subscriber.complete?.();
           });
         },
       },
@@ -419,8 +423,8 @@ describe("a delivery that never finishes", () => {
         run: () =>
           new Observable<BaseEvent>((subscriber) => {
             const finish = setTimeout(() => {
-              for (const event of FINISHED) subscriber.next(event);
-              subscriber.complete();
+              for (const event of FINISHED) subscriber.next?.(event);
+              subscriber.complete?.();
             }, 30);
             return () => clearTimeout(finish);
           }),
@@ -626,8 +630,8 @@ describe("the working indicator", () => {
       runner: {
         run: () =>
           new Observable<BaseEvent>((subscriber) => {
-            for (const event of FINISHED) subscriber.next(event);
-            subscriber.complete();
+            for (const event of FINISHED) subscriber.next?.(event);
+            subscriber.complete?.();
           }),
       },
     });
@@ -715,8 +719,8 @@ describe("what comes back for the relay", () => {
             }
           ).runAgent({}, {});
           return new Observable<BaseEvent>((subscriber) => {
-            for (const event of FINISHED) subscriber.next(event);
-            subscriber.complete();
+            for (const event of FINISHED) subscriber.next?.(event);
+            subscriber.complete?.();
           });
         },
       },
@@ -794,8 +798,8 @@ describe("what comes back for the relay", () => {
             }
           ).runAgent({}, {});
           return new Observable<BaseEvent>((subscriber) => {
-            for (const event of FINISHED) subscriber.next(event);
-            subscriber.complete();
+            for (const event of FINISHED) subscriber.next?.(event);
+            subscriber.complete?.();
           });
         },
       },
@@ -955,7 +959,7 @@ describe("a history read that fails", () => {
       runner: {
         run: () =>
           new Observable<BaseEvent>((subscriber) => {
-            subscriber.complete();
+            subscriber.complete?.();
           }),
       },
     });

@@ -2,12 +2,13 @@
  * Proactive check-in engine: gates, queues, and executes read-only background check-ins via the
  * shared automation runner, then hands raised items to hourly pings and started items to tasks.
  */
-import type { HeadlessTool } from "@openbot/toolkit/headless-tools";
-import type { TurnRunner } from "@openbot/toolkit/turn-types";
+
+import type { TurnRunner } from "@openbot/toolkit/turn";
 import { z } from "zod";
 import { recordHeadlessUsage } from "../admin/controls";
 import type { AuditInitiator } from "../audit";
 import { createAutomationRunner } from "../automation/runner";
+import type { HeadlessTool } from "../chat/headless-tools";
 import type { MemoryStore } from "../memory/store";
 import type { WorkQueue } from "../work/queue";
 import type {

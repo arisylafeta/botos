@@ -1,6 +1,6 @@
-import type * as Ag from "@ag-ui/core";
 import type * as PiCore from "@mariozechner/pi-agent-core";
 import type * as Pi from "@mariozechner/pi-ai";
+import type { AgUiMessage } from "@openbot/toolkit/turn";
 import { ZERO_USAGE } from "./pi-turn";
 
 type R = Record<string, unknown>;
@@ -45,7 +45,7 @@ function parseArgs(raw?: string): R {
 }
 
 export function agMessagesToPi(
-  msgs: readonly Ag.Message[],
+  msgs: readonly AgUiMessage[],
   m: Pi.Model<Pi.Api>,
 ): PiCore.AgentMessage[] {
   const now = Date.now();

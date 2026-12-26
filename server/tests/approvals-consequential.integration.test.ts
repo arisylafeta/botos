@@ -9,7 +9,6 @@ import {
 import { randomUUID } from "node:crypto";
 import { DESTRUCTIVE_TOOL_NOTE } from "@openbot/shared/bot-prompt";
 import { offersStandingRule } from "@openbot/shared/standing-rule";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { and, eq, inArray } from "drizzle-orm";
 import { createApprovalService } from "../src/approvals/service";
 import { createApprovalStore } from "../src/approvals/store";
@@ -18,6 +17,7 @@ import {
   withApprovalContext,
 } from "../src/approvals/types";
 import { createAuditStore } from "../src/audit";
+import { HeadlessToolSuspension } from "../src/chat/headless-tools";
 import { createCredentialStore } from "../src/credentials";
 import { createDatabase } from "../src/db/client";
 import { agents, mcpServers, mcpTools, pluginGrants } from "../src/db/schema";

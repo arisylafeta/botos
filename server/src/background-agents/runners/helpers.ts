@@ -3,7 +3,7 @@ import {
   driverRunsHostSubprocess,
 } from "@openbot/shared/background-agents";
 import { sanitizeRunError } from "@openbot/shared/run-error";
-import type { TurnRunner } from "@openbot/toolkit/turn-types";
+import type { TurnRunner } from "@openbot/toolkit/turn";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { ThreadBusyError } from "../../agents/handoff-delivery";

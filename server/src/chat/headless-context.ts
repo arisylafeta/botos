@@ -1,7 +1,10 @@
 import { NOT_RUN_WHILE_WAITING } from "@openbot/shared/approval-outcomes";
 import { NOT_SHOWN } from "@openbot/shared/component-markers";
-import type { AuditInitiator } from "@openbot/toolkit/initiator";
-import type { DrawnComponent, TurnRunner } from "@openbot/toolkit/turn-types";
+import type {
+  AuditInitiator,
+  DrawnComponent,
+  TurnRunner,
+} from "@openbot/toolkit/turn";
 import { type ChatStore, RunAlreadyActiveError } from "./store";
 import type { ChannelMessagePart, ChannelRunRecord, RunContext } from "./types";
 

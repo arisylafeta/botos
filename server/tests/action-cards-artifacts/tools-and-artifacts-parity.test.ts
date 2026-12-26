@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import type { ActionCard } from "@openbot/shared/action-card";
-import { Hono } from "hono";
 import {
   ACTION_CARD_TOOL_SPECS,
   createActionCardEventHub,
@@ -22,13 +21,6 @@ import {
   MAX_ARTIFACT_SUBSCRIBERS,
   mergeStateSafe,
 } from "../../src/artifacts";
-import type { AppVariables } from "../../src/auth/guards";
-import {
-  createSandboxedStore,
-  SandboxedNotFoundError,
-  SandboxedPublicationRefusedError,
-} from "../../src/components/sandboxed";
-import { createSandboxedRoutes } from "../../src/components/sandboxed-routes";
 import { createInMemoryActionCardStore } from "../helpers/in-memory-action-cards";
 
 describe("canonical defineTool() specs & KeyedEventHub adoption", () => {
@@ -92,7 +84,7 @@ describe("canonical defineTool() specs & KeyedEventHub adoption", () => {
   });
 });
 
-describe("artifact store split, defineTool() parity, KeyedEventHub, and sandboxed retirement", () => {
+describe("artifact store split, defineTool() parity, and KeyedEventHub", () => {
   test("artifact store facade composes versions, state, and collections sub-stores with full method parity", () => {
     const fakeDb = {} as Parameters<typeof createArtifactStore>[0];
     const versions = createArtifactVersionsStore(fakeDb);
@@ -187,30 +179,5 @@ describe("artifact store split, defineTool() parity, KeyedEventHub, and sandboxe
     ).not.toThrow();
     for (const u of unsubs) u();
     expect(hub.subscriberCount("art_1")).toBe(0);
-  });
-
-  test("retired legacy sandboxed components store performs zero DB queries and routes answer 410 Gone", async () => {
-    const store = createSandboxedStore();
-    expect(await store.list()).toEqual([]);
-    expect(await store.published()).toEqual([]);
-    await expect(store.save({})).rejects.toThrow(
-      SandboxedPublicationRefusedError,
-    );
-    await expect(store.remove("custom_x", "admin")).rejects.toThrow(
-      SandboxedNotFoundError,
-    );
-
-    const app = new Hono<{ Variables: AppVariables }>();
-    app.route(
-      "/api/sandboxed",
-      createSandboxedRoutes(store, async (c, next) => {
-        c.set("actor", { id: "u1", email: "a@b.test", role: "admin" });
-        await next();
-      }),
-    );
-    const res = await app.request("/api/sandboxed/published");
-    expect(res.status).toBe(410);
-    const body = (await res.json()) as { error: string };
-    expect(body.error).toContain("/api/artifacts");
   });
 });

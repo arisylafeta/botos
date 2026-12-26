@@ -2,7 +2,7 @@
  * Fail-closed read-only boundary enforced at tool dispatch for proactive runs.
  * Anything not positively in the person's check-in reads or OpenBot's own reads is refused.
  */
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
+import type { GrantedTool } from "../agents/granted-tool";
 import type { AuditInitiator } from "../audit";
 import { REFUSAL_MARKER } from "../plugins/tools";
 import { isProactiveInitiator } from "./initiator";

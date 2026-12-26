@@ -1,16 +1,16 @@
 import { expect, test } from "bun:test";
 import {
-  AbstractAgent,
-  type BaseEvent,
-  EventType,
-  type RunAgentInput,
-} from "@ag-ui/client";
-import { lastValueFrom, of, toArray } from "rxjs";
+  AgUiAbstractAgent as AbstractAgent,
+  type AgUiBaseEvent as BaseEvent,
+  AgUiEventType as EventType,
+  type AgUiRunInput as RunAgentInput,
+} from "@openbot/toolkit/turn";
 import {
   mintRunAssertion,
   readRunAssertion,
 } from "../src/agents/callback-token";
 import { PersonalMemoryMiddleware } from "../src/memory/tools";
+import { collectStream, of } from "./support/stream";
 
 class SelectedAgent extends AbstractAgent {
   readonly requests: RunAgentInput[] = [];
@@ -56,10 +56,8 @@ test("background ingestion retains its memory initiator in signed assertions", (
 });
 async function run(load: (bot: string) => Promise<string>, request = input()) {
   const agent = new SelectedAgent({ agentId: "selected" });
-  await lastValueFrom(
-    new PersonalMemoryMiddleware("selected", load)
-      .run(request, agent)
-      .pipe(toArray()),
+  await collectStream(
+    new PersonalMemoryMiddleware("selected", load).run(request, agent),
   );
   return agent.requests[0];
 }
@@ -76,9 +74,9 @@ test("later AGUI runs reflect edited memory without rebuilding the middleware", 
   let fact = "old";
   const middleware = new PersonalMemoryMiddleware("selected", async () => fact);
   const agent = new SelectedAgent({ agentId: "selected" });
-  await lastValueFrom(middleware.run(input(), agent).pipe(toArray()));
+  await collectStream(middleware.run(input(), agent));
   fact = "updated";
-  await lastValueFrom(middleware.run(input(), agent).pipe(toArray()));
+  await collectStream(middleware.run(input(), agent));
   expect(agent.requests[0]?.messages[0]?.content).toBe("old");
   expect(agent.requests[1]?.messages[0]?.content).toBe("updated");
 });

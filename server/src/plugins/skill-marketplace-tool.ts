@@ -2,8 +2,8 @@ import {
   SKILL_MARKETPLACE_CATEGORIES,
   searchSkillMarketplace,
 } from "@openbot/shared/skill-marketplace";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import { z } from "zod";
+import type { GrantedTool } from "../agents/granted-tool";
 
 export const BROWSE_SKILL_MARKETPLACE_TOOL = "browse_skill_marketplace";
 

@@ -1,5 +1,4 @@
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
-import type { TurnRunner } from "@openbot/toolkit/turn-types";
+import type { TurnRunner } from "@openbot/toolkit/turn";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { headlessTurnRefusal } from "../admin/controls";
@@ -7,6 +6,7 @@ import type { AgentActor } from "../agents/profile-types";
 import { PERSON_INITIATOR } from "../audit";
 import type { GroupConversations } from "../channels/group";
 import type { ChannelStore } from "../channels/routes";
+import { HeadlessToolSuspension } from "../chat/headless-tools";
 import type { Database } from "../db/client";
 import {
   intelligenceChannelMappings as mp,

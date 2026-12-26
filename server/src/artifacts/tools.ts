@@ -1,5 +1,4 @@
 import { normalizeArtifactIconName } from "@openbot/shared/artifact-icons";
-import type { HeadlessTool } from "@openbot/toolkit/headless-tools";
 import {
   brandOrgScope,
   type CompiledToolSpec,
@@ -9,6 +8,7 @@ import {
   type ToolResult,
 } from "@openbot/toolkit/tool";
 import { z } from "zod";
+import type { HeadlessTool } from "../chat/headless-tools";
 import { withUntrustedNotice } from "../untrusted-content";
 import {
   pickRawCollections,

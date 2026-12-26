@@ -1,4 +1,4 @@
-import type { DrawnComponent } from "@openbot/toolkit/turn-types";
+import type { DrawnComponent } from "@openbot/toolkit/turn";
 import {
   resolveUpdateRoute,
   type UpdateRoute,

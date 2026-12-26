@@ -1,12 +1,12 @@
-import {
-  HeadlessToolSuspension,
-  type HeadlessWaiting,
-} from "@openbot/toolkit/headless-tools";
-import type { DrawnComponent, TurnRunner } from "@openbot/toolkit/turn-types";
+import type { DrawnComponent, TurnRunner } from "@openbot/toolkit/turn";
 import { BOT_PAUSED_REASON, isBotPaused } from "../agents/lifecycle";
 import type { AgentActor } from "../agents/profile-types";
 import type { AuditInitiator } from "../audit";
 import type { GoalBarrierPort } from "../bot-dock/barrier-port";
+import {
+  HeadlessToolSuspension,
+  type HeadlessWaiting,
+} from "../chat/headless-tools";
 import {
   isProactiveInitiator,
   proactiveInitiator,

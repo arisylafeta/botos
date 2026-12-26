@@ -8,7 +8,6 @@ import {
 } from "@openbot/shared/model-providers";
 import { MODEL_TOOL_LIMIT } from "@openbot/shared/model-tool-limit";
 import { getPiKeyProviderEntry } from "@openbot/shared/provider-registry";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import { ACTION_CARD_PROMPT_GUIDANCE } from "../action-cards/tools";
 import {
   type AuditInitiator,
@@ -29,6 +28,7 @@ import { SUBAGENT_DELEGATION_GUIDANCE } from "../runtime/subagent-tool";
 import { TODO_LIST_GUIDANCE } from "../runtime/todo-tool";
 import { inlineToolImages } from "../tool-images";
 import { UNTRUSTED_GUIDANCE } from "../untrusted-content";
+import type { GrantedTool } from "./granted-tool";
 import { type PlanModelConfig, planModelForEnvironment } from "./plan-model";
 import { runModeOf } from "./run-mode";
 import { fitToolLimit } from "./tool-search";
@@ -389,14 +389,11 @@ const ARTIFACT_DESIGN_GUIDANCE = (() => {
     import.meta.dir,
     "../../../skills/artifacts/artifact-design/SKILL.md",
   );
-  if (existsSync(sp))
-    return readFileSync(sp, "utf8")
-      .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, "")
-      .trim();
-  return readFileSync(
-    join(import.meta.dir, "../artifacts/artifact-design.md"),
-    "utf8",
-  ).trim();
+  return existsSync(sp)
+    ? readFileSync(sp, "utf8")
+        .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n*/, "")
+        .trim()
+    : "";
 })();
 
 export function buildTurnSystemPrompt(

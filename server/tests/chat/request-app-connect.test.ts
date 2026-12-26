@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { EventType } from "@ag-ui/client";
 import { REQUEST_APP_CONNECT_TOOL } from "@openbot/shared/connect-prompt";
+import { AgUiEventType as EventType } from "@openbot/toolkit/turn";
 import { Hono, type MiddlewareHandler } from "hono";
-import { lastValueFrom, toArray } from "rxjs";
 import { buildAgents } from "../../src/agent-builder";
 import type { AppVariables } from "../../src/auth/guards";
 import {
@@ -21,6 +20,7 @@ import {
 } from "../../src/chat/types";
 import type { AppAccess } from "../../src/plugins/app-access";
 import type { AppInspection } from "../../src/plugins/plugin-store/app-access";
+import { collectStream } from "../support/stream";
 
 function makeInspection(
   overrides: Partial<AppAccess> & { key: string; displayName: string },
@@ -466,40 +466,36 @@ describe("request_app_connect pause tool & server-authoritative verification", (
       const agent = agents["bot-1"]!;
 
       // 1. Direct chat turn (offers request_app_connect in input.tools)
-      const directEvents = await lastValueFrom(
-        agent
-          .run({
-            threadId: "t-direct",
-            runId: "r-direct",
-            messages: [{ id: "u1", role: "user", content: "Check GitHub" }],
-            tools: [
-              {
-                name: REQUEST_APP_CONNECT_TOOL,
-                description: "Request connect",
-                parameters: { type: "object", properties: {} },
-              },
-            ],
-            context: [],
-            state: {},
-            forwardedProps: {},
-          })
-          .pipe(toArray()),
+      const directEvents = await collectStream(
+        agent.run({
+          threadId: "t-direct",
+          runId: "r-direct",
+          messages: [{ id: "u1", role: "user", content: "Check GitHub" }],
+          tools: [
+            {
+              name: REQUEST_APP_CONNECT_TOOL,
+              description: "Request connect",
+              parameters: { type: "object", properties: {} },
+            },
+          ],
+          context: [],
+          state: {},
+          forwardedProps: {},
+        }),
       );
       expect(directEvents.at(-1)?.type).toBe(EventType.RUN_FINISHED);
 
       // 2. Non-direct turn (group/routine/handoff/voice: NO request_app_connect in input.tools)
-      const nonDirectEvents = await lastValueFrom(
-        agent
-          .run({
-            threadId: "t-routine",
-            runId: "r-routine",
-            messages: [{ id: "u2", role: "user", content: "Check GitHub" }],
-            tools: [],
-            context: [],
-            state: {},
-            forwardedProps: {},
-          })
-          .pipe(toArray()),
+      const nonDirectEvents = await collectStream(
+        agent.run({
+          threadId: "t-routine",
+          runId: "r-routine",
+          messages: [{ id: "u2", role: "user", content: "Check GitHub" }],
+          tools: [],
+          context: [],
+          state: {},
+          forwardedProps: {},
+        }),
       );
       expect(nonDirectEvents.at(-1)?.type).toBe(EventType.RUN_FINISHED);
 

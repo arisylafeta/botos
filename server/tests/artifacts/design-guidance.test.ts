@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { lastValueFrom, toArray } from "rxjs";
 import { buildAgents } from "../../src/agent-builder";
+import { collectStream } from "../support/stream";
 
 test("<artifact_design> is injected only when the turn holds artifact tools", async () => {
   const saved = { ...process.env };
@@ -41,7 +41,7 @@ test("<artifact_design> is injected only when the turn holds artifact tools", as
       "sk-test-key",
     );
     const turn = (runId: string, names: string[]) =>
-      lastValueFrom(
+      collectStream(
         agents["bot-1"]!.run({
           threadId: runId,
           runId,
@@ -54,7 +54,7 @@ test("<artifact_design> is injected only when the turn holds artifact tools", as
             description: name,
             parameters: { type: "object", properties: {} },
           })),
-        }).pipe(toArray()),
+        }),
       );
     await turn("with", ["artifact_create"]);
     await turn("without", []);

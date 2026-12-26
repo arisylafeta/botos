@@ -8,7 +8,6 @@ import {
   TodoItemSchema,
 } from "@openbot/shared/bot-dock";
 import { readToolName } from "@openbot/shared/tool-name";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { Hono } from "hono";
 import type { AppVariables } from "../../src/app";
 import { createArtifactRoutes } from "../../src/artifacts/routes";
@@ -23,6 +22,7 @@ import {
   TodoValidationError,
 } from "../../src/bot-dock";
 import { createAgUiEventNormalizer } from "../../src/chat/ag-ui-normalizer";
+import { HeadlessToolSuspension } from "../../src/chat/headless-tools";
 import { createChatRoutes } from "../../src/chat/routes";
 import { runChannelTurn } from "../../src/chat/runner";
 import { type ChatStore, RunAlreadyActiveError } from "../../src/chat/store";

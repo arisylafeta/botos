@@ -19,14 +19,16 @@
  * `agent.handoff_*` audit rows. Nothing here orchestrates beyond that one rule.
  */
 import { createHash } from "node:crypto";
-import type { ContentPart, Message } from "@ag-ui/client";
 import {
   attachmentUrl,
   MAX_ATTACHMENTS_PER_MESSAGE,
   mediaTypeOf,
 } from "@openbot/shared/attachments";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
-import type { TurnRunner } from "@openbot/toolkit/turn-types";
+import type {
+  AgUiContentPart as ContentPart,
+  AgUiMessage as Message,
+  TurnRunner,
+} from "@openbot/toolkit/turn";
 import { and, asc, desc, eq, isNull, min, sql } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
@@ -40,6 +42,7 @@ import {
   recordAuditEvent,
 } from "../audit";
 import type { AppVariables } from "../auth/guards";
+import { HeadlessToolSuspension } from "../chat/headless-tools";
 import type { Database } from "../db/client";
 import {
   channelMemberships,

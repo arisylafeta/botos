@@ -1,6 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { AbstractAgent, type BaseEvent, EventType } from "@ag-ui/client";
 import {
   answeredBy,
   answerMessageId,
@@ -8,8 +7,12 @@ import {
   handedOffBy,
   handoffInputMessageId,
 } from "@openbot/shared/handoff-markers";
+import {
+  AgUiAbstractAgent as AbstractAgent,
+  type AgUiBaseEvent as BaseEvent,
+  AgUiEventType as EventType,
+} from "@openbot/toolkit/turn";
 import { eq, sql } from "drizzle-orm";
-import { from, Observable } from "rxjs";
 import { createHandoffDesk } from "../src/agents/handoff";
 import { createHandoffDelivery } from "../src/agents/handoff-delivery";
 import {
@@ -50,6 +53,7 @@ import {
 import { createPluginStore } from "../src/plugins/store";
 import { createWorkQueue } from "../src/work/queue";
 import { TEST_POOL, testDatabaseUrl } from "./support/database";
+import { from, TestObservable as Observable } from "./support/stream";
 
 const database = createDatabase(testDatabaseUrl(), TEST_POOL);
 
@@ -457,7 +461,7 @@ describe("B2B-1 Postgres integration", () => {
                         {
                           onEvent: ({ event }: { event: BaseEvent }) => {
                             evs.push(event);
-                            subscriber.next(event);
+                            subscriber.next?.(event);
                           },
                         } as never,
                       );
@@ -467,11 +471,11 @@ describe("B2B-1 Postgres integration", () => {
                 },
               );
               if (res.status === "failed") {
-                subscriber.error(new Error(res.error ?? "failed"));
+                subscriber.error?.(new Error(res.error ?? "failed"));
                 return;
               }
-              subscriber.complete();
-            })().catch((err) => subscriber.error(err));
+              subscriber.complete?.();
+            })().catch((err) => subscriber.error?.(err));
           });
         },
       },

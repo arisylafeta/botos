@@ -1,4 +1,4 @@
-import { TURN_LIMITS } from "@openbot/toolkit/limits";
+import { TURN_LIMITS } from "@openbot/toolkit/turn";
 import { ROUTINE_WORK_KIND } from "../automation/triggers";
 import { DEFAULT_MAX_ATTEMPTS, type WorkQueue } from "../work/queue";
 import { RoutineRefusedError, type RoutineStore } from "./store";

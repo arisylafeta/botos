@@ -7,7 +7,7 @@ import {
   test,
 } from "bun:test";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
-import type { TurnRunner } from "@openbot/toolkit/turn-types";
+import type { TurnRunner } from "@openbot/toolkit/turn";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import postgres from "postgres";

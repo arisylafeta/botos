@@ -1,6 +1,6 @@
 import { DISCOVER_APPS_TOOL } from "@openbot/shared/connect-prompt";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import { z } from "zod";
+import type { GrantedTool } from "../agents/granted-tool";
 import { BROKERED_PROFILE, type BrokerProvider, toolkitOfFor } from "./access";
 import type { AppAccessState } from "./app-access";
 import { CATALOGUE, offeredHere, summaryFor } from "./catalogue";

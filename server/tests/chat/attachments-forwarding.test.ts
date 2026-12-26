@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { EventType } from "@ag-ui/client";
+import { AgUiEventType as EventType } from "@openbot/toolkit/turn";
 import { buildAgents, inlineMessageAttachments } from "../../src/agent-builder";
 import type { StoredAttachment } from "../../src/channels/attachment-parts";
 import { toAgUiMessages } from "../../src/chat/pause-tools";

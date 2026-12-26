@@ -27,7 +27,6 @@ import type {
   RequestHelpSource,
 } from "@openbot/shared/computer-control";
 import { isPersonBrowserId } from "@openbot/shared/openbot-browser";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import {
   ApprovalAlreadyAnsweredError,
   type ApprovalGate,
@@ -41,6 +40,7 @@ import {
   type AuditStore,
   recordAuditEvent,
 } from "../audit";
+import { HeadlessToolSuspension } from "../chat/headless-tools";
 import { withUntrustedNotice } from "../untrusted-content";
 import {
   ComputerStillStartingError,

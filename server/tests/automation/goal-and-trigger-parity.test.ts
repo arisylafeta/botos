@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
-import type { TurnRunner } from "@openbot/toolkit/turn-types";
+import type { TurnRunner } from "@openbot/toolkit/turn";
+import type { GrantedTool } from "../../src/agents/granted-tool";
 import {
   type ChannelLookupPort,
   createAutomationRunner,
@@ -13,6 +12,7 @@ import {
   createBotGoalController,
   createGoalBarrierPort,
 } from "../../src/bot-dock";
+import { HeadlessToolSuspension } from "../../src/chat/headless-tools";
 import {
   guardProactiveCallback,
   PROACTIVE_OWN_READS,

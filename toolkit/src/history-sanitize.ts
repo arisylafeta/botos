@@ -7,7 +7,10 @@
  * call/result pairing. A module of its own, in the toolkit, so the chat path can use it without
  * importing the headless turn runner.
  */
-import type { Message, ToolCall } from "@ag-ui/client";
+import type {
+  AgUiMessage as Message,
+  AgUiToolCall as ToolCall,
+} from "./stream";
 
 /** Whether a message said nothing at all — no text, no parts, nothing to show a person. */
 function isSilent(message: Message): boolean {

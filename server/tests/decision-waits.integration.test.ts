@@ -1,14 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
-  AbstractAgent,
-  type BaseEvent,
-  EventType,
-  type Message,
-  type RunAgentInput,
-} from "@ag-ui/client";
+  AgUiAbstractAgent as AbstractAgent,
+  type AgUiBaseEvent as BaseEvent,
+  AgUiEventType as EventType,
+  type AgUiMessage as Message,
+  type AgUiRunInput as RunAgentInput,
+} from "@openbot/toolkit/turn";
 import { eq, inArray, like } from "drizzle-orm";
-import { Observable } from "rxjs";
 import { createActivityStore } from "../src/activity/activity";
 import {
   createDecisionWaits,
@@ -27,6 +26,7 @@ import {
 } from "../src/db/schema/core";
 import { workItems } from "../src/db/schema/work";
 import { TEST_POOL, testDatabaseUrl } from "./support/database";
+import { TestObservable as Observable } from "./support/stream";
 
 /**
  * A card a Bot asks with in the conversation (the form, the choice, the approval card) puts the Bot
@@ -83,8 +83,8 @@ class CallingAgent extends AbstractAgent {
           runId: input.runId,
         },
       ] as BaseEvent[];
-      for (const event of events) observer.next(event);
-      observer.complete();
+      for (const event of events) observer.next?.(event);
+      observer.complete?.();
     });
   }
 }
@@ -119,8 +119,8 @@ class ReplyingAgent extends AbstractAgent {
           runId: input.runId,
         },
       ] as BaseEvent[])
-        observer.next(event);
-      observer.complete();
+        observer.next?.(event);
+      observer.complete?.();
     });
   }
 }
@@ -143,12 +143,12 @@ function intelligenceLikeRunner() {
                 event.type === EventType.RUN_STARTED ||
                 event.type === EventType.RUN_ERROR
               )
-                observer.next(event);
+                observer.next?.(event);
             },
           })
           .then(
-            () => observer.complete(),
-            (error) => observer.error(error),
+            () => observer.complete?.(),
+            (error) => observer.error?.(error),
           );
       });
     },

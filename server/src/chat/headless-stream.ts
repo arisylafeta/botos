@@ -1,12 +1,9 @@
-import {
-  HeadlessToolSuspension,
-  type HeadlessWaiting,
-} from "@openbot/toolkit/headless-tools";
 import type {
   HeadlessAgentLike,
   HeadlessEventLike,
   HeadlessRunInput,
 } from "./headless-context";
+import { HeadlessToolSuspension, type HeadlessWaiting } from "./headless-tools";
 
 /**
  * Bridges an agent run into an async iterable of raw AG-UI events,

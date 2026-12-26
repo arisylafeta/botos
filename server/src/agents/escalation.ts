@@ -1,5 +1,4 @@
 import { PUT_TO } from "@openbot/shared/handoff-markers";
-import type { GrantedTool } from "@openbot/toolkit/granted-tool";
 import { brandOrgScope } from "@openbot/toolkit/tool";
 import type { AuditStore } from "../audit";
 import escalateTool, {
@@ -9,6 +8,7 @@ import escalateTool, {
   questionPartSchema,
 } from "../tools/bots/escalate.tool";
 import type { RunAssertion } from "./callback-token";
+import type { GrantedTool } from "./granted-tool";
 
 export const ESCALATE_TOOL = "ask_person";
 export { type EscalationRoute, PUT_TO, type QuestionPart, questionPartSchema };

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import * as out from "@openbot/shared/approval-outcomes";
-import { HeadlessToolSuspension } from "@openbot/toolkit/headless-tools";
 import { PERSON_INITIATOR } from "../audit";
+import { HeadlessToolSuspension } from "../chat/headless-tools";
 import {
   decideAction,
   effectiveHostCommandPolicy,

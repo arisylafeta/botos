@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Message } from "@ag-ui/client";
+import type { AgUiMessage as Message } from "@openbot/toolkit/turn";
 import * as policy from "../../src/approvals/policy";
 import * as types from "../../src/approvals/types";
 

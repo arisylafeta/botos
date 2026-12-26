@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { PLAN_RUN_COMPLETED } from "@openbot/toolkit/turn-types";
+import { PLAN_RUN_COMPLETED } from "@openbot/toolkit/turn";
 import * as Fail from "../desktop-connection-failure";
 
 type M = { role: string; content: string | { type?: string; text?: string }[] };
