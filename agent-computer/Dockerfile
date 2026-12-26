@@ -63,10 +63,10 @@ COPY agent-computer/package.json agent-computer/bun.lock ./
 RUN bun install --frozen-lockfile
 
 COPY agent-computer/src ./src
-# index.ts imports ../../shared/file-download at runtime (shared/computer-control is type-only and
-# erased), and the browser routes import ../../shared/openbot-browser and ../../shared/bot-browser,
+# index.ts imports ../../shared/file-download, egress.ts imports ../../shared/egress (shared/computer-control
+# is type-only and erased), and the browser routes import ../../shared/openbot-browser and ../../shared/bot-browser,
 # so the files they need go where those paths resolve from /app/src.
-COPY shared/file-download.ts /shared/file-download.ts
+COPY shared/file-download.ts shared/egress.ts /shared/
 # The OpenBot Browser's contract and a Bot's browser's, which the browser routes check requests
 # against. They import zod, and a module resolves its imports from its own directory upward, which
 # from /shared never reaches /app/node_modules: so /shared is given that tree to resolve from, rather

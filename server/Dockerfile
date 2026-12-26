@@ -63,6 +63,8 @@ COPY toolkit toolkit
 # The server's source too: `generate-app-config` reads the tenant package through
 # `server/src/tenant-package`, so the app cannot be built without it.
 COPY server server
+COPY extensions extensions
+COPY skills skills
 COPY packages/avatars packages/avatars
 RUN bun run --filter supabots-avatars build && bun run --cwd app build
 
@@ -88,6 +90,8 @@ COPY --from=prod-deps /app/shared/node_modules shared/node_modules
 COPY server server
 COPY shared shared
 COPY toolkit toolkit
+COPY extensions extensions
+COPY skills skills
 
 # The built app, served by the process below. `APP_DIST_DIR` is what turns that on, so an image
 # without this layer is still a working API.
