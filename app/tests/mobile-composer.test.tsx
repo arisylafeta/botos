@@ -6,6 +6,7 @@ import {
   expect,
   it,
   mock,
+  spyOn,
 } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -25,8 +26,10 @@ import {
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { authKeys } from "@/lib/auth/queries";
 import { deploymentKeys } from "@/lib/deployment/queries";
+import * as recording from "@/lib/dictation/recording";
 import type { ModelPick } from "@/lib/models/effort";
 import type { ModelCatalogue } from "@/lib/models/queries";
+import { queryClient as appQueryClient } from "@/query-client";
 import { settleReactWork } from "./settle-react-work";
 import { vendoredMarkFor } from "./vendored-marks";
 
@@ -74,6 +77,7 @@ afterEach(() => {
   cleanup();
   for (const client of clients) client.clear();
   clients.length = 0;
+  appQueryClient.clear();
   document.documentElement.removeAttribute("data-keyboard-open");
 });
 
@@ -85,9 +89,11 @@ afterAll(async () => {
 function renderMobileComposer({
   initialPick = { model: "gpt-5.5", effort: null } as ModelPick,
   onPickChange,
+  voiceCall,
 }: {
   initialPick?: ModelPick;
   onPickChange?: (pick: ModelPick) => void;
+  voiceCall?: { active: boolean; supported: boolean; onStart(): void };
 } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
@@ -98,6 +104,7 @@ function renderMobileComposer({
     selfHostBanner: false,
     localEvaluation: true,
     edition: "personal",
+    transcription: true,
   });
   queryClient.setQueryData(authKeys.currentUser(), {
     id: "dana",
@@ -125,6 +132,7 @@ function renderMobileComposer({
                 value={pick}
               />
             }
+            voiceCall={voiceCall}
           />
           <MobileTabBar />
         </MobileTabBarShell>
@@ -254,5 +262,60 @@ describe("Mobile compact Composer", () => {
       expect(navBtn.getAttribute("aria-expanded")).toBe("false");
       expect(document.activeElement).toBe(navBtn);
     });
+  });
+
+  it("shows Live Voice when empty and switches to Send on typing while keeping Mic visible", async () => {
+    appQueryClient.setQueryData(deploymentKeys.capabilities(), {
+      generativeUi: true,
+      transcription: true,
+    });
+    const supported = spyOn(recording, "recordingSupported").mockReturnValue(
+      true,
+    );
+    const onStart = mock(() => {});
+    const user = userEvent.setup({ document });
+    try {
+      const view = renderMobileComposer({
+        voiceCall: { active: false, supported: true, onStart },
+      });
+
+      const voiceBtn = await waitFor(() =>
+        view.getByRole("button", { name: "Start voice chat" }),
+      );
+      const rightControls = view.container.querySelector("[data-composer-mic]");
+      if (!rightControls) throw new Error("Missing right controls group");
+
+      expect(rightControls.querySelectorAll("button").length).toBe(2);
+      expect(
+        view.getByRole("button", { name: "Dictate a message" }),
+      ).toBeTruthy();
+      expect(
+        view.container.querySelector('[data-slot="composer-send"]'),
+      ).toBeNull();
+
+      await user.click(voiceBtn);
+      expect(onStart).toHaveBeenCalledTimes(1);
+
+      const textbox = view.getByRole("textbox", { name: "Message" });
+      await user.click(textbox);
+      await user.type(textbox, "Hi");
+
+      await waitFor(() => {
+        expect(
+          view.queryByRole("button", { name: "Start voice chat" }),
+        ).toBeNull();
+        const sendBtn = view.container.querySelector(
+          '[data-slot="composer-send"]',
+        ) as HTMLButtonElement | null;
+        expect(sendBtn).toBeTruthy();
+        expect(sendBtn?.disabled).toBe(false);
+      });
+      expect(rightControls.querySelectorAll("button").length).toBe(2);
+      expect(
+        view.getByRole("button", { name: "Dictate a message" }),
+      ).toBeTruthy();
+    } finally {
+      supported.mockRestore();
+    }
   });
 });

@@ -89,7 +89,6 @@ import {
   COMPOSER_FROSTED_SHELL,
   COMPOSER_ICON_BTN,
   COMPOSER_PRIMARY_BTN,
-  COMPOSER_VOICE_BTN,
   DOCK_MORPH_SPRING,
 } from "./frosted-shell";
 import { ModelPickerMenuProvider } from "./model-picker";
@@ -1737,6 +1736,8 @@ export function Composer({
    * Showing both would be honest and would also put two round buttons in a row on a compact
    * composer that has room for one.
    */
+  const hasDraftContent =
+    draft.text.trim().length > 0 || draft.attachments.length > 0;
   const canStop = Boolean(onStop) && (stoppable ?? pending) && !parking;
   /**
    * The same arrow either way, because it is the same gesture, but a screen reader is told which of
@@ -1744,28 +1745,11 @@ export function Composer({
    * lie told to exactly the people who cannot see the queue it lands in.
    */
   const sendLabel = parking ? "Queue message" : "Send message";
-  const voiceAction = voiceCall ? (
-    <button
-      aria-label={voiceCall.active ? "Show voice call" : "Start voice call"}
-      className={cn(
-        COMPOSER_CONTROL_HIT,
-        "inline-flex shrink-0 cursor-pointer items-center justify-center transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50",
-        COMPOSER_VOICE_BTN,
-      )}
-      disabled={disabled || dictation.busy || !voiceCall.supported}
-      onClick={voiceCall.onStart}
-      title={
-        voiceCall.supported
-          ? voiceCall.active
-            ? "Show voice call"
-            : "Call this Bot"
-          : "Voice calls need a microphone and a secure (HTTPS) connection"
-      }
-      type="button"
-    >
-      <IconWaveform className="size-4" stroke={1.85} />
-    </button>
-  ) : null;
+  const showLiveVoice =
+    Boolean(voiceCall?.supported) && !hasDraftContent && !dictation.live.active;
+  const voiceActionLabel = voiceCall?.active
+    ? "Show voice call"
+    : "Start voice chat";
 
   const primaryAction = canStop ? (
     <button
@@ -1781,6 +1765,22 @@ export function Composer({
       type="button"
     >
       <IconPlayerStopFilled className="size-3.5" />
+    </button>
+  ) : showLiveVoice && voiceCall ? (
+    <button
+      aria-label={voiceActionLabel}
+      className={cn(
+        COMPOSER_CONTROL_HIT,
+        "inline-flex shrink-0 cursor-pointer items-center justify-center transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50",
+        COMPOSER_PRIMARY_BTN,
+      )}
+      data-slot="composer-voice"
+      disabled={disabled || dictation.busy || dictation.live.active}
+      onClick={voiceCall.onStart}
+      title={voiceActionLabel}
+      type="button"
+    >
+      <IconWaveform className="size-4" stroke={1.85} />
     </button>
   ) : (
     <button
@@ -2131,7 +2131,6 @@ export function Composer({
                         disabled={disabled || voiceCall?.active === true}
                         onStarted={focusForDictation}
                       />
-                      {voiceAction}
                       {primaryAction}
                     </div>
                   </div>
@@ -2186,7 +2185,7 @@ export function Composer({
                 />
                 {/*
                  * TWO ROWS: the message box across the full width, then the controls under it. Attach
-                 * and the model on the left, the microphone, voice, and send on the right, so the
+                 * and the model on the left, the microphone and primary action on the right, so the
                  * controls keep their place however long the message grows.
                  */}
                 <div
@@ -2227,7 +2226,6 @@ export function Composer({
                     disabled={disabled || voiceCall?.active === true}
                     onStarted={focusForDictation}
                   />
-                  {voiceAction}
                   {primaryAction}
                 </div>
               </div>
@@ -2301,7 +2299,7 @@ export function Composer({
 
             {/*
              * The same two groups as the compact composer: attach and the model on the left, where
-             * the eye starts, the microphone, voice, and send on the right, where the thumb is.
+             * the eye starts, the microphone and primary action on the right, where the thumb is.
              */}
             <div className="flex items-center justify-between gap-2 pt-0.5">
               <div className="flex min-w-0 items-center gap-1.5">
@@ -2318,7 +2316,6 @@ export function Composer({
                   disabled={disabled || voiceCall?.active === true}
                   onStarted={focusForDictation}
                 />
-                {voiceAction}
                 {primaryAction}
               </div>
             </div>

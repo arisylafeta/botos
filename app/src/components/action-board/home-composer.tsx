@@ -23,13 +23,18 @@ import {
 import { ChannelAvatar } from "@/components/channels/avatar";
 import "@/components/channels/chat-liquid.css";
 import {
+  DictationButton,
+  DictationSurface,
+  LiveDictationNotice,
+} from "@/components/channels/composer/dictation-controls";
+import {
   COMPOSER_CONTROL_HIT,
   COMPOSER_FROSTED_SHELL,
   COMPOSER_ICON_BTN,
   COMPOSER_PRIMARY_BTN,
-  COMPOSER_VOICE_BTN,
   DOCK_MORPH_SPRING,
 } from "@/components/channels/composer/frosted-shell";
+import { useDictation } from "@/components/channels/composer/use-dictation";
 import { IconWaveform } from "@/components/icons/waveform";
 import {
   readClampedScrollTop,
@@ -96,6 +101,14 @@ export function filterBotsByQuery(
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function appendDictatedText(current: string, transcript: string): string {
+  const words = transcript.trim();
+  if (!words) return current;
+  if (current.length === 0) return words;
+  const separator = /\s$/.test(current) ? "" : " ";
+  return `${current}${separator}${words}`;
 }
 
 /**
@@ -187,6 +200,33 @@ export function HomeComposer({
   const prevNavExpanded = useRef(false);
   const grabberTouchStartY = useRef<number | null>(null);
   const submitInFlightRef = useRef(false);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const liveBaseRef = useRef("");
+  const sendDictatedDraftRef = useRef(false);
+  const handleSubmitRef = useRef<() => Promise<void>>(async () => {});
+  const dictation = useDictation(
+    {
+      onTranscript: (transcript, intent) => {
+        const nextValue = appendDictatedText(valueRef.current, transcript);
+        if (intent === "send" && nextValue.trim().length > 0) {
+          sendDictatedDraftRef.current = true;
+        }
+        setValue(nextValue);
+        if (nextValue === valueRef.current && sendDictatedDraftRef.current) {
+          sendDictatedDraftRef.current = false;
+          void handleSubmitRef.current();
+        }
+      },
+      onLiveStart: () => {
+        liveBaseRef.current = valueRef.current;
+      },
+      onLiveText: (transcript) => {
+        setValue(appendDictatedText(liveBaseRef.current, transcript));
+      },
+    },
+    sending || navExpanded || orbActive,
+  );
   const scrollStateRef = useRef<{
     target: EventTarget | null;
     lastTop: number;
@@ -198,6 +238,8 @@ export function HomeComposer({
     morphActive &&
     !navExpanded &&
     !sending &&
+    !dictation.busy &&
+    !dictation.live.active &&
     value.trim().length === 0 &&
     mentionTrigger === null;
 
@@ -306,21 +348,28 @@ export function HomeComposer({
     prevNavExpanded.current = expanded;
   }, [mobileDock?.navExpanded]);
 
-  const handleTouchStart = useCallback((event: TouchEvent<HTMLElement>) => {
-    if (document.documentElement.hasAttribute("data-keyboard-open")) {
-      grabberTouchStartY.current = null;
-      return;
-    }
-    const target = event.target instanceof HTMLElement ? event.target : null;
-    if (
-      target instanceof HTMLTextAreaElement &&
-      target.scrollHeight > target.clientHeight
-    ) {
-      grabberTouchStartY.current = null;
-      return;
-    }
-    grabberTouchStartY.current = event.touches[0]?.clientY ?? null;
-  }, []);
+  const handleTouchStart = useCallback(
+    (event: TouchEvent<HTMLElement>) => {
+      if (
+        dictation.busy ||
+        dictation.live.active ||
+        document.documentElement.hasAttribute("data-keyboard-open")
+      ) {
+        grabberTouchStartY.current = null;
+        return;
+      }
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (
+        target instanceof HTMLTextAreaElement &&
+        target.scrollHeight > target.clientHeight
+      ) {
+        grabberTouchStartY.current = null;
+        return;
+      }
+      grabberTouchStartY.current = event.touches[0]?.clientY ?? null;
+    },
+    [dictation.busy, dictation.live.active],
+  );
 
   const handleTouchEnd = useCallback(
     (event: TouchEvent<HTMLElement>) => {
@@ -328,6 +377,8 @@ export function HomeComposer({
       grabberTouchStartY.current = null;
       if (
         startY === null ||
+        dictation.busy ||
+        dictation.live.active ||
         !mobileDock?.isComposerRoute ||
         document.documentElement.hasAttribute("data-keyboard-open")
       ) {
@@ -338,7 +389,7 @@ export function HomeComposer({
         mobileDock.setNavExpanded(true);
       }
     },
-    [mobileDock],
+    [dictation.busy, dictation.live.active, mobileDock],
   );
 
   const selectedBot = useMemo(
@@ -367,6 +418,35 @@ export function HomeComposer({
     el.style.height = `${next}px`;
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: resize textarea whenever controlled value changes (including dictation transcripts)
+  useEffect(() => {
+    resizeTextarea(textareaRef.current);
+  }, [value, resizeTextarea]);
+
+  const wasDictatingRef = useRef(false);
+  useEffect(() => {
+    const finishedDictating = wasDictatingRef.current && !dictation.busy;
+    wasDictatingRef.current = dictation.busy;
+    if (finishedDictating && !sending) {
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        resizeTextarea(el);
+        el.focus();
+        const end = el.value.length;
+        el.setSelectionRange(end, end);
+      });
+    }
+  }, [dictation.busy, resizeTextarea, sending]);
+
+  const focusForDictation = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.focus();
+    const end = el.value.length;
+    el.setSelectionRange(end, end);
+  }, []);
+
   useEffect(() => {
     if (activeIndex >= filteredBots.length) {
       setActiveIndex(0);
@@ -391,6 +471,7 @@ export function HomeComposer({
 
   const handleSelectBot = useCallback(
     (bot: AgentProfile) => {
+      dictation.live.session.release();
       setSelectedBotId(bot.id);
       if (mentionTrigger) {
         const before = value.slice(0, mentionTrigger.start);
@@ -413,10 +494,11 @@ export function HomeComposer({
         });
       }
     },
-    [mentionTrigger, resizeTextarea, value],
+    [dictation.live.session, mentionTrigger, resizeTextarea, value],
   );
 
   const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+    dictation.live.session.release();
     const nextValue = event.target.value;
     const rawCursor = event.target.selectionStart;
     const cursor =
@@ -434,6 +516,11 @@ export function HomeComposer({
   };
 
   const handleSubmit = useCallback(async () => {
+    if (dictation.live.session.active) {
+      dictation.live.session.stop();
+      return;
+    }
+    if (dictation.busy) return;
     const trimmed = value.trim();
     if (!trimmed || sending || submitInFlightRef.current) return;
 
@@ -493,6 +580,8 @@ export function HomeComposer({
     }
   }, [
     bots,
+    dictation.busy,
+    dictation.live.session,
     onDispatch,
     onDispatched,
     queryClient,
@@ -500,6 +589,13 @@ export function HomeComposer({
     sending,
     value,
   ]);
+  handleSubmitRef.current = handleSubmit;
+
+  useEffect(() => {
+    if (!sendDictatedDraftRef.current) return;
+    sendDictatedDraftRef.current = false;
+    void handleSubmit();
+  }, [handleSubmit]);
 
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -538,11 +634,30 @@ export function HomeComposer({
 
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
+      if (dictation.live.session.active) {
+        dictation.live.session.stop();
+        return;
+      }
       void handleSubmit();
     }
   };
 
-  const canSend = value.trim().length > 0 && !sending;
+  const canSend =
+    value.trim().length > 0 &&
+    !sending &&
+    !dictation.busy &&
+    !dictation.live.active;
+  const canSendRecording = !sending && bots.length > 0;
+  const showLiveVoice =
+    value.trim().length === 0 &&
+    Boolean(onOpenVoice) &&
+    !sending &&
+    !dictation.busy &&
+    !dictation.live.active;
+  const placeholder =
+    dictation.live.state.phase === "listening"
+      ? "Listening…"
+      : "Ask anything, @ to invoke a Bot";
 
   return (
     <div
@@ -631,6 +746,10 @@ export function HomeComposer({
         </div>
       ) : null}
 
+      {!orbActive && !navExpanded ? (
+        <LiveDictationNotice dictation={dictation} />
+      ) : null}
+
       <form
         className={cn(
           morphActive
@@ -658,140 +777,160 @@ export function HomeComposer({
             navExpanded && "pointer-events-none scale-[0.96] opacity-0",
           )}
         >
-          <div className="px-3.5 pt-2.5 pb-1">
-            <textarea
-              aria-activedescendant={activeOptionId}
-              aria-autocomplete="list"
-              aria-controls={isMenuOpen ? listboxId : undefined}
-              aria-expanded={isMenuOpen}
-              aria-label="Ask anything, @ to invoke a Bot"
-              className="block max-h-[180px] min-h-[24px] w-full resize-none bg-transparent text-[15px] text-foreground leading-[1.45] placeholder:text-muted-foreground/75 focus:outline-none disabled:opacity-60 max-md:text-base"
-              disabled={sending}
-              onChange={handleChange}
-              onKeyDown={handleKeyDown}
-              placeholder="Ask anything, @ to invoke a Bot"
-              ref={textareaRef}
-              role="combobox"
-              rows={1}
-              value={value}
-            />
-          </div>
-
-          <div className="flex items-center justify-between gap-2 px-2.5 pt-0.5 pb-2">
-            <div className="flex min-w-0 items-center gap-1.5">
-              {morphActive && mobileDock ? (
-                <button
-                  aria-expanded={mobileDock.navExpanded}
-                  aria-label="Open navigation"
-                  className={cn(
-                    COMPOSER_CONTROL_HIT,
-                    "inline-flex shrink-0 cursor-pointer items-center justify-center transition-[color,background-color,transform] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) active:scale-95 disabled:pointer-events-none disabled:opacity-50 [[data-keyboard-open]_&]:hidden",
-                    COMPOSER_ICON_BTN,
-                  )}
-                  data-slot="composer-nav-morph"
-                  onClick={() => mobileDock.setNavExpanded(true)}
-                  ref={navMorphButtonRef}
-                  type="button"
-                >
-                  <IconLayoutGrid className="size-[18px]" stroke={1.75} />
-                </button>
-              ) : null}
-
-              <button
+          <DictationSurface
+            canSend={canSendRecording}
+            className="px-2.5 pt-2.5 pb-2"
+            dictation={dictation}
+          >
+            <div className="px-1 pb-1">
+              <textarea
+                aria-activedescendant={activeOptionId}
+                aria-autocomplete="list"
                 aria-controls={isMenuOpen ? listboxId : undefined}
                 aria-expanded={isMenuOpen}
-                aria-haspopup="listbox"
-                aria-label="Mention a Bot"
-                className={cn(
-                  COMPOSER_CONTROL_HIT,
-                  "inline-flex shrink-0 cursor-pointer items-center justify-center transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)",
-                  COMPOSER_ICON_BTN,
-                  isMenuOpen && "bg-foreground/[0.09] text-foreground",
-                )}
-                onClick={() => {
-                  if (isMenuOpen) {
-                    setMentionTrigger(null);
-                    textareaRef.current?.focus();
-                    return;
-                  }
-                  const el = textareaRef.current;
-                  const start = el?.selectionStart ?? value.length;
-                  const end = el?.selectionEnd ?? start;
-                  const before = value.slice(0, start);
-                  const after = value.slice(end);
-                  const needsSpace = before.length > 0 && !/\s$/.test(before);
-                  const inserted = needsSpace ? " @" : "@";
-                  const nextValue = `${before}${inserted}${after}`;
-                  const nextCursor = before.length + inserted.length;
-                  setValue(nextValue);
-                  setMentionTrigger(
-                    findAtMentionTrigger(nextValue, nextCursor),
-                  );
-                  setActiveIndex(0);
-                  requestAnimationFrame(() => {
-                    const target = textareaRef.current;
-                    if (!target) return;
-                    target.focus();
-                    target.setSelectionRange(nextCursor, nextCursor);
-                    resizeTextarea(target);
-                  });
-                }}
-                type="button"
-              >
-                <IconAt className="size-4" stroke={1.9} />
-              </button>
-
-              {selectedBot ? (
-                <span className="inline-flex max-w-[200px] items-center gap-1.5 rounded-full border-0 bg-[var(--glass-inset-fill)] py-0.5 pr-1 pl-1.5 text-[12px] font-medium text-foreground">
-                  <ChannelAvatar participantIds={[selectedBot.id]} size={18} />
-                  <span className="truncate">{selectedBot.name}</span>
-                  <button
-                    aria-label={`Remove ${selectedBot.name}`}
-                    className="relative inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-3.5 max-md:after:content-['']"
-                    onClick={() => setSelectedBotId(null)}
-                    type="button"
-                  >
-                    <IconX className="size-3" stroke={2} />
-                  </button>
-                </span>
-              ) : null}
+                aria-label="Ask anything, @ to invoke a Bot"
+                className="block max-h-[180px] min-h-[24px] w-full resize-none bg-transparent text-[15px] text-foreground leading-[1.45] placeholder:text-muted-foreground/75 focus:outline-none disabled:opacity-60 max-md:text-base"
+                disabled={sending}
+                onChange={handleChange}
+                onKeyDown={handleKeyDown}
+                placeholder={placeholder}
+                ref={textareaRef}
+                role="combobox"
+                rows={1}
+                value={value}
+              />
             </div>
 
-            <div className="flex shrink-0 items-center gap-1.5">
-              {onOpenVoice ? (
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <div className="flex min-w-0 items-center gap-1.5">
+                {morphActive && mobileDock ? (
+                  <button
+                    aria-expanded={mobileDock.navExpanded}
+                    aria-label="Open navigation"
+                    className={cn(
+                      COMPOSER_CONTROL_HIT,
+                      "inline-flex shrink-0 cursor-pointer items-center justify-center transition-[color,background-color,transform] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) active:scale-95 disabled:pointer-events-none disabled:opacity-50 [[data-keyboard-open]_&]:hidden",
+                      COMPOSER_ICON_BTN,
+                    )}
+                    data-slot="composer-nav-morph"
+                    onClick={() => mobileDock.setNavExpanded(true)}
+                    ref={navMorphButtonRef}
+                    type="button"
+                  >
+                    <IconLayoutGrid className="size-[18px]" stroke={1.75} />
+                  </button>
+                ) : null}
+
                 <button
-                  aria-label="Voice chat"
+                  aria-controls={isMenuOpen ? listboxId : undefined}
+                  aria-expanded={isMenuOpen}
+                  aria-haspopup="listbox"
+                  aria-label="Mention a Bot"
                   className={cn(
                     COMPOSER_CONTROL_HIT,
                     "inline-flex shrink-0 cursor-pointer items-center justify-center transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)",
-                    COMPOSER_VOICE_BTN,
+                    COMPOSER_ICON_BTN,
+                    isMenuOpen && "bg-foreground/[0.09] text-foreground",
                   )}
-                  onClick={onOpenVoice}
+                  onClick={() => {
+                    dictation.live.session.release();
+                    if (isMenuOpen) {
+                      setMentionTrigger(null);
+                      textareaRef.current?.focus();
+                      return;
+                    }
+                    const el = textareaRef.current;
+                    const start = el?.selectionStart ?? value.length;
+                    const end = el?.selectionEnd ?? start;
+                    const before = value.slice(0, start);
+                    const after = value.slice(end);
+                    const needsSpace = before.length > 0 && !/\s$/.test(before);
+                    const inserted = needsSpace ? " @" : "@";
+                    const nextValue = `${before}${inserted}${after}`;
+                    const nextCursor = before.length + inserted.length;
+                    setValue(nextValue);
+                    setMentionTrigger(
+                      findAtMentionTrigger(nextValue, nextCursor),
+                    );
+                    setActiveIndex(0);
+                    requestAnimationFrame(() => {
+                      const target = textareaRef.current;
+                      if (!target) return;
+                      target.focus();
+                      target.setSelectionRange(nextCursor, nextCursor);
+                      resizeTextarea(target);
+                    });
+                  }}
                   type="button"
                 >
-                  <IconWaveform className="size-4" stroke={1.85} />
+                  <IconAt className="size-4" stroke={1.9} />
                 </button>
-              ) : null}
 
-              <button
-                aria-label={sending ? "Sending" : "Send message"}
-                className={cn(
-                  COMPOSER_CONTROL_HIT,
-                  "inline-flex shrink-0 items-center justify-center transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)",
-                  canSend ? "cursor-pointer" : "cursor-not-allowed",
-                  COMPOSER_PRIMARY_BTN,
-                )}
-                disabled={!canSend}
-                type="submit"
-              >
-                {sending ? (
-                  <IconLoader2 className="size-4 animate-spin" stroke={2} />
+                {selectedBot ? (
+                  <span className="inline-flex max-w-[200px] items-center gap-1.5 rounded-full border-0 bg-[var(--glass-inset-fill)] py-0.5 pr-1 pl-1.5 text-[12px] font-medium text-foreground">
+                    <ChannelAvatar
+                      participantIds={[selectedBot.id]}
+                      size={18}
+                    />
+                    <span className="truncate">{selectedBot.name}</span>
+                    <button
+                      aria-label={`Remove ${selectedBot.name}`}
+                      className="relative inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) max-md:after:absolute max-md:after:-inset-3.5 max-md:after:content-['']"
+                      onClick={() => setSelectedBotId(null)}
+                      type="button"
+                    >
+                      <IconX className="size-3" stroke={2} />
+                    </button>
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5">
+                <DictationButton
+                  dictation={dictation}
+                  disabled={sending}
+                  onStarted={focusForDictation}
+                />
+
+                {showLiveVoice ? (
+                  <button
+                    aria-label="Start voice chat"
+                    className={cn(
+                      COMPOSER_CONTROL_HIT,
+                      "inline-flex shrink-0 cursor-pointer items-center justify-center transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50",
+                      COMPOSER_PRIMARY_BTN,
+                    )}
+                    disabled={
+                      sending || dictation.busy || dictation.live.active
+                    }
+                    onClick={onOpenVoice}
+                    title="Start voice chat"
+                    type="button"
+                  >
+                    <IconWaveform className="size-4" stroke={1.85} />
+                  </button>
                 ) : (
-                  <IconArrowUp className="size-4" stroke={2.2} />
+                  <button
+                    aria-label={sending ? "Sending" : "Send message"}
+                    className={cn(
+                      COMPOSER_CONTROL_HIT,
+                      "inline-flex shrink-0 items-center justify-center transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring)",
+                      canSend ? "cursor-pointer" : "cursor-not-allowed",
+                      COMPOSER_PRIMARY_BTN,
+                    )}
+                    disabled={!canSend}
+                    type="submit"
+                  >
+                    {sending ? (
+                      <IconLoader2 className="size-4 animate-spin" stroke={2} />
+                    ) : (
+                      <IconArrowUp className="size-4" stroke={2.2} />
+                    )}
+                  </button>
                 )}
-              </button>
+              </div>
             </div>
-          </div>
+          </DictationSurface>
         </div>
       </form>
     </div>

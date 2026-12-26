@@ -26,11 +26,24 @@ import { queryClient } from "@/query-client";
  */
 export type DictationMode = "recording" | "live" | null;
 
+type ActiveDictationOwner = {
+  cancel: () => void;
+};
+
+/**
+ * Only one dictation surface may own the microphone at a time across the app
+ * (e.g. HomeComposer + multiple ActionCards mounted together on /board).
+ * Starting a new session preempts and cleanly cancels the previous owner without dispatching.
+ */
+let activeDictationOwner: ActiveDictationOwner | null = null;
+
 export function useDictation(
   handlers: {
     onTranscript: (text: string, intent: DictationIntent) => void;
     onLiveStart: () => void;
     onLiveText: (text: string) => void;
+    /** Called when another surface takes over the microphone and preempts this one. */
+    onPreempt?: () => void;
   },
   disabled: boolean,
 ) {
@@ -40,28 +53,98 @@ export function useDictation(
   );
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
-  const [session] = useState(
-    () =>
-      new DictationSession({
-        record: startRecording,
-        transcribe: transcribeRecording,
-        onTranscript: (text, intent) =>
-          handlersRef.current.onTranscript(text, intent),
-      }),
-  );
   const [source] = useState(() => liveDictationSource());
-  const [live] = useState(
-    () =>
-      new LiveDictation({
-        source: () => source,
-        languages: () =>
-          typeof navigator === "undefined"
-            ? dictationLanguages(undefined)
-            : dictationLanguages(navigator.language, navigator.languages ?? []),
-        onStart: () => handlersRef.current.onLiveStart(),
-        onText: (text) => handlersRef.current.onLiveText(text),
-      }),
-  );
+  const [{ session, live, owner }] = useState(() => {
+    const recSession = new DictationSession({
+      record: startRecording,
+      transcribe: transcribeRecording,
+      onTranscript: (text, intent) =>
+        handlersRef.current.onTranscript(text, intent),
+    });
+    const liveSession = new LiveDictation({
+      source: () => source,
+      languages: () =>
+        typeof navigator === "undefined"
+          ? dictationLanguages(undefined)
+          : dictationLanguages(navigator.language, navigator.languages ?? []),
+      onStart: () => handlersRef.current.onLiveStart(),
+      onText: (text) => handlersRef.current.onLiveText(text),
+    });
+
+    const dictationOwner: ActiveDictationOwner = {
+      cancel: () => {
+        const recPhase = recSession.getSnapshot().phase;
+        const livePhase = liveSession.getSnapshot().phase;
+        const holdingRecMic =
+          recPhase === "requesting" || recPhase === "recording";
+        const holdingLiveMic =
+          livePhase === "preparing" ||
+          livePhase === "listening" ||
+          livePhase === "stopping";
+        if (!holdingRecMic && !holdingLiveMic) return;
+        handlersRef.current.onPreempt?.();
+        if (holdingRecMic) recSession.cancel();
+        if (holdingLiveMic) liveSession.release();
+      },
+    };
+
+    const claimOwner = () => {
+      if (activeDictationOwner && activeDictationOwner !== dictationOwner) {
+        const previous = activeDictationOwner;
+        activeDictationOwner = dictationOwner;
+        previous.cancel();
+      } else {
+        activeDictationOwner = dictationOwner;
+      }
+    };
+
+    let starting = false;
+    const rawRecStart = recSession.start;
+    recSession.start = async () => {
+      claimOwner();
+      starting = true;
+      try {
+        await rawRecStart();
+      } finally {
+        starting = false;
+      }
+    };
+    const rawRecCancel = recSession.cancel;
+    recSession.cancel = () => {
+      rawRecCancel();
+      if (
+        !starting &&
+        activeDictationOwner === dictationOwner &&
+        !liveSession.active
+      ) {
+        activeDictationOwner = null;
+      }
+    };
+
+    const rawLiveStart = liveSession.start;
+    liveSession.start = async () => {
+      claimOwner();
+      starting = true;
+      try {
+        await rawLiveStart();
+      } finally {
+        starting = false;
+      }
+    };
+    const rawLiveRelease = liveSession.release;
+    liveSession.release = () => {
+      rawLiveRelease();
+      if (
+        !starting &&
+        activeDictationOwner === dictationOwner &&
+        recSession.getSnapshot().phase === "idle"
+      ) {
+        activeDictationOwner = null;
+      }
+    };
+
+    return { session: recSession, live: liveSession, owner: dictationOwner };
+  });
   const state = useSyncExternalStore(
     session.subscribe,
     session.getSnapshot,
@@ -84,8 +167,11 @@ export function useDictation(
     return () => {
       session.cancel();
       live.release();
+      if (activeDictationOwner === owner) {
+        activeDictationOwner = null;
+      }
     };
-  }, [disabled, mode, session, live]);
+  }, [disabled, mode, session, live, owner]);
   return {
     mode,
     session,

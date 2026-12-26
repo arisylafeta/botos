@@ -75,6 +75,14 @@ function BoardRouteComponent() {
     [navigate],
   );
 
+  const togglePane = useCallback(() => {
+    if (isPaneOpen) {
+      closePane();
+    } else {
+      openLauncher();
+    }
+  }, [closePane, isPaneOpen, openLauncher]);
+
   return (
     <DetailPanel
       accessibleTitle="Pages"
@@ -108,7 +116,11 @@ function BoardRouteComponent() {
       resizable
       storageKey={isPaneOpen ? ARTIFACT_PANEL_WIDTH_STORAGE_KEY : undefined}
     >
-      <ActionBoardPage initialCardId={card} />
+      <ActionBoardPage
+        initialCardId={card}
+        isPagesOpen={isPaneOpen}
+        onTogglePages={togglePane}
+      />
     </DetailPanel>
   );
 }

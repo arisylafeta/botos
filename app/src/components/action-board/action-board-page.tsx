@@ -1,5 +1,5 @@
 import type { ResolveActionCardInput } from "@openbot/shared/action-card";
-import { IconCheck } from "@tabler/icons-react";
+import { IconCheck, IconStack2 } from "@tabler/icons-react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -8,6 +8,7 @@ import {
   SidebarToggle,
   useSidebarToggleVisible,
 } from "@/components/layout/sidebar-toggle";
+import { SecondaryGlassButton } from "@/components/liquid";
 import {
   actionCardsQueryOptions,
   type LiveSteerState,
@@ -113,6 +114,8 @@ export interface ActionBoardViewProps {
   resolvingCardId?: string | null;
   resolvingCardIds?: ReadonlySet<string>;
   showSidebarToggle?: boolean;
+  isPagesOpen?: boolean;
+  onTogglePages?: () => void;
   onResolve: (cardId: string, input: ResolveActionCardInput) => void;
   onSteer: (cardId: string, prompt: string) => void;
   onOpenChat?: (channelId: string) => void;
@@ -141,6 +144,8 @@ export function ActionBoardView({
   resolvingCardId = null,
   resolvingCardIds,
   showSidebarToggle = false,
+  isPagesOpen = false,
+  onTogglePages,
   onResolve,
   onSteer,
   onOpenChat,
@@ -229,6 +234,21 @@ export function ActionBoardView({
         <div className="flex min-w-0 items-center gap-2">
           {showSidebarToggle ? <SidebarToggle /> : null}
         </div>
+
+        {onTogglePages ? (
+          <SecondaryGlassButton
+            aria-label={isPagesOpen ? "Close Pages" : "Open Pages"}
+            aria-pressed={isPagesOpen}
+            className="hidden h-8 gap-1.5 rounded-full px-3 text-xs md:inline-flex"
+            onClick={onTogglePages}
+            size="sm"
+          >
+            <IconStack2 aria-hidden="true" className="size-3.5" stroke={1.75} />
+            <span>Pages</span>
+          </SecondaryGlassButton>
+        ) : (
+          <div />
+        )}
       </header>
 
       {/* Spatial OS Desktop Grid — full-height scroller so cards glide smoothly under the floating composer */}
@@ -485,8 +505,12 @@ export function ActionBoardView({
 
 export function ActionBoardPage({
   initialCardId,
+  isPagesOpen = false,
+  onTogglePages,
 }: {
   initialCardId?: string;
+  isPagesOpen?: boolean;
+  onTogglePages?: () => void;
 } = {}) {
   const navigate = useNavigate();
   const showSidebarToggle = useSidebarToggleVisible();
@@ -631,6 +655,7 @@ export function ActionBoardPage({
       }
       initialCardId={initialCardId}
       isLoading={cardsQuery.isPending}
+      isPagesOpen={isPagesOpen}
       liveSteers={liveSteers}
       onOpenBotChat={handleOpenBotChat}
       onOpenChat={handleOpenChat}
@@ -640,6 +665,7 @@ export function ActionBoardPage({
       onRetryBots={() => void agentsQuery.refetch()}
       onRetryCards={() => void cardsQuery.refetch()}
       onSteer={handleSteer}
+      onTogglePages={onTogglePages}
       resolvingCardIds={resolvingCardIds}
       showSidebarToggle={showSidebarToggle}
       toast={toast}
