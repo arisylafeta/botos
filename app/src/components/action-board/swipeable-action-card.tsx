@@ -22,7 +22,7 @@ const SWIPE_OFFSET_THRESHOLD = 96;
 const SWIPE_VELOCITY_THRESHOLD = 500;
 const SWIPE_VELOCITY_MIN_OFFSET = 48;
 const INTERACTIVE_DRAG_IGNORE_SELECTOR =
-  "input, textarea, button, a, select, pre, code, table";
+  "input, textarea, button, a, select, pre, code, table, video, audio";
 const SNAP_BACK_SPRING = {
   type: "spring" as const,
   stiffness: 520,
@@ -117,6 +117,9 @@ export function SwipeableActionCard({
       return;
     }
     const target = event.target;
+    if (!(target instanceof Node) || !event.currentTarget.contains(target)) {
+      return;
+    }
     if (
       target instanceof Element &&
       target.closest(INTERACTIVE_DRAG_IGNORE_SELECTOR)

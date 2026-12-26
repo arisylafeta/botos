@@ -1,5 +1,9 @@
-import type { ActionCard } from "@openbot/shared/action-card";
+import {
+  type ActionCard,
+  SafeMediaUrlSchema,
+} from "@openbot/shared/action-card";
 import { IconBrowser, IconKey, IconLogin2 } from "@tabler/icons-react";
+import { useId } from "react";
 import { cn } from "@/lib/utils";
 
 export interface BrowserControlCardBodyProps {
@@ -10,14 +14,7 @@ export interface BrowserControlCardBodyProps {
 }
 
 function isSafeMediaHref(url: string | undefined): url is string {
-  if (!url) return false;
-  if (url.startsWith("/api/") && !url.startsWith("//")) return true;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
+  return typeof url === "string" && SafeMediaUrlSchema.safeParse(url).success;
 }
 
 function formatTargetLabel(
@@ -66,6 +63,7 @@ export function BrowserControlCardBody({
   onTakeControl,
   onCancel,
 }: BrowserControlCardBodyProps) {
+  const unavailableHintId = useId();
   const preview =
     card.preview?.type === "browser_control" ? card.preview : null;
   const mode = preview?.mode ?? "takeover";
@@ -128,6 +126,7 @@ export function BrowserControlCardBody({
                 }
                 className="block aspect-[16/9] max-h-44 w-full object-cover"
                 loading="lazy"
+                referrerPolicy="no-referrer"
                 src={safeScreenshot}
               />
             </div>
@@ -135,23 +134,34 @@ export function BrowserControlCardBody({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <button
-          className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
-          disabled={resolving || !onTakeControl}
-          onClick={onTakeControl}
-          type="button"
-        >
-          {ctaLabel}
-        </button>
-        <button
-          className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-foreground/[0.06] px-3 text-[12px] font-medium text-foreground transition-colors hover:bg-foreground/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
-          disabled={resolving}
-          onClick={onCancel}
-          type="button"
-        >
-          Cancel
-        </button>
+      <div className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            aria-describedby={!onTakeControl ? unavailableHintId : undefined}
+            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
+            disabled={resolving || !onTakeControl}
+            onClick={onTakeControl}
+            type="button"
+          >
+            {ctaLabel}
+          </button>
+          <button
+            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-foreground/[0.06] px-3 text-[12px] font-medium text-foreground transition-colors hover:bg-foreground/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
+            disabled={resolving}
+            onClick={onCancel}
+            type="button"
+          >
+            Cancel
+          </button>
+        </div>
+        {!onTakeControl ? (
+          <p
+            className="m-0 text-[11px] text-muted-foreground"
+            id={unavailableHintId}
+          >
+            No live chat session is linked to this Bot yet.
+          </p>
+        ) : null}
       </div>
     </div>
   );

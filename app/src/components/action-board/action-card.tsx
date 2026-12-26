@@ -305,6 +305,7 @@ export interface ActionCardProps {
   onResolve: (cardId: string, input: ResolveActionCardInput) => void;
   onSteer: (cardId: string, prompt: string) => void;
   onOpenChat?: (channelId: string) => void;
+  onOpenBotChat?: (botId: string) => void;
   onOpenMissionControl?: () => void;
 }
 
@@ -380,6 +381,7 @@ export function ActionCard({
   onResolve,
   onSteer,
   onOpenChat,
+  onOpenBotChat,
   onOpenMissionControl,
 }: ActionCardProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
@@ -661,7 +663,10 @@ export function ActionCard({
               {card.headline}
             </span>
           </div>
-          {!isNonUndoableActionCard(card) ? (
+          {!isNonUndoableActionCard(card) &&
+          !(
+            card.kind === "merge" && card.resolution?.outcome === "approved"
+          ) ? (
             <button
               className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50 max-md:min-h-11"
               disabled={resolving}
@@ -721,6 +726,22 @@ export function ActionCard({
             handler: onOpenMissionControl,
           }
         : null;
+
+  const browserTakeControlHandler =
+    card.channelId && onOpenChat
+      ? () => {
+          if (card.channelId) onOpenChat(card.channelId);
+        }
+      : onOpenBotChat
+        ? () => onOpenBotChat(card.botId)
+        : undefined;
+
+  const bodyRendersChatAction =
+    archetype === "briefing" ||
+    archetype === "browser_control" ||
+    (archetype === "media" &&
+      card.status !== "needs_you" &&
+      Boolean(briefingOpenAction));
 
   const canSwipeApprove =
     archetype === "approval" &&
@@ -914,13 +935,7 @@ export function ActionCard({
           <BrowserControlCardBody
             card={card}
             onCancel={() => onResolve(card.id, { outcome: "rejected" })}
-            onTakeControl={
-              card.channelId && onOpenChat
-                ? () => {
-                    if (card.channelId) onOpenChat(card.channelId);
-                  }
-                : undefined
-            }
+            onTakeControl={browserTakeControlHandler}
             resolving={resolving}
           />
         ) : (
@@ -1180,7 +1195,7 @@ export function ActionCard({
               </div>
             ) : null}
 
-            {archetype !== "briefing" && card.channelId && onOpenChat ? (
+            {!bodyRendersChatAction && card.channelId && onOpenChat ? (
               <button
                 className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 px-2 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
                 onClick={() => {

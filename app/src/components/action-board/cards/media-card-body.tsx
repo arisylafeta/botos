@@ -1,8 +1,9 @@
-import type {
-  ActionCard,
-  ActionCardPreviewMediaItem,
+import {
+  type ActionCard,
+  type ActionCardPreviewMediaItem,
+  SafeMediaUrlSchema,
 } from "@openbot/shared/action-card";
-import { IconMaximize } from "@tabler/icons-react";
+import { IconMaximize, IconPhotoOff } from "@tabler/icons-react";
 import { useState } from "react";
 import {
   Dialog,
@@ -12,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { CardInlineRows } from "./card-inline-rows";
 
 export interface MediaCardBodyProps {
   card: ActionCard;
@@ -24,18 +26,21 @@ export interface MediaCardBodyProps {
   onDismiss: () => void;
 }
 
+const VIDEO_EXTENSION_RE = /\.(mp4|webm|mov|m4v|ogv)$/i;
+
 function isSafeMediaHref(url: string): boolean {
-  if (url.startsWith("/api/") && !url.startsWith("//")) return true;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
+  return SafeMediaUrlSchema.safeParse(url).success;
 }
 
 function isVideoItem(item: ActionCardPreviewMediaItem): boolean {
-  return Boolean(item.mimeType?.startsWith("video/"));
+  if (item.mimeType?.startsWith("video/")) return true;
+  if (item.mimeType) return false;
+  try {
+    const pathname = new URL(item.url, "https://local.invalid").pathname;
+    return VIDEO_EXTENSION_RE.test(pathname);
+  } catch {
+    return false;
+  }
 }
 
 export function MediaCardBody({
@@ -50,11 +55,23 @@ export function MediaCardBody({
 }: MediaCardBodyProps) {
   const [lightboxItem, setLightboxItem] =
     useState<ActionCardPreviewMediaItem | null>(null);
+  const [failedUrls, setFailedUrls] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
 
   const preview = card.preview?.type === "media" ? card.preview : null;
   const items = (preview?.items ?? []).filter((item) =>
     isSafeMediaHref(item.url),
   );
+  const hasFailedMedia = items.some((item) => failedUrls.has(item.url));
+  const markFailed = (url: string) => {
+    setFailedUrls((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  };
   const singleCaption = items.length === 1 ? items[0]?.caption : undefined;
   const needsApproval = card.status === "needs_you" && Boolean(onApprove);
   const resolvedApproveLabel =
@@ -73,10 +90,30 @@ export function MediaCardBody({
               items.length === 1 ? "grid-cols-1" : "grid-cols-2",
             )}
           >
-            {items.map((item) =>
-              isVideoItem(item) ? (
+            {items.map((item) => {
+              const failed = failedUrls.has(item.url);
+              if (failed) {
+                return (
+                  <div
+                    className={cn(
+                      "flex flex-col items-center justify-center gap-1.5 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-4 text-center text-[11.5px] text-muted-foreground",
+                      items.length === 1 ? "aspect-[16/10]" : "aspect-[4/3]",
+                    )}
+                    key={`${item.url}:${item.alt}`}
+                    role="status"
+                  >
+                    <IconPhotoOff
+                      aria-hidden="true"
+                      className="size-4 text-muted-foreground/80"
+                      stroke={1.75}
+                    />
+                    <span>Couldn&apos;t load media</span>
+                  </div>
+                );
+              }
+              return isVideoItem(item) ? (
                 <div
-                  className="overflow-hidden rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))]"
+                  className="flex flex-col overflow-hidden rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))]"
                   key={`${item.url}:${item.alt}`}
                 >
                   <video
@@ -86,17 +123,23 @@ export function MediaCardBody({
                       items.length === 1 ? "max-h-56" : "aspect-[4/3]",
                     )}
                     controls
+                    onError={() => markFailed(item.url)}
                     playsInline
                     preload="metadata"
                     src={item.url}
                   >
                     <track kind="captions" />
                   </video>
+                  {items.length > 1 && item.caption ? (
+                    <p className="m-0 truncate px-2 py-1 text-[11px] text-muted-foreground">
+                      {item.caption}
+                    </p>
+                  ) : null}
                 </div>
               ) : (
                 <button
                   aria-label={`Inspect ${item.alt}`}
-                  className="group relative block overflow-hidden rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
+                  className="group relative block cursor-pointer overflow-hidden rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                   key={`${item.url}:${item.alt}`}
                   onClick={() => setLightboxItem(item)}
                   type="button"
@@ -110,6 +153,8 @@ export function MediaCardBody({
                         : "aspect-[4/3]",
                     )}
                     loading="lazy"
+                    onError={() => markFailed(item.url)}
+                    referrerPolicy="no-referrer"
                     src={item.url}
                   />
                   <span
@@ -119,8 +164,8 @@ export function MediaCardBody({
                     <IconMaximize className="size-3.5" stroke={2} />
                   </span>
                 </button>
-              ),
-            )}
+              );
+            })}
           </div>
 
           {singleCaption ? (
@@ -131,11 +176,13 @@ export function MediaCardBody({
         </div>
       ) : null}
 
+      <CardInlineRows rows={card.rows} />
+
       <div className="flex flex-wrap items-center gap-2">
         {needsApproval && onApprove ? (
           <button
             className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
-            disabled={resolving}
+            disabled={resolving || hasFailedMedia}
             onClick={onApprove}
             type="button"
           >
@@ -185,6 +232,7 @@ export function MediaCardBody({
                 <img
                   alt={lightboxItem.alt}
                   className="block max-h-[70vh] w-full object-contain"
+                  referrerPolicy="no-referrer"
                   src={lightboxItem.url}
                 />
               </div>

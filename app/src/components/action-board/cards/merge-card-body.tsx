@@ -1,4 +1,7 @@
-import type { ActionCard } from "@openbot/shared/action-card";
+import {
+  type ActionCard,
+  SafeHttpUrlSchema,
+} from "@openbot/shared/action-card";
 import {
   IconChevronDown,
   IconExternalLink,
@@ -6,6 +9,7 @@ import {
 } from "@tabler/icons-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { CardInlineRows } from "./card-inline-rows";
 
 export interface MergeCardBodyProps {
   card: ActionCard;
@@ -19,13 +23,7 @@ export interface MergeCardBodyProps {
 const MAX_VISIBLE_FILES = 6;
 
 function isSafeExternalHttpUrl(url: string | undefined): url is string {
-  if (!url) return false;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
+  return typeof url === "string" && SafeHttpUrlSchema.safeParse(url).success;
 }
 
 function fileStatusTone(status: "added" | "modified" | "deleted" | "renamed") {
@@ -240,6 +238,8 @@ export function MergeCardBody({
           ) : null}
         </div>
       ) : null}
+
+      <CardInlineRows rows={card.rows} />
 
       <div className="flex flex-wrap items-center gap-2">
         <button

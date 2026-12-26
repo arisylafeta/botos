@@ -700,7 +700,7 @@ describe("ActionBoardView", () => {
       ctaLabel: undefined,
       headline: "Merge auth token refresh fix",
       summary: "Fixes race on concurrent 401 refresh.",
-      rows: [],
+      rows: [{ key: "CI", lead: "2 failing checks", tone: "danger" }],
       preview: {
         type: "diff",
         branch: "feat/auth-refresh",
@@ -749,6 +749,8 @@ describe("ActionBoardView", () => {
     expect(view.getByText("server/src/auth/refresh.ts")).toBeTruthy();
     expect(view.getByText("+48")).toBeTruthy();
     expect(view.getAllByText("-12").length).toBeGreaterThanOrEqual(1);
+    expect(view.getByText("CI")).toBeTruthy();
+    expect(view.getByText("2 failing checks")).toBeTruthy();
 
     // Expandable patch preview
     expect(
@@ -886,5 +888,108 @@ describe("ActionBoardView", () => {
     expect(resolved).toEqual([
       { id: "c-browser", input: { outcome: "rejected" } },
     ]);
+    // No duplicate footer "Chat" button when BrowserControlCardBody already renders the CTA
+    expect(view.queryByRole("button", { name: "Chat" })).toBeNull();
+  });
+
+  it("handles Merge no-Undo, BrowserControl botId fallback, and Media video extension + onError guard", () => {
+    const openedBotChats: string[] = [];
+
+    // 1. Approved merge card must NOT offer Undo
+    const approvedMerge = makeCard({
+      id: "c-merge-done",
+      ref: "ACT-053",
+      kind: "merge",
+      status: "done",
+      resolution: {
+        outcome: "approved",
+        verb: "Merged",
+        resolvedAt: NOW,
+      },
+      rows: [],
+    });
+
+    // 2. BrowserControl card with channelId: null falls back to onOpenBotChat(botId)
+    const nullChannelBrowser = makeCard({
+      id: "c-browser-null",
+      ref: "ACT-054",
+      kind: "browser_control",
+      botId: "bot-ops",
+      channelId: null,
+      ctaLabel: undefined,
+      headline: "Sign in to portal",
+      rows: [],
+      preview: {
+        type: "browser_control",
+        mode: "sign_in",
+        site: "portal.example.com",
+        reason: "SSO session expired.",
+      },
+    });
+
+    // 3. Media card with video URL lacking mimeType + multi-item caption + broken image onError disabling Approve
+    const mediaEdgeCard = makeCard({
+      id: "c-media-edge",
+      ref: "ACT-055",
+      kind: "media",
+      status: "needs_you",
+      ctaLabel: undefined,
+      headline: "Verify build artifacts",
+      rows: [],
+      preview: {
+        type: "media",
+        items: [
+          {
+            url: "/api/artifacts/art-broken/raw",
+            alt: "Broken render",
+          },
+          {
+            url: "https://cdn.example.com/clip.mp4",
+            alt: "Screen recording",
+            caption: "Captured at 60fps",
+          },
+        ],
+      },
+    });
+
+    const view = renderWithQuery(
+      <ActionBoardView
+        botsById={{
+          "bot-sourcing": { name: "Devin", avatarSeed: "d1" },
+          "bot-ops": { name: "Ops", avatarSeed: "o1" },
+        }}
+        cards={[approvedMerge, nullChannelBrowser, mediaEdgeCard]}
+        liveSteers={{}}
+        onOpenBotChat={(botId) => openedBotChats.push(botId)}
+        onResolve={() => {}}
+        onSteer={() => {}}
+      />,
+    );
+
+    // Approved merge card in Done tab has no Undo button
+    fireEvent.click(view.getByRole("tab", { name: /Done/i }));
+    expect(view.queryByRole("button", { name: "Undo" })).toBeNull();
+
+    // Switch back to All tab
+    fireEvent.click(view.getByRole("tab", { name: /^All/i }));
+
+    // BrowserControl with channelId: null uses onOpenBotChat fallback
+    fireEvent.click(view.getByRole("button", { name: "Sign in" }));
+    expect(openedBotChats).toEqual(["bot-ops"]);
+
+    // Video detected via .mp4 extension without mimeType + multi-item caption shown
+    const video = view.container.querySelector("video");
+    expect(video?.getAttribute("src")).toBe("https://cdn.example.com/clip.mp4");
+    expect(view.getByText("Captured at 60fps")).toBeTruthy();
+
+    // Broken image triggers onError -> shows fallback + disables Approve
+    const brokenImg = view.getByAltText("Broken render");
+    expect(brokenImg.getAttribute("referrerpolicy")).toBe("no-referrer");
+    fireEvent.error(brokenImg);
+    expect(view.getByText("Couldn't load media")).toBeTruthy();
+    const approveBtn = view.getByRole("button", {
+      name: "Approve",
+    }) as HTMLButtonElement;
+    expect(approveBtn.disabled).toBe(true);
   });
 });
