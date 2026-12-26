@@ -348,21 +348,28 @@ export function HomeComposer({
     prevNavExpanded.current = expanded;
   }, [mobileDock?.navExpanded]);
 
-  const handleTouchStart = useCallback((event: TouchEvent<HTMLElement>) => {
-    if (document.documentElement.hasAttribute("data-keyboard-open")) {
-      grabberTouchStartY.current = null;
-      return;
-    }
-    const target = event.target instanceof HTMLElement ? event.target : null;
-    if (
-      target instanceof HTMLTextAreaElement &&
-      target.scrollHeight > target.clientHeight
-    ) {
-      grabberTouchStartY.current = null;
-      return;
-    }
-    grabberTouchStartY.current = event.touches[0]?.clientY ?? null;
-  }, []);
+  const handleTouchStart = useCallback(
+    (event: TouchEvent<HTMLElement>) => {
+      if (
+        dictation.busy ||
+        dictation.live.active ||
+        document.documentElement.hasAttribute("data-keyboard-open")
+      ) {
+        grabberTouchStartY.current = null;
+        return;
+      }
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (
+        target instanceof HTMLTextAreaElement &&
+        target.scrollHeight > target.clientHeight
+      ) {
+        grabberTouchStartY.current = null;
+        return;
+      }
+      grabberTouchStartY.current = event.touches[0]?.clientY ?? null;
+    },
+    [dictation.busy, dictation.live.active],
+  );
 
   const handleTouchEnd = useCallback(
     (event: TouchEvent<HTMLElement>) => {
@@ -370,6 +377,8 @@ export function HomeComposer({
       grabberTouchStartY.current = null;
       if (
         startY === null ||
+        dictation.busy ||
+        dictation.live.active ||
         !mobileDock?.isComposerRoute ||
         document.documentElement.hasAttribute("data-keyboard-open")
       ) {
@@ -380,7 +389,7 @@ export function HomeComposer({
         mobileDock.setNavExpanded(true);
       }
     },
-    [mobileDock],
+    [dictation.busy, dictation.live.active, mobileDock],
   );
 
   const selectedBot = useMemo(
@@ -462,6 +471,7 @@ export function HomeComposer({
 
   const handleSelectBot = useCallback(
     (bot: AgentProfile) => {
+      dictation.live.session.release();
       setSelectedBotId(bot.id);
       if (mentionTrigger) {
         const before = value.slice(0, mentionTrigger.start);
@@ -484,7 +494,7 @@ export function HomeComposer({
         });
       }
     },
-    [mentionTrigger, resizeTextarea, value],
+    [dictation.live.session, mentionTrigger, resizeTextarea, value],
   );
 
   const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
@@ -506,6 +516,11 @@ export function HomeComposer({
   };
 
   const handleSubmit = useCallback(async () => {
+    if (dictation.live.session.active) {
+      dictation.live.session.stop();
+      return;
+    }
+    if (dictation.busy) return;
     const trimmed = value.trim();
     if (!trimmed || sending || submitInFlightRef.current) return;
 
@@ -565,6 +580,8 @@ export function HomeComposer({
     }
   }, [
     bots,
+    dictation.busy,
+    dictation.live.session,
     onDispatch,
     onDispatched,
     queryClient,
@@ -625,10 +642,18 @@ export function HomeComposer({
     }
   };
 
-  const canSend = value.trim().length > 0 && !sending;
+  const canSend =
+    value.trim().length > 0 &&
+    !sending &&
+    !dictation.busy &&
+    !dictation.live.active;
   const canSendRecording = !sending && bots.length > 0;
   const showLiveVoice =
-    value.trim().length === 0 && Boolean(onOpenVoice) && !sending;
+    value.trim().length === 0 &&
+    Boolean(onOpenVoice) &&
+    !sending &&
+    !dictation.busy &&
+    !dictation.live.active;
   const placeholder =
     dictation.live.state.phase === "listening"
       ? "Listening…"
@@ -808,6 +833,7 @@ export function HomeComposer({
                     isMenuOpen && "bg-foreground/[0.09] text-foreground",
                   )}
                   onClick={() => {
+                    dictation.live.session.release();
                     if (isMenuOpen) {
                       setMentionTrigger(null);
                       textareaRef.current?.focus();
@@ -874,7 +900,9 @@ export function HomeComposer({
                       "inline-flex shrink-0 cursor-pointer items-center justify-center transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50",
                       COMPOSER_PRIMARY_BTN,
                     )}
-                    disabled={dictation.busy}
+                    disabled={
+                      sending || dictation.busy || dictation.live.active
+                    }
                     onClick={onOpenVoice}
                     title="Start voice chat"
                     type="button"

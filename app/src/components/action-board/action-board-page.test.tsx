@@ -5,6 +5,7 @@ import {
   describe,
   expect,
   mock,
+  spyOn,
   test,
 } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -14,6 +15,9 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import type { AgentProfile } from "@/lib/agents/queries";
+import { deploymentKeys } from "@/lib/deployment/queries";
+import * as recording from "@/lib/dictation/recording";
+import { queryClient } from "@/query-client";
 import { parseBoardSearch } from "@/routes/_authed/_app/board";
 import { ActionBoardView, formatHomeGreeting } from "./action-board-page";
 import {
@@ -24,7 +28,7 @@ import {
 } from "./home-composer";
 
 beforeAll(() => {
-  GlobalRegistrator.register();
+  GlobalRegistrator.register({ url: "http://localhost/" });
 });
 
 afterAll(() => {
@@ -33,6 +37,13 @@ afterAll(() => {
 
 afterEach(() => {
   cleanup();
+  queryClient.clear();
+  const speech = globalThis as {
+    SpeechRecognition?: unknown;
+    webkitSpeechRecognition?: unknown;
+  };
+  delete speech.SpeechRecognition;
+  delete speech.webkitSpeechRecognition;
 });
 
 function makeBot(
@@ -392,5 +403,189 @@ describe("ActionBoardView Spatial OS Home layout", () => {
       expect(textarea.value).toBe("");
       expect(getByRole("button", { name: "Start voice chat" })).toBeTruthy();
     });
+  });
+
+  test("renders desktop top-right Pages toggle when onTogglePages is provided and reflects isPagesOpen", () => {
+    const onTogglePages = mock(() => {});
+    const view = renderWithQuery(
+      <ActionBoardView
+        bots={bots}
+        botsById={{}}
+        cards={[]}
+        isPagesOpen={false}
+        liveSteers={{}}
+        onResolve={() => {}}
+        onSteer={() => {}}
+        onTogglePages={onTogglePages}
+      />,
+    );
+
+    const pagesBtn = view.getByRole("button", { name: "Open Pages" });
+    expect(pagesBtn.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(pagesBtn);
+    expect(onTogglePages).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <ActionBoardView
+          bots={bots}
+          botsById={{}}
+          cards={[]}
+          isPagesOpen
+          liveSteers={{}}
+          onResolve={() => {}}
+          onSteer={() => {}}
+          onTogglePages={onTogglePages}
+        />
+      </QueryClientProvider>,
+    );
+    const closeBtn = view.getByRole("button", { name: "Close Pages" });
+    expect(closeBtn.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  test("HomeComposer dictation: draft fills without sending, send dispatches, and live dictation blocks Send/LiveVoice & releases on @", async () => {
+    const onDispatch = mock(async (_bot: AgentProfile, _prompt: string) => {});
+    const onOpenVoice = mock(() => {});
+
+    // 1. Recording mode: Stop -> draft (does not auto-send), Send -> dispatches
+    queryClient.setQueryData(deploymentKeys.capabilities(), {
+      generativeUi: true,
+      transcription: true,
+    });
+    const supportedSpy = spyOn(recording, "recordingSupported").mockReturnValue(
+      true,
+    );
+    const startSpy = spyOn(recording, "startRecording").mockResolvedValue({
+      finish: async () => new Blob(["audio"], { type: "audio/mp4" }),
+      cancel: () => {},
+    });
+    let transcriptText = "Draft note only";
+    const transcribeSpy = spyOn(
+      recording,
+      "transcribeRecording",
+    ).mockImplementation(async () => transcriptText);
+
+    try {
+      const recView = renderWithQuery(
+        <HomeComposer
+          bots={bots}
+          onDispatch={onDispatch}
+          onOpenVoice={onOpenVoice}
+        />,
+      );
+
+      // Record and click "Stop and transcribe" (intent="draft")
+      fireEvent.click(
+        recView.getByRole("button", { name: "Dictate a message" }),
+      );
+      await waitFor(() => {
+        expect(
+          recView.getByRole("button", { name: "Stop and transcribe" }),
+        ).toBeTruthy();
+      });
+      fireEvent.click(
+        recView.getByRole("button", { name: "Stop and transcribe" }),
+      );
+      await waitFor(() => {
+        const box = recView.getByRole("combobox", {
+          name: "Ask anything, @ to invoke a Bot",
+        }) as HTMLTextAreaElement;
+        expect(box.value).toBe("Draft note only");
+      });
+      expect(onDispatch).toHaveBeenCalledTimes(0);
+
+      // Record and click "Transcribe and send" (intent="send")
+      transcriptText = "and ship it";
+      fireEvent.click(
+        recView.getByRole("button", { name: "Dictate a message" }),
+      );
+      await waitFor(() => {
+        expect(
+          recView.getByRole("button", { name: "Transcribe and send" }),
+        ).toBeTruthy();
+      });
+      fireEvent.click(
+        recView.getByRole("button", { name: "Transcribe and send" }),
+      );
+      await waitFor(() => {
+        expect(onDispatch).toHaveBeenCalledTimes(1);
+        expect(onDispatch.mock.calls[0]?.[1]).toBe(
+          "Draft note only and ship it",
+        );
+      });
+      recView.unmount();
+    } finally {
+      supportedSpy.mockRestore();
+      startSpy.mockRestore();
+      transcribeSpy.mockRestore();
+    }
+
+    // 2. Live mode: disables Send / hides Live Voice while active; clicking @ releases live session cleanly
+    queryClient.setQueryData(deploymentKeys.capabilities(), {
+      transcription: false,
+    });
+    let recInstance: {
+      onresult?: (e: {
+        results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }>;
+      }) => void;
+      onend?: () => void;
+      aborted: boolean;
+      start: () => void;
+      stop: () => void;
+      abort: () => void;
+    } | null = null;
+    class FakeRecognition {
+      lang = "";
+      continuous = false;
+      interimResults = false;
+      maxAlternatives = 1;
+      aborted = false;
+      onresult?: (e: {
+        results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }>;
+      }) => void;
+      onend?: () => void;
+      constructor() {
+        recInstance = this;
+      }
+      start() {}
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.aborted = true;
+        this.onend?.();
+      }
+    }
+    (globalThis as { SpeechRecognition?: unknown }).SpeechRecognition =
+      FakeRecognition;
+
+    const liveView = renderWithQuery(
+      <HomeComposer
+        bots={bots}
+        onDispatch={onDispatch}
+        onOpenVoice={onOpenVoice}
+      />,
+    );
+
+    fireEvent.click(
+      liveView.getByRole("button", { name: "Dictate a message" }),
+    );
+    await waitFor(() => {
+      expect(liveView.queryByRole("button", { name: "Start voice chat" })).toBe(
+        null,
+      );
+      const sendBtn = liveView.getByRole("button", {
+        name: "Send message",
+      }) as HTMLButtonElement;
+      expect(sendBtn.disabled).toBe(true);
+    });
+
+    // Clicking @ releases live dictation so subsequent recognition events cannot clobber @
+    fireEvent.click(liveView.getByRole("button", { name: "Mention a Bot" }));
+    expect(recInstance?.aborted).toBe(true);
+    const box = liveView.getByRole("combobox", {
+      name: "Ask anything, @ to invoke a Bot",
+    }) as HTMLTextAreaElement;
+    expect(box.value).toBe("@");
   });
 });

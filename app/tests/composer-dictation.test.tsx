@@ -208,7 +208,7 @@ for (const variant of ["compact", "default"] as const) {
         view.getByRole("button", { name: "Dictate a message" }),
       ).toBeDefined();
 
-      // When stoppable and empty, Stop takes precedence over Live Voice.
+      // When stoppable, Stop stays visible even with typed text and takes precedence over Live Voice.
       view.rerender(
         <Composer
           compact={variant === "compact"}
@@ -219,7 +219,6 @@ for (const variant of ["compact", "default"] as const) {
           voiceCall={{ active: false, supported: true, onStart }}
         />,
       );
-      await user.clear(textbox);
       await waitFor(() => {
         expect(
           view.container.querySelector('[data-slot="composer-stop"]'),
@@ -227,6 +226,38 @@ for (const variant of ["compact", "default"] as const) {
         expect(
           view.queryByRole("button", { name: "Start voice chat" }),
         ).toBeNull();
+      });
+
+      // Active voice call shows "Show voice call" when not stoppable.
+      view.rerender(
+        <Composer
+          compact={variant === "compact"}
+          onSubmit={() => {}}
+          voiceCall={{ active: true, supported: true, onStart }}
+        />,
+      );
+      await waitFor(() => {
+        expect(
+          view.getByRole("button", { name: "Show voice call" }),
+        ).toBeDefined();
+      });
+
+      // Non-empty unsent draft (even when disabled) must NOT show Live Voice.
+      view.rerender(
+        <Composer
+          compact={variant === "compact"}
+          disabled
+          onSubmit={() => {}}
+          voiceCall={{ active: false, supported: true, onStart }}
+        />,
+      );
+      await waitFor(() => {
+        expect(
+          view.queryByRole("button", { name: "Start voice chat" }),
+        ).toBeNull();
+        expect(
+          view.container.querySelector('[data-slot="composer-send"]'),
+        ).not.toBeNull();
       });
     } finally {
       cleanup();

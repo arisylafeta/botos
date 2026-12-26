@@ -1,58 +1,5 @@
 /* Scoped motion & tactile glass polish for the live Action Board (/board). */
 
-@keyframes ab-voice-bar-1 {
-  0%,
-  100% {
-    transform: scaleY(0.6);
-  }
-  50% {
-    transform: scaleY(1.18);
-  }
-}
-
-@keyframes ab-voice-bar-2 {
-  0%,
-  100% {
-    transform: scaleY(0.92);
-  }
-  45% {
-    transform: scaleY(0.5);
-  }
-  75% {
-    transform: scaleY(1.12);
-  }
-}
-
-@keyframes ab-voice-bar-3 {
-  0%,
-  100% {
-    transform: scaleY(0.72);
-  }
-  40% {
-    transform: scaleY(1.28);
-  }
-}
-
-.ab-voice-bar {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.ab-voice-btn[data-voice-state="listening"] .ab-voice-bar-1,
-.ab-voice-btn[data-voice-state="responding"] .ab-voice-bar-1 {
-  animation: ab-voice-bar-1 0.72s ease-in-out infinite;
-}
-
-.ab-voice-btn[data-voice-state="listening"] .ab-voice-bar-2,
-.ab-voice-btn[data-voice-state="responding"] .ab-voice-bar-2 {
-  animation: ab-voice-bar-2 0.62s ease-in-out infinite;
-}
-
-.ab-voice-btn[data-voice-state="listening"] .ab-voice-bar-3,
-.ab-voice-btn[data-voice-state="responding"] .ab-voice-bar-3 {
-  animation: ab-voice-bar-3 0.78s ease-in-out infinite;
-}
-
 /* Crisp opaque Action Card surface — zero backdrop-filter / double-transparency */
 .ab-action-card {
   background-color: color-mix(in oklab, var(--card) 97%, transparent);
@@ -113,15 +60,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ab-voice-btn[data-voice-state="listening"] .ab-voice-bar-1,
-  .ab-voice-btn[data-voice-state="listening"] .ab-voice-bar-2,
-  .ab-voice-btn[data-voice-state="listening"] .ab-voice-bar-3,
-  .ab-voice-btn[data-voice-state="responding"] .ab-voice-bar-1,
-  .ab-voice-btn[data-voice-state="responding"] .ab-voice-bar-2,
-  .ab-voice-btn[data-voice-state="responding"] .ab-voice-bar-3 {
-    animation: none;
-  }
-
   .ab-accordion {
     transition-duration: 0.01ms;
   }

@@ -8,9 +8,6 @@ export const COMPOSER_FROSTED_SHELL =
 export const COMPOSER_ICON_BTN =
   "size-8 rounded-full text-muted-foreground hover:bg-foreground/[0.07] hover:text-foreground";
 
-export const COMPOSER_VOICE_BTN =
-  "size-8 rounded-full bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.1] hover:text-foreground active:scale-[0.97]";
-
 export const COMPOSER_PRIMARY_BTN =
   "size-8 rounded-full bg-primary text-primary-foreground hover:opacity-90 active:scale-[0.97] disabled:bg-foreground/10 disabled:text-muted-foreground/60";
 

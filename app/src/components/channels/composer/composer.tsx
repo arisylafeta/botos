@@ -1736,7 +1736,9 @@ export function Composer({
    * Showing both would be honest and would also put two round buttons in a row on a compact
    * composer that has room for one.
    */
-  const canStop = Boolean(onStop) && (stoppable ?? pending) && !canSend;
+  const hasDraftContent =
+    draft.text.trim().length > 0 || draft.attachments.length > 0;
+  const canStop = Boolean(onStop) && (stoppable ?? pending);
   /**
    * The same arrow either way, because it is the same gesture, but a screen reader is told which of
    * the two it is about to do. "Send" on a button that will not send for another minute is a small
@@ -1744,7 +1746,12 @@ export function Composer({
    */
   const sendLabel = parking ? "Queue message" : "Send message";
   const showLiveVoice =
-    !canSend && Boolean(voiceCall?.supported) && !voiceCall?.active;
+    Boolean(voiceCall?.supported) &&
+    (Boolean(voiceCall?.active) ||
+      (!hasDraftContent && !dictation.live.active));
+  const voiceActionLabel = voiceCall?.active
+    ? "Show voice call"
+    : "Start voice chat";
 
   const primaryAction = canStop ? (
     <button
@@ -1763,16 +1770,16 @@ export function Composer({
     </button>
   ) : showLiveVoice && voiceCall ? (
     <button
-      aria-label="Start voice chat"
+      aria-label={voiceActionLabel}
       className={cn(
         COMPOSER_CONTROL_HIT,
         "inline-flex shrink-0 cursor-pointer items-center justify-center transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--focus-ring) disabled:pointer-events-none disabled:opacity-50",
         COMPOSER_PRIMARY_BTN,
       )}
       data-slot="composer-voice"
-      disabled={disabled || dictation.busy}
+      disabled={disabled || dictation.busy || dictation.live.active}
       onClick={voiceCall.onStart}
-      title="Start voice chat"
+      title={voiceActionLabel}
       type="button"
     >
       <IconWaveform className="size-4" stroke={1.85} />
