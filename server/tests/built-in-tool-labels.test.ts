@@ -59,7 +59,7 @@ describe("the tools OpenBot offers a Bot", () => {
       "pause_goal", // a template literal over a for...of
       "computer_screenshot", // a headless computer tool's definition
       "web_search", // a TinyFish web tool definition
-      "search_tools", // a constant in the same file
+      "message_background_agent", // a constant in the same file
     ])
       expect(names).toContain(name);
     expect(scan.components.map((tool) => tool.name)).toContain("showBarChart");
