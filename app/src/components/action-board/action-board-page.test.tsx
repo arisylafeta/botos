@@ -313,7 +313,7 @@ describe("ActionBoardView Spatial OS Home layout", () => {
 
   test("renders filter tabs and compact action cards in a container-query grid when cards exist", () => {
     const card = makeCard();
-    const { getByRole, getByText } = renderWithQuery(
+    const { getByRole, getByText, queryByText } = renderWithQuery(
       <ActionBoardView
         bots={bots}
         botsById={{
@@ -333,16 +333,19 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     expect(cardsSection.className).toContain("@[880px]:grid-cols-3");
     expect(cardsSection.parentElement?.className).toContain("@container");
     expect(getByText("Review Q2 pricing sheet")).toBeTruthy();
-    expect(getByText("Updated margins for enterprise plans.")).toBeTruthy();
+    expect(queryByText("Updated margins for enterprise plans.")).toBeNull();
+    expect(
+      getByRole("button", { name: "Details for Review Q2 pricing sheet" }),
+    ).toBeTruthy();
   });
 
   test("HomeComposer wires combobox ARIA, prevents double-Enter duplicate dispatch, and dispatches in-place", async () => {
     const user = userEvent.setup({ document: globalThis.document });
-    let resolveDispatch: (() => void) | null = null;
+    const dispatchRef: { resolve: (() => void) | null } = { resolve: null };
     const onDispatch = mock(
       (_bot: AgentProfile, _prompt: string) =>
         new Promise<void>((resolve) => {
-          resolveDispatch = resolve;
+          dispatchRef.resolve = resolve;
         }),
     );
     const onDispatched = mock((_bot: AgentProfile, _prompt: string) => {});
@@ -397,7 +400,7 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     expect(onDispatch.mock.calls[0]?.[0]?.id).toBe("bot-2");
     expect(onDispatch.mock.calls[0]?.[1]).toBe("Ship the release notes");
 
-    resolveDispatch?.();
+    dispatchRef.resolve?.();
     await waitFor(() => {
       expect(onDispatched).toHaveBeenCalledTimes(1);
       expect(textarea.value).toBe("");
@@ -524,16 +527,18 @@ describe("ActionBoardView Spatial OS Home layout", () => {
     queryClient.setQueryData(deploymentKeys.capabilities(), {
       transcription: false,
     });
-    let recInstance: {
-      onresult?: (e: {
-        results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }>;
-      }) => void;
-      onend?: () => void;
-      aborted: boolean;
-      start: () => void;
-      stop: () => void;
-      abort: () => void;
-    } | null = null;
+    const recRef: {
+      current: {
+        onresult?: (e: {
+          results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }>;
+        }) => void;
+        onend?: () => void;
+        aborted: boolean;
+        start: () => void;
+        stop: () => void;
+        abort: () => void;
+      } | null;
+    } = { current: null };
     class FakeRecognition {
       lang = "";
       continuous = false;
@@ -545,7 +550,7 @@ describe("ActionBoardView Spatial OS Home layout", () => {
       }) => void;
       onend?: () => void;
       constructor() {
-        recInstance = this;
+        recRef.current = this;
       }
       start() {}
       stop() {
@@ -582,7 +587,7 @@ describe("ActionBoardView Spatial OS Home layout", () => {
 
     // Clicking @ releases live dictation so subsequent recognition events cannot clobber @
     fireEvent.click(liveView.getByRole("button", { name: "Mention a Bot" }));
-    expect(recInstance?.aborted).toBe(true);
+    expect(recRef.current?.aborted).toBe(true);
     const box = liveView.getByRole("combobox", {
       name: "Ask anything, @ to invoke a Bot",
     }) as HTMLTextAreaElement;

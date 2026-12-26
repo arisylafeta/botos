@@ -79,9 +79,12 @@ export function BrowserControlCardBody({
       : presentation.cta;
 
   return (
-    <div className="flex flex-col gap-3" data-slot="browser-control-card-body">
+    <div
+      className="flex flex-col gap-2.5"
+      data-slot="browser-control-card-body"
+    >
       {preview ? (
-        <div className="flex flex-col gap-2.5 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-3">
+        <div className="flex flex-col gap-2 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-2.5">
           {/* Mode badge + target site */}
           <div className="flex flex-wrap items-center gap-2">
             <span

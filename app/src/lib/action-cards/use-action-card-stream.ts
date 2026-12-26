@@ -82,6 +82,18 @@ export function useActionCardStream(enabled = true) {
     }));
   }, []);
 
+  const setSteerError = useCallback((cardId: string, error: string) => {
+    setLiveSteers((prev) => ({
+      ...prev,
+      [cardId]: {
+        active: false,
+        prompt: prev[cardId]?.prompt ?? "",
+        text: prev[cardId]?.text ?? "",
+        error,
+      },
+    }));
+  }, []);
+
   const clearSteer = useCallback((cardId: string) => {
     setLiveSteers((prev) => {
       if (!(cardId in prev)) return prev;
@@ -234,6 +246,7 @@ export function useActionCardStream(enabled = true) {
     connected,
     liveSteers,
     setOptimisticSteer,
+    setSteerError,
     clearSteer,
   };
 }

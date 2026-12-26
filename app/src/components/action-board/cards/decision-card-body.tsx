@@ -1,12 +1,11 @@
 import type { ActionCard } from "@openbot/shared/action-card";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export interface DecisionCardBodyProps {
   card: ActionCard;
   resolving?: boolean;
   confirmLabel?: string;
-  dismissLabel?: string;
   onResolve: (outcome: "approved" | "rejected", choiceId?: string) => void;
 }
 
@@ -14,7 +13,6 @@ export function DecisionCardBody({
   card,
   resolving = false,
   confirmLabel = "Confirm",
-  dismissLabel = "Dismiss",
   onResolve,
 }: DecisionCardBodyProps) {
   const options = useMemo(
@@ -25,6 +23,7 @@ export function DecisionCardBody({
   const [selectedChoiceId, setSelectedChoiceId] = useState<string | undefined>(
     options[0]?.id,
   );
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     if (options.length === 0) {
@@ -36,30 +35,56 @@ export function DecisionCardBody({
     );
   }, [options]);
 
+  const handleOptionKeyDown = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    if (options.length < 2) return;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+      nextIndex = (index + 1) % options.length;
+    } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + options.length) % options.length;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextOpt = options[nextIndex];
+    if (!nextOpt) return;
+    setSelectedChoiceId(nextOpt.id);
+    optionRefs.current[nextIndex]?.focus();
+  };
+
   return (
-    <div className="flex flex-col gap-3" data-slot="decision-card-body">
+    <div className="flex flex-col gap-2.5" data-slot="decision-card-body">
       {options.length > 0 ? (
         <div
           aria-label={card.headline}
-          className="flex flex-col gap-2"
+          className="divide-y divide-[var(--glass-hairline)] overflow-hidden rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))]"
           role="radiogroup"
         >
-          {options.map((opt) => {
+          {options.map((opt, index) => {
             const selected = selectedChoiceId === opt.id;
             return (
-              // biome-ignore lint/a11y/useSemanticElements: custom radio card option inside radiogroup
+              // biome-ignore lint/a11y/useSemanticElements: custom radio option row inside radiogroup
               <button
                 aria-checked={selected}
                 className={cn(
-                  "flex w-full cursor-pointer items-start gap-2 rounded-[8px] border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11",
+                  "flex w-full cursor-pointer items-start gap-2.5 px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11",
                   selected
-                    ? "border-primary bg-[color-mix(in_oklab,var(--primary)_10%,var(--card))] ring-1 ring-primary"
-                    : "border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))]",
+                    ? "bg-[color-mix(in_oklab,var(--primary)_10%,var(--card))]"
+                    : "hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--card))]",
                 )}
                 disabled={resolving}
                 key={opt.id}
                 onClick={() => setSelectedChoiceId(opt.id)}
+                onKeyDown={(event) => handleOptionKeyDown(event, index)}
+                ref={(el) => {
+                  optionRefs.current[index] = el;
+                }}
                 role="radio"
+                tabIndex={
+                  selected || (!selectedChoiceId && index === 0) ? 0 : -1
+                }
                 type="button"
               >
                 <span
@@ -74,7 +99,7 @@ export function DecisionCardBody({
                   ) : null}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-[12.5px] font-medium text-foreground">
+                  <span className="break-words text-[12.5px] font-medium leading-[1.35] text-foreground">
                     {opt.title}
                   </span>
                   {opt.meta ? (
@@ -97,14 +122,6 @@ export function DecisionCardBody({
           type="button"
         >
           {confirmLabel}
-        </button>
-        <button
-          className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-foreground/[0.06] px-3 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.1] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
-          disabled={resolving}
-          onClick={() => onResolve("rejected")}
-          type="button"
-        >
-          {dismissLabel}
         </button>
       </div>
     </div>

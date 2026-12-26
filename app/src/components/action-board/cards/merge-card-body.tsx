@@ -20,7 +20,7 @@ export interface MergeCardBodyProps {
   onReject: () => void;
 }
 
-const MAX_VISIBLE_FILES = 6;
+const MAX_VISIBLE_FILES = 5;
 
 function isSafeExternalHttpUrl(url: string | undefined): url is string {
   return typeof url === "string" && SafeHttpUrlSchema.safeParse(url).success;
@@ -65,9 +65,9 @@ export function MergeCardBody({
     : null;
 
   return (
-    <div className="flex flex-col gap-3" data-slot="merge-card-body">
+    <div className="flex flex-col gap-2.5" data-slot="merge-card-body">
       {preview ? (
-        <div className="flex flex-col gap-2.5 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-3">
+        <div className="flex flex-col gap-2 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-2.5">
           {/* Branch + PR header */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5 font-mono text-[11.5px] text-foreground">

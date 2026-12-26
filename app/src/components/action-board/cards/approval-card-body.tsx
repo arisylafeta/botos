@@ -1,6 +1,5 @@
 import type { ActionCard } from "@openbot/shared/action-card";
 import { IconLock } from "@tabler/icons-react";
-import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 export interface ApprovalCardBodyProps {
@@ -20,8 +19,6 @@ export function ApprovalCardBody({
   onApprove,
   onReject,
 }: ApprovalCardBodyProps) {
-  const [summaryExpanded, setSummaryExpanded] = useState(false);
-
   const resolvedApproveLabel =
     approveLabel ??
     (card.ctaLabel && card.ctaLabel !== "Slide to confirm"
@@ -29,15 +26,12 @@ export function ApprovalCardBody({
       : "Approve");
 
   const preview = card.preview;
-  const summaryCanExpand = Boolean(
-    card.summary && (card.summary.length > 160 || card.summary.includes("\n")),
-  );
 
   return (
-    <div className="flex flex-col gap-3" data-slot="approval-card-body">
+    <div className="flex flex-col gap-2.5" data-slot="approval-card-body">
       {/* Inline preview well (opaque in_oklab, concentric 8px radius) */}
       {preview?.type === "draft" ? (
-        <div className="flex flex-col gap-2 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-3">
+        <div className="flex flex-col gap-1.5 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-2.5">
           <div className="flex flex-col gap-1 text-[11.5px]">
             <div className="flex items-baseline gap-2">
               <span className="shrink-0 text-muted-foreground">To</span>
@@ -59,7 +53,7 @@ export function ApprovalCardBody({
           </p>
         </div>
       ) : preview?.type === "command" ? (
-        <div className="flex flex-col gap-2 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-3">
+        <div className="flex flex-col gap-1.5 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-2.5">
           {preview.target ? (
             <div className="flex items-baseline gap-2 text-[11.5px]">
               <span className="shrink-0 text-muted-foreground">Target</span>
@@ -76,7 +70,7 @@ export function ApprovalCardBody({
           </p>
         </div>
       ) : preview?.type === "steps" ? (
-        <div className="flex flex-col gap-2 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-3">
+        <div className="flex flex-col gap-1.5 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-2.5">
           <p className="m-0 text-[11.5px] text-muted-foreground">
             {preview.note}
           </p>
@@ -102,7 +96,7 @@ export function ApprovalCardBody({
           </ol>
         </div>
       ) : preview?.type === "error" ? (
-        <div className="flex flex-col gap-1 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-3">
+        <div className="flex flex-col gap-1 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-2.5">
           <p className="m-0 text-[12px] font-medium text-destructive">
             {preview.summary}
           </p>
@@ -113,7 +107,7 @@ export function ApprovalCardBody({
           ) : null}
         </div>
       ) : card.rows.length > 0 ? (
-        <div className="flex flex-col gap-1 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-3">
+        <div className="flex flex-col gap-1 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-2.5">
           {card.rows.slice(0, 3).map((row) => (
             <div
               className="flex items-baseline justify-between gap-2 text-[12px]"
@@ -137,27 +131,6 @@ export function ApprovalCardBody({
               </span>
             </div>
           ))}
-        </div>
-      ) : card.summary ? (
-        <div className="flex flex-col items-start gap-1 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-3">
-          <p
-            className={cn(
-              "m-0 whitespace-pre-wrap text-[12px] leading-[1.45] text-foreground/85",
-              summaryCanExpand && !summaryExpanded && "line-clamp-3",
-            )}
-          >
-            {card.summary}
-          </p>
-          {summaryCanExpand ? (
-            <button
-              aria-expanded={summaryExpanded}
-              className="cursor-pointer rounded text-[11.5px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] max-md:min-h-11"
-              onClick={() => setSummaryExpanded((prev) => !prev)}
-              type="button"
-            >
-              {summaryExpanded ? "Show less" : "Show more"}
-            </button>
-          ) : null}
         </div>
       ) : null}
 

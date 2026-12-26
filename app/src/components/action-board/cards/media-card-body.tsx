@@ -20,10 +20,8 @@ export interface MediaCardBodyProps {
   resolving?: boolean;
   approveLabel?: string;
   openLabel?: string;
-  dismissLabel?: string;
   onApprove?: () => void;
   onOpen?: () => void;
-  onDismiss: () => void;
 }
 
 const VIDEO_EXTENSION_RE = /\.(mp4|webm|mov|m4v|ogv)$/i;
@@ -48,10 +46,8 @@ export function MediaCardBody({
   resolving = false,
   approveLabel,
   openLabel = "Open",
-  dismissLabel = "Dismiss",
   onApprove,
   onOpen,
-  onDismiss,
 }: MediaCardBodyProps) {
   const [lightboxItem, setLightboxItem] =
     useState<ActionCardPreviewMediaItem | null>(null);
@@ -81,7 +77,7 @@ export function MediaCardBody({
       : "Approve");
 
   return (
-    <div className="flex flex-col gap-3" data-slot="media-card-body">
+    <div className="flex flex-col gap-2.5" data-slot="media-card-body">
       {items.length > 0 ? (
         <div className="flex flex-col gap-1.5">
           <div
@@ -178,36 +174,29 @@ export function MediaCardBody({
 
       <CardInlineRows rows={card.rows} />
 
-      <div className="flex flex-wrap items-center gap-2">
-        {needsApproval && onApprove ? (
-          <button
-            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
-            disabled={resolving || hasFailedMedia}
-            onClick={onApprove}
-            type="button"
-          >
-            {resolvedApproveLabel}
-          </button>
-        ) : onOpen ? (
-          <button
-            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
-            disabled={resolving}
-            onClick={onOpen}
-            type="button"
-          >
-            {openLabel}
-          </button>
-        ) : null}
-
-        <button
-          className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-foreground/[0.06] px-3 text-[12px] font-medium text-foreground transition-colors hover:bg-foreground/[0.1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
-          disabled={resolving}
-          onClick={onDismiss}
-          type="button"
-        >
-          {dismissLabel}
-        </button>
-      </div>
+      {(needsApproval && onApprove) || onOpen ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {needsApproval && onApprove ? (
+            <button
+              className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
+              disabled={resolving || hasFailedMedia}
+              onClick={onApprove}
+              type="button"
+            >
+              {resolvedApproveLabel}
+            </button>
+          ) : onOpen ? (
+            <button
+              className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
+              disabled={resolving}
+              onClick={onOpen}
+              type="button"
+            >
+              {openLabel}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <Dialog
         onOpenChange={(open) => {

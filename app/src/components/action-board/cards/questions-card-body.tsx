@@ -1,6 +1,5 @@
 import type { ActionCard } from "@openbot/shared/action-card";
-import { useMemo, useState } from "react";
-import { cn } from "@/lib/utils";
+import { useMemo } from "react";
 
 export interface ActionCardQuestion {
   id: string;
@@ -12,11 +11,6 @@ export interface ActionCardQuestion {
 
 export interface QuestionsCardBodyProps {
   card: ActionCard;
-  resolving?: boolean;
-  submitLabel?: string;
-  dismissLabel?: string;
-  onSubmit: (answers: Record<string, string>) => void;
-  onDismiss?: () => void;
 }
 
 function deriveQuestionsFromCard(card: ActionCard): ActionCardQuestion[] {
@@ -65,127 +59,53 @@ function deriveQuestionsFromCard(card: ActionCard): ActionCardQuestion[] {
   ];
 }
 
-export function QuestionsCardBody({
-  card,
-  resolving = false,
-  submitLabel = "Submit",
-  dismissLabel = "Dismiss",
-  onSubmit,
-  onDismiss,
-}: QuestionsCardBodyProps) {
+export function QuestionsCardBody({ card }: QuestionsCardBodyProps) {
   const items = useMemo(() => deriveQuestionsFromCard(card), [card]);
 
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-
-  const setAnswer = (id: string, value: string) => {
-    setAnswers((prev) => ({ ...prev, [id]: value }));
-  };
-
-  const hasAnyAnswer = items.some((item) => Boolean(answers[item.id]?.trim()));
-
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (resolving || !hasAnyAnswer) return;
-
-    const cleaned: Record<string, string> = {};
-
-    for (const item of items) {
-      const value = answers[item.id]?.trim();
-      if (!value) continue;
-      cleaned[item.id] = value;
-    }
-
-    if (Object.keys(cleaned).length === 0) return;
-    onSubmit(cleaned);
-  };
-
   return (
-    <form
-      className="flex flex-col gap-3"
+    <div
+      className="rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] px-3 py-2.5"
       data-slot="questions-card-body"
-      onSubmit={handleSubmit}
     >
-      <div className="flex flex-col gap-2">
+      <ol className="flex flex-col">
         {items.map((item, index) => {
-          const currentValue = answers[item.id] ?? "";
-          const hasChips = Boolean(item.options && item.options.length > 0);
+          const isLast = index === items.length - 1;
+          const hasOptions = Boolean(item.options && item.options.length > 0);
 
           return (
-            <div
-              className="flex flex-col gap-2 rounded-[8px] border border-[var(--glass-hairline)] bg-[color-mix(in_oklab,var(--foreground)_5%,var(--card))] p-3"
-              key={item.id}
-            >
-              <div className="flex items-baseline gap-2">
-                {items.length > 1 ? (
-                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
-                    {index + 1}/{items.length}
-                  </span>
+            <li className="group flex gap-2.5" key={item.id}>
+              <div
+                aria-hidden="true"
+                className="flex w-2 shrink-0 flex-col items-center"
+              >
+                <span className="mt-[5px] size-1.5 shrink-0 rounded-full bg-muted-foreground/45" />
+                {!isLast ? (
+                  <span className="mt-1 w-px flex-1 bg-foreground/12" />
                 ) : null}
+              </div>
+
+              <div className="flex min-w-0 flex-1 flex-col gap-1 pb-2.5 group-last:pb-0">
                 <span className="min-w-0 text-[12px] font-medium leading-[1.35] text-foreground">
                   {item.prompt}
                 </span>
-              </div>
 
-              {hasChips ? (
-                <div className="flex flex-wrap gap-1">
-                  {item.options?.map((option) => {
-                    const selected = currentValue === option;
-                    return (
-                      <button
-                        aria-pressed={selected}
-                        className={cn(
-                          "inline-flex h-7 cursor-pointer items-center rounded-full border-0 px-2.5 text-[11.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11",
-                          selected
-                            ? "bg-[color-mix(in_oklab,var(--primary)_16%,var(--card))] text-foreground"
-                            : "bg-[color-mix(in_oklab,var(--foreground)_7%,var(--card))] text-muted-foreground hover:bg-[color-mix(in_oklab,var(--foreground)_11%,var(--card))] hover:text-foreground",
-                        )}
-                        disabled={resolving}
+                {hasOptions ? (
+                  <div className="flex flex-wrap gap-1">
+                    {item.options?.map((option) => (
+                      <span
+                        className="inline-flex items-center rounded-full bg-foreground/[0.06] px-2 py-0.5 text-[11px] leading-[1.3] text-muted-foreground"
                         key={option}
-                        onClick={() =>
-                          setAnswer(item.id, selected ? "" : option)
-                        }
-                        type="button"
                       >
                         {option}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <input
-                  aria-label={item.label ?? item.prompt}
-                  className="liquid-field h-8 w-full rounded-[8px] px-2.5 text-[12px] text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50 max-md:min-h-11 max-md:text-base"
-                  disabled={resolving}
-                  onChange={(event) => setAnswer(item.id, event.target.value)}
-                  placeholder={item.placeholder ?? "Type your answer…"}
-                  type="text"
-                  value={currentValue}
-                />
-              )}
-            </div>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            </li>
           );
         })}
-      </div>
-
-      <div className="flex items-center gap-2">
-        <button
-          className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
-          disabled={resolving || !hasAnyAnswer}
-          type="submit"
-        >
-          {submitLabel}
-        </button>
-        {onDismiss ? (
-          <button
-            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border-0 bg-foreground/[0.06] px-3 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.1] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:pointer-events-none disabled:opacity-50 max-md:min-h-11"
-            disabled={resolving}
-            onClick={onDismiss}
-            type="button"
-          >
-            {dismissLabel}
-          </button>
-        ) : null}
-      </div>
-    </form>
+      </ol>
+    </div>
   );
 }
