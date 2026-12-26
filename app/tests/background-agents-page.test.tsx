@@ -1043,4 +1043,14 @@ describe("BackgroundAgentsView (/background-agents)", () => {
     ).toBeTruthy();
     expect(within(sheet).queryByText(/0 binaries found/i)).toBeNull();
   });
+
+  test("typing into the Agents search bar filters connected workers cleanly", async () => {
+    const view = renderPage();
+    const searchInput = await view.findByLabelText("Search agents");
+    fireEvent.change(searchInput, { target: { value: "Claude" } });
+    await waitFor(() => {
+      expect(view.getByText("Claude Code")).toBeTruthy();
+      expect(view.queryByText("Hermes Gateway")).toBeNull();
+    });
+  });
 });

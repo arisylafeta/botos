@@ -29,10 +29,12 @@ import {
   type BackgroundAgentManifest,
   BUILTIN_BACKGROUND_AGENT_MANIFESTS,
   type DetectedLocalAgent,
+  driverTransportLabel,
 } from "@/lib/background-agents";
 import { cn } from "@/lib/utils";
 import {
   AgentMarkPlate,
+  agentDetailLine,
   agentStatusPresentation,
   BgStatusDot,
   BgStatusPill,
