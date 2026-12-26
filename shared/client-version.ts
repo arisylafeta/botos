@@ -10,8 +10,9 @@
  * carry the same few rules in their own code; their tests hold them to the cases in
  * `shared/fixtures/client-version/`.
  */
-import { version as RELEASE_VERSION } from "../package.json";
+
 import policy from "../release-policy.json";
+import { version as RELEASE_VERSION } from "./package.json";
 
 /** The request header an app names itself in. */
 export const CLIENT_HEADER = "OpenBot-Client";

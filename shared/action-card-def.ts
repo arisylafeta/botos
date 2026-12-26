@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export { z };
 
+type StrictObj = z.ZodObject<z.ZodRawShape>;
 export type ActionCardSensitivity =
   | "informational"
   | "decision"
@@ -10,8 +11,8 @@ export type ActionCardSensitivity =
 
 export interface ActionCardSpec<
   TKind extends string,
-  TPayload extends z.ZodObject<z.ZodRawShape>,
-  TResolution extends z.ZodObject<z.ZodRawShape>,
+  TPayload extends StrictObj,
+  TResolution extends StrictObj,
 > {
   readonly kind: TKind;
   readonly version: number;
@@ -29,8 +30,8 @@ export interface ActionCardSpec<
 
 export interface CompiledActionCardSpec<
   TKind extends string,
-  TPayload extends z.ZodObject<z.ZodRawShape>,
-  TResolution extends z.ZodObject<z.ZodRawShape>,
+  TPayload extends StrictObj,
+  TResolution extends StrictObj,
 > extends ActionCardSpec<TKind, TPayload, TResolution> {
   readonly requiresActionDigest: boolean;
 }
@@ -50,69 +51,52 @@ export interface ActionCardProps<
 
 const CARD_KIND_RE = /^[a-z][a-z0-9_]{1,47}$/;
 
-function assertStrictSchema(
-  schema: z.ZodObject<z.ZodRawShape>,
-  kind: string,
-  field: string,
-): void {
-  if (schema.def.catchall?._zod.def.type !== "never") {
-    throw new Error(
-      `Action card "${kind}" ${field} must use .strict() or z.strictObject().`,
-    );
-  }
-}
-
 export function defineActionCard<
   TKind extends string,
-  TPayload extends z.ZodObject<z.ZodRawShape>,
-  TResolution extends z.ZodObject<z.ZodRawShape>,
+  TPayload extends StrictObj,
+  TResolution extends StrictObj,
 >(
   spec: ActionCardSpec<TKind, TPayload, TResolution>,
 ): Readonly<CompiledActionCardSpec<TKind, TPayload, TResolution>> {
-  if (!CARD_KIND_RE.test(spec.kind)) {
-    throw new Error(
-      `Action card kind "${spec.kind}" must be snake_case (2..48 chars).`,
-    );
-  }
-  if (!Number.isInteger(spec.version) || spec.version < 1) {
+  if (!CARD_KIND_RE.test(spec.kind))
+    throw new Error(`Action card kind "${spec.kind}" must be snake_case.`);
+  if (!Number.isInteger(spec.version) || spec.version < 1)
     throw new Error(
       `Action card "${spec.kind}" version must be a positive integer.`,
     );
-  }
-  if (!spec.label.trim()) {
-    throw new Error(
-      `Action card "${spec.kind}" must declare a non-empty label.`,
-    );
-  }
-  if (!spec.promptSnippet.trim() || spec.promptSnippet.length > 160) {
+  if (!spec.label.trim())
+    throw new Error(`Action card "${spec.kind}" requires a non-empty label.`);
+  if (!spec.promptSnippet.trim() || spec.promptSnippet.length > 160)
     throw new Error(
       `Action card "${spec.kind}" promptSnippet must be 1..160 chars.`,
     );
-  }
-  assertStrictSchema(spec.payloadSchema, spec.kind, "payloadSchema");
-  assertStrictSchema(spec.resolutionSchema, spec.kind, "resolutionSchema");
-
+  if (spec.payloadSchema.def.catchall?._zod.def.type !== "never")
+    throw new Error(
+      `Action card "${spec.kind}" payloadSchema must use .strict().`,
+    );
+  if (spec.resolutionSchema.def.catchall?._zod.def.type !== "never")
+    throw new Error(
+      `Action card "${spec.kind}" resolutionSchema must use .strict().`,
+    );
   return Object.freeze({
     ...spec,
     requiresActionDigest: spec.sensitivity === "approval-gate",
   });
 }
 
-/**
- * Deterministic SHA-256 TOCTOU action digest over canonical JSON `(kind, version, payload)`.
- * Uses Web Crypto so both Bun server and Vite browser bundles compute identical hex digests.
- */
+/** Deterministic SHA-256 TOCTOU action digest over canonical `(kind, version, payload)`. */
 export async function computeActionCardDigest(
   kind: string,
   version: number,
   payload: unknown,
 ): Promise<string> {
   const canonical = canonicalize({ kind, version, payload });
-  if (canonical === undefined) {
+  if (canonical === undefined)
     throw new Error(`Action card "${kind}" payload is not JSON-serializable.`);
-  }
-  const bytes = new TextEncoder().encode(canonical);
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  const digest = await globalThis.crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(canonical),
+  );
   return Array.from(new Uint8Array(digest), (b) =>
     b.toString(16).padStart(2, "0"),
   ).join("");
