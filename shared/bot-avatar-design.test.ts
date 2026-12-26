@@ -226,4 +226,20 @@ describe("randomBotAvatarDesign", () => {
     });
     expect(allowCapsule.shape).toBe("capsule");
   });
+
+  test("seeded collision avoidance exhausts all 42 curated Tier-1 pairs before spilling to Tier 2", () => {
+    const excluded: BotAvatarDesign[] = [];
+    const seenPairs = new Set<string>();
+    for (let i = 0; i < 42; i++) {
+      const next = randomBotAvatarDesign({
+        seed: "same-seed",
+        exclude: excluded,
+      });
+      const key = `${next.shape}:${next.color}`;
+      expect(seenPairs.has(key)).toBe(false);
+      seenPairs.add(key);
+      excluded.push(next);
+    }
+    expect(seenPairs.size).toBe(42);
+  });
 });

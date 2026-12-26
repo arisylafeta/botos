@@ -61,13 +61,13 @@ export type BotAvatarColor = (typeof BOT_AVATAR_COLORS)[number];
 export type BotAvatarFinish = (typeof BOT_AVATAR_FINISHES)[number];
 export type BotAvatarEyewear = (typeof BOT_AVATAR_EYEWEAR)[number];
 export type BotAvatarTopper = (typeof BOT_AVATAR_TOPPERS)[number];
-export interface BotAvatarDesign {
+export type BotAvatarDesign = {
   shape: BotAvatarShape;
   color: BotAvatarColor;
   finish: BotAvatarFinish;
   eyewear: BotAvatarEyewear;
   topper: BotAvatarTopper;
-}
+};
 export interface RandomAvatarOptions {
   readonly seed?: string;
   readonly exclude?: readonly BotAvatarDesign[];
@@ -203,7 +203,8 @@ export function randomBotAvatarDesign(
     for (const [shapes, colors] of tiers) {
       const total = shapes.length * colors.length;
       for (let step = 0; step < total; step++) {
-        const idx = (h + step * 7 + 1) % total;
+        // Stride 11 is coprime to all tier sizes (42, 98, 208, 224) so every pair is visited.
+        const idx = (h + step * 11 + 1) % total;
         const c = makeDesign(
           shapes[idx % shapes.length] ?? "squircle",
           colors[Math.floor(idx / shapes.length) % colors.length] ?? "sky",
