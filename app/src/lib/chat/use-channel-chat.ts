@@ -62,6 +62,28 @@ export type UseChannelChatOptions = {
 
 /** Coalesce rapid `CHANNEL_ACTIVITY_TOPIC` bursts so idle tabs don't thrash `refetchMessages()`. */
 const WAKEUP_COALESCE_MS = 120;
+/** Brief retry delay when the device just woke up and Wi-Fi/cellular is still re-establishing. */
+const RESUME_RETRY_DELAY_MS = 800;
+
+const TRANSIENT_STREAM_ERROR_RE =
+  /load failed|failed to fetch|networkerror|network error|network connection was lost|internet connection appears to be offline|bodystreambuffer was aborted|err_network|econnreset|socket hang up|unexpected eof|terminated/i;
+
+/**
+ * Returns true when an error thrown by the AI SDK chat stream matches a transient browser/OS
+ * network drop (such as iOS WebKit suspending the PWA and aborting the active fetch body with
+ * `TypeError: Load failed`) rather than a server-reported model failure.
+ */
+export function isTransientStreamDisconnectError(error: unknown): boolean {
+  if (!error) return false;
+  if (error instanceof Error) {
+    if (error.name === "AbortError") return true;
+    return TRANSIENT_STREAM_ERROR_RE.test(error.message);
+  }
+  if (typeof error === "string") {
+    return TRANSIENT_STREAM_ERROR_RE.test(error);
+  }
+  return false;
+}
 
 /**
  * Single hook powering `ChannelChat` over `/api/chat/:threadId*`:
@@ -86,6 +108,7 @@ export function useChannelChat({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeRun, setActiveRun] = useState<ActiveRunInfo | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [recoveringStream, setRecoveringStream] = useState(false);
   const botIdRef = useRef(botId);
   botIdRef.current = botId;
   const turnOptionsRef = useRef(getTurnOptions);
@@ -96,6 +119,15 @@ export function useChannelChat({
   onDataPartRef.current = onDataPart;
   const mountedThreadRef = useRef(threadId);
   mountedThreadRef.current = threadId;
+  const recoveringRef = useRef(false);
+  const pendingVisibilityRecoverRef = useRef(false);
+  const wasHiddenRef = useRef(false);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  const recoverFromDisconnectRef = useRef<
+    (options?: { allowCompletedClear?: boolean }) => Promise<void>
+  >(async () => {});
 
   const transport = useMemo(
     () =>
@@ -117,6 +149,22 @@ export function useChannelChat({
         void refetchRef.current();
       }
       onDataPartRef.current?.(part as { type: string; data?: unknown });
+    },
+    onError: (error) => {
+      const isHidden =
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden";
+      if (!isHidden && !isTransientStreamDisconnectError(error)) {
+        return;
+      }
+      if (isHidden) {
+        // Mobile OS (e.g. iOS PWA) suspends network sockets on backgrounding.
+        // Suppress the synthetic disconnect error and reattach as soon as the app resumes.
+        pendingVisibilityRecoverRef.current = true;
+        setRecoveringStream(true);
+        return;
+      }
+      void recoverFromDisconnectRef.current({ allowCompletedClear: true });
     },
     onFinish: ({ message, isError }) => {
       if (botIdRef.current) {
@@ -176,8 +224,111 @@ export function useChannelChat({
 
   refetchRef.current = () => refetchMessages();
 
+  const chatStatusRef = useRef(chat.status);
+  chatStatusRef.current = chat.status;
+  const chatErrorRef = useRef(chat.error);
+  chatErrorRef.current = chat.error;
+  const messagesCountRef = useRef(chat.messages.length);
+  messagesCountRef.current = chat.messages.length;
+
+  const recoverFromDisconnect = useCallback(
+    async (
+      options: { allowCompletedClear?: boolean; retried?: boolean } = {},
+    ) => {
+      const targetThread = threadId;
+      if (recoveringRef.current) return;
+      if (
+        chatStatusRef.current === "submitted" ||
+        chatStatusRef.current === "streaming"
+      ) {
+        return;
+      }
+      recoveringRef.current = true;
+      setRecoveringStream(true);
+      try {
+        const data = await fetchChatMessages(targetThread);
+        if (mountedThreadRef.current !== targetThread) return;
+
+        const nextMessages = data.messages.map(toBotChatMessage);
+        const lastMessage = nextMessages.at(-1);
+        const serverHasCompletedReply =
+          data.activeRun?.status !== "failed" &&
+          (lastMessage?.role === "assistant" ||
+            nextMessages.length > messagesCountRef.current);
+
+        if (data.activeRun?.status === "running") {
+          setMessages(nextMessages);
+          setActiveRun(data.activeRun);
+          setLoadError(null);
+          clearChatError();
+          void resumeStream();
+          return;
+        }
+
+        if (data.activeRun?.status === "waiting_input") {
+          setMessages(nextMessages);
+          setActiveRun(data.activeRun);
+          setLoadError(null);
+          clearChatError();
+          return;
+        }
+
+        if (options.allowCompletedClear && serverHasCompletedReply) {
+          setMessages(nextMessages);
+          setActiveRun(data.activeRun);
+          setLoadError(null);
+          clearChatError();
+          return;
+        }
+
+        // If there's no error to preserve (routine foreground sync), refresh messages cleanly.
+        if (!chatErrorRef.current) {
+          setMessages(nextMessages);
+          setActiveRun(data.activeRun);
+          setLoadError(null);
+        }
+      } catch {
+        if (mountedThreadRef.current !== targetThread) return;
+        const isVisible =
+          typeof document === "undefined" ||
+          document.visibilityState === "visible";
+        if (!options.retried && isVisible) {
+          if (retryTimerRef.current !== undefined) {
+            clearTimeout(retryTimerRef.current);
+          }
+          retryTimerRef.current = setTimeout(() => {
+            retryTimerRef.current = undefined;
+            void recoverFromDisconnect({
+              allowCompletedClear: options.allowCompletedClear,
+              retried: true,
+            });
+          }, RESUME_RETRY_DELAY_MS);
+          return;
+        }
+      } finally {
+        recoveringRef.current = false;
+        if (
+          mountedThreadRef.current === targetThread &&
+          retryTimerRef.current === undefined
+        ) {
+          setRecoveringStream(false);
+        }
+      }
+    },
+    [clearChatError, resumeStream, setMessages, threadId],
+  );
+
+  recoverFromDisconnectRef.current = recoverFromDisconnect;
+
   useEffect(() => {
     const controller = new AbortController();
+    pendingVisibilityRecoverRef.current = false;
+    wasHiddenRef.current = false;
+    if (retryTimerRef.current !== undefined) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = undefined;
+    }
+    setRecoveringStream(false);
     setLoading(true);
     setLoadError(null);
     setActionError(null);
@@ -194,12 +345,102 @@ export function useChannelChat({
 
     return () => {
       controller.abort();
+      if (retryTimerRef.current !== undefined) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = undefined;
+      }
     };
   }, [refetchMessages, resumeStream]);
+
+  // Reattach to background runs or pull completed turns when returning from app background / bfcache / offline.
+  useEffect(() => {
+    if (typeof document === "undefined" || typeof window === "undefined") {
+      return;
+    }
+
+    const handleResume = () => {
+      const needsErrorRecovery =
+        pendingVisibilityRecoverRef.current ||
+        (chatErrorRef.current !== null &&
+          isTransientStreamDisconnectError(chatErrorRef.current));
+      pendingVisibilityRecoverRef.current = false;
+
+      if (needsErrorRecovery) {
+        void recoverFromDisconnect({ allowCompletedClear: true });
+        return;
+      }
+
+      if (!wasHiddenRef.current) return;
+      wasHiddenRef.current = false;
+
+      if (
+        chatStatusRef.current === "submitted" ||
+        chatStatusRef.current === "streaming"
+      ) {
+        // Check whether the run already finished while iOS suspended the socket without firing onError.
+        void (async () => {
+          const targetThread = threadId;
+          try {
+            const data = await fetchChatMessages(targetThread);
+            if (mountedThreadRef.current !== targetThread) return;
+            if (data.activeRun?.status !== "running") {
+              await stopLocal().catch(() => {});
+              setMessages(data.messages.map(toBotChatMessage));
+              setActiveRun(data.activeRun);
+              setLoadError(null);
+            }
+          } catch {
+            // Keep existing stream if the check fails.
+          }
+        })();
+        return;
+      }
+
+      void recoverFromDisconnect({ allowCompletedClear: false });
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        wasHiddenRef.current = true;
+        return;
+      }
+      if (document.visibilityState === "visible") {
+        handleResume();
+      }
+    };
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        wasHiddenRef.current = true;
+        handleResume();
+      }
+    };
+
+    const handleOnline = () => {
+      if (
+        pendingVisibilityRecoverRef.current ||
+        (chatErrorRef.current !== null &&
+          isTransientStreamDisconnectError(chatErrorRef.current))
+      ) {
+        handleResume();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("pageshow", handlePageShow);
+    window.addEventListener("online", handleOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pageshow", handlePageShow);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [recoverFromDisconnect, setMessages, stopLocal, threadId]);
 
   const send = useCallback(
     async (text: string, files?: readonly ChatFile[]) => {
       setActionError(null);
+      pendingVisibilityRecoverRef.current = false;
+      setRecoveringStream(false);
       const trimmed = text.trim();
       const fileParts = (files ?? []).map((file) => ({
         type: "file" as const,
@@ -231,6 +472,8 @@ export function useChannelChat({
 
   const retry = useCallback(async () => {
     if (chat.messages.length === 0) return;
+    pendingVisibilityRecoverRef.current = false;
+    setRecoveringStream(false);
     clearChatError();
 
     const turn = turnOptionsRef.current?.() ?? {};
@@ -245,6 +488,8 @@ export function useChannelChat({
 
   const stop = useCallback(async () => {
     setActionError(null);
+    pendingVisibilityRecoverRef.current = false;
+    setRecoveringStream(false);
     try {
       await stopLocal();
     } catch {
@@ -305,7 +550,8 @@ export function useChannelChat({
   const isStreaming =
     chat.status === "submitted" ||
     chat.status === "streaming" ||
-    activeRun?.status === "running";
+    activeRun?.status === "running" ||
+    recoveringStream;
 
   const isStreamingRef = useRef(isStreaming);
   isStreamingRef.current = isStreaming;
@@ -348,7 +594,7 @@ export function useChannelChat({
     };
   }, [channelId, queryClient, resumeStream]);
 
-  const runError = chat.error?.message ?? null;
+  const runError = recoveringStream ? null : (chat.error?.message ?? null);
   const noticeError = actionError ?? loadError ?? null;
   const errorMessage = noticeError ?? runError;
   const clearNoticeError = useCallback(() => {
@@ -371,6 +617,8 @@ export function useChannelChat({
     clearError: useCallback(() => {
       setActionError(null);
       setLoadError(null);
+      pendingVisibilityRecoverRef.current = false;
+      setRecoveringStream(false);
       clearChatError();
     }, [clearChatError]),
     send,
