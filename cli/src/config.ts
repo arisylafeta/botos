@@ -1,6 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
+import {
+  MODEL_PROVIDERS,
+  PI_KEY_PROVIDER_REGISTRY,
+  PROVIDER_REGISTRY,
+} from "@openbot/shared/providers";
 import { CliError } from "./args.js";
 
 export const DEFAULT_PORT = 3200;
@@ -25,46 +30,73 @@ export interface ProviderSpec {
   label: string;
   /** What the server's runtime reads as `SUPABOTS_PROVIDER` (server/src/runtime/provider-auth.ts). */
   runtimeProvider: string;
-  /** The env key the credential goes in. Ollama has none; its base URL goes in `OLLAMA_BASE_URL`. */
+  /** Canonical env key written to `.env`. Ollama has none; its base URL goes in `OLLAMA_BASE_URL`. */
   credentialKey?: string;
+  /** Env keys accepted when reading shell environment or an existing `.env` (canonical first). */
+  credentialEnvKeys?: readonly string[];
   /** How the wizard asks for the credential. */
   credentialPrompt?: string;
 }
+
+function dedupeEnvKeys(
+  keys: readonly (string | undefined)[],
+): readonly string[] {
+  const seen = new Set<string>();
+  for (const key of keys) {
+    if (key) seen.add(key);
+  }
+  return [...seen];
+}
+
+const ANTHROPIC_KEY = MODEL_PROVIDERS.anthropic.keyVariable;
+const CLAUDE_OAUTH_KEY = PROVIDER_REGISTRY.anthropic.envVars.apiKey?.[1];
+const GOOGLE_KEY = MODEL_PROVIDERS.google.keyVariable;
+const GOOGLE_ENV_KEYS = dedupeEnvKeys([
+  GOOGLE_KEY,
+  ...(PROVIDER_REGISTRY.google.envVars.apiKey ?? []),
+]);
+const OPENAI_KEY = MODEL_PROVIDERS.openai.keyVariable;
+const OPENROUTER_KEY = PI_KEY_PROVIDER_REGISTRY.openrouter.envVars[0];
 
 export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
   anthropic: {
     id: "anthropic",
     label: "Claude (Anthropic API key)",
     runtimeProvider: "anthropic",
-    credentialKey: "ANTHROPIC_API_KEY",
+    credentialKey: ANTHROPIC_KEY,
+    credentialEnvKeys: [ANTHROPIC_KEY],
     credentialPrompt: "Anthropic API key (sk-ant-...)",
   },
   "claude-oauth": {
     id: "claude-oauth",
     label: "Claude subscription (OAuth token from `claude setup-token`)",
     runtimeProvider: "anthropic",
-    credentialKey: "CLAUDE_CODE_OAUTH_TOKEN",
+    credentialKey: CLAUDE_OAUTH_KEY,
+    credentialEnvKeys: dedupeEnvKeys([CLAUDE_OAUTH_KEY]),
     credentialPrompt: "Claude OAuth token (sk-ant-oat...)",
   },
   google: {
     id: "google",
     label: "Gemini (Google AI Studio API key)",
     runtimeProvider: "google",
-    credentialKey: "GEMINI_API_KEY",
+    credentialKey: GOOGLE_KEY,
+    credentialEnvKeys: GOOGLE_ENV_KEYS,
     credentialPrompt: "Gemini API key",
   },
   openai: {
     id: "openai",
     label: "OpenAI (API key)",
     runtimeProvider: "openai",
-    credentialKey: "OPENAI_API_KEY",
+    credentialKey: OPENAI_KEY,
+    credentialEnvKeys: [OPENAI_KEY],
     credentialPrompt: "OpenAI API key (sk-...)",
   },
   openrouter: {
     id: "openrouter",
     label: "OpenRouter (API key)",
     runtimeProvider: "openrouter",
-    credentialKey: "OPENROUTER_API_KEY",
+    credentialKey: OPENROUTER_KEY,
+    credentialEnvKeys: dedupeEnvKeys([OPENROUTER_KEY]),
     credentialPrompt: "OpenRouter API key (sk-or-...)",
   },
   ollama: {
@@ -73,6 +105,26 @@ export const PROVIDERS: Record<ProviderId, ProviderSpec> = {
     runtimeProvider: "ollama",
   },
 };
+
+/** Ordered env var names checked for a provider's credential (canonical first). */
+export function credentialEnvKeysFor(spec: ProviderSpec): readonly string[] {
+  if (spec.credentialEnvKeys && spec.credentialEnvKeys.length > 0) {
+    return spec.credentialEnvKeys;
+  }
+  return spec.credentialKey ? [spec.credentialKey] : [];
+}
+
+/** Reads the first non-empty credential for `spec` from `env`, in canonical-then-fallback order. */
+export function readProviderCredential(
+  spec: ProviderSpec,
+  env: Record<string, string | undefined>,
+): { key: string; value: string } | undefined {
+  for (const key of credentialEnvKeysFor(spec)) {
+    const value = env[key]?.trim();
+    if (value) return { key, value };
+  }
+  return undefined;
+}
 
 export function isProviderId(value: string): value is ProviderId {
   return (PROVIDER_IDS as readonly string[]).includes(value);

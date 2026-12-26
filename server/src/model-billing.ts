@@ -64,11 +64,12 @@ export function bodyMessage(body: unknown): string | undefined {
 /** Every error this one carries: a retry's attempts, a cause, a wrapped error. */
 export function chain(error: unknown): Record<string, unknown>[] {
   const found: Record<string, unknown>[] = [];
+  const visited = new Set<object>();
   const queue: unknown[] = [error];
   while (queue.length > 0 && found.length < 16) {
     const next = queue.shift();
-    if (!next || typeof next !== "object" || found.includes(next as never))
-      continue;
+    if (!next || typeof next !== "object" || visited.has(next)) continue;
+    visited.add(next);
     const record = next as Record<string, unknown>;
     found.push(record);
     queue.push(record.lastError, record.cause);

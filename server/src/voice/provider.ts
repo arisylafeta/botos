@@ -1,80 +1,24 @@
 import type { VoiceConfig } from "./config";
 import { createOpenAiLiveProvider } from "./live-provider";
-import type { RecentChatMessage } from "./prompts";
+import {
+  isVoiceSdp,
+  MAX_VOICE_SDP_BYTES,
+  readBoundedText,
+  VoiceError,
+  type VoiceProvider,
+  type VoiceTransport,
+} from "./protocol";
 
-export type VoiceConnection =
-  | { transport: "webrtc"; sdp: string; sessionId?: string }
-  | {
-      transport: "websocket";
-      url: string;
-      clientSecret: string;
-      session: Record<string, unknown>;
-    };
-
-export interface VoiceProvider {
-  readonly transport: VoiceConnection["transport"];
-  connect(input: {
-    sdp?: string;
-    agentName: string;
-    agentTitle?: string;
-    agentRole?: string;
-    learningEnabled?: boolean;
-    /** Recent turns from the shared 1-on-1 chat thread, oldest first (live voice only). */
-    recentChat?: readonly RecentChatMessage[];
-    /**
-     * The Bot's own output voice (live voice only). Re-validated by the provider, which falls back
-     * to `config.voice` when it is absent or not a safe identifier.
-     */
-    voice?: string | null;
-    userId: string;
-    signal: AbortSignal;
-  }): Promise<VoiceConnection>;
-}
-
-/** Only fixed, safe messages belong here: upstream bodies may contain secrets. */
-export class VoiceError extends Error {}
-
-export const MAX_VOICE_SDP_BYTES = 128 * 1024;
-
-export function isVoiceSdp(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    /^v=0\r?\n/.test(value) &&
-    /(?:^|\n)m=audio /.test(value)
-  );
-}
-
-export type VoiceTransport = (
-  url: string,
-  init: RequestInit,
-) => Promise<Response>;
+export {
+  isVoiceSdp,
+  MAX_VOICE_SDP_BYTES,
+  type VoiceConnection,
+  VoiceError,
+  type VoiceProvider,
+  type VoiceTransport,
+} from "./protocol";
 
 type Transport = VoiceTransport;
-
-async function readBoundedResponse(response: Response): Promise<string> {
-  if (!response.body)
-    throw new VoiceError("The voice service returned an invalid response.");
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let bytes = 0;
-  let sdp = "";
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      bytes += value.byteLength;
-      if (bytes > MAX_VOICE_SDP_BYTES) {
-        await reader.cancel();
-        throw new VoiceError("The voice service returned an invalid response.");
-      }
-      sdp += decoder.decode(value, { stream: true });
-    }
-    sdp += decoder.decode();
-  } finally {
-    reader.releaseLock();
-  }
-  return sdp;
-}
 
 function agentInstructions(
   agentName: string,
@@ -160,7 +104,9 @@ function createXaiVoiceProvider(
           },
         );
         await requireSuccess(response);
-        const token: unknown = JSON.parse(await readBoundedResponse(response));
+        const token: unknown = JSON.parse(
+          await readBoundedText(response, MAX_VOICE_SDP_BYTES),
+        );
         if (
           !token ||
           typeof token !== "object" ||
@@ -272,7 +218,7 @@ export function createVoiceProvider(
           },
         );
         await requireSuccess(response);
-        const answer = await readBoundedResponse(response);
+        const answer = await readBoundedText(response, MAX_VOICE_SDP_BYTES);
         if (!isVoiceSdp(answer))
           throw new VoiceError(
             "The voice service returned an invalid response.",

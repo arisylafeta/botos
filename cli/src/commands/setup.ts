@@ -14,6 +14,7 @@ import {
   type ProviderId,
   parsePort,
   publicUrl,
+  readProviderCredential,
   resolveHome,
   resolveSecrets,
   type SetupConfig,
@@ -31,8 +32,10 @@ export function providerFromEnv(
   env: Record<string, string>,
 ): ProviderId | undefined {
   switch (env.SUPABOTS_PROVIDER) {
-    case "anthropic":
-      return env.CLAUDE_CODE_OAUTH_TOKEN ? "claude-oauth" : "anthropic";
+    case "anthropic": {
+      const oauthKey = PROVIDERS["claude-oauth"].credentialKey;
+      return oauthKey && env[oauthKey] ? "claude-oauth" : "anthropic";
+    }
     case "google":
     case "openai":
     case "openrouter":
@@ -88,8 +91,10 @@ export function configFromArgs(
   // (only when the provider is unchanged, so a re-run never carries one vendor's key to another).
   const credential = spec.credentialKey
     ? (values["api-key"] ??
-      runtime.env[spec.credentialKey] ??
-      (switchedProvider ? undefined : existing[spec.credentialKey]))
+      readProviderCredential(spec, runtime.env)?.value ??
+      (switchedProvider
+        ? undefined
+        : readProviderCredential(spec, existing)?.value))
     : undefined;
 
   const profiles = (existing.COMPOSE_PROFILES ?? "")

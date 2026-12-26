@@ -1,6 +1,11 @@
 import { existsSync, statSync } from "node:fs";
 import { CliError, type ParsedArgs } from "../args.js";
-import { PROVIDERS, parsePort, resolveHome } from "../config.js";
+import {
+  PROVIDERS,
+  parsePort,
+  readProviderCredential,
+  resolveHome,
+} from "../config.js";
 import type { Runtime } from "../runtime.js";
 import {
   DEPLOYMENT_PATH,
@@ -105,12 +110,13 @@ function envChecks(stack: Stack, runtime: Runtime): Check[] {
   } else {
     const spec = PROVIDERS[provider];
     if (spec.credentialKey) {
+      const found = readProviderCredential(spec, env);
       checks.push(
-        env[spec.credentialKey]?.trim()
+        found
           ? {
               name: "model provider",
               status: "ok",
-              detail: `${spec.label}, ${spec.credentialKey} set`,
+              detail: `${spec.label}, ${found.key} set`,
             }
           : {
               name: "model provider",

@@ -1,3 +1,8 @@
+/**
+ * Desktop local OAuth proxy (Google Gemini & xAI) backed by cross-process file lock,
+ * unified `OAuthKit` refresh lock, and canonical `safeFetch` SSRF-guarded transport.
+ */
+
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open, rename, unlink } from "node:fs/promises";
@@ -9,11 +14,14 @@ import {
   clearDesktopConnectionFailure,
   recordDesktopConnectionFailure,
 } from "./desktop-connection-failure";
-import { googleRequest, googleResponse } from "./google-oauth-transport";
+import { safeFetch } from "./net/safe-fetch";
 import {
   CredentialLockUnavailable,
   lockProviderCredentials,
 } from "./provider-oauth-lock";
+import { GOOGLE_TOKEN_URL, googleRequest } from "./providers/google-oauth";
+import { googleResponse } from "./providers/google-stream";
+import { createRefreshLock } from "./providers/oauth-kit";
 import { OAUTH_REQUEST_TIMEOUT_MS } from "./timeouts";
 
 export type ModelOAuthRecord = {
@@ -52,15 +60,13 @@ const schema = z.object({
 
 const providers = {
   google: {
-    token: "https://oauth2.googleapis.com/token",
-    // Google's native listing: the compatibility API's carries no more than names.
+    token: GOOGLE_TOKEN_URL,
     models:
       "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
   },
   xai: {
     token: "https://auth.x.ai/oauth2/token",
     chat: "https://api.x.ai/v1/chat/completions",
-    // xAI's own listing, which carries each model's efforts, default effort and modalities.
     models: "https://api.x.ai/v1/language-models",
   },
 };
@@ -68,30 +74,32 @@ const providers = {
 class SignInRequired extends Error {}
 
 async function readRecord(file: string): Promise<ModelOAuthRecord> {
-  // Windows ignores O_NOFOLLOW. Bind its no-follow path metadata to the opened
-  // handle before reading bytes, so a replacement between lstat/open is refused.
   const before =
     process.platform === "win32"
       ? await lstat(file, { bigint: true })
       : undefined;
-  if (before && (!before.isFile() || before.ino === 0n))
+  if (before && (!before.isFile() || before.ino === 0n)) {
     throw new Error("The private model credential path is not valid.");
+  }
   const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const info = await handle.stat({ bigint: true });
-    if (before && (before.dev !== info.dev || before.ino !== info.ino))
+    if (before && (before.dev !== info.dev || before.ino !== info.ino)) {
       throw new Error(
         "The private model credential path changed while opening.",
       );
+    }
     if (
       !info.isFile() ||
       info.size > 64n * 1024n ||
       (process.platform !== "win32" && (info.mode & 0o077n) !== 0n)
-    )
+    ) {
       throw new Error("The private model credential file is not valid.");
+    }
     const record = schema.parse(JSON.parse(await handle.readFile("utf8")));
-    if (record.provider === "google" && !record.quotaProject)
+    if (record.provider === "google" && !record.quotaProject) {
       throw new Error("The Google model quota project is missing.");
+    }
     return record;
   } finally {
     await handle.close();
@@ -102,7 +110,6 @@ function hasCode(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
-/** Native sign-in uses the same lock. A new session must win over an older refresh. */
 async function persistRotation(
   file: string,
   previous: ModelOAuthRecord,
@@ -114,8 +121,9 @@ async function persistRotation(
     if (
       current.sessionId !== previous.sessionId ||
       current.refreshToken !== previous.refreshToken
-    )
+    ) {
       throw new SignInRequired("The model sign-in changed during refresh.");
+    }
     const handle = await open(temporary, "wx", 0o600);
     try {
       await handle.writeFile(JSON.stringify(next));
@@ -143,31 +151,37 @@ export function createProviderOAuthProxy(
   file: string,
   options: { fetch?: Fetch } = {},
 ): ModelProviderProxy {
-  if (!isAbsolute(file))
+  if (!isAbsolute(file)) {
     throw new Error("The model OAuth file must be absolute.");
-  const requestProvider = options.fetch ?? fetch;
-  const refreshes = new Map<string, Promise<ModelOAuthRecord>>();
+  }
+  const requestProvider: Fetch =
+    options.fetch ??
+    ((input, init) =>
+      safeFetch(input instanceof Request ? input.url : input, init, {
+        allowedProtocols: ["https:"],
+        maxRedirects: 0,
+      }));
+  const refreshLock = createRefreshLock();
 
   async function refresh(
     previous: ModelOAuthRecord,
   ): Promise<ModelOAuthRecord> {
-    const pending = refreshes.get(previous.sessionId);
-    if (pending) return pending;
-    const work = (async () => {
+    return refreshLock.withRefreshLock(previous.sessionId, async () => {
       const unlock = await lockProviderCredentials(file);
       try {
         const current = await readRecord(file);
-        if (current.sessionId !== previous.sessionId)
+        if (current.sessionId !== previous.sessionId) {
           throw new SignInRequired("The model sign-in changed.");
-        // A concurrent request may have already rotated the token that received a 401.
+        }
         if (current.accessToken !== previous.accessToken) return current;
         const body = new URLSearchParams({
           grant_type: "refresh_token",
           client_id: current.clientId,
           refresh_token: current.refreshToken,
         });
-        if (current.clientSecret)
+        if (current.clientSecret) {
           body.set("client_secret", current.clientSecret);
+        }
         const response = await requestProvider(
           providers[current.provider].token,
           {
@@ -193,29 +207,23 @@ export function createProviderOAuthProxy(
             token_type: z.string().optional(),
           })
           .parse(await response.json());
-        if (tokens.token_type && tokens.token_type.toLowerCase() !== "bearer")
+        if (tokens.token_type && tokens.token_type.toLowerCase() !== "bearer") {
           throw new SignInRequired(
             "The model provider returned an unsupported token.",
           );
-        const next = {
+        }
+        const next: ModelOAuthRecord = {
           ...current,
           accessToken: tokens.access_token,
           refreshToken: tokens.refresh_token ?? current.refreshToken,
           expiresAt: Date.now() + (tokens.expires_in ?? 3600) * 1000,
         };
-        // Do not use a rotated pair until it is durable; a failed save requires sign-in again.
         await persistRotation(file, current, next);
         return next;
       } finally {
         await unlock();
       }
-    })();
-    refreshes.set(previous.sessionId, work);
-    try {
-      return await work;
-    } finally {
-      refreshes.delete(previous.sessionId);
-    }
+    });
   }
 
   return async (request) => {
@@ -229,14 +237,10 @@ export function createProviderOAuthProxy(
       );
     }
     const offered = request.headers.get("authorization") ?? "";
-    if (!sameToken(offered, `Bearer ${current.proxyToken}`))
+    if (!sameToken(offered, `Bearer ${current.proxyToken}`)) {
       return refused(401, "The local model proxy requires authentication.");
+    }
 
-    /*
-     * `GET .../models`: the models this sign-in can use, for the composer's picker
-     * (`model-catalogue.ts`). Answered with the provider's own listing as it came, which the
-     * catalogue reads in either shape.
-     */
     const listing = request.method === "GET";
     let body: ArrayBuffer;
     try {
@@ -245,14 +249,16 @@ export function createProviderOAuthProxy(
       return refused(400, "The model request body could not be read.");
     }
     try {
-      if (current.expiresAt <= Date.now() + 120_000)
+      if (current.expiresAt <= Date.now() + 120_000) {
         current = await refresh(current);
+      }
     } catch (error) {
-      if (error instanceof CredentialLockUnavailable)
+      if (error instanceof CredentialLockUnavailable) {
         return refused(
           503,
           "The model credential store is busy or unavailable. Try again.",
         );
+      }
       recordDesktopConnectionFailure({
         connection: "model",
         code: "provider_authentication_failed",
@@ -280,8 +286,9 @@ export function createProviderOAuthProxy(
         "content-type": "application/json",
         authorization: `Bearer ${credential.accessToken}`,
       });
-      if (credential.provider === "google" && credential.quotaProject)
+      if (credential.provider === "google" && credential.quotaProject) {
         headers.set("x-goog-user-project", credential.quotaProject);
+      }
       if (listing) {
         headers.delete("content-type");
         return requestProvider(providers[credential.provider].models, {
@@ -299,6 +306,7 @@ export function createProviderOAuthProxy(
         signal: request.signal,
       });
     };
+
     try {
       let response = await send(current);
       if (response.status === 401) {
@@ -313,26 +321,22 @@ export function createProviderOAuthProxy(
       }
       if (!response.ok) {
         await response.body?.cancel();
-        /*
-         * A listing refused with a token that has just been refreshed says this sign-in may not
-         * list models, not that it has lapsed: chat on the same token is what decides that. Told
-         * to sign in again here, the person was asked to fix a sign-in that worked, and the
-         * catalogue falls back to the models this sign-in can use (`model-catalogue.ts`).
-         */
-        if (response.status === 401 && listing)
+        if (response.status === 401 && listing) {
           return refused(
             401,
             "The model provider does not list models for this sign-in.",
           );
-        if (response.status === 401)
+        }
+        if (response.status === 401) {
           throw new SignInRequired("The model provider refused this sign-in.");
+        }
         return refused(
           response.status >= 400 ? response.status : 502,
           `The model provider rejected the request (HTTP ${response.status}).`,
         );
       }
       clearDesktopConnectionFailure("model");
-      if (listing)
+      if (listing) {
         return new Response(response.body, {
           status: response.status,
           headers: {
@@ -340,13 +344,15 @@ export function createProviderOAuthProxy(
             "cache-control": "no-store",
           },
         });
-      if (google)
+      }
+      if (google) {
         return await googleResponse(
           response,
           google.model,
           google.stream,
           google.includeUsage,
         );
+      }
       return new Response(response.body, {
         status: response.status,
         headers: {
@@ -356,11 +362,12 @@ export function createProviderOAuthProxy(
         },
       });
     } catch (error) {
-      if (error instanceof CredentialLockUnavailable)
+      if (error instanceof CredentialLockUnavailable) {
         return refused(
           503,
           "The model credential store is busy or unavailable. Try again.",
         );
+      }
       if (error instanceof SignInRequired) {
         recordDesktopConnectionFailure({
           connection: "model",

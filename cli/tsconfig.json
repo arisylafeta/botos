@@ -3,6 +3,9 @@
   "compilerOptions": {
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
+    "paths": {
+      "@openbot/shared/providers": ["../shared/providers.ts"]
+    },
     "types": ["bun"]
   },
   "include": ["src/**/*.ts", "tests/**/*.ts"]

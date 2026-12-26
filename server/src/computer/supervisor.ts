@@ -26,7 +26,7 @@ import type {
   ComputerLocation,
   ComputerProvider,
   ComputerTarget,
-} from "./provider";
+} from "./provider-types";
 import type { ComputerStatus } from "./schema";
 
 type SupervisorComputerLocation = {

@@ -135,6 +135,39 @@ describe("botos doctor", () => {
     expect(byName(checks, "model provider")).toMatchObject({ status: "warn" });
   });
 
+  test("accepts both canonical GOOGLE_API_KEY and legacy GEMINI_API_KEY for google", async () => {
+    const dir = await setUpHome(["--provider", "google"]);
+    const canonical = await runDoctor(loadStack(dir), servingRuntime());
+    expect(byName(canonical, "model provider")).toMatchObject({ status: "ok" });
+    expect(byName(canonical, "model provider")?.detail).toContain(
+      "GOOGLE_API_KEY set",
+    );
+
+    const { readFileSync, writeFileSync } = await import("node:fs");
+    const envPath = join(dir, ".env");
+    const legacyText = readFileSync(envPath, "utf8").replace(
+      "GOOGLE_API_KEY=",
+      "GEMINI_API_KEY=",
+    );
+    writeFileSync(envPath, legacyText, { mode: 0o600 });
+    const legacy = await runDoctor(loadStack(dir), servingRuntime());
+    expect(byName(legacy, "model provider")).toMatchObject({ status: "ok" });
+    expect(byName(legacy, "model provider")?.detail).toContain(
+      "GEMINI_API_KEY set",
+    );
+
+    writeFileSync(
+      envPath,
+      legacyText.replace(/^GEMINI_API_KEY=.*$/m, "# GOOGLE_API_KEY="),
+      { mode: 0o600 },
+    );
+    const missing = await runDoctor(loadStack(dir), servingRuntime());
+    expect(byName(missing, "model provider")).toMatchObject({ status: "warn" });
+    expect(byName(missing, "model provider")?.detail).toContain(
+      "GOOGLE_API_KEY is empty",
+    );
+  });
+
   test("a domain without sign-in fails, because the server would refuse to start", async () => {
     const dir = await setUpHome(["--domain", "bots.example.com"]);
     const checks = await runDoctor(loadStack(dir), servingRuntime());

@@ -62,10 +62,18 @@ describe("renderEnv", () => {
   const credentialFor = {
     anthropic: ["ANTHROPIC_API_KEY", "anthropic"],
     "claude-oauth": ["CLAUDE_CODE_OAUTH_TOKEN", "anthropic"],
-    google: ["GEMINI_API_KEY", "google"],
+    google: ["GOOGLE_API_KEY", "google"],
     openai: ["OPENAI_API_KEY", "openai"],
     openrouter: ["OPENROUTER_API_KEY", "openrouter"],
   } as const;
+
+  test("google exposes canonical GOOGLE_API_KEY with GEMINI_API_KEY fallback", () => {
+    expect(PROVIDERS.google.credentialKey).toBe("GOOGLE_API_KEY");
+    expect(PROVIDERS.google.credentialEnvKeys).toEqual([
+      "GOOGLE_API_KEY",
+      "GEMINI_API_KEY",
+    ]);
+  });
 
   for (const provider of PROVIDER_IDS) {
     test(`${provider}: names the runtime provider and its credential`, () => {
